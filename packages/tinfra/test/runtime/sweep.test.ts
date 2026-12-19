@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { sweep } from '../../src/runtime/sweep';
-import type { Sweep } from '../../src/runtime/sweep';
+import { sweep } from '../../src/runtime/vitest';
+import type { Sweep } from '../../src/runtime/vitest';
 
 afterEach(() => {
   vi.restoreAllMocks();

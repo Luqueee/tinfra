@@ -5,6 +5,32 @@
 ## Exports
 
 ````text
+/**
+ * Vitest as a Tinfra {@link Runner}: pass it to `Tinfra.test`.
+ *
+ * `tinfra test` acquires the resources once, in its main process, and provides their outputs to the
+ * workers; each test file then attaches to them. Vitest's own test options (`timeout`, `retry`...)
+ * go in the options of each test next to `needs`.
+ *
+ * @remarks Needs `isolate` (Vitest's default): each file evaluates the module that calls
+ * `lq.test(vitest)` on its own, which gives it its own scopes. The first test of a file opens them,
+ * so it also pays for building the `session` and `suite` values; give it a longer `timeout` if those are slow.
+ * @example
+ * ```ts
+ * // test.ts
+ * import { vitest } from 'tinfra/vitest';
+ * import lq from '../../vitest/tinfra.config';
+ * export const test = lq.test(vitest);
+ *
+ * // users.test.ts
+ * import { test } from '../../vitest/test';
+ * test('creates a user', { needs: ['api'], timeout: 10_000 }, async ({ api }) => {
+ *   await fetch(`${api.url}/users`, { method: 'POST' });
+ * });
+ * ```
+ */
+export declare const vitest: Runner<TestOptions>;
+
 /** The outcome of one step of a {@link Sweep}. */
 export interface SweepStep {
     /** The name the step was run with; names may repeat. */
@@ -66,32 +92,6 @@ export interface Sweep {
  * ```
  */
 export declare function sweep(options?: SweepOptions): Sweep;
-
-/**
- * Vitest as a Tinfra {@link Runner}: pass it to `Tinfra.test`.
- *
- * `tinfra test` acquires the resources once, in its main process, and provides their outputs to the
- * workers; each test file then attaches to them. Vitest's own test options (`timeout`, `retry`...)
- * go in the options of each test next to `needs`.
- *
- * @remarks Needs `isolate` (Vitest's default): each file evaluates the module that calls
- * `lq.test(vitest)` on its own, which gives it its own scopes. The first test of a file opens them,
- * so it also pays for building the `session` and `suite` values; give it a longer `timeout` if those are slow.
- * @example
- * ```ts
- * // test.ts
- * import { vitest } from 'tinfra/vitest';
- * import lq from '../../vitest/tinfra.config';
- * export const test = lq.test(vitest);
- *
- * // users.test.ts
- * import { test } from '../../vitest/test';
- * test('creates a user', { needs: ['api'], timeout: 10_000 }, async ({ api }) => {
- *   await fetch(`${api.url}/users`, { method: 'POST' });
- * });
- * ```
- */
-export declare const vitest: Runner<TestOptions>;
 ````
 
 ## Referenced, not exported

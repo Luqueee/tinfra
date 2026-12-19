@@ -84,3 +84,9 @@ it.each([
 ])('rejects unsafe declarations: %s', (declaration, message) => {
   expect(() => inferNeeds(prefix + declaration, 'bad.test.ts')).toThrow(message);
 });
+
+it('recognizes the Bun adapter', () => {
+  const source =
+    "import { bunTest } from 'tinfra/bun';\nconst check = lq.test(bunTest);\ncheck('one', ({ api }) => {});";
+  expect(inferNeeds(source, 'sample.test.ts').needs).toEqual(['api']);
+});

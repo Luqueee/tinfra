@@ -1,6 +1,6 @@
 # Tinfra
 
-Tinfra is a TypeScript-first toolkit for testing services and infrastructure written in any language. Declare the resources your tests need, run them with Vitest or `node:test`, and use typed clients for supported HTTP, gRPC and web workflows.
+Tinfra is a TypeScript-first toolkit for testing services and infrastructure written in any language. Declare the resources your tests need, run them with Vitest, `node:test` or `bun test`, and use typed clients for supported HTTP, gRPC and web workflows.
 
 > **Status: experimental.** `0.1.0` is published on npm. APIs and platform support may change before 1.0.
 
@@ -151,7 +151,7 @@ export default tinfra.bind(
 
 - **Projects and resources:** declare local processes, containers, Compose services, databases and caches; Tinfra manages their configured lifecycles.
 - **Clients and contracts:** send raw HTTP requests, define contracts manually, or generate supported contracts and typed clients from sources. Unary and streaming gRPC clients and browser clients are also available.
-- **Tests:** select resources with `needs`, run with Vitest or `node:test`, and use the same project operations programmatically.
+- **Tests:** select resources with `needs`, run with Vitest, `node:test` or `bun test`, and use the same project operations programmatically.
 - **Web discovery:** inspect supported routes statically or opt in to consent-based browser observation. Observation is not a substitute for reviewing the resulting evidence.
 
 For example, use the HTTP client without configuring a project:

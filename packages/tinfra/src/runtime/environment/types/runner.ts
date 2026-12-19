@@ -43,7 +43,8 @@ export type TinfraTestOptions<N extends readonly string[], O extends object> = O
   readonly needs: N;
 };
 
-interface UseBindings<B extends Bindings> {
+/** `use` of a test without `needs` and of a stack: the binding, or a tuple of bindings, typed per name. */
+export interface UseBindings<B extends Bindings> {
   <N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
   <const N extends readonly Names<B>[]>(
     names: N,
@@ -53,6 +54,26 @@ interface UseBindings<B extends Bindings> {
 type TestBindings<B extends Bindings> = Omit<Selected<B, Names<B>>, 'use'> & {
   readonly use: UseBindings<B>;
 };
+
+/** What `Tinfra.run` and `Tinfra.up` need: the bindings to acquire up front and a way to cancel. */
+export interface StackOptions<N extends readonly string[] = readonly string[]> {
+  /** Bindings acquired before anything runs, with what they need. Others are acquired when `use` asks for them. */
+  readonly needs: N;
+  /** Aborting tears everything down; `run` then rejects with the abort reason. SIGINT and SIGTERM do the same. */
+  readonly signal?: AbortSignal;
+}
+
+/** What the callback of `Tinfra.run` and the handle of `Tinfra.up` give: the same `use` a test gets outside `needs`. */
+export interface StackUse<B extends Bindings> {
+  /** Returns the binding (or the tuple of bindings) once acquired, typed per name. */
+  readonly use: UseBindings<B>;
+}
+
+/** A running stack: `use` its bindings, then `stop` it (or `await using`). */
+export interface StackHandle<B extends Bindings> extends StackUse<B>, AsyncDisposable {
+  /** Releases everything in reverse order and throws what failed to release. Calling it again returns the same result. */
+  stop(): Promise<void>;
+}
 
 /** Declares one test; the callback receives the bindings listed in `needs`, typed. */
 export interface TinfraRegister<B extends Bindings, O extends object> {
@@ -188,4 +209,42 @@ export interface Running<B extends Bindings> {
    * @throws If no container platform is registered with `use`.
    */
   clean(options?: Pick<StartOptions, 'signal'>): Promise<readonly string[]>;
+  /**
+   * Acquires `needs`, runs `fn`, and always releases everything afterwards: after a return, a throw,
+   * an abort, SIGINT or SIGTERM. It is the way to use a project from a script that is not a test.
+   *
+   * Acquisition is the one of a test without `needs`: `needs` and what they need are acquired up
+   * front; `use` acquires anything else on first ask.
+   *
+   * @param options - `needs` to acquire first, and `signal` to cancel.
+   * @param fn - Receives `use`, typed like the one tests get.
+   * @returns What `fn` returned.
+   * @throws What `fn` or the acquisition threw, or the reason of the abort, after the release; if the
+   * release itself fails, that error.
+   * @example
+   * ```ts
+   * const answered = await lq.run({ needs: ['api', 'db'] }, async ({ use }) => {
+   *   const [api] = await use(['api', 'db']);
+   *   return (await fetch(`${api.url}/health`)).status;
+   * });
+   * ```
+   */
+  run<const N extends readonly Names<B>[], R>(
+    options: StackOptions<N>,
+    fn: (stack: StackUse<B>) => R | Promise<R>,
+  ): Promise<Awaited<R>>;
+  /**
+   * Acquires `needs` and keeps them until `stop()` or `await using`, for interactive sessions.
+   *
+   * @param options - Like {@link Running.run}. Aborting, SIGINT or SIGTERM stop it; the signals are
+   * then raised again so the process ends as it would have.
+   * @returns `use`, an idempotent `stop()` and `[Symbol.asyncDispose]`.
+   * @throws Like `Tinfra.run`; what had been acquired is released first.
+   * @example
+   * ```ts
+   * await using lab = await lq.up({ needs: ['core'] });
+   * const core = await lab.use('core');
+   * ```
+   */
+  up<const N extends readonly Names<B>[]>(options: StackOptions<N>): Promise<StackHandle<B>>;
 }

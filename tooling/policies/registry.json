@@ -9,7 +9,8 @@
       "entryPoints": [
         "packages/tinfra/src/index.ts",
         "packages/tinfra/src/runtime/vitest.ts",
-        "packages/tinfra/src/runtime/node-test.ts"
+        "packages/tinfra/src/runtime/node-test.ts",
+        "packages/tinfra/src/runtime/bun-test.ts"
       ],
       "modules": [
         "tinfra/protocols",
@@ -123,7 +124,11 @@
         "tinfra/artifacts"
       ],
       "nativeGoAnalyzer": true,
-      "exportNames": { "runtime/vitest": "./vitest", "runtime/node-test": "./node-test" }
+      "exportNames": {
+        "runtime/vitest": "./vitest",
+        "runtime/node-test": "./node-test",
+        "runtime/bun-test": "./bun"
+      }
     },
     {
       "name": "@tinfra/cli",
@@ -1366,6 +1371,7 @@
       "path": "packages/tinfra/src/runtime",
       "entryPoints": [
         "packages/tinfra/src/runtime/index.ts",
+        "packages/tinfra/src/runtime/bun-test.ts",
         "packages/tinfra/src/runtime/node-test.ts",
         "packages/tinfra/src/runtime/vitest.ts"
       ],

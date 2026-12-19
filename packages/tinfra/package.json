@@ -29,6 +29,10 @@
       "types": "./dist/runtime/vitest.d.ts",
       "import": "./dist/runtime/vitest.js"
     },
+    "./bun": {
+      "types": "./dist/runtime/bun-test.d.ts",
+      "import": "./dist/runtime/bun-test.js"
+    },
     "./node-test": {
       "types": "./dist/runtime/node-test.d.ts",
       "import": "./dist/runtime/node-test.js"

@@ -1,11 +1,9 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { glob, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import type { SessionOutputs } from '../../runtime/environment';
-import { inferNeeds } from './infer-needs';
+import { readPlan } from './process-plan';
 
 export function withCleanup<T>(
   run: () => Promise<T>,
@@ -24,79 +22,6 @@ export function withCleanup<T>(
     },
   );
 }
-
-const nodePatterns = [
-  '**/{test,test-*,*.test,*-test,*_test}.{js,cjs,mjs,ts,cts,mts}',
-  '**/test/**/*.{js,cjs,mjs,ts,cts,mts}',
-];
-
-async function nodeFiles(cwd: string, filters: readonly string[]) {
-  const files = new Set<string>();
-  for (const filter of filters.length ? filters : nodePatterns) {
-    const path = resolve(cwd, filter);
-    const info = await stat(path, { throwIfNoEntry: false });
-    if (info?.isFile()) {
-      files.add(path);
-      continue;
-    }
-    const pattern = info?.isDirectory() ? nodePatterns.map((entry) => join(filter, entry)) : filter;
-    for await (const file of glob(pattern, {
-      cwd,
-      exclude: ['**/node_modules/**', '**/.git/**'],
-    })) {
-      if ((await stat(resolve(cwd, file), { throwIfNoEntry: false }))?.isFile())
-        files.add(resolve(cwd, file));
-    }
-  }
-  return [...files].toSorted();
-}
-
-async function readPlan(files: readonly string[]) {
-  if (files.length === 0) throw new Error('No test files found for Tinfra dependency inference');
-  const needs = new Set<string>();
-  const changes = new Map<string, string>();
-  for (const file of files) {
-    const source = await readFile(file, 'utf8');
-    const result = inferNeeds(source, file);
-    for (const name of result.needs) needs.add(name);
-    if (result.code !== source) changes.set(file, result.code);
-  }
-  return { needs: [...needs], changes };
-}
-
-export async function planNodeTests(cwd: string, filters: readonly string[]) {
-  const files = await nodeFiles(cwd, filters);
-  const { needs, changes } = await readPlan(files);
-  const dir = await mkdtemp(join(tmpdir(), 'tinfra-test-'));
-  const plan = join(dir, 'plan.json');
-  const loader = join(dir, 'loader.mjs');
-  const close = () => rm(dir, { recursive: true, force: true });
-  await writeFile(plan, JSON.stringify(Object.fromEntries(changes)))
-    .then(() => writeFile(loader, nodeLoader))
-    .catch(async (error: unknown) => {
-      await close().catch((cleanupError: unknown) => {
-        throw new AggregateError([error, cleanupError], 'Test planning and cleanup failed');
-      });
-      throw error;
-    });
-  return { files, needs, preload: pathToFileURL(loader).href, close };
-}
-
-const nodeLoader = `
-import { registerHooks } from 'node:module';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-const changes = JSON.parse(readFileSync(new URL('./plan.json', import.meta.url), 'utf8'));
-registerHooks({
-  load(url, context, next) {
-    const result = next(url, context);
-    if (!url.startsWith('file:')) return result;
-    const file = fileURLToPath(url);
-    if (!Object.hasOwn(changes, file)) return result;
-    return { ...result, source: changes[file] };
-  },
-});
-`;
 
 const vitestConfigs = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map((ext) => `vitest.config.${ext}`);
 

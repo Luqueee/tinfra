@@ -9,7 +9,8 @@ import type {
 import { checkSources, context, generateSources } from '../generation';
 import type { CommandOptions } from '../config/options';
 import { keepLogs, withLogs, type KeepSettings } from './logs';
-import { planNodeTests, planVitest, runVitest, withCleanup } from './test-plan';
+import { planBunTests, planNodeTests } from './process-plan';
+import { planVitest, runVitest, withCleanup } from './test-plan';
 
 /** Releases the resources, after keeping their logs when asked to. */
 function closeHost(
@@ -26,8 +27,22 @@ function closeHost(
   );
 }
 
-/** Runs `node --test` in `cwd`; each file reads the outputs of the resources from `TINFRA_OUTPUTS`. */
-export function runNodeTest(
+type ProcessRunner = 'node:test' | 'bun';
+
+/** The command line, and how to name it in errors, that runs `files` with a runner that has its own process. */
+function commandOf(runner: ProcessRunner, files: readonly string[], preload: string | undefined) {
+  return runner === 'bun'
+    ? (['bun', ['test', ...(preload ? ['--preload', preload] : []), ...files], 'bun test'] as const)
+    : ([
+        process.execPath,
+        [...(preload ? ['--import', preload] : []), '--test', ...files],
+        'node --test',
+      ] as const);
+}
+
+/** Runs `files` with a runner that has its own process; each file reads the outputs from `TINFRA_OUTPUTS`. */
+function runTestProcess(
+  runner: ProcessRunner,
   cwd: string,
   files: readonly string[],
   options: {
@@ -39,22 +54,19 @@ export function runNodeTest(
   },
 ): Promise<void> {
   const { outputs, signal, preload, outputRoot, onOutput } = options;
+  const [command, args, label] = commandOf(runner, files, preload);
   return new Promise((done, fail) => {
-    const child = spawn(
-      process.execPath,
-      [...(preload ? ['--import', preload] : []), '--test', ...files],
-      {
-        cwd,
-        signal,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        env: {
-          ...process.env,
-          TINFRA_OUTPUTS: JSON.stringify(outputs),
-          TINFRA_OUTPUT_ROOT: outputRoot,
-          TINFRA_OUTPUT_PROJECT: cwd,
-        },
+    const child = spawn(command, args, {
+      cwd,
+      signal,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        TINFRA_OUTPUTS: JSON.stringify(outputs),
+        TINFRA_OUTPUT_ROOT: outputRoot,
+        TINFRA_OUTPUT_PROJECT: cwd,
       },
-    );
+    });
     child.stdout.on('data', (chunk: Buffer) => onOutput?.('stdout', chunk.toString()));
     child.stderr.on('data', (chunk: Buffer) => onOutput?.('stderr', chunk.toString()));
     let error: Error | undefined;
@@ -66,9 +78,27 @@ export function runNodeTest(
         ? fail(error)
         : code === 0
           ? done()
-          : fail(new Error(`node --test failed with exit code ${code}`)),
+          : fail(new Error(`${label} failed with exit code ${code}`)),
     );
   });
+}
+
+/** Runs `node --test` in `cwd`; each file reads the outputs of the resources from `TINFRA_OUTPUTS`. */
+export function runNodeTest(
+  cwd: string,
+  files: readonly string[],
+  options: Parameters<typeof runTestProcess>[3],
+): Promise<void> {
+  return runTestProcess('node:test', cwd, files, options);
+}
+
+/** Runs `bun test` in `cwd`; each file reads the outputs of the resources from `TINFRA_OUTPUTS`. */
+export function runBunTest(
+  cwd: string,
+  files: readonly string[],
+  options: Parameters<typeof runTestProcess>[3],
+): Promise<void> {
+  return runTestProcess('bun', cwd, files, options);
 }
 
 async function acquireHost(
@@ -97,7 +127,11 @@ async function inferred(
 ): Promise<void> {
   const { cwd, files, only, runner, signal, outputRoot } = options;
   const plan =
-    runner === 'node:test' ? await planNodeTests(cwd, files) : await planVitest(cwd, files);
+    runner === 'node:test'
+      ? await planNodeTests(cwd, files)
+      : runner === 'bun'
+        ? await planBunTests(cwd, files)
+        : await planVitest(cwd, files);
   await withCleanup(
     async () => {
       options.onStart?.();
@@ -106,7 +140,7 @@ async function inferred(
         async () => {
           options.onReady?.(host.outputs);
           if ('preload' in plan)
-            await runNodeTest(cwd, plan.files, {
+            await (runner === 'bun' ? runBunTest : runNodeTest)(cwd, plan.files, {
               outputs: host.outputs,
               signal,
               outputRoot,
@@ -156,8 +190,8 @@ export async function runTinfra(
   await withCleanup(
     async () => {
       options.onReady?.(host.outputs);
-      if (options.runner === 'node:test')
-        return await runNodeTest(options.cwd, options.files, {
+      if (options.runner === 'node:test' || options.runner === 'bun')
+        return await runTestProcess(options.runner, options.cwd, options.files, {
           outputs: host.outputs,
           signal: options.signal,
           outputRoot: options.outputRoot,

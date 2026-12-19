@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, afterEach, expect, it } from 'vitest';
 import { testProjects } from 'tinfra';
 
 let cwd = '';
@@ -29,4 +29,65 @@ it('runs only the files given to `tinfra test`', async () => {
   await testProjects({ cwd, runner: 'node:test', files: ['ok.test.mjs'] });
   expect(existsSync(join(cwd, 'ran-ok'))).toBe(true);
   expect(existsSync(join(cwd, 'ran-bad'))).toBe(false);
+});
+
+const dirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+/** A project bound to `bun test`: one external `db`, and the test files given by name. */
+async function project(files: Record<string, string>, inferNeeds = false) {
+  const root = await mkdtemp(join(tmpdir(), 'tinfra-bun-'));
+  dirs.push(root);
+  const src = resolve('packages/tinfra/src');
+  await writeFile(join(root, 'package.json'), '{"type":"module"}');
+  // `tinfra/bun` resolves to the built package, as it does for a user.
+  await mkdir(join(root, 'node_modules'));
+  await symlink(resolve('packages/tinfra'), join(root, 'node_modules/tinfra'), 'dir');
+  await writeFile(
+    join(root, 'tinfra.config.ts'),
+    `import { external, tinfra } from ${JSON.stringify(`${src}/index.ts`)};
+export default tinfra.bind('db', external({ url: 'postgres://db' })).testing({ inferNeeds: ${inferNeeds} });
+`,
+  );
+  const header = `import { expect } from 'bun:test';
+import { bunTest } from 'tinfra/bun';
+import lq from './tinfra.config.ts';
+const test = lq.test(bunTest);
+`;
+  for (const [name, body] of Object.entries(files))
+    await writeFile(join(root, name), header + body);
+  return root;
+}
+
+it('hands the outputs of tinfra test to the files, with explicit needs', async () => {
+  const dir = await project({
+    'db.test.ts': `test('sees the db', { needs: ['db'], timeout: 10_000 }, ({ db }) => {
+  expect(db.url).toBe('postgres://db');
+});
+test('use acquires on demand', async ({ use }) => {
+  expect((await use('db')).url).toBe('postgres://db');
+});`,
+  });
+  await testProjects({ cwd: dir, runner: 'bun', files: [] });
+});
+
+it('infers the needs of a callback that destructures its bindings', async () => {
+  const dir = await project(
+    { 'db.test.ts': `test('sees the db', ({ db }) => { expect(db.url).toBe('postgres://db'); });` },
+    true,
+  );
+  await testProjects({ cwd: dir, runner: 'bun', files: [] });
+});
+
+it('runs only the files given, and fails when a test fails', async () => {
+  const dir = await project({
+    'ok.test.ts': `test('ok', { needs: ['db'] }, () => {});`,
+    'bad.test.ts': `test('bad', { needs: ['db'] }, () => { expect(1).toBe(2); });`,
+  });
+  await testProjects({ cwd: dir, runner: 'bun', files: ['ok.test.ts'] });
+  await expect(testProjects({ cwd: dir, runner: 'bun', files: ['bad.test.ts'] })).rejects.toThrow(
+    'bun test failed',
+  );
 });

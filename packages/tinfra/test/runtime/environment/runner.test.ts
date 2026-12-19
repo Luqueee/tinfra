@@ -1,5 +1,5 @@
 import { external } from '../../../src';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Runner } from '../../../src/runtime/environment';
 
@@ -112,4 +112,177 @@ it('reuses a test-scoped factory client across standalone requests', async () =>
   await tests[0]?.fn();
   expect(created).toBe(1);
   expect(closed).toEqual([1]);
+});
+
+/** Records which values were built and released, to see what a stack acquires and when it lets go. */
+function stackProject() {
+  const events: string[] = [];
+  const track = (name: string) => () => {
+    events.push(`build ${name}`);
+    return { name };
+  };
+  const dispose = (value: { name: string }) => {
+    events.push(`release ${value.name}`);
+  };
+  const stack = tinfra
+    .bind('db', external({ url: 'postgres://db' }))
+    .value('dep', track('dep'), { scope: 'test', needs: ['db'], dispose })
+    .value('top', track('top'), { scope: 'test', needs: ['dep'], dispose })
+    .value('other', track('other'), { scope: 'test', needs: ['db'], dispose });
+  return { stack, events };
+}
+
+it('acquires only the needs and what they need, and returns what the callback returns', async () => {
+  const { stack, events } = stackProject();
+  const result = await stack.run({ needs: ['top'] }, async ({ use }) => {
+    expect(events).toEqual(['build dep', 'build top']);
+    const [db, top] = await use(['db', 'top']);
+    return { url: db.url, top: top.name };
+  });
+  expect(result).toEqual({ url: 'postgres://db', top: 'top' });
+  expect(events).toEqual(['build dep', 'build top', 'release top', 'release dep']);
+});
+
+it('acquires a binding outside the needs when use asks for it', async () => {
+  const { stack, events } = stackProject();
+  await stack.run({ needs: ['db'] }, async ({ use }) => {
+    expect(events).toEqual([]);
+    expect((await use('other')).name).toBe('other');
+  });
+  expect(events).toEqual(['build other', 'release other']);
+});
+
+it('releases when the callback throws and rethrows its error', async () => {
+  const { stack, events } = stackProject();
+  await expect(
+    stack.run({ needs: ['dep'] }, async () => {
+      throw new Error('boom');
+    }),
+  ).rejects.toThrow('boom');
+  expect(events).toEqual(['build dep', 'release dep']);
+});
+
+it('releases and rejects with the reason when the signal aborts', async () => {
+  const { stack, events } = stackProject();
+  const controller = new AbortController();
+  let running: Promise<unknown> | undefined;
+  await new Promise<void>((started) => {
+    running = stack.run({ needs: ['dep'], signal: controller.signal }, () => {
+      started();
+      return new Promise(() => {});
+    });
+  });
+  controller.abort(new Error('stop it'));
+  await expect(running).rejects.toThrow('stop it');
+  expect(events).toEqual(['build dep', 'release dep']);
+});
+
+it('does not acquire anything when the signal is already aborted', async () => {
+  const { stack, events } = stackProject();
+  await expect(
+    stack.run({ needs: ['dep'], signal: AbortSignal.abort(new Error('early')) }, () => 1),
+  ).rejects.toThrow('early');
+  expect(events).toEqual([]);
+});
+
+it('keeps an up stack alive until it is disposed', async () => {
+  const { stack, events } = stackProject();
+  {
+    await using lab = await stack.up({ needs: ['dep'] });
+    expect((await lab.use('dep')).name).toBe('dep');
+    expect(events).toEqual(['build dep']);
+  }
+  expect(events).toEqual(['build dep', 'release dep']);
+});
+
+it('stops an up stack once, however many times stop is called', async () => {
+  const { stack, events } = stackProject();
+  const lab = await stack.up({ needs: ['dep'] });
+  await Promise.all([lab.stop(), lab.stop()]);
+  await lab.stop();
+  await lab[Symbol.asyncDispose]();
+  expect(events).toEqual(['build dep', 'release dep']);
+  await expect(lab.use('dep')).rejects.toThrow('after its test has finished');
+});
+
+it('rejects an up stack that failed to open, with nothing left acquired', async () => {
+  const { stack, events } = stackProject();
+  const failing = stack.value(
+    'bad',
+    () => {
+      throw new Error('cannot build');
+    },
+    { scope: 'test', needs: ['dep'] },
+  );
+  await expect(failing.up({ needs: ['bad'] })).rejects.toThrow('cannot build');
+  expect(events).toEqual(['build dep', 'release dep']);
+});
+
+const noop = (): void => undefined;
+
+/** A `slow` value that stays unbuilt until `release()`, to interrupt a stack while it is still opening. */
+function slowStack() {
+  const { stack, events } = stackProject();
+  let release: () => void = noop;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const slow = stack.value(
+    'slow',
+    async () => {
+      events.push('building slow');
+      await gate;
+      return { name: 'slow' };
+    },
+    { scope: 'test', needs: ['dep'], dispose: () => void events.push('release slow') },
+  );
+  return { slow, events, release };
+}
+
+it('tears down an up stack aborted while it is still acquiring, and rejects with the reason', async () => {
+  const { slow, events, release } = slowStack();
+  const controller = new AbortController();
+  const opening = slow.up({ needs: ['slow'], signal: controller.signal });
+  const outcome = expect(opening).rejects.toThrow('too slow');
+  controller.abort(new Error('too slow'));
+  release();
+  await outcome;
+  expect(events).toEqual(['build dep', 'building slow', 'release slow', 'release dep']);
+});
+
+it('raises a signal that arrives while up is acquiring only after the teardown', async () => {
+  const { slow, events, release } = slowStack();
+  const raised: unknown[] = [];
+  const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+    raised.push([pid === process.pid, signal, [...events]]);
+    return true;
+  });
+  try {
+    const opening = slow.up({ needs: ['slow'] });
+    const outcome = expect(opening).rejects.toThrow('Interrupted by SIGTERM');
+    process.emit('SIGTERM');
+    release();
+    await outcome;
+  } finally {
+    kill.mockRestore();
+  }
+  expect(raised).toEqual([
+    [true, 'SIGTERM', ['build dep', 'building slow', 'release slow', 'release dep']],
+  ]);
+});
+
+it('stops an open up stack on a signal and then raises it', async () => {
+  const { stack, events } = stackProject();
+  const raised: unknown[] = [];
+  const kill = vi.spyOn(process, 'kill').mockImplementation((_, signal) => {
+    raised.push([signal, [...events]]);
+    return true;
+  });
+  try {
+    const lab = await stack.up({ needs: ['dep'] });
+    process.emit('SIGTERM');
+    await vi.waitFor(() => expect(raised).toHaveLength(1));
+    await lab.stop();
+  } finally {
+    kill.mockRestore();
+  }
+  expect(raised).toEqual([['SIGTERM', ['build dep', 'release dep']]]);
 });

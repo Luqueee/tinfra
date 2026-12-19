@@ -124,7 +124,7 @@ function inspectEdge(
 ): void {
   const file = source.fileName;
   const { root, registry, options, diagnostics, workspaceEntries } = context;
-  if (specifier.startsWith('node:')) return;
+  if (specifier.startsWith('node:') || specifier.startsWith('bun:')) return;
   const registeredEntry = workspaceEntries.get(specifier);
   const resolved = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule;
   const targetName = registeredEntry

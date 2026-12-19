@@ -388,4 +388,23 @@ describe('isolation that cannot work', () => {
     await expect(lq.session(['seed'])).rejects.toMatchObject({ code: 'scope_violation' });
     expect(log).toEqual([]);
   });
+
+  it('gives run and up one environment: the client and the service that depends on it use the same copy', async () => {
+    const log: string[] = [];
+    const lq = tinfra
+      .bind('db', database(log), { isolate: 'test' })
+      .bind('api', ({ db }) => dependent(log, ref(db, 'url')));
+    const seen = await lq.run({ needs: ['api', 'db'] }, async ({ use }) => {
+      const [api, db] = await use(['api', 'db']);
+      const [again] = await use(['db']);
+      return { api: api.url, db: db.url, again: again.url };
+    });
+    expect(seen).toEqual({ api: 'db/copy1/api', db: 'db/copy1', again: 'db/copy1' });
+    expect(log.filter((line) => line.startsWith('fork'))).toEqual(['fork test 1 from true']);
+
+    await using stack = await lq.up({ needs: ['api'] });
+    const [api] = await stack.use(['api']);
+    const db = await stack.use('db');
+    expect(api.url).toBe(`${db.url}/api`);
+  });
 });

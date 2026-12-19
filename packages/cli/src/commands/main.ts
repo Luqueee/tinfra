@@ -8,7 +8,7 @@ import { cleanProjects, doctorProjects, introspectProject } from './maintenance'
 import { testProjects } from './test';
 import { logsOf, usage, valueFlag, wantsHelp } from './options';
 
-const runners = ['vitest', 'node:test'] as const;
+const runners = ['vitest', 'node:test', 'bun'] as const;
 const runnerFlag = '--runner=';
 const onlyFlag = '--only=';
 

@@ -124,3 +124,20 @@ scopedClient.value('testHelper', ({ site }) => site.client.open(), {
   scope: 'test',
   needs: ['site'],
 });
+
+const ran = await lq.run({ needs: ['api'] }, async ({ use }) => {
+  const [api, length] = await use(['api', 'length']);
+  expectTypeOf(api).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
+  expectTypeOf(length).toEqualTypeOf<number>();
+  expectTypeOf(await use('api')).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
+  return 1;
+});
+expectTypeOf(ran).toEqualTypeOf<number>();
+
+await using lab = await lq.up({ needs: ['api'] });
+expectTypeOf(await lab.use('length')).toEqualTypeOf<number>();
+expectTypeOf(await lab.stop()).toEqualTypeOf<void>();
+// @ts-expect-error not a binding
+await lab.use('missing');
+// @ts-expect-error needs must name bindings
+await lq.up({ needs: ['missing'] });

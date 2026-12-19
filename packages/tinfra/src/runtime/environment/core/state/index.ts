@@ -7,3 +7,4 @@ export { rank } from './entries';
 export type { Entry, ResourceEntry, State, ValueEntry } from './entries';
 export { include } from './include';
 export { inheritOutput, keepClient, sessionState, withoutIsolation } from './settings';
+export { override } from './override';

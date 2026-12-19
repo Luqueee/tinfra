@@ -58,7 +58,7 @@ The environment SHALL build values in their declared scope and dispose them at t
 
 ### Requirement: Integrate test runners
 
-The environment SHALL support runner integrations for Vitest and node:test, with session outputs passed from `tinfra test` to test processes.
+The environment SHALL support runner integrations for Vitest, node:test and Bun, with session outputs passed from `tinfra test` to test processes.
 
 #### Scenario: Run an example directly with Vitest
 
