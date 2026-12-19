@@ -1,0 +1,52 @@
+name: Preview packages
+
+# Publishes the packages of every pull request from this repository, and of every commit on main, to pkg.pr.new, so a
+# consumer can install them by URL before a release (pkg.pr.new/tinfra@<sha>). Nothing goes to npm. Needs the pkg.pr.new
+# GitHub App installed on the repository.
+on:
+  pull_request:
+    paths:
+      - 'packages/**'
+      - 'tooling/distribution/**'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/preview.yml'
+  push:
+    branches: [main]
+    paths: ['packages/**', 'tooling/distribution/**', 'package.json', 'bun.lock']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: preview
+    # Pull requests from forks run untrusted code; only branches of this repository are previewed.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.6.0'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.2'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: packages/tinfra/analyzer/go.sum
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Publish the previews
+        # `bun pm pack` resolves `workspace:*`; pkg.pr.new points the packages of this run at each other.
+        run: >-
+          ./node_modules/.bin/pkg-pr-new publish --bun --comment=update
+          ./packages/tinfra ./packages/cli ./packages/kit ./packages/workspaces

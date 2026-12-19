@@ -255,6 +255,14 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: npm install --global --ignore-scripts pnpm@10.17.1
       - run: bun run test:distribution "$RUNNER_TEMP/packed"
+      - name: Lint the packed packages (publint, Are the types wrong?)
+        shell: bash
+        run: |
+          # ESM-only packages for Node 24: CommonJS `require` and the node10 resolution are not supported, so `esm-only`.
+          for archive in "$RUNNER_TEMP"/packed/*.tgz; do
+            ./node_modules/.bin/publint "$archive"
+            ./node_modules/.bin/attw "$archive" --profile esm-only --format ascii
+          done
       - name: Test packed proxy consumers
         run: bun tests/distribution/proxy-smoke.mjs "$RUNNER_TEMP/packed"
       - name: Test packed multiprotocol consumers
