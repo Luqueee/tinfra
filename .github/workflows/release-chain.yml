@@ -1,15 +1,15 @@
 name: Release chain
 
 # Dispatches the steps a maintainer used to start by hand once a release pull request (`bun run version-packages`) is merged:
-# a new stable version on main builds its artifacts with Release alpha, and a successful stable build asks for its
+# a new stable version on main builds its artifacts with Release alpha and, once that build succeeds, asks for its
 # publication. Publish reviewed artifacts still verifies the run and waits for the npm-publish approval.
+#
+# The chain waits for the build itself instead of listening for `workflow_run`: a run dispatched with GITHUB_TOKEN
+# emits no `workflow_run` event, so a listener never fired. Dispatching with GITHUB_TOKEN does start a run.
 on:
   push:
     branches: [main]
     paths: ['packages/tinfra/package.json']
-  workflow_run:
-    workflows: ['Release alpha']
-    types: [completed]
 
 permissions:
   contents: read
@@ -20,65 +20,64 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: build stable release
-    if: github.event_name == 'push'
+  release:
+    name: build and request publication
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Dispatch Release alpha on the stable channel for a new version
+      - name: Check for a new stable version
+        id: version
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(jq -r .version packages/tinfra/package.json)
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "$version is not a stable version; nothing to release"
-            exit 0
-          fi
-          if npm view "tinfra@$version" version >/dev/null 2>&1; then
+          elif npm view "tinfra@$version" version >/dev/null 2>&1; then
             echo "tinfra@$version is already published; nothing to release"
-            exit 0
+          else
+            echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
-          gh workflow run release-alpha.yml --repo "$GITHUB_REPOSITORY" --ref main -f channel=stable
-          echo "Dispatched Release alpha (stable) for $version"
-
-  publish:
-    name: request publication
-    if: >-
-      github.event_name == 'workflow_run' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'workflow_dispatch' &&
-      github.event.workflow_run.head_branch == 'main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Dispatch Publish reviewed artifacts for a stable build
+      - name: Build it with Release alpha on the stable channel
+        id: build
+        if: steps.version.outputs.version != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run release-alpha.yml --repo "$GITHUB_REPOSITORY" --ref main -f channel=stable
+          # The dispatch does not return the run; find the one it started for this commit.
+          for _ in $(seq 1 24); do
+            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release-alpha.yml --branch main \
+              --event workflow_dispatch --commit "$GITHUB_SHA" --created ">=$since" --limit 1 \
+              --json databaseId --jq '.[0].databaseId // empty')
+            [[ -n "$run_id" ]] && break
+            sleep 5
+          done
+          if [[ -z "$run_id" ]]; then
+            echo "::error::the dispatched Release alpha run did not appear"
+            exit 1
+          fi
+          echo "Release alpha run $run_id"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 30 > /dev/null
+      - name: Dispatch Publish reviewed artifacts
+        if: steps.version.outputs.version != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.build.outputs.run_id }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
             -q '.artifacts[] | select(.name | startswith("tinfra-")) | .name')
-          if [[ $(printf '%s\n' "$names" | grep -c .) != 1 ]]; then
-            echo "::error::expected one tinfra-<version> artifact in run $RUN_ID, found: ${names:-none}"
+          if [[ "$names" != "tinfra-$VERSION" ]]; then
+            echo "::error::expected the tinfra-$VERSION artifact in run $RUN_ID, found: ${names:-none}"
             exit 1
           fi
-          version=${names#tinfra-}
-          # Alpha builds stay manual: only a stable version is published with the latest tag.
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "$version is not a stable version; publish it by hand if wanted"
-            exit 0
-          fi
-          if npm view "tinfra@$version" version >/dev/null 2>&1; then
-            echo "tinfra@$version is already published"
-            exit 0
-          fi
           gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main \
-            -f run_id="$RUN_ID" -f source_sha="$SOURCE_SHA" -f version="$version" -f dist_tag=latest
-          echo "Publication of tinfra@$version (latest) is waiting for the npm-publish approval"
+            -f run_id="$RUN_ID" -f source_sha="$GITHUB_SHA" -f version="$VERSION" -f dist_tag=latest
+          echo "Publication of tinfra@$VERSION (latest) is waiting for the npm-publish approval"
