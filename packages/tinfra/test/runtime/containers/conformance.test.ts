@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:net';
+import { createServer, type Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -57,11 +57,22 @@ function publishedPorts(spec: ContainerSpec, pinned: number | undefined, port: n
   return spec.network === 'host' ? {} : { 8080: pinned ?? port };
 }
 
-/** On the host network the container listens on a port of the host itself. */
-async function listenOnHost(spec: ContainerSpec, ignored: Ignores, listeners: Set<Server>) {
-  const port = /-p (\d+)/.exec(spec.command?.join(' ') ?? '')?.[1];
-  if (spec.network !== 'host' || !port || !honours(ignored, 'network')) return;
-  const listener = createServer((socket) => socket.end());
+/**
+ * On the host network the container serves its token on a port of the host itself. A `stranger`
+ * is another process that took the same port and answers something else.
+ */
+async function listenOnHost(
+  spec: ContainerSpec,
+  ignored: Ignores,
+  listeners: Set<Server>,
+  stranger: boolean,
+) {
+  const command = spec.command?.join(' ') ?? '';
+  const port = /-p (\d+)/.exec(command)?.[1];
+  const token = /echo (\S+) >/.exec(command)?.[1];
+  const onHost = spec.network === 'host' && honours(ignored, 'network');
+  if (!port || !token || !(onHost || stranger)) return;
+  const listener = createServer((_, response) => response.end(onHost ? `${token}\n` : 'other'));
   listeners.add(listener);
   await new Promise<void>((resolve) => listener.listen(Number(port), '127.0.0.1', resolve));
 }
@@ -73,6 +84,7 @@ function fake(
     leak?: boolean;
     ignorePinned?: boolean;
     ignored?: readonly Ignored[];
+    stranger?: boolean;
   } = {},
 ): ContainerRuntime {
   const containers = new Map<string, string>();
@@ -89,7 +101,7 @@ function fake(
         if (!options.leak) containers.delete(id);
         throw signal.reason;
       }
-      await listenOnHost(spec, ignored, listeners);
+      await listenOnHost(spec, ignored, listeners, options.stranger ?? false);
       return {
         id,
         host: '127.0.0.1',
@@ -143,7 +155,7 @@ function fake(
 
 describe('container conformance', () => {
   it('passes a conforming runtime and catches ignored labels', async () => {
-    const server = createServer((socket) => socket.end());
+    const server = createServer((_, response) => response.end());
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     try {
       const address = server.address();
@@ -170,6 +182,13 @@ describe('container conformance', () => {
     if (!check) throw new Error('Missing check');
     await expect(check.run()).rejects.toThrow('Expected pinned host port');
   });
+
+  it('is not fooled by another process answering on the port it picked', async () => {
+    const checks = runContainerConformance(fake(1, { ignored: ['network'], stranger: true }));
+    const check = checks.find(({ name }) => name === 'host network');
+    if (!check) throw new Error('Missing check');
+    await expect(check.run()).rejects.toThrow('not on the host network');
+  }, 30_000);
 
   it.each([
     ['binds', 'did not show the host file'],

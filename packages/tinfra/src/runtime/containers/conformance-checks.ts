@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { connect, createServer } from 'node:net';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -135,22 +135,22 @@ function freeHostPort(): Promise<number> {
   });
 }
 
-function connects(host: string, port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = connect({ host, port, timeout: 1000 });
-    const done = (answered: boolean) => {
-      socket.destroy();
-      resolve(answered);
-    };
-    socket.once('connect', () => done(true));
-    socket.once('error', () => done(false));
-    socket.once('timeout', () => done(false));
-  });
+/** Whether the server on `port` is the container's: it serves the token only that run wrote. */
+async function serves(host: string, port: number, token: string): Promise<boolean> {
+  try {
+    const response = await fetch(`http://${host}:${port}/token`, {
+      signal: AbortSignal.timeout(1000),
+    });
+    return (await response.text()).trim() === token;
+  } catch {
+    return false;
+  }
 }
 
-async function listensWithin(host: string, port: number, ms: number): Promise<boolean> {
+// Another process may take the free port between the probe and the container; only the token proves it.
+async function servesWithin(host: string, port: number, token: string, ms: number) {
   for (const deadline = Date.now() + ms; Date.now() < deadline; await sleep(100))
-    if (await connects(host, port)) return true;
+    if (await serves(host, port, token)) return true;
   return false;
 }
 
@@ -180,14 +180,19 @@ export function hostNetworkCheck(runtime: ContainerRuntime, image: string) {
     async run() {
       await rejectsPublishedPorts(runtime, image);
       const port = await freeHostPort();
+      const token = randomUUID();
       const spec = sleeping(image, {
         network: 'host',
-        command: ['httpd', '-f', '-p', String(port)],
+        command: [
+          'sh',
+          '-c',
+          `mkdir -p /tmp/tinfra-www && echo ${token} > /tmp/tinfra-www/token && exec httpd -f -p ${port} -h /tmp/tinfra-www`,
+        ],
       });
       await withRunning(runtime, spec, async (container) => {
         if (Object.keys(container.ports).length !== 0)
           throw new Error('The host network published ports');
-        if (!(await listensWithin(container.host, port, 10_000)))
+        if (!(await servesWithin(container.host, port, token, 10_000)))
           throw new Error(
             `Nothing answered on host port ${port}: the container was not on the host network`,
           );
