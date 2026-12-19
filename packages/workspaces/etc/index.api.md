@@ -5,6 +5,41 @@
 ## Exports
 
 ````text
+/** What a microVM needs to start one workspace: an OCI image, its command and its port. */
+export interface MicrosandboxWorkspace {
+    /** OCI image reference the microVM boots, such as `docker.io/library/busybox:1.36`. */
+    readonly image: string;
+    /** Port the service listens on inside the microVM; it is mapped to a free host loopback port. */
+    readonly port: number;
+    /** Command and arguments that replace the image's default command. */
+    readonly command?: readonly string[];
+    /** Environment variables of the microVM; they are stored with it, so they are not secret. */
+    readonly env?: Readonly<Record<string, string>>;
+    /** Virtual CPUs; the Microsandbox default when omitted. */
+    readonly cpus?: number;
+    /** Memory in MiB; the Microsandbox default when omitted. */
+    readonly memoryMiB?: number;
+}
+
+export interface MicrosandboxOptions {
+    /** Time in milliseconds to stop and remove a microVM; defaults to 30 000. */
+    readonly removalTimeoutMs?: number;
+}
+
+/**
+ * Runs workspaces as Microsandbox microVMs on this machine. The microVM boots an existing OCI
+ * image and maps its port to a free host loopback port, so the endpoint is a plain loopback URL
+ * and nothing is exposed on the network. There is no fallback to Docker or a local process.
+ *
+ * Install `microsandbox` 0.8.7 next to Tinfra; it is loaded only when a workspace starts. The
+ * host needs hardware virtualization (`/dev/kvm` on Linux). Every microVM is named with the
+ * `tinfra-` prefix, so any a crash leaves behind can be found.
+ *
+ * @param options - Removal timeout.
+ * @returns A runtime for {@link workspaces}.
+ */
+export declare function microsandbox(options?: MicrosandboxOptions): WorkspaceRuntime<MicrosandboxWorkspace>;
+
 /** What Nestlet needs to start one workspace: image, command, guest port and environment. */
 export interface NestletWorkspace {
     /** Image of the host's `images` configuration the machine boots. */

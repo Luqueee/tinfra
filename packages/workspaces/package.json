@@ -28,12 +28,17 @@
     "tinfra": "workspace:*"
   },
   "devDependencies": {
+    "microsandbox": "0.8.7",
     "nestlet": "0.3.0"
   },
   "peerDependencies": {
+    "microsandbox": "0.8.7",
     "nestlet": "0.3.0"
   },
   "peerDependenciesMeta": {
+    "microsandbox": {
+      "optional": true
+    },
     "nestlet": {
       "optional": true
     }

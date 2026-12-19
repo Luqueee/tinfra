@@ -72,6 +72,15 @@ function verifyCompanions(
     ],
     { cwd: isolated, stdio: 'inherit' },
   );
+  exec(
+    'node',
+    [
+      '--input-type=module',
+      '-e',
+      "import { microsandbox } from '@tinfra/workspaces'; await microsandbox().connect().then(() => { throw new Error('connected without the SDK'); }, (error) => { if (!String(error?.message).includes('Missing optional dependency \"microsandbox\"')) throw error; });",
+    ],
+    { cwd: isolated, stdio: 'inherit' },
+  );
 }
 
 export async function verifyColdConsumers(

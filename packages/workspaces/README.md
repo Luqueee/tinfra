@@ -32,4 +32,19 @@ export default tinfra.bind(
 
 A workspace is `{ image, command?, port, env? }`. Environment values travel as arguments, so they are visible on the host and must not be secrets. Containers carry the label `tinfra.workspace=ssh-docker`; if Tinfra is killed, `docker ps -a --filter label=tinfra.workspace=ssh-docker` on the host finds any left behind.
 
+`microsandbox(options?)` runs the service in a [Microsandbox](https://github.com/superradcompany/microsandbox) microVM on this machine, booted from an existing OCI image, with the guest port mapped to a free host loopback port. Install `microsandbox` 0.8.7 next to Tinfra (an optional peer, loaded only when a workspace starts); the host needs hardware virtualization (`/dev/kvm` on Linux). There is no fallback to Docker or a local process.
+
+```ts
+const local = workspaces(microsandbox());
+export default tinfra.bind(
+  'api',
+  local(
+    { image: 'ghcr.io/acme/api:1', port: 8080, env: { MODE: 'test' } },
+    { readyPath: '/health' },
+  ),
+);
+```
+
+A workspace is `{ image, port, command?, env?, cpus?, memoryMiB? }`. Environment values are stored with the microVM and must not be secrets. Every microVM is named `tinfra-<uuid>`; if Tinfra is killed, `msb ls` (or `Sandbox.list()`) shows any left behind. `failed` rejects when the microVM or its service exits while the workspace is held.
+
 To run elsewhere, implement `WorkspaceRuntime` (`connect()` returns a connection that acquires `WorkspaceInstance`s) and pass it to `workspaces()`. Check it with `runWorkspaceRuntimeConformance(runtime, { spec })`, which returns checks to register with your test framework. `ready()` returns `{ url }`: an `https:` origin for any host, or an `http:` origin for `127.0.0.1` or `[::1]`, with no path, query or credentials. `failed` is optional for runtimes that cannot report a later failure. A workspace gets no inputs from other resources, so a remote one cannot reach a database that Tinfra started locally.

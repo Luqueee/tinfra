@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   NestletCapabilityError,
+  microsandbox,
   nestlet,
   runWorkspaceRuntimeConformance,
   sshDocker,
@@ -74,6 +75,7 @@ assert.equal(runWorkspaceRuntimeConformance(workspaceRuntime, { spec: 'spec' }).
 assert.equal(nestlet({ socketPath: '/run/nestlet.sock' }).kind, 'nestlet');
 assert.equal(new NestletCapabilityError('nat').capability, 'nat');
 assert.equal(sshDocker('lab').kind, 'ssh-docker');
+assert.equal(microsandbox().kind, 'microsandbox');
 assert.throws(() => sshDocker('-oProxyCommand=x'), /Invalid SSH host/);
 
 // The client lists keys, reads lifetimes and selects logical databases through any driver.

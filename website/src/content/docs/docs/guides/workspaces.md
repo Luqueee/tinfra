@@ -68,6 +68,22 @@ export default tinfra.bind(
 
 The workspace spec accepts `image`, `port`, optional `command` and `env`; `sshDocker(host, { ssh: '/path/to/ssh' })` selects another SSH executable. The remote container publishes to remote loopback and an SSH tunnel forwards it to a free local loopback port. Environment values travel as command arguments and are visible on the host: **do not put secrets in them**.
 
+## Local microVMs
+
+`microsandbox()` runs the service in a Microsandbox microVM on this machine. Install `microsandbox` 0.8.7 alongside `tinfra` and use a host with hardware virtualization (`/dev/kvm` on Linux); there is no fallback to Docker or a local process.
+
+```ts
+import { microsandbox, workspaces } from '@tinfra/workspaces';
+
+const local = workspaces(microsandbox());
+export default tinfra.bind(
+  'api',
+  local({ image: 'ghcr.io/acme/api:1', port: 8080 }, { readyPath: '/health' }),
+);
+```
+
+The spec accepts `image`, `port`, optional `command`, `env`, `cpus` and `memoryMiB`. The guest port is mapped to a free host loopback port and the URL is `http://127.0.0.1:<port>`. Each microVM is named `tinfra-<uuid>`, so leftovers after a crash show in `msb ls`.
+
 ## Use and troubleshoot
 
 ```ts
