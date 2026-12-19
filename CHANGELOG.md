@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+### Minor Changes
+
+- `tinfra test --runner=bun:test` runs the test files with `bun test --isolate`, and `t.test(bunTest)` from the new `tinfra/bun-test` subpath declares them. It supports `needs`, inferred needs, `use` and Bun's own test options (`timeout`, `retry`, `repeats`). It fails before starting anything when `bun` is not on the `PATH`.
+- `t.run({ needs }, async ({ use }) => …)` acquires `needs` and what they need, runs the callback and always releases everything afterwards (success, throw, abort, SIGINT or SIGTERM), returning the callback's value. `t.up({ needs })` keeps the stack alive for interactive sessions and returns `{ use, stop }` with an idempotent `stop()` and `await using` support. Both use the same typed `use` as tests without `needs`, so scripts such as benchmarks need no test runner.
+
+### Patch Changes
+
+- The `host network` check of `runContainerConformance` now requires the container to serve a token written for that run. Another process that happened to take the same free port can no longer make a runtime that ignores `network: 'host'` pass the check.
+
 ## 0.3.0
 
 ### Minor Changes

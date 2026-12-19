@@ -1,6 +1,6 @@
 {
   "name": "@tinfra/kit",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Structured setup and probe workflows for Tinfra projects.",
   "homepage": "https://tinfra.luqueee.dev",
   "bugs": {
