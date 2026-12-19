@@ -26,7 +26,7 @@ export interface CommandOptions {
   readonly type?: string;
   readonly output?: string;
   readonly generate?: boolean;
-  readonly runner?: 'vitest' | 'node:test';
+  readonly runner?: 'vitest' | 'node:test' | 'bun:test';
   readonly files?: readonly string[];
   readonly only?: readonly string[];
   readonly signal?: AbortSignal;

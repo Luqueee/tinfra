@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import type {
   Bindings,
   Tinfra,
@@ -9,7 +8,9 @@ import type {
 import { checkSources, context, generateSources } from '../generation';
 import type { CommandOptions } from '../config/options';
 import { keepLogs, withLogs, type KeepSettings } from './logs';
-import { planNodeTests, planVitest, runVitest, withCleanup } from './test-plan';
+import { withCleanup } from './cleanup';
+import type { LaunchOptions } from './launchers/model';
+import { launcherFor } from './launchers/registry';
 
 /** Releases the resources, after keeping their logs when asked to. */
 function closeHost(
@@ -24,51 +25,6 @@ function closeHost(
     },
     () => host.close({ failed }),
   );
-}
-
-/** Runs `node --test` in `cwd`; each file reads the outputs of the resources from `TINFRA_OUTPUTS`. */
-export function runNodeTest(
-  cwd: string,
-  files: readonly string[],
-  options: {
-    readonly outputs: unknown;
-    readonly signal: AbortSignal;
-    readonly outputRoot: string;
-    readonly preload?: string;
-    readonly onOutput?: CommandOptions['onOutput'];
-  },
-): Promise<void> {
-  const { outputs, signal, preload, outputRoot, onOutput } = options;
-  return new Promise((done, fail) => {
-    const child = spawn(
-      process.execPath,
-      [...(preload ? ['--import', preload] : []), '--test', ...files],
-      {
-        cwd,
-        signal,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        env: {
-          ...process.env,
-          TINFRA_OUTPUTS: JSON.stringify(outputs),
-          TINFRA_OUTPUT_ROOT: outputRoot,
-          TINFRA_OUTPUT_PROJECT: cwd,
-        },
-      },
-    );
-    child.stdout.on('data', (chunk: Buffer) => onOutput?.('stdout', chunk.toString()));
-    child.stderr.on('data', (chunk: Buffer) => onOutput?.('stderr', chunk.toString()));
-    let error: Error | undefined;
-    child.once('error', (cause) => {
-      error = cause;
-    });
-    child.once('close', (code) =>
-      error
-        ? fail(error)
-        : code === 0
-          ? done()
-          : fail(new Error(`node --test failed with exit code ${code}`)),
-    );
-  });
 }
 
 async function acquireHost(
@@ -96,8 +52,13 @@ async function inferred(
   options: Parameters<typeof runTinfra>[1],
 ): Promise<void> {
   const { cwd, files, only, runner, signal, outputRoot } = options;
-  const plan =
-    runner === 'node:test' ? await planNodeTests(cwd, files) : await planVitest(cwd, files);
+  const plan = await launcherFor(runner).plan(cwd, files);
+  const launch = (outputs: SessionOutputs): LaunchOptions => ({
+    outputs,
+    outputRoot,
+    signal,
+    ...(options.onOutput ? { onOutput: options.onOutput } : {}),
+  });
   await withCleanup(
     async () => {
       options.onStart?.();
@@ -105,15 +66,7 @@ async function inferred(
       await withCleanup(
         async () => {
           options.onReady?.(host.outputs);
-          if ('preload' in plan)
-            await runNodeTest(cwd, plan.files, {
-              outputs: host.outputs,
-              signal,
-              outputRoot,
-              preload: plan.preload,
-              ...(options.onOutput ? { onOutput: options.onOutput } : {}),
-            });
-          else await plan.run(host.outputs, outputRoot, signal, options.onOutput);
+          await plan.run(launch(host.outputs));
         },
         async (failed) => {
           await withCleanup(
@@ -124,7 +77,7 @@ async function inferred(
       );
     },
     async () => {
-      if ('preload' in plan) await plan.close();
+      await plan.close();
     },
   );
 }
@@ -150,20 +103,15 @@ export async function runTinfra(
     readonly logs?: KeepSettings;
   },
 ): Promise<void> {
+  const launcher = launcherFor(options.runner);
+  launcher.require?.();
   if (tinfra.testing().inferNeeds) return inferred(tinfra, options);
   options.onStart?.();
   const host = await acquireHost(tinfra, options.only, options.signal, options.onProgress);
   await withCleanup(
     async () => {
       options.onReady?.(host.outputs);
-      if (options.runner === 'node:test')
-        return await runNodeTest(options.cwd, options.files, {
-          outputs: host.outputs,
-          signal: options.signal,
-          outputRoot: options.outputRoot,
-          ...(options.onOutput ? { onOutput: options.onOutput } : {}),
-        });
-      await runVitest(options.cwd, options.files, {
+      await launcher.run(options.cwd, options.files, {
         outputs: host.outputs,
         outputRoot: options.outputRoot,
         signal: options.signal,

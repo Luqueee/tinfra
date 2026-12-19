@@ -1,10 +1,10 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
 const id = (html: string) => html.match(/data-testid="render-id">([^<]+)<\/p>/)?.[1];
 
-lq.test(vitest)(
+t.test(vitest)(
   'reuses an observed model for hydrated SSR',
   { needs: ['site'] },
   async ({ site }) => {

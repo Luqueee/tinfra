@@ -170,7 +170,7 @@ export type NoBindings = { readonly [none]: never };
 /**
  * One open level of a run. Closing it releases what it opened, in reverse order.
  *
- * @remarks `AsyncDisposable`: `await using scope = await lq.session([...])` closes it for you.
+ * @remarks `AsyncDisposable`: `await using scope = await t.session([...])` closes it for you.
  */
 export interface Scope<
   B extends Bindings,

@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 
 test(
   'the same client works on Redis, Valkey and Dragonfly',

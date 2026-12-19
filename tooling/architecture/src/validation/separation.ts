@@ -1,6 +1,7 @@
-import { createHash } from 'node:crypto';
-import { constants, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
 import path from 'node:path';
+import { isRegularFile, listDirectory, realPath } from './registry/files';
 import type { Diagnostic, Registry } from './registry/model';
 
 const skipped = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.turbo']);
@@ -32,21 +33,27 @@ function isApprovedTestLocation(file: string, registry: Registry): boolean {
     roots.some((base) => file.startsWith(`${base}/test/`))
   );
 }
-function regularBytes(root: string, file: string): Buffer {
+// Exception to Bun-only I/O: Bun.file cannot open with O_NOFOLLOW, which rejects a symlink swapped in after the checks.
+async function readRegular(root: string, file: string): Promise<Uint8Array> {
   const absolute = path.resolve(root, file);
   if (
     !absolute.startsWith(`${root}${path.sep}`) ||
-    realpathSync(absolute) !== absolute ||
-    !lstatSync(absolute).isFile()
+    (await realPath(absolute)) !== absolute ||
+    !(await isRegularFile(absolute))
   )
     throw new Error('Unsafe artifact path');
-  return readFileSync(absolute, { flag: constants.O_RDONLY | constants.O_NOFOLLOW });
+  const handle = await open(absolute, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
 }
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-function sha256(bytes: Buffer): string {
-  return createHash('sha256').update(bytes).digest('hex');
+function sha256(bytes: Uint8Array | string): string {
+  return new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 }
 function webManifest(value: unknown): value is {
   files: Record<string, unknown>;
@@ -84,30 +91,35 @@ function sourceRecord(source: unknown): source is { id: string; sha256: string }
     /^[a-f0-9]{64}$/.test(source.sha256)
   );
 }
-function validAutomaticSource(root: string, directory: string, expected: string): boolean {
+async function validAutomaticSource(
+  root: string,
+  directory: string,
+  expected: string,
+): Promise<boolean> {
   const discovery: unknown = JSON.parse(
-    regularBytes(root, `${directory}/discovery.json`).toString('utf8'),
+    new TextDecoder().decode(await readRegular(root, `${directory}/discovery.json`)),
   );
   return (
     object(discovery) &&
     'contract' in discovery &&
-    sha256(Buffer.from(JSON.stringify(discovery.contract))) === expected
+    sha256(JSON.stringify(discovery.contract)) === expected
   );
 }
-function validSource(
+async function validSource(
   root: string,
   project: string,
   directory: string,
   manifest: { files: Record<string, unknown>; sources: unknown[] },
-): boolean {
+): Promise<boolean> {
   const source = manifest.sources[0];
   if (!sourceRecord(source)) return false;
   if (source.id === 'tinfra:automatic-web-discovery')
     return (
-      'discovery.json' in manifest.files && validAutomaticSource(root, directory, source.sha256)
+      'discovery.json' in manifest.files &&
+      (await validAutomaticSource(root, directory, source.sha256))
     );
   if ('discovery.json' in manifest.files || !portableSourceId(source.id)) return false;
-  return sha256(regularBytes(root, path.join(project, source.id))) === source.sha256;
+  return sha256(await readRegular(root, path.join(project, source.id))) === source.sha256;
 }
 function webArtifactPath(parts: string[], marker: number): boolean {
   return (
@@ -119,7 +131,7 @@ function webArtifactPath(parts: string[], marker: number): boolean {
   );
 }
 // Manifest ownership and hashes detect drift, not forgery by a local author.
-function ownedWebArtifacts(root: string, file: string): boolean {
+async function ownedWebArtifacts(root: string, file: string): Promise<boolean> {
   const parts = file.split('/');
   const marker = parts.indexOf('.tinfra');
   if (!webArtifactPath(parts, marker)) return false;
@@ -127,55 +139,62 @@ function ownedWebArtifacts(root: string, file: string): boolean {
   const directory = parts.slice(0, marker + 2).join('/');
   try {
     const manifest: unknown = JSON.parse(
-      regularBytes(root, `${directory}/tinfra-manifest.json`).toString('utf8'),
+      new TextDecoder().decode(await readRegular(root, `${directory}/tinfra-manifest.json`)),
     );
-    if (!webManifest(manifest) || !validSource(root, project, directory, manifest)) return false;
-    return Object.entries(manifest.files).every(
-      ([name, hash]) =>
-        typeof hash === 'string' &&
-        /^[a-f0-9]{64}$/.test(hash) &&
-        sha256(regularBytes(root, `${directory}/${name}`)) === hash,
-    );
+    if (!webManifest(manifest) || !(await validSource(root, project, directory, manifest)))
+      return false;
+    for (const [name, hash] of Object.entries(manifest.files)) {
+      if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) return false;
+      if (sha256(await readRegular(root, `${directory}/${name}`)) !== hash) return false;
+    }
+    return true;
   } catch {
     return false;
   }
 }
-function scan(directory: string, root: string, result: string[], links: string[]): void {
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+async function scan(
+  directory: string,
+  root: string,
+  result: string[],
+  links: string[],
+): Promise<void> {
+  for (const entry of await listDirectory(directory)) {
     if (skipped.has(entry.name)) continue;
     const absolute = path.join(directory, entry.name);
-    if (entry.isSymbolicLink()) {
+    if (entry.isSymbolicLink) {
       links.push(path.relative(root, absolute).split(path.sep).join('/'));
       continue;
     }
-    if (entry.isDirectory()) {
-      scan(absolute, root, result, links);
+    if (entry.isDirectory) {
+      await scan(absolute, root, result, links);
       continue;
     }
-    if (entry.isFile() && sourceExtensions.has(path.extname(entry.name))) {
+    if (entry.isFile && sourceExtensions.has(path.extname(entry.name))) {
       const file = path.relative(root, absolute).split(path.sep).join('/');
       if (!astroDeclarations.includes(file)) result.push(file);
     }
   }
 }
-export function repositorySources(root: string): string[] {
+async function unownedFiles(root: string, files: string[]): Promise<string[]> {
+  const owned = await Promise.all(files.map((file) => ownedWebArtifacts(path.resolve(root), file)));
+  return files.filter((_, index) => !owned[index]);
+}
+export async function repositorySources(root: string): Promise<string[]> {
   const files: string[] = [];
-  scan(root, root, files, []);
-  return files
-    .filter((file) => !ownedWebArtifacts(path.resolve(root), file))
-    .map((file) => path.join(root, file));
+  await scan(root, root, files, []);
+  return (await unownedFiles(root, files)).map((file) => path.join(root, file));
 }
 function isAuthorizedSource(file: string, authorized: ReadonlySet<string>): boolean {
   return file.startsWith('website/src/') || authorized.has(file);
 }
-export function separationDiagnostics(
+export async function separationDiagnostics(
   root: string,
   authorizedSources: string[],
   registry: Registry,
-): Diagnostic[] {
+): Promise<Diagnostic[]> {
   const files: string[] = [];
   const links: string[] = [];
-  scan(root, root, files, links);
+  await scan(root, root, files, links);
   const diagnostics: Diagnostic[] = links.map((file) => ({
     ruleId: 'STRUCT-004',
     path: file,
@@ -184,7 +203,7 @@ export function separationDiagnostics(
   const authorized = new Set(
     authorizedSources.map((file) => path.relative(root, file).split(path.sep).join('/')),
   );
-  for (const file of files.filter((item) => !ownedWebArtifacts(path.resolve(root), item))) {
+  for (const file of await unownedFiles(root, files)) {
     if (isExample(file)) continue;
     const test = isTestFile(file);
     if (file.split('/').some((part) => part.startsWith('.')))

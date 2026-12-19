@@ -1,6 +1,6 @@
 # node-test
 
-A project like [object](../object), run with `node:test` instead of Vitest. The test bodies are the same; only the runner passed to `lq.test` changes, which is what makes the runner a port.
+A project like [object](../object), run with `node:test` instead of Vitest. The test bodies are the same; only the runner passed to `t.test` changes, which is what makes the runner a port.
 
 ```
 bun run example:node-test

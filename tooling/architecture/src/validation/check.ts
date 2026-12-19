@@ -1,7 +1,6 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import type { Diagnostic, ExceptionRecord } from './registry/model';
+import type { Diagnostic, ExceptionRecord, Policy } from './registry/model';
 import { resolveGraph } from './graph';
 import { cycleDiagnostics } from './dependencies/cycles';
 import { loadPolicies } from './registry/policy';
@@ -132,37 +131,44 @@ function syntaxDiagnostics(root: string, files: string[]): Diagnostic[] {
   }
   return diagnostics;
 }
-export function validateArchitecture(root = process.cwd()): Diagnostic[] {
-  const loaded = loadPolicies(root);
+async function fileDiagnostics(
+  root: string,
+  files: string[],
+  policy: Policy,
+): Promise<Diagnostic[]> {
+  return (await Promise.all(files.map((file) => sourceDiagnostics(file, root, policy)))).flat();
+}
+export async function validateArchitecture(root = process.cwd()): Promise<Diagnostic[]> {
+  const loaded = await loadPolicies(root);
   if (!loaded.policy || !loaded.registry || !loaded.exceptions || loaded.diagnostics.length)
     return loaded.diagnostics.toSorted(compare);
   const { policy, registry, exceptions } = loaded;
-  const inventory = inventorySources(root, registry, policy);
-  const graph = resolveGraph(root, inventory.files, registry);
+  const inventory = await inventorySources(root, registry, policy);
+  const graph = await resolveGraph(root, inventory.files, registry);
   const diagnostics = [
     ...inventory.diagnostics,
-    ...registryDiagnostics(root, registry),
-    ...profileDiagnostics(root, policy, registry),
+    ...(await registryDiagnostics(root, registry)),
+    ...(await profileDiagnostics(root, policy, registry)),
     ...moduleCycleDiagnostics(registry),
-    ...configPolicyDiagnostics(root, registry),
-    ...sourceEscapeDiagnostics(root),
-    ...testPolicyDiagnostics(root, registry, policy.tests),
+    ...(await configPolicyDiagnostics(root, registry)),
+    ...(await sourceEscapeDiagnostics(root)),
+    ...(await testPolicyDiagnostics(root, registry, policy.tests)),
     ...executionDiagnostics(root, inventory.files, registry),
     ...publicEffectDiagnostics(root, registry),
-    ...engineShapeDiagnostics(root),
-    ...driverShapeDiagnostics(root, registry),
+    ...(await engineShapeDiagnostics(root)),
+    ...(await driverShapeDiagnostics(root, registry)),
     ...graph.diagnostics,
     ...cycleDiagnostics(root, graph.edges),
-    ...separationDiagnostics(root, inventory.files, registry),
-    ...syntaxDiagnostics(root, repositorySources(root)),
+    ...(await separationDiagnostics(root, inventory.files, registry)),
+    ...syntaxDiagnostics(root, await repositorySources(root)),
     ...parseDiagnostics(root, inventory.files),
-    ...inventory.files.flatMap((file) => sourceDiagnostics(file, root, policy)),
+    ...(await fileDiagnostics(root, inventory.files, policy)),
   ];
   return applyExceptions(diagnostics, exceptions).toSorted(compare);
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const diagnostics = validateArchitecture();
-  if (process.argv.includes('--json')) console.log(JSON.stringify(diagnostics, null, 2));
+if (import.meta.main) {
+  const diagnostics = await validateArchitecture();
+  if (Bun.argv.includes('--json')) console.log(JSON.stringify(diagnostics, null, 2));
   else
     for (const diagnostic of diagnostics)
       console.error(

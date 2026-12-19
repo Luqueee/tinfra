@@ -1,29 +1,28 @@
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { docker, execute } from './docker';
 
-function copySources(source: string, dest: string): void {
-  mkdirSync(dest, { recursive: true });
-  for (const entry of readdirSync(source, { withFileTypes: true })) {
-    if (entry.isDirectory() && entry.name !== 'test' && entry.name !== 'testdata')
-      copySources(join(source, entry.name), join(dest, entry.name));
-    else if (entry.isFile() && entry.name.endsWith('.go') && !entry.name.endsWith('_test.go'))
-      copyFileSync(join(source, entry.name), join(dest, entry.name));
+/** Copies the non-test Go sources, skipping `test` and `testdata` directories. */
+async function copySources(source: string, dest: string): Promise<void> {
+  const files = new Bun.Glob('**/*.go').scan({ cwd: source, dot: true });
+  for await (const file of files) {
+    const directories = file.split('/').slice(0, -1);
+    if (file.endsWith('_test.go') || directories.some((d) => d === 'test' || d === 'testdata'))
+      continue;
+    await Bun.write(join(dest, file), Bun.file(join(source, file)));
   }
 }
 
 function goCache(): string {
-  const env = spawnSync('go', ['env', 'GOMODCACHE'], {
-    encoding: 'utf8',
+  const env = Bun.spawnSync(['go', 'env', 'GOMODCACHE'], {
     env: {
-      PATH: process.env.PATH ?? '/usr/bin:/bin',
-      HOME: process.env.HOME ?? '/tmp',
+      PATH: Bun.env.PATH ?? '/usr/bin:/bin',
+      HOME: Bun.env.HOME ?? '/tmp',
       GOTOOLCHAIN: 'local',
     },
   });
-  if (env.status !== 0 || !env.stdout.trim()) throw new Error('Go module cache is unavailable');
-  return env.stdout.trim();
+  const cache = env.stdout.toString().trim();
+  if (env.exitCode !== 0 || !cache) throw new Error('Go module cache is unavailable');
+  return cache;
 }
 
 function stageGoToolchain(destination: string): void {
@@ -49,20 +48,20 @@ function stageGoToolchain(destination: string): void {
 }
 
 /** Prepara el compilador fijado y únicamente módulos presentes en el lock del analizador. */
-export function stageGo(root: string, destination: string): void {
+export async function stageGo(root: string, destination: string): Promise<void> {
   const cache = goCache();
   stageGoToolchain(destination);
 
   const analyzer = join(root, 'packages/tinfra/analyzer');
   const target = join(destination, 'analyzer');
-  mkdirSync(target, { recursive: true });
-  for (const file of ['go.mod', 'go.sum']) copyFileSync(join(analyzer, file), join(target, file));
-  for (const dir of ['cmd', 'internal']) copySources(join(analyzer, dir), join(target, dir));
+  for (const file of ['go.mod', 'go.sum'])
+    await Bun.write(join(target, file), Bun.file(join(analyzer, file)));
+  for (const dir of ['cmd', 'internal']) await copySources(join(analyzer, dir), join(target, dir));
 
-  stageGoProxy(cache, destination, [join(analyzer, 'go.sum')]);
+  await stageGoProxy(cache, destination, [join(analyzer, 'go.sum')]);
 }
 
-function stageEntry(cache: string, destination: string, line: string): void {
+async function stageEntry(cache: string, destination: string, line: string): Promise<void> {
   const match = /^(\S+) (v[^\s/]+)(\/go\.mod)? h1:[A-Za-z0-9+/=]+$/.exec(line);
   if (!match) throw new Error('Invalid Go checksum lock');
   const [, module, version, mod] = match;
@@ -77,34 +76,38 @@ function stageEntry(cache: string, destination: string, line: string): void {
   const prefix = join(escaped, '@v', version);
   for (const extension of mod ? ['mod'] : ['zip', 'info']) {
     const source = join(cache, 'cache/download', `${prefix}.${extension}`);
-    if (!existsSync(source)) continue;
-    const dest = join(destination, 'go-proxy', `${prefix}.${extension}`);
-    mkdirSync(dirname(dest), { recursive: true });
-    copyFileSync(source, dest);
+    const file = Bun.file(source);
+    if (!(await file.exists())) continue;
+    await Bun.write(join(destination, 'go-proxy', `${prefix}.${extension}`), file);
   }
 }
 
 /** Copia solo entradas del proxy cubiertas por los archivos go.sum. */
-export function stageGoProxy(cache: string, destination: string, sums: readonly string[]): void {
+export async function stageGoProxy(
+  cache: string,
+  destination: string,
+  sums: readonly string[],
+): Promise<void> {
   for (const sum of sums)
-    for (const line of readFileSync(sum, 'utf8').trim().split('\n'))
-      stageEntry(cache, destination, line);
+    for (const line of (await Bun.file(sum).text()).trim().split('\n'))
+      await stageEntry(cache, destination, line);
 }
-export function testGrpcHealth(
+
+export async function testGrpcHealth(
   container: string,
-  phase: (name: string) => void,
-  generate: () => void,
-): void {
-  phase('go-service-build');
+  phase: (name: string) => Promise<void>,
+  generate: () => Promise<void>,
+): Promise<void> {
+  await phase('go-service-build');
   execute(
     container,
     '/work/case/repo',
     ['go', 'build', '-mod=readonly', '-o', '/work/bin/external-service', '/work/case/health.go'],
     300_000,
   );
-  phase('descriptor');
+  await phase('descriptor');
   execute(container, '/work/case', ['/work/bin/external-service', 'descriptor']);
-  generate();
+  await generate();
   execute(container, '/work/case', ['mkdir', '-p', 'node_modules']);
   execute(container, '/work/case', [
     'ln',
@@ -112,13 +115,13 @@ export function testGrpcHealth(
     '/work/packages/tinfra/node_modules/@bufbuild',
     'node_modules/@bufbuild',
   ]);
-  phase('typecheck');
+  await phase('typecheck');
   execute(container, '/work/case', [
     'bun',
     '/work/node_modules/typescript/bin/tsc',
     '--project',
     'tsconfig.json',
   ]);
-  phase('test');
+  await phase('test');
   execute(container, '/work/case', ['bun', 'external-grpc-health.test.ts'], 120_000);
 }

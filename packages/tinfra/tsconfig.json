@@ -6,5 +6,7 @@
     "outDir": "dist",
     "types": ["node"]
   },
+  // Only the `bun:test` declarations, not Bun's globals, which would change the types of `fetch`.
+  "files": ["node_modules/bun-types/test.d.ts"],
   "include": ["src/**/*.ts"]
 }

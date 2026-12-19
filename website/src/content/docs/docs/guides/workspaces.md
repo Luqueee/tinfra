@@ -73,9 +73,9 @@ The workspace spec accepts `image`, `port`, optional `command` and `env`; `sshDo
 ```ts
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('workspace is healthy', { needs: ['api'] }, async ({ api }) => {
   expect((await fetch(`${api.url}/health`)).ok).toBe(true);
 });

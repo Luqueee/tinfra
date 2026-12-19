@@ -75,14 +75,14 @@ export declare function sweep(options?: SweepOptions): Sweep;
  * go in the options of each test next to `needs`.
  *
  * @remarks Needs `isolate` (Vitest's default): each file evaluates the module that calls
- * `lq.test(vitest)` on its own, which gives it its own scopes. The first test of a file opens them,
+ * `t.test(vitest)` on its own, which gives it its own scopes. The first test of a file opens them,
  * so it also pays for building the `session` and `suite` values; give it a longer `timeout` if those are slow.
  * @example
  * ```ts
  * // test.ts
  * import { vitest } from 'tinfra/vitest';
- * import lq from '../../vitest/tinfra.config';
- * export const test = lq.test(vitest);
+ * import t from '../../vitest/tinfra.config';
+ * export const test = t.test(vitest);
  *
  * // users.test.ts
  * import { test } from '../../vitest/test';

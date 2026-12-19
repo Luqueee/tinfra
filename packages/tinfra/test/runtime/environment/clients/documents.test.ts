@@ -43,10 +43,10 @@ const schema = {
 
 it('hands the test a document client of the declared database and schemas, closed before the resource is released', async () => {
   const order: string[] = [];
-  const lq = tinfra.bind('mongo', documents(order), {
+  const t = tinfra.bind('mongo', documents(order), {
     documents: { database: 'app', collections: { bots: schema } },
   });
-  await using env = await lq.start(['mongo']);
+  await using env = await t.start(['mongo']);
   expect(env.mongo.url).toBe('fake://mongo');
   expect(await env.mongo.client.count('bots')).toBe(3);
   await env[Symbol.asyncDispose]();
@@ -54,14 +54,14 @@ it('hands the test a document client of the declared database and schemas, close
 });
 
 it('works without schemas and keeps the client through with()', async () => {
-  const lq = tinfra
+  const t = tinfra
     .bind('mongo', external({ url: 'x' }), { documents: { database: 'app' } })
     .with({ mongo: documents([]) });
-  await using env = await lq.start(['mongo']);
+  await using env = await t.start(['mongo']);
   expect(await env.mongo.client.find('bots')).toEqual([]);
 });
 
 it('says so when the resource offers no client, as a borrowed database never does', async () => {
-  const lq = tinfra.bind('mongo', external({ url: 'x' }), { documents: { database: 'app' } });
-  await expect(lq.start(['mongo'])).rejects.toThrow('offers no document client');
+  const t = tinfra.bind('mongo', external({ url: 'x' }), { documents: { database: 'app' } });
+  await expect(t.start(['mongo'])).rejects.toThrow('offers no document client');
 });

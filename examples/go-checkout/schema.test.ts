@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import lq from '#project';
+import t from '#project';
 import { schema } from '#schema';
 
 await test('schema.ts is what tinfra introspect reads after the Go migration', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'tinfra-schema-'));
   try {
-    const { path } = await lq.introspect('db', {
+    const { path } = await t.introspect('db', {
       dir,
       cwd: fileURLToPath(new URL('.', import.meta.url)),
     });

@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('reads the upstream hello response', { needs: ['benchmark'] }, async ({ benchmark }) => {
   const result = await benchmark.client.hello();
   const hello: string | undefined = result.data.hello;

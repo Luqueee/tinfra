@@ -15,7 +15,7 @@ const contract = http.define({
   },
 });
 
-const lq = tinfra.bind(
+const t = tinfra.bind(
   'api',
   service({
     command: [process.execPath, fileURLToPath(new URL('../servers/users.ts', import.meta.url))],
@@ -25,4 +25,4 @@ const lq = tinfra.bind(
   { contract },
 );
 
-export default lq;
+export default t;

@@ -37,12 +37,12 @@ function probe(
 }
 
 /** The same object seen without its binding names, as JavaScript callers see it. */
-function untyped(lq: Tinfra<Bindings>): {
+function untyped(t: Tinfra<Bindings>): {
   start(names: readonly string[]): Promise<unknown>;
   with(overrides: Record<string, unknown>): unknown;
   bind(name: string, factory: () => unknown, options: Readonly<Record<string, unknown>>): unknown;
 } {
-  return lq;
+  return t;
 }
 
 function fakePlatform(runs: string[]): ContainerPlugin {
@@ -94,10 +94,10 @@ describe('start', () => {
 
   it('releases what was acquired when a later resource fails', async () => {
     const log: string[] = [];
-    const lq = tinfra
+    const t = tinfra
       .bind('db', probe(log, 'db'))
       .bind('api', ({ db }) => probe(log, 'api', { DB: ref(db, 'url') }, true));
-    await expect(lq.start(['api'])).rejects.toMatchObject({ id: 'api', phase: 'acquire' });
+    await expect(t.start(['api'])).rejects.toMatchObject({ id: 'api', phase: 'acquire' });
     expect(log).toEqual(['acquire db', 'release db']);
   });
   it('keeps the timeout on a redefined binding and releases all acquired resources', async () => {
@@ -114,11 +114,11 @@ describe('start', () => {
         },
       },
     };
-    const lq = tinfra
+    const t = tinfra
       .bind('db', base, { timeoutMs: 500 })
       .bind('api', slow, { timeoutMs: 20 })
       .with({ api: replacement });
-    await expect(lq.start(['api'])).rejects.toMatchObject({
+    await expect(t.start(['api'])).rejects.toMatchObject({
       code: 'resource_failed',
       id: 'api',
       phase: 'ready',
@@ -128,12 +128,12 @@ describe('start', () => {
   });
 
   it('reports binding failures with stable codes', async () => {
-    const lq = project([]);
-    await expect(untyped(lq).start(['missing'])).rejects.toMatchObject({
+    const t = project([]);
+    await expect(untyped(t).start(['missing'])).rejects.toMatchObject({
       code: 'unknown_binding',
     });
     try {
-      lq.bind('db', probe([], 'duplicate'));
+      t.bind('db', probe([], 'duplicate'));
     } catch (error) {
       expect(error).toBeInstanceOf(TinfraError);
       expect(error).toMatchObject({ code: 'name_taken' });
@@ -157,9 +157,9 @@ describe('with', () => {
   });
 
   it('refuses to redefine what is not bound or to change a resource into a value', () => {
-    const lq = project([]);
-    expect(() => untyped(lq).with({ nope: probe([], 'x') })).toThrow('"nope": it is not bound');
-    expect(() => untyped(lq).with({ db: 42 })).toThrow('redefine it with a resource or a factory');
+    const t = project([]);
+    expect(() => untyped(t).with({ nope: probe([], 'x') })).toThrow('"nope": it is not bound');
+    expect(() => untyped(t).with({ db: 42 })).toThrow('redefine it with a resource or a factory');
   });
 });
 
@@ -170,22 +170,22 @@ describe('composition', () => {
 
   it('passes the container platform to resources and refuses a second one', async () => {
     const runs: string[] = [];
-    const lq = tinfra
+    const t = tinfra
       .use(fakePlatform(runs))
       .bind(
         'box',
         container({ image: 'busybox', port: 5432, ready: { type: 'exec', command: ['true'] } }),
       );
     {
-      await using env = await lq.start(['box']);
+      await using env = await t.start(['box']);
       expect(env.box.address).toBe('127.0.0.1:40000');
     }
     expect(runs).toEqual(['busybox']);
-    expect(() => lq.use(fakePlatform(runs))).toThrow(
+    expect(() => t.use(fakePlatform(runs))).toThrow(
       expect.objectContaining({ code: 'capability_registered' }),
     );
     const other: string[] = [];
-    await using _ = await lq.with({}, { plugins: [fakePlatform(other)] }).start(['box']);
+    await using _ = await t.with({}, { plugins: [fakePlatform(other)] }).start(['box']);
     expect(other).toEqual(['busybox']);
   });
 
@@ -203,8 +203,8 @@ describe('composition', () => {
   });
 
   it('says what is missing when a resource needs a platform nobody registered', async () => {
-    const lq = tinfra.bind('box', container({ image: 'busybox' }));
-    const error = await lq.start(['box']).then(
+    const t = tinfra.bind('box', container({ image: 'busybox' }));
+    const error = await t.start(['box']).then(
       () => undefined,
       (reason: unknown) => reason,
     );

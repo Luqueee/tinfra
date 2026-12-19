@@ -57,8 +57,8 @@ afterEach(() => vi.restoreAllMocks());
 describe('keep: on-failure', () => {
   it('keeps the copy of a test that closes as failed and says which test it was', async () => {
     const log: string[] = [];
-    const lq = tinfra.bind('db', database(log), { isolate: 'test', keep: 'on-failure' });
-    await using session = await lq.session(['db']);
+    const t = tinfra.bind('db', database(log), { isolate: 'test', keep: 'on-failure' });
+    await using session = await t.session(['db']);
     const test = await session.test(['db']);
     await test.close({ failed: true, name: 'creates a user' });
     expect(log).toEqual([]);
@@ -67,8 +67,8 @@ describe('keep: on-failure', () => {
 
   it('removes the copy of a test that passed', async () => {
     const log: string[] = [];
-    const lq = tinfra.bind('db', database(log), { isolate: 'test', keep: 'on-failure' });
-    await using session = await lq.session(['db']);
+    const t = tinfra.bind('db', database(log), { isolate: 'test', keep: 'on-failure' });
+    await using session = await t.session(['db']);
     await (await session.test(['db'])).close();
     expect(log).toEqual(['release db/copy1']);
     expect(reported).toEqual([]);
@@ -76,16 +76,16 @@ describe('keep: on-failure', () => {
 
   it('removes the copy of a failed test when the binding did not ask to keep it', async () => {
     const log: string[] = [];
-    const lq = tinfra.bind('db', database(log), { isolate: 'test' });
-    await using session = await lq.session(['db']);
+    const t = tinfra.bind('db', database(log), { isolate: 'test' });
+    await using session = await t.session(['db']);
     await (await session.test(['db'])).close({ failed: true });
     expect(log).toEqual(['release db/copy1']);
   });
 
   it('keeps the shared copy of a file when one of its tests failed', async () => {
     const log: string[] = [];
-    const lq = tinfra.bind('db', database(log), { isolate: 'suite', keep: 'on-failure' });
-    await using session = await lq.session(['db']);
+    const t = tinfra.bind('db', database(log), { isolate: 'suite', keep: 'on-failure' });
+    await using session = await t.session(['db']);
     const suite = await session.suite(['db']);
     await (await suite.test(['db'])).close();
     await (await suite.test(['db'])).close({ failed: true, name: 'second' });
@@ -95,16 +95,16 @@ describe('keep: on-failure', () => {
   });
 
   it('lets the host list what remains', async () => {
-    const lq = tinfra.bind('db', database([]), { isolate: 'test', keep: 'on-failure' });
-    await using host = await lq.host();
-    await using session = await lq.session(['db'], { outputs: host.outputs });
+    const t = tinfra.bind('db', database([]), { isolate: 'test', keep: 'on-failure' });
+    await using host = await t.host();
+    await using session = await t.session(['db'], { outputs: host.outputs });
     await (await session.test(['db'])).close({ failed: true });
     expect(await host.kept()).toEqual(['db/copy1']);
   });
 
   it('closes the test scope as failed when the body of a test throws', async () => {
-    const lq = tinfra.bind('db', database([]), { isolate: 'test', keep: 'on-failure' });
-    await using host = await lq.host();
+    const t = tinfra.bind('db', database([]), { isolate: 'test', keep: 'on-failure' });
+    await using host = await t.host();
     const tests: (() => unknown)[] = [];
     const runner: Runner = {
       test: Object.assign((_n: string, _o: object, fn: () => unknown) => tests.push(fn), {
@@ -114,7 +114,7 @@ describe('keep: on-failure', () => {
       afterAll: () => {},
       outputs: () => host.outputs,
     };
-    lq.test(runner)('creates a user', { needs: ['db'] }, () => {
+    t.test(runner)('creates a user', { needs: ['db'] }, () => {
       throw new Error('boom');
     });
     await expect(async () => tests[0]?.()).rejects.toThrow('boom');
@@ -125,7 +125,7 @@ describe('keep: on-failure', () => {
     expect(() => tinfra.bind('db', database([]), { keep: 'on-failure' })).toThrow(
       'needs `isolate`',
     );
-    const lq = tinfra.bind('db', database([], false), { isolate: 'test', keep: 'on-failure' });
-    await expect(lq.session(['db'])).rejects.toMatchObject({ code: 'isolation_unsupported' });
+    const t = tinfra.bind('db', database([], false), { isolate: 'test', keep: 'on-failure' });
+    await expect(t.session(['db'])).rejects.toMatchObject({ code: 'isolation_unsupported' });
   });
 });

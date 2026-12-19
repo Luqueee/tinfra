@@ -69,7 +69,7 @@ async function prepareTypedConsumer(cwd: string) {
     JSON.stringify({ extends: './tsconfig.json', files: ['consumer.ts'] }),
   );
   return () =>
-    spawnSync(resolve('node_modules/.bin/tsc'), ['-p', 'tsconfig.json'], {
+    spawnSync(process.execPath, ['check', '--no-pretty', '-p', 'tsconfig.json'], {
       cwd,
       encoding: 'utf8',
     });
@@ -117,7 +117,7 @@ it('checks without writing, writes a typed model and protects owned files', asyn
     const consumer = `import { web } from './.tinfra/site/web';\nconst role: 'button' = web.home.elements.login.role;\nconst observedRole: 'button' = web.home.elements['button-save'].role;\n`;
     await writeFile(join(cwd, 'consumer.ts'), consumer);
     const typecheck = () =>
-      spawnSync(resolve('node_modules/.bin/tsc'), ['-p', 'tsconfig.consumer.json'], {
+      spawnSync(process.execPath, ['check', '--no-pretty', '-p', 'tsconfig.consumer.json'], {
         cwd,
         encoding: 'utf8',
       });

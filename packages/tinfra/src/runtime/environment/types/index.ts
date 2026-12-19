@@ -35,4 +35,8 @@ export type {
   Runner,
   RunnerTest,
   Running,
+  StackHandle,
+  StackOptions,
+  StackUse,
+  UseBindings,
 } from './runner';

@@ -1,14 +1,13 @@
-import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-export function declarationSpecifier(specifier: string, file: string): string {
+export async function declarationSpecifier(specifier: string, file: string): Promise<string> {
   const target = resolve(dirname(file), specifier);
   if (specifier.endsWith('.js')) {
-    if (!existsSync(`${target.slice(0, -3)}.d.ts`))
+    if (!(await Bun.file(`${target.slice(0, -3)}.d.ts`).exists()))
       throw new Error(`Cannot resolve declaration specifier ${specifier} in ${file}`);
     return specifier;
   }
-  if (existsSync(`${target}.d.ts`)) return `${specifier}.js`;
-  if (existsSync(join(target, 'index.d.ts'))) return `${specifier}/index.js`;
+  if (await Bun.file(`${target}.d.ts`).exists()) return `${specifier}.js`;
+  if (await Bun.file(join(target, 'index.d.ts')).exists()) return `${specifier}/index.js`;
   throw new Error(`Cannot resolve declaration specifier ${specifier} in ${file}`);
 }

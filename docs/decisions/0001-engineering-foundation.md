@@ -26,4 +26,8 @@ Revisit branch protection when independent review is practical. The maintainer s
 
 ## Maintainer-approved Bun amendment
 
-The maintainer approved upgrading the pinned Bun version from 1.3.14 to 1.4.2. The original decision above records the version selected at the time.
+The maintainer approved upgrading the pinned Bun version from 1.3.14 to 1.4.2, and later from 1.4.2 to 1.5.0. The original decision above records the version selected at the time.
+
+With Bun 1.5.0 the maintainer also approved running the repository's own tests with `bun test` instead of Vitest, and type checking with `bun check` (TypeScript 7.1) instead of `tsc --noEmit`. Bun 1.5 runs Vitest-style files and `@effect/vitest` unchanged, which removes the incompatibility that ruled out Bun Test above. Vitest, `@effect/vitest` and TypeScript 6.0.3 stay pinned: Tinfra ships a Vitest runner adapter, and the build and API checks use the TypeScript compiler. `bun test` runs with `CI=false` because `@effect/vitest` reads `it.only` eagerly and Bun rejects that when `CI` is set; Oxlint's `vitest/no-focused-tests` takes over the focused-test guard.
+
+Repository tooling (`tooling/*`) runs only under Bun and uses only Bun for its own I/O, in both code and tests: `Bun.file`, `Bun.write`, `Bun.Glob`, `Bun.spawn`, Bun Shell, `Bun.CryptoHasher` and `import.meta.dir`. File access is asynchronous. `node:path` stays because it does no I/O. `node:fs` is kept in two places only, where Bun has no equivalent and the guard prevents a security or data-loss problem: reading manifest-owned artifacts with `O_NOFOLLOW`, and creating scaffold files exclusively (`wx`). Modules import each other, and tests import tooling code, only through each module's `index.ts`. Tooling tests import `bun:test`. Bun's types apply to the tooling projects only, which `bun check -p tooling/<name>` checks separately. Published packages run on Node and must not use `Bun` or `bun`; Oxlint enforces this under `packages/*/src`.

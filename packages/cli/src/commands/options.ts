@@ -2,7 +2,7 @@ import type { WebBindingMetadata, TestOptions } from 'tinfra';
 import { terminal } from '../add';
 
 export const usage =
-  'Usage: tinfra [--verbose] <create demo|add <path> [--yes] [--run=local|container]|discover-web|generate [name] [--type web] [--output <path>] [--check]|test [--runner=vitest|node:test] [--only=<binding>,...] [--generate] [--type web] [--output <path>] [--logs <dir> [--keep-logs <n>] [--redact <NAME>,...]] [file...]|doctor [--only=<binding>,...]|introspect <name> [--check]|compose <name> <file>... [--output <path>] [--check]|clean>';
+  'Usage: tinfra [--verbose] <create demo|add <path> [--yes] [--run=local|container]|discover-web|generate [name] [--type web] [--output <path>] [--check]|test [--runner=vitest|node:test|bun:test] [--only=<binding>,...] [--generate] [--type web] [--output <path>] [--logs <dir> [--keep-logs <n>] [--redact <NAME>,...]] [file...]|doctor [--only=<binding>,...]|introspect <name> [--check]|compose <name> <file>... [--output <path>] [--check]|clean>';
 
 /** Whether the user asked for help: `--help` or `-h` anywhere. Nothing is started for it. */
 export const wantsHelp = (args: readonly string[]) =>

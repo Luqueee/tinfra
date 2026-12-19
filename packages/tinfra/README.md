@@ -2,10 +2,10 @@
 
 Install `tinfra` as a development dependency. Use these import paths from the same package:
 
-| Import                              | Use                                                                            |
-| ----------------------------------- | ------------------------------------------------------------------------------ |
-| `tinfra`                            | Projects, resources, typed clients, contracts, sources and artifact generation |
-| `tinfra/node-test`, `tinfra/vitest` | Integrate the test runner you use                                              |
+| Import                                                 | Use                                                                            |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `tinfra`                                               | Projects, resources, typed clients, contracts, sources and artifact generation |
+| `tinfra/bun-test`, `tinfra/node-test`, `tinfra/vitest` | Integrate the test runner you use                                              |
 
 `@tinfra/cli` is executable-only. `@tinfra/kit` adds structured setup and probe workflows;
 `@tinfra/workspaces` runs HTTP services in the workspaces of a pluggable runtime;
@@ -85,11 +85,11 @@ credentials with `credentials` on `bind`), and `limits` to raise the 20 operatio
 
 `tinfra --help` (or `-h` after any command) prints the usage without starting anything, and an unknown option is an error, not a file filter.
 
-Use `lq.test(vitest)` from `tinfra/vitest` to declare tests, then run `tinfra test`; pass file paths or name filters (`tinfra test checkout.test.ts`) to run only those. A `vitest.config.*` in the project directory is loaded (its `include`, `testTimeout` and plugins apply); a `vite.config.*` is not. `tinfra test --only=api` hosts only `api` and what it depends on; a test that needs another resource fails with `missing_resource`.
+Use `t.test(vitest)` from `tinfra/vitest` to declare tests, then run `tinfra test`; pass file paths or name filters (`tinfra test checkout.test.ts`) to run only those. A `vitest.config.*` in the project directory is loaded (its `include`, `testTimeout` and plugins apply); a `vite.config.*` is not. `tinfra test --only=api` hosts only `api` and what it depends on; a test that needs another resource fails with `missing_resource`.
 
 When one expensive scenario serves many independent checks, `sweep()` from `tinfra/vitest` runs them all and reports every finding in one run: `const s = sweep(); await s.run('health', async () => { … }); s.finish();`. A step that throws is recorded and the next one still runs; `finish()` prints a summary and throws one `AggregateError` (`2 of 5 steps failed: a; b`). Lines go to `console.log`; pass `{ log }` to send them elsewhere.
 
-To omit `needs`, opt in with `lq.testing({ inferNeeds: true })` in `tinfra.config.ts`. Declare `const test = lq.test(vitest)` (or use `nodeTest`) in the test file and destructure the bindings in the inline callback: `test('creates an order', async ({ checkout, sql }) => { … })`. Tinfra hosts the inferred dependencies unless `--only` overrides the selection. Use explicit `needs` for callbacks that cannot be analyzed statically.
+To omit `needs`, opt in with `t.testing({ inferNeeds: true })` in `tinfra.config.ts`. Declare `const test = t.test(vitest)` (or use `nodeTest` or `bunTest`) in the test file and destructure the bindings in the inline callback: `test('creates an order', async ({ checkout, sql }) => { … })`. Tinfra hosts the inferred dependencies unless `--only` overrides the selection. Use explicit `needs` for callbacks that cannot be analyzed statically.
 
 Outside `tinfra test`, use `test('creates an order', async ({ use }) => { … })`. `await use('checkout')` returns the typed binding; `await use(['checkout', 'sql'])` returns an ordered, typed tuple. Requests in one test share acquired dependencies and Tinfra closes them when the test ends.
 

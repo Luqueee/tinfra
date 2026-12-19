@@ -199,7 +199,7 @@ export interface JobOptions {
  * @returns A resource with the output `log`, the file with the command's output (see {@link logs}).
  * @example
  * ```ts
- * const lq = tinfra
+ * const t = tinfra
  *   .bind('db', postgres())
  *   .bind('migrated', ({ db }) => job({ command: ['./migrate', 'up'], env: { DATABASE_URL: ref(db, 'url') } }))
  *   .bind('api', ({ migrated }) => service({ command: ['./api'], dependsOn: [migrated], ready: { type: 'tcp' }, port: 8080 }));

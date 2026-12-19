@@ -1,9 +1,7 @@
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { validateArchitecture } from '../../src/validation/check';
-import { repositoryProfiles } from './policy-fixture';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { linkPath, makeDirectory, removeTree, repositoryProfiles, tempDir } from './policy-fixture';
+import { validateArchitecture } from '../../src/validation';
 
 const roots: string[] = [];
 type FixtureOptions = {
@@ -12,12 +10,12 @@ type FixtureOptions = {
   policy?: Record<string, unknown>;
   exceptions?: unknown;
 };
-function fixture(options: FixtureOptions = {}): string {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'tinfra-architecture-'));
+async function fixture(options: FixtureOptions = {}): Promise<string> {
+  const root = await tempDir('tinfra-architecture-');
   roots.push(root);
-  mkdirSync(path.join(root, 'tooling/policies'), { recursive: true });
-  mkdirSync(path.join(root, 'packages/core/src'), { recursive: true });
-  writeFileSync(
+  await makeDirectory(path.join(root, 'tooling/policies'));
+  await makeDirectory(path.join(root, 'packages/core/src'));
+  await Bun.write(
     path.join(root, 'packages/core/package.json'),
     JSON.stringify({
       name: '@tinfra/core',
@@ -25,8 +23,8 @@ function fixture(options: FixtureOptions = {}): string {
       exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
     }),
   );
-  writeFileSync(path.join(root, 'packages/core/README.md'), '# Core');
-  writeFileSync(path.join(root, 'packages/core/tsconfig.json'), '{}');
+  await Bun.write(path.join(root, 'packages/core/README.md'), '# Core');
+  await Bun.write(path.join(root, 'packages/core/tsconfig.json'), '{}');
   const registry = options.registry ?? {
     version: 1,
     packages: [
@@ -75,13 +73,13 @@ function fixture(options: FixtureOptions = {}): string {
       allowNonLiteralDynamicImports: false,
     },
     barrels: { allowWildcard: false, allowExecutableStatements: false, allowDefaultExport: false },
-    profiles: repositoryProfiles(),
+    profiles: await repositoryProfiles(),
     exceptions: 'exceptions.json',
     ...options.policy,
   };
-  writeFileSync(path.join(root, 'tooling/policies/policy.json'), JSON.stringify(policy));
-  writeFileSync(path.join(root, 'tooling/policies/registry.json'), JSON.stringify(registry));
-  writeFileSync(
+  await Bun.write(path.join(root, 'tooling/policies/policy.json'), JSON.stringify(policy));
+  await Bun.write(path.join(root, 'tooling/policies/registry.json'), JSON.stringify(registry));
+  await Bun.write(
     path.join(root, 'tooling/policies/exceptions.json'),
     JSON.stringify(options.exceptions ?? []),
   );
@@ -92,22 +90,22 @@ function fixture(options: FixtureOptions = {}): string {
   };
   for (const [file, contents] of Object.entries(files)) {
     const absolute = path.join(root, file);
-    mkdirSync(path.dirname(absolute), { recursive: true });
-    writeFileSync(absolute, contents);
+    await makeDirectory(path.dirname(absolute));
+    await Bun.write(absolute, contents);
   }
   return root;
 }
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+afterEach(async () => {
+  for (const root of roots.splice(0)) await removeTree(root);
 });
 
 describe('validateArchitecture', () => {
-  it('accepts a known-good minimal registered package', () => {
-    expect(validateArchitecture(fixture())).toEqual([]);
+  it('accepts a known-good minimal registered package', async () => {
+    expect(await validateArchitecture(await fixture())).toEqual([]);
   });
 
-  it('rejects production TypeScript outside registered source roots', () => {
-    const root = fixture({
+  it('rejects production TypeScript outside registered source roots', async () => {
+    const root = await fixture({
       files: {
         'packages/core/src/index.ts': "export { core } from './core';",
         'packages/core/src/core/index.ts': "export { core } from './value';",
@@ -117,14 +115,14 @@ describe('validateArchitecture', () => {
       },
     });
     expect(
-      validateArchitecture(root)
+      (await validateArchitecture(root))
         .filter((item) => item.ruleId === 'STRUCT-007')
         .map((item) => item.path),
     ).toEqual(['packages/unregistered/src/hidden.ts', 'rogue.ts']);
   });
 
-  it('authorizes the Astro site source but not other TypeScript in its tree', () => {
-    const root = fixture({
+  it('authorizes the Astro site source but not other TypeScript in its tree', async () => {
+    const root = await fixture({
       files: {
         'website/src/content.config.ts': 'export const content = true;',
         'website/.astro/types.d.ts': 'export declare const generated: true;',
@@ -134,7 +132,7 @@ describe('validateArchitecture', () => {
         'website/extra.ts': 'export const extra = true;',
       },
     });
-    const rejected = validateArchitecture(root)
+    const rejected = (await validateArchitecture(root))
       .filter((item) => item.ruleId === 'STRUCT-007')
       .map((item) => item.path);
     expect([...new Set(rejected)]).toEqual([
@@ -144,16 +142,16 @@ describe('validateArchitecture', () => {
     ]);
   });
 
-  it('reports malformed TypeScript rather than silently accepting it', () => {
-    const diagnostics = validateArchitecture(
-      fixture({ files: { 'packages/core/src/index.ts': 'export {' } }),
+  it('reports malformed TypeScript rather than silently accepting it', async () => {
+    const diagnostics = await validateArchitecture(
+      await fixture({ files: { 'packages/core/src/index.ts': 'export {' } }),
     );
     expect(
       diagnostics.some((item) => item.ruleId === 'DEPS-002' && item.message.includes('syntax')),
     ).toBe(true);
   });
 
-  it('detects dynamic imports in tooling roots', () => {
+  it('detects dynamic imports in tooling roots', async () => {
     const registry = {
       version: 1,
       packages: [
@@ -177,7 +175,7 @@ describe('validateArchitecture', () => {
       toolingRoots: ['tooling/distribution/src'],
       externalDependencies: [],
     };
-    const root = fixture({
+    const root = await fixture({
       registry,
       files: {
         'packages/core/src/index.ts': "export { core } from './core';",
@@ -186,7 +184,7 @@ describe('validateArchitecture', () => {
       },
     });
     expect(
-      validateArchitecture(root).some(
+      (await validateArchitecture(root)).some(
         (item) => item.ruleId === 'DEPS-001' && item.path === 'tooling/distribution/src/build.ts',
       ),
     ).toBe(true);
@@ -194,8 +192,8 @@ describe('validateArchitecture', () => {
 });
 
 describe('dependency boundaries', () => {
-  it('resolves TS-config aliases, re-export chains, and type-only edges', () => {
-    const root = fixture({
+  it('resolves TS-config aliases, re-export chains, and type-only edges', async () => {
+    const root = await fixture({
       files: {
         'packages/core/src/index.ts': "export { value } from '@feature';\n",
         'packages/core/src/feature/index.ts': "export { value } from './value';\n",
@@ -227,7 +225,7 @@ describe('dependency boundaries', () => {
         externalDependencies: [],
       },
     });
-    writeFileSync(
+    await Bun.write(
       path.join(root, 'tsconfig.json'),
       JSON.stringify({
         compilerOptions: {
@@ -238,12 +236,12 @@ describe('dependency boundaries', () => {
         },
       }),
     );
-    expect(validateArchitecture(root)).toEqual([]);
+    expect(await validateArchitecture(root)).toEqual([]);
   });
 
-  it('rejects wildcard and executable barrel exports', () => {
-    const diagnostics = validateArchitecture(
-      fixture({
+  it('rejects wildcard and executable barrel exports', async () => {
+    const diagnostics = await validateArchitecture(
+      await fixture({
         files: {
           'packages/core/src/index.ts':
             "export * from './thing';\nexport const sideEffect = true;\n",
@@ -251,26 +249,26 @@ describe('dependency boundaries', () => {
         },
       }),
     );
-    expect(diagnostics.map((item) => item.ruleId)).toEqual(
+    expect(diagnostics.map((item) => item.ruleId)).toEqual<unknown>(
       expect.arrayContaining(['EXPORT-001', 'EXPORT-003']),
     );
   });
 });
 
 describe('relative import policy', () => {
-  it('rejects explicit extensions and explicit index imports', () => {
-    const diagnostics = validateArchitecture(
-      fixture({
+  it('rejects explicit extensions and explicit index imports', async () => {
+    const diagnostics = await validateArchitecture(
+      await fixture({
         files: {
           'packages/core/src/index.ts': "import './thing.js';\nimport './index';\n",
           'packages/core/src/thing.ts': 'export {};\n',
         },
       }),
     );
-    expect(diagnostics.map((item) => item.ruleId)).toEqual(
+    expect(diagnostics.map((item) => item.ruleId)).toEqual<unknown>(
       expect.arrayContaining(['MODULE-004', 'MODULE-005']),
     );
-    expect(diagnostics).toEqual(
+    expect(diagnostics).toEqual<unknown>(
       expect.arrayContaining([
         expect.objectContaining({ ruleId: 'MODULE-004', line: 1, column: 8 }),
         expect.objectContaining({ ruleId: 'MODULE-005', line: 2, column: 8 }),
@@ -278,9 +276,9 @@ describe('relative import policy', () => {
     );
   });
 
-  it('rejects explicit extensions in import type expressions', () => {
-    const diagnostics = validateArchitecture(
-      fixture({
+  it('rejects explicit extensions in import type expressions', async () => {
+    const diagnostics = await validateArchitecture(
+      await fixture({
         files: {
           'packages/core/src/index.ts': "export type { Value } from './value';",
           'packages/core/src/value.ts': "export type Value = import('./other.ts').Other;",
@@ -288,7 +286,7 @@ describe('relative import policy', () => {
         },
       }),
     );
-    expect(diagnostics).toEqual(
+    expect(diagnostics).toEqual<unknown>(
       expect.arrayContaining([
         expect.objectContaining({
           ruleId: 'MODULE-004',
@@ -301,23 +299,23 @@ describe('relative import policy', () => {
 });
 
 describe('dependency and structural violations', () => {
-  it('rejects unknown external imports and non-literal dynamic imports', () => {
-    const diagnostics = validateArchitecture(
-      fixture({
+  it('rejects unknown external imports and non-literal dynamic imports', async () => {
+    const diagnostics = await validateArchitecture(
+      await fixture({
         files: {
           'packages/core/src/index.ts':
             "import 'unlisted-package';\nconst name = './core';\nvoid import(name);\n",
         },
       }),
     );
-    expect(diagnostics.map((item) => item.ruleId)).toEqual(
+    expect(diagnostics.map((item) => item.ruleId)).toEqual<unknown>(
       expect.arrayContaining(['DEPS-001', 'DEPS-004']),
     );
   });
 
-  it('rejects cycles including type edges', () => {
-    const diagnostics = validateArchitecture(
-      fixture({
+  it('rejects cycles including type edges', async () => {
+    const diagnostics = await validateArchitecture(
+      await fixture({
         files: {
           'packages/core/src/index.ts': "export type { A } from './core';\n",
           'packages/core/src/core/index.ts': "export type { A } from './a';\n",
@@ -329,9 +327,9 @@ describe('dependency and structural violations', () => {
     expect(diagnostics.some((item) => item.ruleId === 'DEPS-006')).toBe(true);
   });
 
-  it('rejects production/test path mixing and production imports of tests', () => {
-    const diagnostics = validateArchitecture(
-      fixture({
+  it('rejects production/test path mixing and production imports of tests', async () => {
+    const diagnostics = await validateArchitecture(
+      await fixture({
         files: {
           'packages/core/src/index.ts':
             "import { helper } from '../test/helper';\nexport { helper };\n",
@@ -340,13 +338,13 @@ describe('dependency and structural violations', () => {
         },
       }),
     );
-    expect(diagnostics.map((item) => item.ruleId)).toEqual(
+    expect(diagnostics.map((item) => item.ruleId)).toEqual<unknown>(
       expect.arrayContaining(['MODULE-003', 'STRUCT-006']),
     );
   });
 
-  it('rejects invalid registry fields and unapproved package dependencies', () => {
-    const root = fixture({
+  it('rejects invalid registry fields and unapproved package dependencies', async () => {
+    const root = await fixture({
       registry: {
         version: 1,
         packages: [],
@@ -355,24 +353,26 @@ describe('dependency and structural violations', () => {
         unexpected: true,
       },
     });
-    expect(validateArchitecture(root).some((item) => item.ruleId === 'POLICY-001')).toBe(true);
+    expect((await validateArchitecture(root)).some((item) => item.ruleId === 'POLICY-001')).toBe(
+      true,
+    );
   });
 
-  it('rejects symlinks and structural overages', () => {
+  it('rejects symlinks and structural overages', async () => {
     const files: Record<string, string> = { 'packages/core/src/index.ts': 'export {};\n' };
     for (let index = 0; index < 9; index++)
       files[`packages/core/src/f${index}.ts`] = 'export {};\n';
-    const root = fixture({ files });
-    mkdirSync(path.join(root, 'outside'));
-    writeFileSync(path.join(root, 'outside/hidden.ts'), 'export {};');
-    symlinkSync(path.join(root, 'outside'), path.join(root, 'packages/core/src/linked'));
-    expect(validateArchitecture(root).map((item) => item.ruleId)).toEqual(
+    const root = await fixture({ files });
+    await makeDirectory(path.join(root, 'outside'));
+    await Bun.write(path.join(root, 'outside/hidden.ts'), 'export {};');
+    await linkPath(path.join(root, 'outside'), path.join(root, 'packages/core/src/linked'));
+    expect((await validateArchitecture(root)).map((item) => item.ruleId)).toEqual<unknown>(
       expect.arrayContaining(['STRUCT-001', 'STRUCT-004']),
     );
   });
 
-  it('fails closed for expired and unused exceptions', () => {
-    const root = fixture({
+  it('fails closed for expired and unused exceptions', async () => {
+    const root = await fixture({
       exceptions: [
         {
           ruleId: 'SIZE-001',
@@ -384,6 +384,8 @@ describe('dependency and structural violations', () => {
         },
       ],
     });
-    expect(validateArchitecture(root).some((item) => item.ruleId === 'POLICY-001')).toBe(true);
+    expect((await validateArchitecture(root)).some((item) => item.ruleId === 'POLICY-001')).toBe(
+      true,
+    );
   });
 });

@@ -19,7 +19,7 @@ it('disposes the factory client before its owned resource, including on failure'
       }),
     },
   };
-  const lq = tinfra
+  const t = tinfra
     .bind('api', resource, {
       client: async (outputs) => ({
         url: outputs['url'],
@@ -33,10 +33,10 @@ it('disposes the factory client before its owned resource, including on failure'
       },
       { scope: 'test', needs: ['api'] },
     );
-  await expect(lq.start(['failure'])).rejects.toThrow('failure');
+  await expect(t.start(['failure'])).rejects.toThrow('failure');
   expect(events).toEqual(['client', 'release']);
-  const first = await lq.start(['api']);
-  const second = await lq.start(['api']);
+  const first = await t.start(['api']);
+  const second = await t.start(['api']);
   expect(first.api.client).not.toBe(second.api.client);
   await first[Symbol.asyncDispose]();
   await second[Symbol.asyncDispose]();

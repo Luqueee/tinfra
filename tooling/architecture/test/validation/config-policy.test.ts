@@ -1,12 +1,13 @@
-import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { Registry } from '../../src/validation/registry/model';
-import { configPolicyDiagnostics } from '../../src/validation/project-rules/config-policy';
-import { sourceEscapeDiagnostics } from '../../src/validation/project-rules/source-escape';
-import { repositorySources, separationDiagnostics } from '../../src/validation/separation';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { linkPath, makeDirectory, removeFile, removeTree, tempDir } from './policy-fixture';
+import {
+  configPolicyDiagnostics,
+  repositorySources,
+  separationDiagnostics,
+  sourceEscapeDiagnostics,
+} from '../../src/validation';
+import type { Registry } from '../../src/validation';
 
 const roots: string[] = [];
 const registry: Registry = {
@@ -17,21 +18,21 @@ const registry: Registry = {
   modules: [],
   externalDependencies: [],
 };
-function fixture(files: string[]): string {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'tinfra-config-policy-'));
+async function fixture(files: string[]): Promise<string> {
+  const root = await tempDir('tinfra-config-policy-');
   roots.push(root);
   for (const file of files) {
     const absolute = path.join(root, file);
-    mkdirSync(path.dirname(absolute), { recursive: true });
-    writeFileSync(absolute, '{}');
+    await makeDirectory(path.dirname(absolute));
+    await Bun.write(absolute, '{}');
   }
   return root;
 }
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+afterEach(async () => {
+  for (const root of roots.splice(0)) await removeTree(root);
 });
-const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-function generated(root: string, automatic = false, changedContract = false): void {
+const hash = (value: string) => new Bun.CryptoHasher('sha256').update(value).digest('hex');
+async function generated(root: string, automatic = false, changedContract = false): Promise<void> {
   const contract = { pages: [] };
   const source = JSON.stringify(contract);
   const files: Record<string, string> = {
@@ -45,11 +46,11 @@ function generated(root: string, automatic = false, changedContract = false): vo
       observed: true,
     });
   const directory = path.join(root, 'project/.tinfra/site');
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(path.join(root, 'project/site.json'), source);
+  await makeDirectory(directory);
+  await Bun.write(path.join(root, 'project/site.json'), source);
   for (const [name, content] of Object.entries(files))
-    writeFileSync(path.join(directory, name), content);
-  writeFileSync(
+    await Bun.write(path.join(directory, name), content);
+  await Bun.write(
     path.join(directory, 'tinfra-manifest.json'),
     JSON.stringify({
       version: 1,
@@ -62,14 +63,14 @@ function generated(root: string, automatic = false, changedContract = false): vo
     }),
   );
 }
-function violations(root: string): string[] {
-  return separationDiagnostics(root, [], registry)
+async function violations(root: string): Promise<string[]> {
+  return (await separationDiagnostics(root, [], registry))
     .filter((item) => item.path.startsWith('project/.tinfra/') && item.ruleId === 'STRUCT-007')
     .map((item) => item.path);
 }
 
-it('permits central and registered project configurations, ignoring installed or generated files', () => {
-  const root = fixture([
+it('permits central and registered project configurations, ignoring installed or generated files', async () => {
+  const root = await fixture([
     '.oxlintrc.json',
     '.oxfmtrc.json',
     'tsconfig.json',
@@ -82,19 +83,19 @@ it('permits central and registered project configurations, ignoring installed or
     'node_modules/dependency/.oxlintrc.json',
     'packages/core/dist/tsconfig.json',
   ]);
-  expect(configPolicyDiagnostics(root, registry)).toEqual([]);
+  expect(await configPolicyDiagnostics(root, registry)).toEqual([]);
 });
 
-it('allows a registered tooling project config but rejects an unregistered one', () => {
-  const root = fixture(['tooling/example/tsconfig.json', 'tooling/rogue/tsconfig.json']);
-  const diagnostics = configPolicyDiagnostics(root, {
+it('allows a registered tooling project config but rejects an unregistered one', async () => {
+  const root = await fixture(['tooling/example/tsconfig.json', 'tooling/rogue/tsconfig.json']);
+  const diagnostics = await configPolicyDiagnostics(root, {
     ...registry,
     toolingRoots: ['tooling/example/src'],
   });
   expect(diagnostics.map((item) => item.path)).toEqual(['tooling/rogue/tsconfig.json']);
 });
 
-it('rejects nested lint and formatter overrides and unauthorized project configurations', () => {
+it('rejects nested lint and formatter overrides and unauthorized project configurations', async () => {
   const files = [
     'packages/core/src/.oxlintrc.json',
     'packages/core/.oxfmtrc.json',
@@ -107,18 +108,16 @@ it('rejects nested lint and formatter overrides and unauthorized project configu
     'website/.oxlintrc.json',
     'examples/other/tsconfig.json',
   ];
-  const root = fixture(files);
+  const root = await fixture(files);
   expect(
-    configPolicyDiagnostics(root, registry)
-      .map((item) => item.path)
-      .toSorted(),
+    (await configPolicyDiagnostics(root, registry)).map((item) => item.path).toSorted(),
   ).toEqual(files.toSorted());
 });
 
-it('reports symlinks masked by excluded directory names and hidden source in excluded directories', () => {
-  const root = fixture(['packages/core/src/.git/hidden.ts', 'outside/value.ts']);
-  symlinkSync(path.join(root, 'outside'), path.join(root, 'packages/core/src/dist'));
-  expect(sourceEscapeDiagnostics(root)).toEqual(
+it('reports symlinks masked by excluded directory names and hidden source in excluded directories', async () => {
+  const root = await fixture(['packages/core/src/.git/hidden.ts', 'outside/value.ts']);
+  await linkPath(path.join(root, 'outside'), path.join(root, 'packages/core/src/dist'));
+  expect(await sourceEscapeDiagnostics(root)).toEqual<unknown>(
     expect.arrayContaining([
       expect.objectContaining({ ruleId: 'STRUCT-007', path: 'packages/core/src/.git/hidden.ts' }),
       expect.objectContaining({ ruleId: 'STRUCT-004', path: 'packages/core/src/dist' }),
@@ -126,18 +125,18 @@ it('reports symlinks masked by excluded directory names and hidden source in exc
   );
 });
 
-it('rejects ordinary repository symlinks and hidden source while allowing ordinary source', () => {
-  const root = fixture(['packages/core/src/value.ts', 'packages/core/src/.hidden/value.ts']);
-  symlinkSync(
+it('rejects ordinary repository symlinks and hidden source while allowing ordinary source', async () => {
+  const root = await fixture(['packages/core/src/value.ts', 'packages/core/src/.hidden/value.ts']);
+  await linkPath(
     path.join(root, 'packages/core/src/value.ts'),
     path.join(root, 'packages/core/src/link.ts'),
   );
-  const diagnostics = separationDiagnostics(
+  const diagnostics = await separationDiagnostics(
     root,
     [path.join(root, 'packages/core/src/value.ts')],
     registry,
   );
-  expect(diagnostics).toEqual(
+  expect(diagnostics).toEqual<unknown>(
     expect.arrayContaining([
       expect.objectContaining({ ruleId: 'STRUCT-007', path: 'packages/core/src/.hidden/value.ts' }),
       expect.objectContaining({ ruleId: 'STRUCT-004', path: 'packages/core/src/link.ts' }),
@@ -146,7 +145,7 @@ it('rejects ordinary repository symlinks and hidden source while allowing ordina
   expect(diagnostics.some((item) => item.path === 'packages/core/src/value.ts')).toBe(false);
 });
 
-it('allows only registered test roots and designated root test categories', () => {
+it('allows only registered test roots and designated root test categories', async () => {
   const allowed = [
     'packages/core/test/feature/value.test.ts',
     'packages/core/typetest/value.test-d.ts',
@@ -171,84 +170,86 @@ it('allows only registered test roots and designated root test categories', () =
     'tests/fixtures/value.ts',
     'tests/e2e/value.test.ts',
   ];
-  const root = fixture([...allowed, ...rejected]);
-  const diagnostics = separationDiagnostics(root, [], {
-    ...registry,
-    toolingRoots: ['tooling/check/src'],
-  }).filter((item) => item.ruleId === 'STRUCT-005');
+  const root = await fixture([...allowed, ...rejected]);
+  const diagnostics = (
+    await separationDiagnostics(root, [], {
+      ...registry,
+      toolingRoots: ['tooling/check/src'],
+    })
+  ).filter((item) => item.ruleId === 'STRUCT-005');
   expect(diagnostics.map((item) => item.path).toSorted()).toEqual(rejected.toSorted());
 });
 
-it('lets examples keep their own sources and tests, but not hide them', () => {
-  const root = fixture([
+it('lets examples keep their own sources and tests, but not hide them', async () => {
+  const root = await fixture([
     'examples/object/tinfra.config.ts',
     'examples/object/users.test.ts',
     'examples/.hidden/value.ts',
     'scripts/value.ts',
   ]);
-  const diagnostics = separationDiagnostics(root, [], registry);
+  const diagnostics = await separationDiagnostics(root, [], registry);
   expect([...new Set(diagnostics.map((item) => item.path))].toSorted()).toEqual([
     'examples/.hidden/value.ts',
     'scripts/value.ts',
   ]);
 });
 describe('owned web artifacts', () => {
-  it('accepts matching owned artifacts but rejects unrelated hidden TypeScript', () => {
-    const root = fixture([]);
-    generated(root);
-    expect(violations(root)).toEqual([]);
-    expect(repositorySources(root)).toEqual([]);
-    writeFileSync(path.join(root, 'project/.tinfra/site/other.ts'), 'export {};\n');
-    expect(violations(root)).toContain('project/.tinfra/site/other.ts');
+  it('accepts matching owned artifacts but rejects unrelated hidden TypeScript', async () => {
+    const root = await fixture([]);
+    await generated(root);
+    expect(await violations(root)).toEqual([]);
+    expect(await repositorySources(root)).toEqual([]);
+    await Bun.write(path.join(root, 'project/.tinfra/site/other.ts'), 'export {};\n');
+    expect(await violations(root)).toContain('project/.tinfra/site/other.ts');
   });
 
-  it('accepts automatic artifacts only while discovery and its contract remain intact', () => {
-    const root = fixture([]);
-    generated(root, true);
-    expect(violations(root)).toEqual([]);
-    expect(repositorySources(root)).toEqual([]);
-    writeFileSync(path.join(root, 'project/.tinfra/site/other.ts'), 'export {};\n');
-    expect(violations(root)).toContain('project/.tinfra/site/other.ts');
-    rmSync(path.join(root, 'project/.tinfra/site/other.ts'));
-    writeFileSync(path.join(root, 'project/.tinfra/site/discovery.json'), '{}');
-    expect(violations(root)).toContain('project/.tinfra/site/web.ts');
-    generated(root, true, true);
-    expect(violations(root)).toContain('project/.tinfra/site/web.ts');
-    generated(root, true);
-    rmSync(path.join(root, 'project/.tinfra/site/discovery.json'));
-    expect(violations(root)).toContain('project/.tinfra/site/registry.d.ts');
-    symlinkSync(
+  it('accepts automatic artifacts only while discovery and its contract remain intact', async () => {
+    const root = await fixture([]);
+    await generated(root, true);
+    expect(await violations(root)).toEqual([]);
+    expect(await repositorySources(root)).toEqual([]);
+    await Bun.write(path.join(root, 'project/.tinfra/site/other.ts'), 'export {};\n');
+    expect(await violations(root)).toContain('project/.tinfra/site/other.ts');
+    await removeFile(path.join(root, 'project/.tinfra/site/other.ts'));
+    await Bun.write(path.join(root, 'project/.tinfra/site/discovery.json'), '{}');
+    expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
+    await generated(root, true, true);
+    expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
+    await generated(root, true);
+    await removeFile(path.join(root, 'project/.tinfra/site/discovery.json'));
+    expect(await violations(root)).toContain('project/.tinfra/site/registry.d.ts');
+    await linkPath(
       path.join(root, 'project/site.json'),
       path.join(root, 'project/.tinfra/site/discovery.json'),
     );
-    expect(violations(root)).toContain('project/.tinfra/site/web.ts');
+    expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
   });
 
-  it('rejects changed artifacts, source, and unsupported manifests', () => {
-    const root = fixture([]);
-    generated(root);
-    writeFileSync(path.join(root, 'project/.tinfra/site/web.ts'), 'export const web = 1;\n');
-    expect(violations(root)).toContain('project/.tinfra/site/web.ts');
-    generated(root);
-    writeFileSync(path.join(root, 'project/site.json'), '{}');
-    expect(violations(root)).toContain('project/.tinfra/site/registry.d.ts');
-    generated(root);
-    writeFileSync(path.join(root, 'project/.tinfra/site/tinfra-manifest.json'), '{}');
-    expect(violations(root)).toContain('project/.tinfra/site/web.ts');
+  it('rejects changed artifacts, source, and unsupported manifests', async () => {
+    const root = await fixture([]);
+    await generated(root);
+    await Bun.write(path.join(root, 'project/.tinfra/site/web.ts'), 'export const web = 1;\n');
+    expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
+    await generated(root);
+    await Bun.write(path.join(root, 'project/site.json'), '{}');
+    expect(await violations(root)).toContain('project/.tinfra/site/registry.d.ts');
+    await generated(root);
+    await Bun.write(path.join(root, 'project/.tinfra/site/tinfra-manifest.json'), '{}');
+    expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
   });
 
-  it('rejects symlinked artifacts and sources', () => {
-    const root = fixture([]);
-    generated(root);
+  it('rejects symlinked artifacts and sources', async () => {
+    const root = await fixture([]);
+    await generated(root);
     const artifact = path.join(root, 'project/.tinfra/site/web.json');
-    rmSync(artifact);
-    symlinkSync(path.join(root, 'project/site.json'), artifact);
-    expect(violations(root)).toContain('project/.tinfra/site/web.ts');
-    rmSync(artifact);
-    generated(root);
+    await removeFile(artifact);
+    await linkPath(path.join(root, 'project/site.json'), artifact);
+    expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
+    await removeFile(artifact);
+    await generated(root);
     const source = path.join(root, 'project/site.json');
-    rmSync(source);
-    symlinkSync(path.join(root, 'project/.tinfra/site/web.json'), source);
-    expect(violations(root)).toContain('project/.tinfra/site/web.ts');
+    await removeFile(source);
+    await linkPath(path.join(root, 'project/.tinfra/site/web.json'), source);
+    expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
   });
 });

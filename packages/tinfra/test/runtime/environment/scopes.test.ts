@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Bindings, Tinfra, ScopeKind, ValueOptions } from '../../../src/runtime/environment';
 
-function untyped(lq: Tinfra<Bindings>): {
+function untyped(t: Tinfra<Bindings>): {
   value(
     name: string,
     factory: () => unknown,
     options: ValueOptions<ScopeKind, readonly string[]>,
   ): unknown;
 } {
-  return lq;
+  return t;
 }
 
 function counted(log: string[]) {
@@ -35,8 +35,8 @@ function counted(log: string[]) {
 describe('scopes', () => {
   it('builds each value in its own scope and disposes it there, innermost first', async () => {
     const log: string[] = [];
-    const lq = counted(log);
-    const session = await lq.session(['db', 'client', 'user']);
+    const t = counted(log);
+    const session = await t.session(['db', 'client', 'user']);
     const suite = await session.suite(['db', 'client', 'user']);
     const first = await suite.test(['user']);
     const second = await suite.test(['user']);
@@ -50,8 +50,8 @@ describe('scopes', () => {
 
   it('does not rebuild a suite value for each test', async () => {
     const log: string[] = [];
-    const lq = counted(log);
-    const session = await lq.session(['user']);
+    const t = counted(log);
+    const session = await t.session(['user']);
     const suite = await session.suite(['user']);
     const a = await suite.test(['user']);
     const b = await suite.test(['user']);
@@ -62,25 +62,25 @@ describe('scopes', () => {
   });
 
   it('start gives a fresh test value every time', async () => {
-    const lq = counted([]);
-    await using one = await lq.start(['user']);
-    await using two = await lq.start(['user']);
+    const t = counted([]);
+    await using one = await t.start(['user']);
+    await using two = await t.start(['user']);
     expect(one.user).not.toBe(two.user);
   });
 
   it('only gives a factory the bindings it declared', async () => {
-    const lq = tinfra
+    const t = tinfra
       .bind('db', external({ url: 'u' }))
       .value('probe', (seen) => Object.keys(seen), { scope: 'test', needs: ['db'] })
       .value('blind', (seen) => Object.keys(seen), { scope: 'test' });
-    await using env = await lq.start(['probe', 'blind']);
+    await using env = await t.start(['probe', 'blind']);
     expect(env.probe).toEqual(['db']);
     expect(env.blind).toEqual([]);
   });
 
   it('refuses a value that needs something shorter-lived, and unopened bindings', async () => {
-    const lq = tinfra.value('t', () => 1, { scope: 'test' });
-    expect(() => untyped(lq).value('s', () => 2, { scope: 'suite', needs: ['t'] })).toThrow(
+    const t = tinfra.value('t', () => 1, { scope: 'test' });
+    expect(() => untyped(t).value('s', () => 2, { scope: 'suite', needs: ['t'] })).toThrow(
       'it lives shorter',
     );
     const withDb = tinfra.bind('db', external({ url: 'u' })).value('c', () => 1, {
@@ -97,20 +97,20 @@ describe('scopes', () => {
 
   it('keeps a failed factory from leaking what was already built', async () => {
     const log: string[] = [];
-    const lq = counted(log).value(
+    const t = counted(log).value(
       'boom',
       () => {
         throw new Error('boom');
       },
       { scope: 'suite', needs: ['client'] },
     );
-    await expect(lq.start(['boom'])).rejects.toThrow('boom');
+    await expect(t.start(['boom'])).rejects.toThrow('boom');
     expect(log).toEqual(['dispose client1']);
   });
 
   it('cleans a value up with `dispose`, which wins over its own asyncDispose, and `with` drops it', async () => {
     const log: string[] = [];
-    const lq = tinfra.value(
+    const t = tinfra.value(
       'dir',
       () => ({
         path: '/tmp/x',
@@ -125,11 +125,11 @@ describe('scopes', () => {
         },
       },
     );
-    const test = await lq.session([]).then((session) => session.test(['dir']));
+    const test = await t.session([]).then((session) => session.test(['dir']));
     expect(test.values.dir.path).toBe('/tmp/x');
     await test.close();
     expect(log).toEqual(['dispose /tmp/x']);
-    const fake = lq.with({ dir: () => ({ path: '/fake' }) });
+    const fake = t.with({ dir: () => ({ path: '/fake' }) });
     await (await fake.session([]).then((session) => session.test(['dir']))).close();
     expect(log).toEqual(['dispose /tmp/x']);
   });

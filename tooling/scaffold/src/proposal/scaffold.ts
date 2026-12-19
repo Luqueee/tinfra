@@ -1,5 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
+
+const pathExists = (target: string): Promise<boolean> =>
+  Bun.file(target)
+    .stat()
+    .then(
+      () => true,
+      () => false,
+    );
 
 export type ScaffoldKind = 'package' | 'adapter' | 'feature';
 export type ScaffoldRequest = {
@@ -79,10 +87,8 @@ function packageFiles(
   };
 }
 
-function knownProfile(root: string, name: string): boolean {
-  const policy: unknown = JSON.parse(
-    readFileSync(join(root, 'tooling/policies/policy.json'), 'utf8'),
-  );
+async function knownProfile(root: string, name: string): Promise<boolean> {
+  const policy: unknown = await Bun.file(join(root, 'tooling/policies/policy.json')).json();
   if (typeof policy !== 'object' || policy === null || !('profiles' in policy)) return false;
   const profiles: unknown = policy.profiles;
   return (
@@ -93,7 +99,7 @@ function knownProfile(root: string, name: string): boolean {
   );
 }
 
-function validatePackage(root: string, request: ScaffoldRequest): void {
+async function validatePackage(root: string, request: ScaffoldRequest): Promise<void> {
   if (request.packageName !== undefined) throw new Error('--package is only valid for features');
   if (
     !request.moduleName ||
@@ -101,17 +107,21 @@ function validatePackage(root: string, request: ScaffoldRequest): void {
     genericName.test(request.moduleName)
   )
     throw new Error('A valid non-generic --module is required');
-  if (!request.profile || !knownProfile(root, request.profile))
+  if (!request.profile || !(await knownProfile(root, request.profile)))
     throw new Error('An explicit valid --profile is required');
   if (request.kind === 'adapter' && request.profile !== 'adapter')
     throw new Error('Adapters require the adapter profile');
 }
 
-function planPackage(root: string, request: ScaffoldRequest, registry: Registry): ScaffoldPlan {
-  validatePackage(root, request);
+async function planPackage(
+  root: string,
+  request: ScaffoldRequest,
+  registry: Registry,
+): Promise<ScaffoldPlan> {
+  await validatePackage(root, request);
   const base =
     request.kind === 'adapter' ? `packages/adapters/${request.name}` : `packages/${request.name}`;
-  if (existsSync(join(root, base))) throw new Error(`Target already exists: ${base}`);
+  if (await pathExists(join(root, base))) throw new Error(`Target already exists: ${base}`);
   if (registry.packages.some((item) => item.name === `@tinfra/${request.name}`))
     throw new Error(`Package is already registered: @tinfra/${request.name}`);
   return {
@@ -138,7 +148,11 @@ function planPackage(root: string, request: ScaffoldRequest, registry: Registry)
   };
 }
 
-function planFeature(root: string, request: ScaffoldRequest, registry: Registry): ScaffoldPlan {
+async function planFeature(
+  root: string,
+  request: ScaffoldRequest,
+  registry: Registry,
+): Promise<ScaffoldPlan> {
   if (!request.packageName) throw new Error('--package is required for features');
   const owner = registry.packages.find((item) => item.name === request.packageName);
   if (!owner) throw new Error(`Package is not registered: ${request.packageName}`);
@@ -151,7 +165,7 @@ function planFeature(root: string, request: ScaffoldRequest, registry: Registry)
   )
     throw new Error('Invalid registered package path');
   const source = `${owner.path}/src/${request.name}`;
-  if (existsSync(join(root, source))) throw new Error(`Target already exists: ${source}`);
+  if (await pathExists(join(root, source))) throw new Error(`Target already exists: ${source}`);
   return {
     boundary: {
       kind: 'feature',
@@ -178,31 +192,30 @@ function validateSources(request: ScaffoldRequest): void {
     throw new Error('Package proposals require a nonempty package entry');
 }
 
-export function planScaffold(root: string, request: ScaffoldRequest): ScaffoldPlan {
+export async function planScaffold(root: string, request: ScaffoldRequest): Promise<ScaffoldPlan> {
   if (!validName.test(request.name))
     throw new Error('Name must be lowercase kebab-case and start with a letter');
   if (genericName.test(request.name)) throw new Error('Name must not be a generic directory');
   if (!(request.kind === 'package' || request.kind === 'adapter' || request.kind === 'feature'))
     throw new Error('Unknown scaffold kind');
   validateSources(request);
-  const registry: unknown = JSON.parse(
-    readFileSync(join(root, 'tooling/policies/registry.json'), 'utf8'),
-  );
+  const registry: unknown = await Bun.file(join(root, 'tooling/policies/registry.json')).json();
   if (!isRegistry(registry)) throw new Error('Invalid package registry');
   return request.kind === 'feature'
     ? planFeature(root, request, registry)
     : planPackage(root, request, registry);
 }
 
-export function writeScaffold(root: string, plan: ScaffoldPlan): void {
+export async function writeScaffold(root: string, plan: ScaffoldPlan): Promise<void> {
   if (!Object.keys(plan.files).some((path) => path.includes('/test/') && path.endsWith('.test.ts')))
     throw new Error('Cannot write a proposal without supplied entry, implementation and test');
   for (const path of Object.keys(plan.files)) {
-    if (existsSync(join(root, path))) throw new Error(`Target already exists: ${path}`);
+    if (await pathExists(join(root, path))) throw new Error(`Target already exists: ${path}`);
   }
   for (const [path, content] of Object.entries(plan.files)) {
     const target = join(root, path);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, content, { flag: 'wx' });
+    await Bun.$`mkdir -p ${dirname(target)}`.quiet();
+    // Exception to Bun-only I/O: Bun.write has no exclusive-create mode; 'wx' never overwrites a concurrent creator.
+    await writeFile(target, content, { flag: 'wx' });
   }
 }

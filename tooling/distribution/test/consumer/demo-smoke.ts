@@ -1,15 +1,7 @@
+import { $ } from 'bun';
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { once } from 'node:events';
-import { createReadStream } from 'node:fs';
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
-
-const exec = promisify(execFile);
+import { createTempDirectory, exec } from '../../src/process';
 
 interface PackageManifest {
   readonly name: string;
@@ -24,7 +16,7 @@ function packageManifest(source: string): PackageManifest {
 }
 
 const output = resolve(process.argv[2] ?? '');
-const version = (await readFile(join(output, 'VERSION'), 'utf8')).trim();
+const version = (await Bun.file(join(output, 'VERSION')).text()).trim();
 // A prerelease is installed from its tag; a stable version is the default `latest`.
 const tag = version.includes('-') ? 'alpha' : 'latest';
 const packages = new Map<
@@ -36,15 +28,12 @@ const packages = new Map<
   }
 >();
 const archives = new Map<string, string>();
-for (const file of await readdir(output)) {
-  if (!file.endsWith('.tgz')) continue;
+for (const file of (await Array.fromAsync(new Bun.Glob('*.tgz').scan(output))).toSorted()) {
   const archive = join(output, file);
-  const manifest = packageManifest(
-    execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }),
-  );
+  const manifest = packageManifest(exec('tar', ['-xOf', archive, 'package/package.json']));
   assert.equal(manifest.version, version, manifest.name);
-  const integrity = createHash('sha512')
-    .update(await readFile(archive))
+  const integrity = new Bun.CryptoHasher('sha512')
+    .update(await Bun.file(archive).bytes())
     .digest('base64');
   assert(!packages.has(manifest.name), `Duplicate package ${manifest.name}`);
   packages.set(manifest.name, { manifest, file, integrity });
@@ -52,52 +41,49 @@ for (const file of await readdir(output)) {
 }
 assert(packages.has('tinfra') && packages.has('@tinfra/cli'), 'Missing demo release packages');
 
-const registry = createServer((request, response) => {
-  const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
+function registryResponse(request: Request): Response {
+  const url = new URL(request.url);
   const name = decodeURIComponent(url.pathname.slice(1));
   const archive = archives.get(name);
-  if (archive) {
-    const stream = createReadStream(archive);
-    stream.on('error', (error) => response.destroy(error));
-    stream.pipe(response);
-    return;
-  }
+  if (archive) return new Response(Bun.file(archive));
   const entry = packages.get(name);
   if (entry) {
-    response.setHeader('content-type', 'application/json');
-    response.end(
-      JSON.stringify({
-        name,
-        'dist-tags': { [tag]: version },
-        versions: {
-          [version]: {
-            ...entry.manifest,
-            dist: {
-              tarball: `${url.origin}/${entry.file}`,
-              integrity: `sha512-${entry.integrity}`,
-            },
+    return Response.json({
+      name,
+      'dist-tags': { [tag]: version },
+      versions: {
+        [version]: {
+          ...entry.manifest,
+          dist: {
+            tarball: `${url.origin}/${entry.file}`,
+            integrity: `sha512-${entry.integrity}`,
           },
         },
-      }),
-    );
-    return;
+      },
+    });
   }
-  if (name === 'tinfra' || name.startsWith('@tinfra/')) {
-    response.writeHead(404).end();
-    return;
-  }
-  response
-    .writeHead(302, { location: `https://registry.npmjs.org${url.pathname}${url.search}` })
-    .end();
-});
+  if (name === 'tinfra' || name.startsWith('@tinfra/')) return new Response(null, { status: 404 });
+  return Response.redirect(`https://registry.npmjs.org${url.pathname}${url.search}`, 302);
+}
 
 async function run(
   [bin, ...args]: readonly [string, ...string[]],
   cwd: string,
-  env: NodeJS.ProcessEnv,
+  env: Record<string, string | undefined>,
 ) {
   console.log(`> ${[bin, ...args].join(' ')}`);
-  const { stdout, stderr } = await exec(bin, args, { cwd, env, timeout: 90_000, encoding: 'utf8' });
+  const child = Bun.spawn([bin, ...args], {
+    cwd,
+    env,
+    timeout: 90_000,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  if (code !== 0) throw new Error(`Command failed: ${[bin, ...args].join(' ')}\n${stderr}`);
   console.log(stdout);
   if (stderr) console.error(stderr);
   assert.match(stdout, /^(?:ok \d+ -|✔) greets over HTTP\b/m);
@@ -108,22 +94,18 @@ const matrix = [
   [['pnpm', 'dlx', `tinfra@${tag}`, 'create', 'demo'], 'pnpm-lock.yaml', ['pnpm', 'test']],
   [['bunx', `tinfra@${tag}`, 'create', 'demo'], 'bun.lock', ['bun', 'run', 'test']],
 ] as const;
-const temporary = await mkdtemp(join(tmpdir(), 'tinfra-alpha-demo-'));
+const temporary = await createTempDirectory('tinfra-alpha-demo-');
+const registry = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: registryResponse });
 try {
-  const ready = once(registry, 'listening');
-  registry.listen(0, '127.0.0.1');
-  await ready;
-  const address = registry.address();
-  assert(address && typeof address !== 'string');
-  const url = `http://127.0.0.1:${address.port}/`;
+  const url = `http://127.0.0.1:${registry.port}/`;
   for (const [command, lockfile, rerun] of matrix) {
     const cwd = join(temporary, command[0]);
     const temporaryCache = join(cwd, 'tmp');
-    await mkdir(temporaryCache, { recursive: true });
+    await $`mkdir -p ${temporaryCache}`.quiet();
     const npmrc = join(cwd, '.npmrc');
-    await writeFile(npmrc, `registry=${url}\n`);
+    await Bun.write(npmrc, `registry=${url}\n`);
     const env = {
-      ...process.env,
+      ...Bun.env,
       HOME: cwd,
       TMPDIR: temporaryCache,
       XDG_CACHE_HOME: join(cwd, 'cache'),
@@ -135,15 +117,14 @@ try {
     };
     await run(command, cwd, env);
     const demo = join(cwd, 'tinfra-demo');
-    assert((await readdir(demo)).includes(lockfile), `Missing ${lockfile}`);
+    assert(await Bun.file(join(demo, lockfile)).exists(), `Missing ${lockfile}`);
     const installed = packageManifest(
-      await readFile(join(demo, 'node_modules/tinfra/package.json'), 'utf8'),
+      await Bun.file(join(demo, 'node_modules/tinfra/package.json')).text(),
     );
     assert.equal(installed.version, version);
     await run(rerun, demo, env);
   }
 } finally {
-  registry.close();
-  registry.closeAllConnections();
-  await rm(temporary, { recursive: true, force: true });
+  await registry.stop(true);
+  await $`rm -rf ${temporary}`.quiet();
 }

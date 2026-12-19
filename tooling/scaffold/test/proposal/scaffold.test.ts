@@ -1,8 +1,6 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { planScaffold, writeScaffold } from '../../src/proposal/scaffold';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { planScaffold, writeScaffold } from '../../src/proposal';
 
 const roots: string[] = [];
 const sources = {
@@ -11,29 +9,29 @@ const sources = {
   test: "import { expect, it } from 'vitest';\nimport { add } from '../../src/request';\nit('adds', () => expect(add(2, 3)).toBe(5));\n",
 };
 
-function fixture(): string {
-  const root = mkdtempSync(join(tmpdir(), 'tinfra-scaffold-'));
+async function fixture(): Promise<string> {
+  const root = join(Bun.env.TMPDIR ?? '/tmp', `tinfra-scaffold-${crypto.randomUUID()}`);
+  await Bun.$`mkdir ${root}`.quiet();
   roots.push(root);
-  mkdirSync(join(root, 'tooling/policies'), { recursive: true });
-  writeFileSync(
+  await Bun.write(
     join(root, 'tooling/policies/policy.json'),
     JSON.stringify({ profiles: { foundation: {}, adapter: {} } }),
   );
-  writeFileSync(
+  await Bun.write(
     join(root, 'tooling/policies/registry.json'),
     JSON.stringify({ packages: [{ name: '@tinfra/core', path: 'packages/core' }] }),
   );
   return root;
 }
 
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+afterEach(async () => {
+  for (const root of roots.splice(0)) await Bun.$`rm -rf ${root}`.quiet();
 });
 
 describe('scaffold', () => {
-  it('previews an adapter without mutating the workspace and writes its proposed files', () => {
-    const root = fixture();
-    const plan = planScaffold(root, {
+  it('previews an adapter without mutating the workspace and writes its proposed files', async () => {
+    const root = await fixture();
+    const plan = await planScaffold(root, {
       kind: 'adapter',
       name: 'http-client',
       profile: 'adapter',
@@ -47,22 +45,24 @@ describe('scaffold', () => {
       dependencies: [],
       allowedModules: [],
     });
-    expect(() => readFileSync(join(root, 'packages/adapters/http-client/package.json'))).toThrow();
-    writeScaffold(root, plan);
+    expect(await Bun.file(join(root, 'packages/adapters/http-client/package.json')).exists()).toBe(
+      false,
+    );
+    await writeScaffold(root, plan);
     expect(
-      JSON.parse(readFileSync(join(root, 'packages/adapters/http-client/package.json'), 'utf8')),
+      await Bun.file(join(root, 'packages/adapters/http-client/package.json')).json(),
     ).toMatchObject({
       exports: { '.': { import: './dist/index.js' } },
     });
-    expect(readFileSync(join(root, 'packages/adapters/http-client/src/index.ts'), 'utf8')).toBe(
+    expect(await Bun.file(join(root, 'packages/adapters/http-client/src/index.ts')).text()).toBe(
       "export { add } from './request';\n",
     );
-    expect(() => writeScaffold(root, plan)).toThrow('Target already exists');
+    await expect(writeScaffold(root, plan)).rejects.toThrow('Target already exists');
   });
 
-  it('proposes a feature only for a registered owner', () => {
-    const root = fixture();
-    const plan = planScaffold(root, {
+  it('proposes a feature only for a registered owner', async () => {
+    const root = await fixture();
+    const plan = await planScaffold(root, {
       kind: 'feature',
       name: 'request',
       packageName: '@tinfra/core',
@@ -73,40 +73,40 @@ describe('scaffold', () => {
       approval: 'pending',
     });
     expect(plan.files).toEqual({});
-    expect(() =>
+    await expect(
       planScaffold(root, { kind: 'feature', name: 'request', packageName: '@tinfra/unknown' }),
-    ).toThrow('not registered');
+    ).rejects.toThrow('not registered');
   });
 
-  it('writes supplied feature source and its test at the proposed boundary', () => {
-    const root = fixture();
-    const plan = planScaffold(root, {
+  it('writes supplied feature source and its test at the proposed boundary', async () => {
+    const root = await fixture();
+    const plan = await planScaffold(root, {
       kind: 'feature',
       name: 'request',
       packageName: '@tinfra/core',
       ...sources,
     });
-    writeScaffold(root, plan);
-    expect(readFileSync(join(root, 'packages/core/src/request/model.ts'), 'utf8')).toBe(
+    await writeScaffold(root, plan);
+    expect(await Bun.file(join(root, 'packages/core/src/request/model.ts')).text()).toBe(
       sources.implementation,
     );
-    expect(readFileSync(join(root, 'packages/core/test/request/request.test.ts'), 'utf8')).toBe(
+    expect(await Bun.file(join(root, 'packages/core/test/request/request.test.ts')).text()).toBe(
       sources.test,
     );
   });
 });
 
 describe('scaffold validation', () => {
-  it('refuses to write incomplete or empty source proposals', () => {
-    const root = fixture();
-    const preview = planScaffold(root, {
+  it('refuses to write incomplete or empty source proposals', async () => {
+    const root = await fixture();
+    const preview = await planScaffold(root, {
       kind: 'package',
       name: 'example',
       profile: 'foundation',
       moduleName: 'project',
     });
-    expect(() => writeScaffold(root, preview)).toThrow('without supplied');
-    expect(() =>
+    await expect(writeScaffold(root, preview)).rejects.toThrow('without supplied');
+    await expect(
       planScaffold(root, {
         kind: 'package',
         name: 'example',
@@ -115,45 +115,47 @@ describe('scaffold validation', () => {
         ...sources,
         test: '  ',
       }),
-    ).toThrow('must all contain source');
-    expect(() => readFileSync(join(root, 'packages/example/package.json'))).toThrow();
+    ).rejects.toThrow('must all contain source');
+    expect(await Bun.file(join(root, 'packages/example/package.json')).exists()).toBe(false);
   });
 
-  it('rejects unsafe names, existing targets and duplicate package names', () => {
-    const root = fixture();
-    expect(() =>
+  it('rejects unsafe names, existing targets and duplicate package names', async () => {
+    const root = await fixture();
+    await expect(
       planScaffold(root, {
         kind: 'package',
         name: 'example',
         profile: 'foundation',
         moduleName: 'utils',
       }),
-    ).toThrow('non-generic');
-    expect(() =>
+    ).rejects.toThrow('non-generic');
+    await expect(
       planScaffold(root, {
         kind: 'package',
         name: 'example',
         profile: 'unknown',
         moduleName: 'project',
       }),
-    ).toThrow('profile');
-    expect(() => planScaffold(root, { kind: 'package', name: '../escape' })).toThrow('kebab-case');
-    expect(() =>
+    ).rejects.toThrow('profile');
+    await expect(planScaffold(root, { kind: 'package', name: '../escape' })).rejects.toThrow(
+      'kebab-case',
+    );
+    await expect(
       planScaffold(root, {
         kind: 'adapter',
         name: 'core',
         profile: 'adapter',
         moduleName: 'request',
       }),
-    ).toThrow('already registered');
-    mkdirSync(join(root, 'packages/existing'), { recursive: true });
-    expect(() =>
+    ).rejects.toThrow('already registered');
+    await Bun.$`mkdir -p ${join(root, 'packages/existing')}`.quiet();
+    await expect(
       planScaffold(root, {
         kind: 'package',
         name: 'existing',
         profile: 'foundation',
         moduleName: 'project',
       }),
-    ).toThrow('already exists');
+    ).rejects.toThrow('already exists');
   });
 });

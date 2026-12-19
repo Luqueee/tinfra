@@ -13,7 +13,7 @@ import type { RedisOptions } from '../resp';
  * @returns A resource with the outputs `url`, `host`, `port` and `address`.
  * @example
  * ```ts
- * const lq = tinfra.use(docker()).bind('cache', valkey(), { store: true });
+ * const t = tinfra.use(docker()).bind('cache', valkey(), { store: true });
  * ```
  */
 export const valkey = defineContainerResource({

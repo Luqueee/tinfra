@@ -3,14 +3,14 @@ import { execFile } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import lq from '#project';
+import t from '#project';
 
 const run = promisify(execFile);
 const cwd = fileURLToPath(new URL('./go/', import.meta.url));
 
-await test('runs concurrent Go billing tests against separate PostgreSQL servers', async (t) => {
-  await using first = await lq.start(['db']);
-  await using second = await lq.start(['db']);
+await test('runs concurrent Go billing tests against separate PostgreSQL servers', async (context) => {
+  await using first = await t.start(['db']);
+  await using second = await t.start(['db']);
   const databases = [
     { url: first.db.url, total: 2500 },
     { url: second.db.url, total: 4200 },
@@ -41,6 +41,6 @@ await test('runs concurrent Go billing tests against separate PostgreSQL servers
       /^--- PASS: TestBillingPostgres(?:\s|$)/m.test(result.value.stdout),
       `Go run ${index + 1} did not pass TestBillingPostgres`,
     );
-    t.diagnostic(`Go run ${index + 1} passed on PostgreSQL port ${port}`);
+    context.diagnostic(`Go run ${index + 1} passed on PostgreSQL port ${port}`);
   }
 });

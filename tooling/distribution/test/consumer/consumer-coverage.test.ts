@@ -1,14 +1,13 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { $ } from 'bun';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
-import { checkConsumerCoverage } from '../../src/consumer/consumer-coverage';
+import { expect, it } from 'bun:test';
+import { checkConsumerCoverage } from '../../src/consumer';
+import { createTempDirectory } from '../../src/process';
 
-it('rejects a public export or entry missing from installed consumer coverage', () => {
-  const root = mkdtempSync(join(tmpdir(), 'tinfra-coverage-'));
+it('rejects a public export or entry missing from installed consumer coverage', async () => {
+  const root = await createTempDirectory('tinfra-coverage-');
   try {
-    mkdirSync(join(root, 'packages/example/dist'), { recursive: true });
-    writeFileSync(
+    await Bun.write(
       join(root, 'packages/example/dist/index.d.ts'),
       'export declare const value: number;\nexport interface Item { value: number }\n',
     );
@@ -43,6 +42,6 @@ it('rejects a public export or entry missing from installed consumer coverage', 
       ),
     ).not.toThrow();
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    await $`rm -rf ${root}`.quiet();
   }
 });

@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { readText } from './registry/files';
 import ts from 'typescript';
 import type { Diagnostic, Registry } from './registry/model';
 import { checkModuleEdge, checkPackageEdge, moduleFor, packageFor } from './edge-policy';
 import type { EdgeContext, EdgeTarget } from './edge-policy';
 import { configuredOptions } from './dependencies/compiler-options';
-import { imports } from './dependencies/imports';
+import { imports, isRuntimeBuiltin } from './dependencies/imports';
 import { declaresDependency, entrySpecifier } from './dependencies/manifest';
 import { barrelOwners } from './project-rules/barrel-ownership';
 
@@ -26,7 +26,7 @@ function isTestPath(file: string): boolean {
     );
 }
 
-function checkExternal(file: string, specifier: string, context: EdgeContext): void {
+async function checkExternal(file: string, specifier: string, context: EdgeContext): Promise<void> {
   if (specifier.startsWith('.') || specifier.startsWith('#')) return;
   if (!context.registry.externalDependencies.includes(packageName(specifier)))
     context.diagnostics.push({
@@ -36,7 +36,7 @@ function checkExternal(file: string, specifier: string, context: EdgeContext): v
       message: 'External dependency is absent from the policy registry.',
     });
   const owner = packageFor(file, context.registry.packages, context.root);
-  if (!owner || declaresDependency(context.root, owner, packageName(specifier))) return;
+  if (!owner || (await declaresDependency(context.root, owner, packageName(specifier)))) return;
   context.diagnostics.push({
     ruleId: 'DEPS-005',
     path: relative(context.root, file),
@@ -116,22 +116,22 @@ function resolvedEdge(
     ? { file: source.fileName, target, specifier }
     : { file: source.fileName, target, specifier, owners };
 }
-function inspectEdge(
+async function inspectEdge(
   source: ts.SourceFile,
   specifier: string,
   edges: Set<string>,
   context: EdgeContext & { readonly workspaceEntries: ReadonlyMap<string, string> },
-): void {
+): Promise<void> {
   const file = source.fileName;
   const { root, registry, options, diagnostics, workspaceEntries } = context;
-  if (specifier.startsWith('node:')) return;
+  if (isRuntimeBuiltin(specifier)) return;
   const registeredEntry = workspaceEntries.get(specifier);
   const resolved = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule;
   const targetName = registeredEntry
     ? path.resolve(root, registeredEntry)
     : resolved?.resolvedFileName;
   if (!targetName) {
-    checkExternal(file, specifier, context);
+    await checkExternal(file, specifier, context);
     diagnostics.push({
       ruleId: 'DEPS-002',
       path: relative(root, file),
@@ -145,8 +145,8 @@ function inspectEdge(
   checkUnauthorizedTarget(edge, context, resolved?.isExternalLibraryImport);
   checkForbiddenTarget(file, target, context);
   checkModuleEdge(edge, context);
-  checkPackageEdge(edge, context);
-  if (!packageFor(target, registry.packages, root)) checkExternal(file, specifier, context);
+  await checkPackageEdge(edge, context);
+  if (!packageFor(target, registry.packages, root)) await checkExternal(file, specifier, context);
   if (isSourceTarget(target, registry, root)) edges.add(target);
 }
 
@@ -157,7 +157,11 @@ function registeredWorkspaceEntries(registry: Registry): ReadonlyMap<string, str
     ),
   );
 }
-export function resolveGraph(root: string, files: string[], registry: Registry): GraphResult {
+export async function resolveGraph(
+  root: string,
+  files: string[],
+  registry: Registry,
+): Promise<GraphResult> {
   const diagnostics: Diagnostic[] = [];
   const edges = new Map<string, Set<string>>();
   const options = configuredOptions(root, diagnostics);
@@ -189,16 +193,11 @@ export function resolveGraph(root: string, files: string[], registry: Registry):
         path: relative(root, file),
         message: 'Production source is not owned by a registered module.',
       });
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(file, 'utf8'),
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const source = ts.createSourceFile(file, await readText(file), ts.ScriptTarget.Latest, true);
     const dependencies = new Set<string>();
     edges.set(file, dependencies);
     for (const specifier of imports(source, root, diagnostics))
-      inspectEdge(source, specifier, dependencies, context);
+      await inspectEdge(source, specifier, dependencies, context);
   }
   return { edges, diagnostics };
 }

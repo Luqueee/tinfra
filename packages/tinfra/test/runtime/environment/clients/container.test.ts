@@ -47,7 +47,7 @@ const platform = (): ContainerPlugin => ({
 
 describe('a container bound with a contract', () => {
   it('hands the test its outputs and a client typed by the contract', async () => {
-    const lq = tinfra.use(platform()).bind(
+    const t = tinfra.use(platform()).bind(
       'api',
       container({
         build: { context: '.' },
@@ -57,7 +57,7 @@ describe('a container bound with a contract', () => {
       }),
       { contract },
     );
-    await using env = await lq.start(['api']);
+    await using env = await t.start(['api']);
     expect(env.api.url).toBe(`http://127.0.0.1:${port}`);
     expect(await env.api.client.call('hello')).toBe('from a container');
   });

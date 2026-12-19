@@ -1,5 +1,5 @@
-import { readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { readJson, realPath } from './files';
 import type { Diagnostic, PackageRecord, Registry } from './model';
 import { manifestDiagnostics } from '../dependencies/manifest';
 
@@ -8,9 +8,9 @@ const relative = (root: string, file: string): string =>
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-function manifestAt(file: string): Record<string, unknown> | undefined {
+async function manifestAt(file: string): Promise<Record<string, unknown> | undefined> {
   try {
-    const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    const value = await readJson(file);
     return isObject(value) ? value : undefined;
   } catch {
     return undefined;
@@ -22,12 +22,12 @@ function workspaceDependencies(manifest: Record<string, unknown>): string[] {
     .filter((name) => name.startsWith('@tinfra/') || name === 'tinfra')
     .toSorted();
 }
-function checkEntry(
+async function checkEntry(
   root: string,
   packagePath: string,
   entry: string,
   diagnostics: Diagnostic[],
-): void {
+): Promise<void> {
   const packageRoot = path.resolve(root, packagePath);
   const entryPath = path.resolve(root, entry);
   if (!entryPath.startsWith(`${packageRoot}${path.sep}`)) {
@@ -39,7 +39,7 @@ function checkEntry(
     return;
   }
   try {
-    if (!statSync(entryPath).isFile()) throw new Error('not a file');
+    if (!(await Bun.file(entryPath).stat()).isFile()) throw new Error('not a file');
   } catch {
     diagnostics.push({
       ruleId: 'EXPORT-004',
@@ -48,10 +48,14 @@ function checkEntry(
     });
   }
 }
-function checkPackage(root: string, item: PackageRecord, diagnostics: Diagnostic[]): void {
+async function checkPackage(
+  root: string,
+  item: PackageRecord,
+  diagnostics: Diagnostic[],
+): Promise<void> {
   const packageRoot = path.resolve(root, item.path);
   try {
-    if (!realpathSync(packageRoot).startsWith(`${realpathSync(root)}${path.sep}`))
+    if (!(await realPath(packageRoot)).startsWith(`${await realPath(root)}${path.sep}`))
       throw new Error('outside repository');
   } catch {
     diagnostics.push({
@@ -62,7 +66,7 @@ function checkPackage(root: string, item: PackageRecord, diagnostics: Diagnostic
     return;
   }
   const file = path.join(packageRoot, 'package.json');
-  const manifest = manifestAt(file);
+  const manifest = await manifestAt(file);
   if (!manifest || manifest.name !== item.name) {
     diagnostics.push({
       ruleId: 'REGISTRY-001',
@@ -82,16 +86,16 @@ function checkPackage(root: string, item: PackageRecord, diagnostics: Diagnostic
       actual: actual.join(', '),
       message: 'Registry workspace dependencies must match package.json.',
     });
-  for (const entry of item.entryPoints) checkEntry(root, item.path, entry, diagnostics);
+  for (const entry of item.entryPoints) await checkEntry(root, item.path, entry, diagnostics);
   if (item.profile === 'cli' && item.entryPoints.length === 0)
-    checkExecutable(root, item.path, manifest.bin, diagnostics);
+    await checkExecutable(root, item.path, manifest.bin, diagnostics);
 }
-function checkExecutable(
+async function checkExecutable(
   root: string,
   packagePath: string,
   bin: unknown,
   diagnostics: Diagnostic[],
-): void {
+): Promise<void> {
   const values = isObject(bin) ? Object.values(bin) : [];
   const sources = values.flatMap((value) =>
     typeof value === 'string' && /^\.\/dist\/[\w/-]+\.js$/.test(value)
@@ -107,7 +111,7 @@ function checkExecutable(
     return;
   }
   for (const source of sources)
-    checkEntry(root, packagePath, `${packagePath}/${source}`, diagnostics);
+    await checkEntry(root, packagePath, `${packagePath}/${source}`, diagnostics);
 }
 function checkModuleEdges(
   item: Registry['modules'][number],
@@ -148,15 +152,15 @@ function checkModuleOwnership(
     });
 }
 
-function checkModuleEntries(
+async function checkModuleEntries(
   root: string,
   item: Registry['modules'][number],
   registry: Registry,
   diagnostics: Diagnostic[],
-): void {
+): Promise<void> {
   const moduleRoot = path.resolve(root, item.path);
   for (const entry of item.entryPoints) {
-    checkEntry(root, item.path, entry, diagnostics);
+    await checkEntry(root, item.path, entry, diagnostics);
     const entryPath = path.resolve(root, entry);
     const child = registry.modules.find((module) => {
       const childRoot = path.resolve(root, module.path);
@@ -175,7 +179,11 @@ function checkModuleEntries(
   }
 }
 
-function checkModules(root: string, registry: Registry, diagnostics: Diagnostic[]): void {
+async function checkModules(
+  root: string,
+  registry: Registry,
+  diagnostics: Diagnostic[],
+): Promise<void> {
   const moduleIds = new Set<string>();
   const modulePaths = new Set<string>();
   for (const item of registry.modules) {
@@ -195,11 +203,11 @@ function checkModules(root: string, registry: Registry, diagnostics: Diagnostic[
     moduleIds.add(item.id);
     modulePaths.add(absolute);
     checkModuleOwnership(item, registry, diagnostics);
-    checkModuleEntries(root, item, registry, diagnostics);
+    await checkModuleEntries(root, item, registry, diagnostics);
     checkModuleEdges(item, registry, diagnostics);
   }
 }
-export function registryDiagnostics(root: string, registry: Registry): Diagnostic[] {
+export async function registryDiagnostics(root: string, registry: Registry): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
   const packageNames = new Set<string>();
   for (const item of registry.packages) {
@@ -210,7 +218,7 @@ export function registryDiagnostics(root: string, registry: Registry): Diagnosti
         message: `Duplicate package registration ${item.name}.`,
       });
     packageNames.add(item.name);
-    checkPackage(root, item, diagnostics);
+    await checkPackage(root, item, diagnostics);
     for (const moduleId of item.modules)
       if (
         !registry.modules.some((module) => module.id === moduleId && module.package === item.name)
@@ -221,6 +229,6 @@ export function registryDiagnostics(root: string, registry: Registry): Diagnosti
           message: `Package references unregistered module ${moduleId}.`,
         });
   }
-  checkModules(root, registry, diagnostics);
+  await checkModules(root, registry, diagnostics);
   return diagnostics;
 }

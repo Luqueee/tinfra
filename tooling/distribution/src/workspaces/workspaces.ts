@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 interface Entry {
@@ -26,14 +25,14 @@ function strings(value: unknown): string[] {
     throw new Error('Expected string list in distribution metadata');
   return value;
 }
-function read(root: string, path: string): Record<string, unknown> {
-  return object(JSON.parse(readFileSync(resolve(root, path), 'utf8')));
+async function read(root: string, path: string): Promise<Record<string, unknown>> {
+  return object(await Bun.file(resolve(root, path)).json());
 }
-export function goAnalyzerDistribution(root: string): {
+export async function goAnalyzerDistribution(root: string): Promise<{
   version: string;
   targets: readonly { os: string; cpu: string; goarch: string }[];
-} {
-  const manifest = read(root, 'packages/cli/package.json');
+}> {
+  const manifest = await read(root, 'packages/cli/package.json');
   const version = manifest.version;
   if (
     typeof version !== 'string' ||
@@ -41,7 +40,7 @@ export function goAnalyzerDistribution(root: string): {
   )
     throw new Error('Invalid CLI package version');
   const dependencies = object(manifest.optionalDependencies);
-  const library = read(root, 'packages/tinfra/package.json');
+  const library = await read(root, 'packages/tinfra/package.json');
   const peers = object(library.peerDependencies);
   const meta = object(library.peerDependenciesMeta);
   const targets = [
@@ -104,13 +103,13 @@ function validateEntries(
   if ((!result.entries.length && !executableOnly) || actual !== approved.toSorted().join('\0'))
     throw new Error(`Public entry mismatch: ${result.path}`);
 }
-function distributionPackage(
+async function distributionPackage(
   root: string,
   record: Record<string, unknown>,
   names: unknown[],
-): DistributionPackage {
+): Promise<DistributionPackage> {
   const path = String(record.path);
-  const manifest = read(root, `${path}/package.json`);
+  const manifest = await read(root, `${path}/package.json`);
   if (manifest.name !== record.name) throw new Error(`Package name mismatch: ${path}`);
   const dependencies = strings(record.dependencies);
   const declared = Object.entries(object(manifest.dependencies ?? {}))
@@ -162,9 +161,9 @@ function orderPackages(packages: DistributionPackage[]): DistributionPackage[] {
   for (const item of packages) visit(item);
   return ordered;
 }
-export function distributionPackages(root: string): DistributionPackage[] {
-  const paths = strings(read(root, 'package.json').workspaces);
-  const registry = read(root, 'tooling/policies/registry.json').packages;
+export async function distributionPackages(root: string): Promise<DistributionPackage[]> {
+  const paths = strings((await read(root, 'package.json')).workspaces);
+  const registry = (await read(root, 'tooling/policies/registry.json')).packages;
   if (
     !Array.isArray(registry) ||
     new Set(paths).size !== paths.length ||
@@ -181,7 +180,9 @@ export function distributionPackages(root: string): DistributionPackage[] {
   const names = records.map((record) => record.name);
   if (names.some((name) => typeof name !== 'string') || new Set(names).size !== names.length)
     throw new Error('Invalid registry package names');
-  return orderPackages(records.map((record) => distributionPackage(root, record, names)));
+  return orderPackages(
+    await Promise.all(records.map((record) => distributionPackage(root, record, names))),
+  );
 }
 
 export function packageClosure(

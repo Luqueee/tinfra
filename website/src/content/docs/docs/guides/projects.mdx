@@ -1,6 +1,6 @@
 ---
 title: Use a project with your test runner
-description: Configure Tinfra projects, inject named dependencies into tests and use the same project with Vitest or Node's test runner.
+description: Configure Tinfra projects, inject named dependencies into tests and use the same project with Vitest, Node's or Bun's test runner.
 ---
 
 import CodeExample from '../../../../components/CodeExample.astro';
@@ -9,6 +9,7 @@ import tests from '../../../../../../examples/object/users.test.ts?raw';
 import scope from '../../../../../../examples/object/session.test.ts?raw';
 import nodeConfig from '../../../../../../examples/node-test/tinfra.config.ts?raw';
 import nodeTests from '../../../../../../examples/node-test/users.test.ts?raw';
+import bunTests from '../../../../../../examples/bun-test/users.test.ts?raw';
 
 When several tests need the same service, declare it once in a project and ask for it by name in each test. The configuration describes the environment; your test still makes the assertions. You can also use a client without a project when you already have a running endpoint.
 
@@ -80,6 +81,12 @@ Run `bun run example:node-test` from the root. The CLI starts the environment an
   ]}
 />
 
+## Use Bun's test runner
+
+Run `bun run example:bun-test` from the root, with Bun on your `PATH`. `bunTest` binds the callbacks to `bun:test`; launch it with `tinfra test --runner=bun:test`, which starts `bun test --isolate` so every file gets its own scopes. Bun's per-test options (`timeout`, `retry`, `repeats`) go next to `needs`. The configuration is the same as in the Node example.
+
+<CodeExample files={[{ name: 'users.test.ts', code: bunTests }]} />
+
 ## Run a subset
 
 From `examples/object`, run `node ../../packages/cli/dist/commands/bin.js test users.test.ts` after building the checkout. A filename restricts which tests the runner executes; `--only` restricts which environment bindings Tinfra acquires. If a selected test cannot find a binding, check both its `needs` and the `--only` selection. Use a fresh project for a different dependency graph instead of changing shared outputs mid-test.
@@ -88,4 +95,4 @@ From `examples/object`, run `node ../../packages/cli/dist/commands/bin.js test u
 
 Use [withSession](/docs/reference/tinfra/#withSession) for a script that needs to acquire a complete environment, run an asynchronous callback and clean up before returning. Await work that depends on the session inside the callback; don't return a client that expects the service to remain alive. The [Go checkout example](https://github.com/Luqueee/tinfra/tree/main/examples/go-checkout) uses explicit sessions to test a lost reply and a retry.
 
-See the [Vitest adapter](/docs/reference/tinfra/vitest/), [Node adapter](/docs/reference/tinfra/node-test/) and [project operations](/docs/reference/tinfra/) for their exact signatures.
+See the [Vitest adapter](/docs/reference/tinfra/vitest/), [Node adapter](/docs/reference/tinfra/node-test/), [Bun adapter](/docs/reference/tinfra/bun-test/) and [project operations](/docs/reference/tinfra/) for their exact signatures.

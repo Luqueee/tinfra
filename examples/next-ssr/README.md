@@ -4,7 +4,7 @@ This standalone Next.js 15.5.9 App Router example renders a fresh ID and an init
 
 ## Install and run
 
-Use Node.js 24 or Node.js 26 or newer (Vitest 5.1.2 does not support Node 25), npm, Bun 1.4.2, Go 1.25, and a platform supported by Next.js 15.5.9 and Playwright's Chromium. The Tinfra packages in this checkout are version `0.0.0`; build and pack them using the distribution smoke tooling. From the repository root, choose new, empty absolute paths for the artifacts and isolated consumer:
+Use Node.js 24 or Node.js 26 or newer (Vitest 5.1.2 does not support Node 25), npm, Bun 1.5.0, Go 1.25, and a platform supported by Next.js 15.5.9 and Playwright's Chromium. The Tinfra packages in this checkout are version `0.0.0`; build and pack them using the distribution smoke tooling. From the repository root, choose new, empty absolute paths for the artifacts and isolated consumer:
 
 ```sh
 export PACK_DIR=/absolute/path/to/packed-tinfra-artifacts

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
 if (!process.env.TINFRA_NESTLET_INPUT)
   throw new Error('Set TINFRA_NESTLET_INPUT for the KVM smoke.');
@@ -10,8 +10,8 @@ async function greeting(url: string) {
   assert.equal(await response.json(), 'hello from Tinfra');
 }
 
-await using first = await lq.start(['api']);
-await using second = await lq.start(['api']);
+await using first = await t.start(['api']);
+await using second = await t.start(['api']);
 assert.notEqual(new URL(first.api.url).port, new URL(second.api.url).port);
 await greeting(first.api.url);
 await greeting(second.api.url);

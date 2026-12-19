@@ -32,9 +32,9 @@ With a `users` table matching the example, bind Vitest to the project and reques
 ```ts
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('persists a user', { needs: ['db'] }, async ({ db }) => {
   await db.client.insert('users', { id: 1, name: 'Ana' });
   expect(await db.client.get('users', 1)).toMatchObject({ name: 'Ana' });
@@ -67,9 +67,9 @@ export default tinfra.use(docker()).bind('cache', redis(), {
 ```ts
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('expires sessions', { needs: ['cache'] }, async ({ cache }) => {
   await cache.client.set('session:1', 'ana', { ttlSeconds: 60 });
   expect(await cache.client.get('session:1')).toBe('ana');
@@ -105,9 +105,9 @@ import {
 } from '@aws-sdk/client-s3';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('stores an object', { needs: ['objects'] }, async ({ objects }) => {
   const client = new S3Client({
     endpoint: objects.url,

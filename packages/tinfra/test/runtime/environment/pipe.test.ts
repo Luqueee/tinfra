@@ -36,16 +36,16 @@ describe('Tinfra.pipe', () => {
 
   it('lets a later bind see the bindings of a derived stack', async () => {
     const seen: string[] = [];
-    const lq = tinfra
+    const t = tinfra
       .pipe(withDb)
-      .pipe((t) => t.bind('cache', external({ url: 'c' })))
-      .pipe((t) =>
-        t.bind('api', (handles) => {
+      .pipe((project) => project.bind('cache', external({ url: 'c' })))
+      .pipe((project) =>
+        project.bind('api', (handles) => {
           seen.push(...Object.keys(handles));
           return external({ url: 'a' });
         }),
       );
-    await using env = await lq.start(['api']);
+    await using env = await t.start(['api']);
     expect(env).toBeDefined();
     expect(seen.toSorted()).toEqual(['cache', 'db']);
   });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { external, tinfra } from 'tinfra';
 
 const calls = [];
-const lq = tinfra.bind('sim', external({ url: 'http://sim' }), {
+const t = tinfra.bind('sim', external({ url: 'http://sim' }), {
   expect: {
     used: (outputs) => {
       calls.push(outputs.url);
@@ -17,11 +17,11 @@ await tinfra
   .bind('other', external({ url: 'o' }))
   .start(['other'])
   .then((env) => env[Symbol.asyncDispose]());
-await lq.host(['sim']).then((host) => host.close({ failed: true }));
+await t.host(['sim']).then((host) => host.close({ failed: true }));
 assert.deepEqual(calls, []);
 
 // When the session ends, an unused binding fails it by name, with the reason.
-const host = await lq.host(['sim']);
+const host = await t.host(['sim']);
 await assert.rejects(
   () => host.close(),
   (error) =>

@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { readText } from './registry/files';
 import ts from 'typescript';
 import type { Diagnostic, Policy } from './registry/model';
 import { barrelDiagnostics } from './dependencies/exports';
@@ -161,8 +161,12 @@ function checkFunction(
   );
   return diagnostics;
 }
-export function sourceDiagnostics(file: string, root: string, policy: Policy): Diagnostic[] {
-  const text = readFileSync(file, 'utf8');
+export async function sourceDiagnostics(
+  file: string,
+  root: string,
+  policy: Policy,
+): Promise<Diagnostic[]> {
+  const text = await readText(file);
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0).length;
   const diagnostics = barrelDiagnostics(source, root);

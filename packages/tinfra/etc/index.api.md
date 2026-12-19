@@ -159,7 +159,7 @@ export interface ContainerConnection {
  * releases the containers.
  * @example
  * ```ts
- * const lq = tinfra.use(docker());                                   // CLI, no extra dependency
+ * const t = tinfra.use(docker());                                   // CLI, no extra dependency
  * const viaApi = tinfra.use(docker({ via: 'api', connection: { socketPath: '/var/run/docker.sock' } }));
  * ```
  */
@@ -183,7 +183,7 @@ export type DockerOptions = CliOptions | ApiOptions;
  * library to finish and then removes whatever it created, found by a label of its own.
  * @example
  * ```ts
- * const lq = tinfra.use(testcontainers()).bind('db', postgres());
+ * const t = tinfra.use(testcontainers()).bind('db', postgres());
  * ```
  */
 export declare function testcontainers(): ContainerPlugin;
@@ -341,7 +341,7 @@ export interface MongoOptions {
  * @remarks Bind it with `{ documents: { database } }` for a typed `client` of its documents.
  * @example
  * ```ts
- * const lq = tinfra
+ * const t = tinfra
  *   .use(docker())
  *   .bind('mongo', mongo({ username: 'app', password: 's3cret' }), { documents: { database: 'app' } });
  * ```
@@ -358,7 +358,7 @@ export declare const mongo: import("../index.js").ContainerResourceFactory<Mongo
  * @returns A resource with the outputs `url`, `host`, `port` and `address`.
  * @example
  * ```ts
- * const lq = tinfra.use(docker()).bind('cache', dragonfly(), { store: true });
+ * const t = tinfra.use(docker()).bind('cache', dragonfly(), { store: true });
  * ```
  */
 export declare const dragonfly: import("../index.js").ContainerResourceFactory<RedisOptions, "url">;
@@ -375,7 +375,7 @@ export declare const dragonfly: import("../index.js").ContainerResourceFactory<R
  * `{ store: true }` for a typed `client` of its keys.
  * @example
  * ```ts
- * const lq = tinfra.use(docker()).bind('cache', redis({ password: 's3cret' }), { store: true });
+ * const t = tinfra.use(docker()).bind('cache', redis({ password: 's3cret' }), { store: true });
  * ```
  */
 export declare const redis: import("../index.js").ContainerResourceFactory<RedisOptions, "url">;
@@ -390,7 +390,7 @@ export declare const redis: import("../index.js").ContainerResourceFactory<Redis
  * @returns A resource with the outputs `url`, `host`, `port` and `address`.
  * @example
  * ```ts
- * const lq = tinfra.use(docker()).bind('cache', valkey(), { store: true });
+ * const t = tinfra.use(docker()).bind('cache', valkey(), { store: true });
  * ```
  */
 export declare const valkey: import("../index.js").ContainerResourceFactory<RedisOptions, "url">;
@@ -424,7 +424,7 @@ export interface MysqlOptions {
  * @throws If container options are invalid.
  * @example
  * ```ts
- * const lq = tinfra.use(docker()).bind('db', mysql({ database: 'shop' }), { isolate: 'test' });
+ * const t = tinfra.use(docker()).bind('db', mysql({ database: 'shop' }), { isolate: 'test' });
  * ```
  */
 export declare const mysql: import("../index.js").ContainerResourceFactory<MysqlOptions, "url">;
@@ -459,8 +459,8 @@ export interface PostgresOptions {
  * @throws If container options are invalid.
  * @example
  * ```ts
- * const lq = tinfra.use(docker()).bind('db', postgres({ image: 'postgres:16', database: 'shop' }));
- * await using env = await lq.start(['db']);
+ * const t = tinfra.use(docker()).bind('db', postgres({ image: 'postgres:16', database: 'shop' }));
+ * await using env = await t.start(['db']);
  * env.db.url; // postgres://postgres:tinfra@127.0.0.1:49153/shop
  * ```
  */
@@ -3050,7 +3050,7 @@ export type NoBindings = {
 /**
  * One open level of a run. Closing it releases what it opened, in reverse order.
  *
- * @remarks `AsyncDisposable`: `await using scope = await lq.session([...])` closes it for you.
+ * @remarks `AsyncDisposable`: `await using scope = await t.session([...])` closes it for you.
  */
 export interface Scope<B extends Bindings, N extends string, S extends ScopeKind = 'test'> extends AsyncDisposable {
     /** Which level this is. */
@@ -3116,14 +3116,14 @@ export interface SuiteScope<B extends Bindings, N extends string> extends Scope<
  * `start(['api'])` and the handles of the next factory.
  * @example
  * ```ts
- * const lq = tinfra
+ * const t = tinfra
  *   .use(docker())
  *   .bind('db', postgres())
  *   .bind('api', ({ db }) =>
  *     service({ command: ['./api'], env: { DATABASE_URL: ref(db, 'url') }, ready: { type: 'http', path: '/health' } }),
  *   );
  *
- * await using env = await lq.start(['api']);
+ * await using env = await t.start(['api']);
  * ```
  */
 export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>> {
@@ -3302,7 +3302,7 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      * @throws If a name is not bound, or the definition does not fit the kind of binding.
      * @example
      * ```ts
-     * const staging = lq.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
+     * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
      * ```
      */
     with(overrides: Overrides<B>, options?: {
@@ -3310,7 +3310,7 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
     }): Tinfra<B>;
     /**
      * Passes this description to `fn` and returns its result, so helpers that each add bindings read in
-     * application order. Each step is checked against the previous result, like `step2(step1(lq))`.
+     * application order. Each step is checked against the previous result, like `step2(step1(t))`.
      * `fn` runs once, synchronously, with this same instance; nothing is copied or changed. `R` is free.
      * @example tinfra.use(docker()).pipe(withDb).pipe(withApi)
      */
@@ -3355,6 +3355,34 @@ export type TinfraTestOptions<N extends readonly string[], O extends object> = O
     /** The bindings the test receives, and what they need. Only these are opened. */
     readonly needs: N;
 };
+
+/** `use` of a test without `needs` and of a stack: the binding, or a tuple of bindings, typed per name. */
+export interface UseBindings<B extends Bindings> {
+    <N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
+    <const N extends readonly Names<B>[]>(names: N): Promise<{
+        [I in keyof N]: Selected<B, N[I]>[N[I]];
+    }>;
+}
+
+/** What `Tinfra.run` and `Tinfra.up` need: the bindings to acquire up front and a way to cancel. */
+export interface StackOptions<N extends readonly string[] = readonly string[]> {
+    /** Bindings acquired before anything runs, with what they need. Others are acquired when `use` asks for them. */
+    readonly needs: N;
+    /** Aborting tears everything down; `run` then rejects with the abort reason. SIGINT and SIGTERM do the same. */
+    readonly signal?: AbortSignal;
+}
+
+/** What the callback of `Tinfra.run` and the handle of `Tinfra.up` give: the same `use` a test gets outside `needs`. */
+export interface StackUse<B extends Bindings> {
+    /** Returns the binding (or the tuple of bindings) once acquired, typed per name. */
+    readonly use: UseBindings<B>;
+}
+
+/** A running stack: `use` its bindings, then `stop` it (or `await using`). */
+export interface StackHandle<B extends Bindings> extends StackUse<B>, AsyncDisposable {
+    /** Releases everything in reverse order and throws what failed to release. Calling it again returns the same result. */
+    stop(): Promise<void>;
+}
 
 /** Declares one test; the callback receives the bindings listed in `needs`, typed. */
 export interface TinfraRegister<B extends Bindings, O extends object> {
@@ -3797,7 +3825,7 @@ export interface JobOptions {
  * @returns A resource with the output `log`, the file with the command's output (see {@link logs}).
  * @example
  * ```ts
- * const lq = tinfra
+ * const t = tinfra
  *   .bind('db', postgres())
  *   .bind('migrated', ({ db }) => job({ command: ['./migrate', 'up'], env: { DATABASE_URL: ref(db, 'url') } }))
  *   .bind('api', ({ migrated }) => service({ command: ['./api'], dependsOn: [migrated], ready: { type: 'tcp' }, port: 8080 }));
@@ -4641,7 +4669,7 @@ export interface CommandOptions {
     readonly type?: string;
     readonly output?: string;
     readonly generate?: boolean;
-    readonly runner?: 'vitest' | 'node:test';
+    readonly runner?: 'vitest' | 'node:test' | 'bun:test';
     readonly files?: readonly string[];
     readonly only?: readonly string[];
     readonly signal?: AbortSignal;
@@ -5122,13 +5150,6 @@ export interface TinfraTesting<Description> {
     }): Description;
 }
 
-interface UseBindings<B extends Bindings> {
-    <N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
-    <const N extends readonly Names<B>[]>(names: N): Promise<{
-        [I in keyof N]: Selected<B, N[I]>[N[I]];
-    }>;
-}
-
 type TestBindings<B extends Bindings> = Omit<Selected<B, Names<B>>, 'use'> & {
     readonly use: UseBindings<B>;
 };
@@ -5156,7 +5177,7 @@ export interface Running<B extends Bindings> {
      * @example
      * ```ts
      * test('creates a user', async () => {
-     *   await using env = await lq.start(['api', 'db']);
+     *   await using env = await t.start(['api', 'db']);
      *   await fetch(`${env.api.url}/users`, { method: 'POST' });
      * });
      * ```
@@ -5174,7 +5195,7 @@ export interface Running<B extends Bindings> {
      * @throws Like `Tinfra.start`.
      * @example
      * ```ts
-     * await using host = await lq.host();
+     * await using host = await t.host();
      * await runTests({ provide: { outputs: host.outputs } });
      * ```
      */
@@ -5193,7 +5214,7 @@ export interface Running<B extends Bindings> {
      * @throws Like `Tinfra.start`.
      * @example
      * ```ts
-     * await using session = await lq.session(['db', 'users']);
+     * await using session = await t.session(['db', 'users']);
      * const suite = await session.suite(['db', 'users']);
      * const test = await suite.test(['users']);
      * await test.close();
@@ -5212,7 +5233,7 @@ export interface Running<B extends Bindings> {
      * runner's context. Concurrent tests are not offered.
      * @example
      * ```ts
-     * export const test = lq.test(vitest);
+     * export const test = t.test(vitest);
      * test('creates a user', { needs: ['api', 'db'] }, async ({ api }) => {});
      * ```
      */
@@ -5228,7 +5249,7 @@ export interface Running<B extends Bindings> {
      * @throws If the binding offers no schema, the migration fails, or the resource fails to start.
      * @example
      * ```ts
-     * const { stale } = await lq.introspect('db', { dir: '.tinfra', check: true });
+     * const { stale } = await t.introspect('db', { dir: '.tinfra', check: true });
      * ```
      */
     introspect(name: Names<B>, options: IntrospectOptions): Promise<IntrospectResult>;
@@ -5241,6 +5262,41 @@ export interface Running<B extends Bindings> {
      * @throws If no container platform is registered with `use`.
      */
     clean(options?: Pick<StartOptions, 'signal'>): Promise<readonly string[]>;
+    /**
+     * Acquires `needs`, runs `fn`, and always releases everything afterwards: after a return, a throw,
+     * an abort, SIGINT or SIGTERM. It is the way to use a project from a script that is not a test.
+     *
+     * Acquisition is the one of a test without `needs`: `needs` and what they need are acquired up
+     * front; `use` acquires anything else on first ask.
+     *
+     * @param options - `needs` to acquire first, and `signal` to cancel.
+     * @param fn - Receives `use`, typed like the one tests get.
+     * @returns What `fn` returned.
+     * @throws What `fn` or the acquisition threw, or the reason of the abort, after the release; if the
+     * release itself fails, that error.
+     * @example
+     * ```ts
+     * const answered = await t.run({ needs: ['api', 'db'] }, async ({ use }) => {
+     *   const [api] = await use(['api', 'db']);
+     *   return (await fetch(`${api.url}/health`)).status;
+     * });
+     * ```
+     */
+    run<const N extends readonly Names<B>[], R>(options: StackOptions<N>, fn: (stack: StackUse<B>) => R | Promise<R>): Promise<Awaited<R>>;
+    /**
+     * Acquires `needs` and keeps them until `stop()` or `await using`, for interactive sessions.
+     *
+     * @param options - Like {@link Running.run}. Aborting, SIGINT or SIGTERM stop it; the signals are
+     * then raised again so the process ends as it would have.
+     * @returns `use`, an idempotent `stop()` and `[Symbol.asyncDispose]`.
+     * @throws Like `Tinfra.run`; what had been acquired is released first.
+     * @example
+     * ```ts
+     * await using lab = await t.up({ needs: ['core'] });
+     * const core = await lab.use('core');
+     * ```
+     */
+    up<const N extends readonly Names<B>[]>(options: StackOptions<N>): Promise<StackHandle<B>>;
 }
 
 interface ContainerCommon<Extra extends string> {

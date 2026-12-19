@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { readText } from '../registry/files';
 import type { Diagnostic } from '../registry/model';
 import { children, folder } from './engines';
 
@@ -28,13 +28,8 @@ const families = {
 type Family = keyof typeof families;
 
 /** A runtime import means the file could do I/O; a dialect only imports types. */
-function valueImports(file: string): string[] {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(file, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+async function valueImports(file: string): Promise<string[]> {
+  const source = ts.createSourceFile(file, await readText(file), ts.ScriptTarget.Latest, true);
   return source.statements
     .filter(ts.isImportDeclaration)
     .filter((statement) => {
@@ -52,19 +47,25 @@ function valueImports(file: string): string[] {
     .map((statement) => statement.moduleSpecifier.getText(source));
 }
 
-function driverDiagnostics(root: string, dir: string, tests: string, family: Family): Diagnostic[] {
+async function driverDiagnostics(
+  root: string,
+  dir: string,
+  tests: string,
+  family: Family,
+): Promise<Diagnostic[]> {
   const { files, tests: requiredTests } = families[family];
+  const exists = (file: string): Promise<boolean> => Bun.file(path.join(root, file)).exists();
+  const absent = await Promise.all(
+    requiredTests.map(async (name) => !(await exists(`${tests}/${name}.test.ts`))),
+  );
   const missing = requiredTests
-    .filter((name) => !existsSync(path.join(root, tests, `${name}.test.ts`)))
+    .filter((_, index) => absent[index])
     .map((name) => ({
       ruleId: 'DRIVER-002',
       path: `${tests}/${name}.test.ts`,
       message: `Missing test: every driver has ${requiredTests.join(', ')} tests (conformance runs the shared suite).`,
     }));
-  if (
-    existsSync(path.join(root, dir, 'loader.ts')) &&
-    !existsSync(path.join(root, tests, 'loader.test.ts'))
-  )
+  if ((await exists(`${dir}/loader.ts`)) && !(await exists(`${tests}/loader.test.ts`)))
     missing.push({
       ruleId: 'DRIVER-002',
       path: `${tests}/loader.test.ts`,
@@ -72,24 +73,24 @@ function driverDiagnostics(root: string, dir: string, tests: string, family: Fam
     });
   const dialect = path.join(root, dir, 'dialect.ts');
   const impure =
-    family === 'relational' && existsSync(dialect)
-      ? valueImports(dialect).map((specifier) => ({
+    family === 'relational' && (await Bun.file(dialect).exists())
+      ? (await valueImports(dialect)).map((specifier) => ({
           ruleId: 'DRIVER-003',
           path: `${dir}/dialect.ts`,
           message: `A dialect is pure and imports only types; found a runtime import of ${specifier}.`,
         }))
       : [];
-  return [...folder(root, dir, 'DRIVER-001', files), ...missing, ...impure];
+  return [...(await folder(root, dir, 'DRIVER-001', files)), ...missing, ...impure];
 }
 
 /** Driver implementations share a folder shape, mirrored tests and a pure dialect. */
-export function driverShapeDiagnostics(
+export async function driverShapeDiagnostics(
   root: string,
   registry: {
     readonly packages: readonly { readonly profile?: string | undefined; readonly path: string }[];
     readonly modules?: readonly { readonly path: string; readonly family?: Family }[];
   },
-): Diagnostic[] {
+): Promise<Diagnostic[]> {
   const layouts = [
     {
       source: 'packages/tinfra/src/infrastructure/drivers',
@@ -102,15 +103,18 @@ export function driverShapeDiagnostics(
         tests: `${packagePath}/test`,
       })),
   ];
-  return layouts.flatMap((layout) =>
-    children(root, layout.source).flatMap((driver) => {
+  const results: Diagnostic[] = [];
+  for (const layout of layouts)
+    for (const driver of await children(root, layout.source)) {
       const dir = `${layout.source}/${driver}`;
-      return driverDiagnostics(
-        root,
-        dir,
-        `${layout.tests}/${driver}`,
-        registry.modules?.find((m) => m.path === dir)?.family ?? 'relational',
+      results.push(
+        ...(await driverDiagnostics(
+          root,
+          dir,
+          `${layout.tests}/${driver}`,
+          registry.modules?.find((m) => m.path === dir)?.family ?? 'relational',
+        )),
       );
-    }),
-  );
+    }
+  return results;
 }

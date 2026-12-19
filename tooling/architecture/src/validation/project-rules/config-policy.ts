@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { listDirectory } from '../registry/files';
 import path from 'node:path';
 import type { Diagnostic, Registry } from '../registry/model';
 
@@ -38,22 +38,22 @@ function unapprovedConfig(name: string, file: string, registry: Registry): boole
   );
 }
 
-function inspect(
+async function inspect(
   directory: string,
   root: string,
   registry: Registry,
   diagnostics: Diagnostic[],
-): void {
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+): Promise<void> {
+  for (const entry of await listDirectory(directory)) {
     const absolute = path.join(directory, entry.name);
     const file = path.relative(root, absolute).split(path.sep).join('/');
-    if (entry.isSymbolicLink()) continue;
-    if (entry.isDirectory()) {
+    if (entry.isSymbolicLink) continue;
+    if (entry.isDirectory) {
       if (!ignored[entry.name] || file.split('/').includes('src'))
-        inspect(absolute, root, registry, diagnostics);
+        await inspect(absolute, root, registry, diagnostics);
       continue;
     }
-    if (!entry.isFile()) continue;
+    if (!entry.isFile) continue;
     if (unapprovedConfig(entry.name, file, registry))
       diagnostics.push({
         ruleId: 'POLICY-002',
@@ -64,8 +64,11 @@ function inspect(
   }
 }
 
-export function configPolicyDiagnostics(root: string, registry: Registry): Diagnostic[] {
+export async function configPolicyDiagnostics(
+  root: string,
+  registry: Registry,
+): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
-  inspect(root, root, registry, diagnostics);
+  await inspect(root, root, registry, diagnostics);
   return diagnostics;
 }

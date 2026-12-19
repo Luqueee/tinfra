@@ -31,8 +31,8 @@ export interface PostgresOptions {
  * @throws If container options are invalid.
  * @example
  * ```ts
- * const lq = tinfra.use(docker()).bind('db', postgres({ image: 'postgres:16', database: 'shop' }));
- * await using env = await lq.start(['db']);
+ * const t = tinfra.use(docker()).bind('db', postgres({ image: 'postgres:16', database: 'shop' }));
+ * await using env = await t.start(['db']);
  * env.db.url; // postgres://postgres:tinfra@127.0.0.1:49153/shop
  * ```
  */

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { nodeTest } from 'tinfra/node-test';
-import lq from '#project';
+import t from '#project';
 import { persisted } from '#persisted';
 
-const test = lq.test(nodeTest);
+const test = t.test(nodeTest);
 
 // Both tests reuse the key with a different total. A shared database would return 409.
 for (const totalCents of [2500, 4200]) {

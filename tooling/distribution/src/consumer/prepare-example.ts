@@ -1,22 +1,14 @@
-import { spawn } from 'node:child_process';
-import {
-  cp,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
+import { $ } from 'bun';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { Effect, Exit } from 'effect';
 import { distributionPackages, type DistributionPackage } from '../workspaces';
 
 const attempt = <A>(operation: () => Promise<A>) =>
   Effect.uninterruptible(Effect.tryPromise({ try: operation, catch: (error) => error }));
+
+async function realpath(path: string): Promise<string> {
+  return (await $`realpath ${path}`.text()).replace(/\n$/, '');
+}
 
 function registryVersions(value: unknown): boolean {
   return (
@@ -85,19 +77,16 @@ function runNpm(node: string, npm: string, stage: string) {
     Effect.gen(function* () {
       const running = yield* Effect.acquireRelease(
         Effect.try(() => {
-          const child = spawn(node, [npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], {
-            cwd: stage,
-            stdio: 'inherit',
-          });
-          let error: Error | undefined;
-          const done = new Promise<number | Error>((finish) => {
-            child.once('error', (cause) => {
-              error = cause;
-            });
-            child.once('close', (code) =>
-              finish(error ?? code ?? new Error('npm ci was terminated')),
-            );
-          });
+          const child = Bun.spawn(
+            [node, npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'],
+            {
+              cwd: stage,
+              stdio: ['inherit', 'inherit', 'inherit'],
+            },
+          );
+          const done = child.exited.then((code) =>
+            child.signalCode ? new Error('npm ci was terminated') : code,
+          );
           return { child, done };
         }),
         ({ child, done }) =>
@@ -117,31 +106,35 @@ function installExample(root: string, node: string, npm: string, packages: Distr
   return Effect.gen(function* () {
     const example = resolve(root, 'examples/react-router-ssr');
     const modules = join(example, 'node_modules');
-    const stage = yield* attempt(() => mkdtemp(join(modules, '.prepare-')));
-    const manifest = yield* attempt(() => readFile(join(example, 'package.json'), 'utf8'));
-    const lock = yield* attempt(() =>
-      readFile(join(example, 'external/package-lock.json'), 'utf8'),
-    );
+    const stage = join(modules, `.prepare-${crypto.randomUUID()}`);
+    yield* attempt(() => $`mkdir ${stage}`.quiet());
+    const manifest = yield* attempt(() => Bun.file(join(example, 'package.json')).text());
+    const lock = yield* attempt(() => Bun.file(join(example, 'external/package-lock.json')).text());
     yield* Effect.try({ try: () => externalLock(lock), catch: (error) => error });
     const names = new Set(packages.map(({ name }) => name));
-    yield* attempt(() => writeFile(join(stage, 'package.json'), externalManifest(manifest, names)));
-    yield* attempt(() => writeFile(join(stage, 'package-lock.json'), lock));
+    yield* attempt(() => Bun.write(join(stage, 'package.json'), externalManifest(manifest, names)));
+    yield* attempt(() => Bun.write(join(stage, 'package-lock.json'), lock));
     yield* runNpm(node, npm, stage);
-    for (const entry of yield* attempt(() => readdir(join(stage, 'node_modules'))))
-      yield* attempt(() =>
-        cp(join(stage, 'node_modules', entry), join(modules, entry), {
-          recursive: true,
-          force: false,
-          errorOnExist: true,
-          verbatimSymlinks: true,
+    const installed = yield* attempt(() =>
+      Array.fromAsync(
+        new Bun.Glob('*').scan({
+          cwd: join(stage, 'node_modules'),
+          onlyFiles: false,
+          dot: true,
         }),
+      ),
+    );
+    // `modules` was created empty by this run, so a rename can neither overwrite nor merge.
+    for (const entry of installed)
+      yield* attempt(() =>
+        $`mv ${join(stage, 'node_modules', entry)} ${join(modules, entry)}`.quiet(),
       );
     for (const item of packages) {
       const link = join(modules, item.name);
-      yield* attempt(() => mkdir(dirname(link), { recursive: true }));
-      yield* attempt(() => symlink(resolve(root, item.path), link, 'junction'));
+      yield* attempt(() => $`mkdir -p ${dirname(link)}`.quiet());
+      yield* attempt(() => $`ln -s ${resolve(root, item.path)} ${link}`.quiet());
     }
-    yield* attempt(() => rm(stage, { recursive: true }));
+    yield* attempt(() => $`rm -r ${stage}`.quiet());
   });
 }
 
@@ -153,29 +146,30 @@ export function prepareExample(root: string, node: string, npm: string) {
       root = yield* attempt(() => realpath(root));
       const example = resolve(root, 'examples/react-router-ssr');
       const modules = join(example, 'node_modules');
+      // `stat` follows links, but a link at `example` already fails the realpath comparison.
       if (
-        !(yield* attempt(() => lstat(example))).isDirectory() ||
+        !(yield* attempt(() => Bun.file(example).stat())).isDirectory() ||
         (yield* attempt(() => realpath(example))) !== example
       )
         yield* Effect.fail(new Error('Unsafe example directory'));
-      const packages = distributionPackages(root);
+      const packages = yield* attempt(() => distributionPackages(root));
       yield* Effect.acquireRelease(
         attempt(async () => {
-          await mkdir(modules);
-          return lstat(modules);
+          await $`mkdir ${modules}`.quiet();
+          return Bun.file(modules).stat();
         }),
         (created, exit) =>
           Exit.isFailure(exit)
             ? Effect.orDie(
                 attempt(async () => {
-                  const current = await lstat(modules);
+                  const current = await Bun.file(modules).stat();
                   if (
                     created.ino !== 0 &&
                     current.isDirectory() &&
                     current.dev === created.dev &&
                     current.ino === created.ino
                   )
-                    await rm(modules, { recursive: true });
+                    await $`rm -r ${modules}`.quiet();
                 }),
               )
             : Effect.void,
@@ -186,7 +180,7 @@ export function prepareExample(root: string, node: string, npm: string) {
 }
 
 if (import.meta.main) {
-  const root = resolve(import.meta.dirname, '../../../..');
+  const root = resolve(import.meta.dir, '../../../..');
   const [node, npm] = process.argv.slice(2);
   if (!node || !npm)
     throw new Error('Usage: bun prepare-example.ts <absolute-node-path> <absolute-npm-cli-path>');

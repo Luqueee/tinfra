@@ -7,7 +7,7 @@ import ExampleProject from '../../../../components/ExampleProject.astro';
 
 Open a project to read its test and switch to `tinfra.config.ts` to see how it gets its dependencies. The GitHub link includes the supporting files.
 
-Use Node 24 and Bun 1.4.2. Run `bun install --frozen-lockfile` and the `example:` commands from the repository root.
+Use Node 24 and Bun 1.5.0. Run `bun install --frozen-lockfile` and the `example:` commands from the repository root.
 
 ## Local services
 
@@ -23,6 +23,13 @@ Use Node 24 and Bun 1.4.2. Run `bun install --frozen-lockfile` and the `example:
   project="node-test"
   test="users.test.ts"
   description="Inject the users service into Node’s built-in test runner instead of Vitest."
+/>
+
+<ExampleProject
+  title="Bun test"
+  project="bun-test"
+  test="users.test.ts"
+  description="Inject the users service into Bun’s test runner instead of Vitest."
 />
 
 <ExampleProject

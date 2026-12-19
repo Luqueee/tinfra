@@ -1,6 +1,6 @@
-import { afterEach, expect, it } from 'vitest';
-import { validateArchitecture } from '../../../src/validation/check';
+import { afterEach, expect, it } from 'bun:test';
 import { cleanupFixtures, fixture } from './boundary-fixture';
+import { validateArchitecture } from '../../../src/validation';
 
 afterEach(cleanupFixtures);
 it.each([
@@ -14,7 +14,7 @@ it.each([
   ["import * as contracts from '@example/contracts';", true],
   ["const contracts = import('@example/contracts');", true],
   ["import '@example/contracts';", true],
-])('checks actual owners through package barrels: %s', (statement, denied) => {
+])('checks actual owners through package barrels: %s', async (statement, denied) => {
   const registry = {
     version: 1,
     packages: [
@@ -60,7 +60,7 @@ it.each([
     ],
     externalDependencies: [],
   };
-  const root = fixture({
+  const root = await fixture({
     'tooling/policies/registry.json': JSON.stringify(registry),
     'packages/core/src/feature/value.ts': `${statement}\nexport type Value = string;`,
     'packages/contracts/package.json': JSON.stringify({
@@ -79,7 +79,7 @@ it.each([
     'packages/contracts/src/http/index.ts': "export type { Http } from './model';",
     'packages/contracts/src/http/model.ts': 'export type Http = string;',
   });
-  const violations = validateArchitecture(root).filter(
+  const violations = (await validateArchitecture(root)).filter(
     (item) => item.ruleId === 'MODULE-001' && item.path === 'packages/core/src/feature/value.ts',
   );
   expect(violations.length > 0).toBe(denied);
@@ -92,7 +92,7 @@ it.each([
   ["const facade = import('@example/facade');", ['local'], true],
   ["import '@example/facade';", ['local'], true],
   ["import * as facade from '@example/facade';", ['local', 'schema'], false],
-])('checks owners re-exported across package facades: %s', (statement, allowed, denied) => {
+])('checks owners re-exported across package facades: %s', async (statement, allowed, denied) => {
   const registry = {
     version: 1,
     packages: [
@@ -146,7 +146,7 @@ it.each([
     ],
     externalDependencies: [],
   };
-  const root = fixture({
+  const root = await fixture({
     'tooling/policies/registry.json': JSON.stringify(registry),
     'packages/core/src/feature/value.ts': `${statement}\nexport type Value = string;`,
     'packages/facade/package.json': JSON.stringify({
@@ -172,7 +172,7 @@ it.each([
     'packages/contracts/src/schema/index.ts': "export type { Schema } from './model';",
     'packages/contracts/src/schema/model.ts': 'export type Schema = string;',
   });
-  const violations = validateArchitecture(root).filter(
+  const violations = (await validateArchitecture(root)).filter(
     (item) => item.ruleId === 'MODULE-001' && item.path === 'packages/core/src/feature/value.ts',
   );
   expect(violations.length > 0).toBe(denied);

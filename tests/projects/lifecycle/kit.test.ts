@@ -80,8 +80,8 @@ it('renders a configuration that starts the services, wired through refs', () =>
   return write(manifest, file).then(() => {
     writeFileSync(
       join(root, 'run.ts'),
-      `import lq from './tinfra.config';
-await using env = await lq.start(['a', 'b']);
+      `import t from './tinfra.config';
+await using env = await t.start(['a', 'b']);
 console.log(env.a.url);
 console.log(await (await fetch(env.b.url)).text());
 `,
@@ -114,8 +114,8 @@ it('composes two projects that each have an `api` under their own prefix', async
   expect((await compose(projects, file)).status).toBe('created');
   writeFileSync(
     join(root, 'run-workspace.ts'),
-    `import lq from './workspace.config';
-await using env = await lq.start(['billing-api', 'web-api']);
+    `import t from './workspace.config';
+await using env = await t.start(['billing-api', 'web-api']);
 console.log(await (await fetch(env['billing-api'].url)).text());
 console.log(await (await fetch(env['web-api'].url)).text());
 `,

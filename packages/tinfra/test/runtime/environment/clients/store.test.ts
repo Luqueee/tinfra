@@ -47,8 +47,8 @@ function store(order: string[]) {
 
 it('hands the test a key-value client, and closes it before the resource is released', async () => {
   const order: string[] = [];
-  const lq = tinfra.bind('cache', store(order), { store: true });
-  await using env = await lq.start(['cache']);
+  const t = tinfra.bind('cache', store(order), { store: true });
+  await using env = await t.start(['cache']);
   expect(env.cache.url).toBe('fake://cache');
   expect(await env.cache.client.get('k')).toBe('value of k');
   expect(await env.cache.client.count('*')).toBe(2);
@@ -57,14 +57,14 @@ it('hands the test a key-value client, and closes it before the resource is rele
 });
 
 it('keeps the client when a binding is redefined with with()', async () => {
-  const lq = tinfra
+  const t = tinfra
     .bind('cache', external({ url: 'x' }), { store: true })
     .with({ cache: store([]) });
-  await using env = await lq.start(['cache']);
+  await using env = await t.start(['cache']);
   expect(await env.cache.client.exists('k')).toBe(true);
 });
 
 it('says so when the resource offers no client, as a borrowed store never does', async () => {
-  const lq = tinfra.bind('cache', external({ url: 'x' }), { store: true });
-  await expect(lq.start(['cache'])).rejects.toThrow('offers no key-value client');
+  const t = tinfra.bind('cache', external({ url: 'x' }), { store: true });
+  await expect(t.start(['cache'])).rejects.toThrow('offers no key-value client');
 });

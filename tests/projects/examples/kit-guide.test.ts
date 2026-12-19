@@ -38,8 +38,8 @@ it('the setup script of the guide configures and starts a sample project', () =>
 
   writeFileSync(
     join(root, 'run.ts'),
-    `import lq from './tinfra.config';
-await using env = await lq.start(['greeter']);
+    `import t from './tinfra.config';
+await using env = await t.start(['greeter']);
 console.log(await (await fetch(env.greeter.url)).text());
 `,
   );

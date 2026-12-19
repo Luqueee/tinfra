@@ -1,7 +1,16 @@
 {
-  "plugins": ["typescript", "import", "unicorn", "oxc"],
+  "plugins": ["typescript", "import", "unicorn", "oxc", "vitest"],
   "categories": { "correctness": "error", "suspicious": "error" },
   "rules": {
+    "vitest/no-focused-tests": "error",
+    "vitest/expect-expect": "off",
+    "vitest/no-conditional-expect": "off",
+    "vitest/no-standalone-expect": "off",
+    "vitest/require-awaited-expect-poll": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/require-to-throw-message": "off",
+    "vitest/valid-expect": "off",
+    "vitest/valid-title": "off",
     "eslint/max-lines": ["error", { "max": 250, "skipBlankLines": true, "skipComments": false }],
     "eslint/max-lines-per-function": [
       "error",
@@ -22,6 +31,29 @@
     "typescript/no-non-null-assertion": "error"
   },
   "overrides": [
+    {
+      "files": ["packages/*/src/**"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          {
+            "name": "Bun",
+            "message": "Published packages run on Node; Bun APIs are for tooling only."
+          }
+        ],
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "bun",
+                "message": "Published packages run on Node; Bun APIs are for tooling only."
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       "files": ["**/*.test.ts", "**/*.test-d.ts"],
       "rules": {

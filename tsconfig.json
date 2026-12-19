@@ -1,9 +1,10 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "noEmit": true, "types": ["node"], "jsx": "preserve" },
+  // Only the `bun:test` declarations, not Bun's globals, which would change the types of `fetch`.
+  "files": ["packages/tinfra/node_modules/bun-types/test.d.ts"],
   "include": [
     "packages/**/*.ts",
-    "tooling/**/*.ts",
     "tests/**/*.ts",
     "examples/**/*.ts",
     "examples/**/*.tsx",

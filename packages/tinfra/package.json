@@ -26,12 +26,16 @@
       "import": "./dist/index.js"
     },
     "./vitest": {
-      "types": "./dist/runtime/vitest.d.ts",
-      "import": "./dist/runtime/vitest.js"
+      "types": "./dist/runtime/execution/runners/vitest/index.d.ts",
+      "import": "./dist/runtime/execution/runners/vitest/index.js"
     },
     "./node-test": {
-      "types": "./dist/runtime/node-test.d.ts",
-      "import": "./dist/runtime/node-test.js"
+      "types": "./dist/runtime/execution/runners/node/index.d.ts",
+      "import": "./dist/runtime/execution/runners/node/index.js"
+    },
+    "./bun-test": {
+      "types": "./dist/runtime/execution/runners/bun/index.d.ts",
+      "import": "./dist/runtime/execution/runners/bun/index.js"
     }
   },
   "dependencies": {
@@ -60,7 +64,8 @@
     "yaml": "2.8.2"
   },
   "devDependencies": {
-    "@grpc/grpc-js": "1.14.3"
+    "@grpc/grpc-js": "1.14.3",
+    "bun-types": "1.5.0"
   },
   "peerDependencies": {
     "@grpc/grpc-js": "1.14.3",

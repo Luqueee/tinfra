@@ -32,7 +32,7 @@ function transport(options: DockerOptions): ContainerRuntime {
  * releases the containers.
  * @example
  * ```ts
- * const lq = tinfra.use(docker());                                   // CLI, no extra dependency
+ * const t = tinfra.use(docker());                                   // CLI, no extra dependency
  * const viaApi = tinfra.use(docker({ via: 'api', connection: { socketPath: '/var/run/docker.sock' } }));
  * ```
  */

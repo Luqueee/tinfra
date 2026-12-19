@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('calls real Fastify GET, PUT and DELETE routes with path and query parameters', { needs: ['api'] }, async ({ api }) => {
   const read = await api.client.getUser({ path: { id: 'ada' }, query: { lang: 'en' } });
   expect(read).toMatchObject({ status: 200, data: { id: 'ada', lang: 'en' } });

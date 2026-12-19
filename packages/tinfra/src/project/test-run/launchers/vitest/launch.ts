@@ -1,102 +1,10 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { glob, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import type { SessionOutputs } from '../../runtime/environment';
-import { inferNeeds } from './infer-needs';
-
-export function withCleanup<T>(
-  run: () => Promise<T>,
-  cleanup: (failed: boolean) => Promise<void>,
-): Promise<T> {
-  return run().then(
-    async (result) => {
-      await cleanup(false);
-      return result;
-    },
-    async (error: unknown) => {
-      await cleanup(true).catch((cleanupError: unknown) => {
-        throw new AggregateError([error, cleanupError], 'Execution and cleanup failed');
-      });
-      throw error;
-    },
-  );
-}
-
-const nodePatterns = [
-  '**/{test,test-*,*.test,*-test,*_test}.{js,cjs,mjs,ts,cts,mts}',
-  '**/test/**/*.{js,cjs,mjs,ts,cts,mts}',
-];
-
-async function nodeFiles(cwd: string, filters: readonly string[]) {
-  const files = new Set<string>();
-  for (const filter of filters.length ? filters : nodePatterns) {
-    const path = resolve(cwd, filter);
-    const info = await stat(path, { throwIfNoEntry: false });
-    if (info?.isFile()) {
-      files.add(path);
-      continue;
-    }
-    const pattern = info?.isDirectory() ? nodePatterns.map((entry) => join(filter, entry)) : filter;
-    for await (const file of glob(pattern, {
-      cwd,
-      exclude: ['**/node_modules/**', '**/.git/**'],
-    })) {
-      if ((await stat(resolve(cwd, file), { throwIfNoEntry: false }))?.isFile())
-        files.add(resolve(cwd, file));
-    }
-  }
-  return [...files].toSorted();
-}
-
-async function readPlan(files: readonly string[]) {
-  if (files.length === 0) throw new Error('No test files found for Tinfra dependency inference');
-  const needs = new Set<string>();
-  const changes = new Map<string, string>();
-  for (const file of files) {
-    const source = await readFile(file, 'utf8');
-    const result = inferNeeds(source, file);
-    for (const name of result.needs) needs.add(name);
-    if (result.code !== source) changes.set(file, result.code);
-  }
-  return { needs: [...needs], changes };
-}
-
-export async function planNodeTests(cwd: string, filters: readonly string[]) {
-  const files = await nodeFiles(cwd, filters);
-  const { needs, changes } = await readPlan(files);
-  const dir = await mkdtemp(join(tmpdir(), 'tinfra-test-'));
-  const plan = join(dir, 'plan.json');
-  const loader = join(dir, 'loader.mjs');
-  const close = () => rm(dir, { recursive: true, force: true });
-  await writeFile(plan, JSON.stringify(Object.fromEntries(changes)))
-    .then(() => writeFile(loader, nodeLoader))
-    .catch(async (error: unknown) => {
-      await close().catch((cleanupError: unknown) => {
-        throw new AggregateError([error, cleanupError], 'Test planning and cleanup failed');
-      });
-      throw error;
-    });
-  return { files, needs, preload: pathToFileURL(loader).href, close };
-}
-
-const nodeLoader = `
-import { registerHooks } from 'node:module';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-const changes = JSON.parse(readFileSync(new URL('./plan.json', import.meta.url), 'utf8'));
-registerHooks({
-  load(url, context, next) {
-    const result = next(url, context);
-    if (!url.startsWith('file:')) return result;
-    const file = fileURLToPath(url);
-    if (!Object.hasOwn(changes, file)) return result;
-    return { ...result, source: changes[file] };
-  },
-});
-`;
+import { stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { withCleanup } from '../../cleanup';
+import { readPlan } from '../../plan';
+import type { LaunchOptions, Launcher } from '../model';
 
 const vitestConfigs = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map((ext) => `vitest.config.${ext}`);
 
@@ -104,7 +12,7 @@ const vitestConfigs = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map((ext) => `vit
  * The `vitest.config.*` of the project, so its `include`, timeouts and plugins apply to `tinfra test`.
  * Only that file: a `vite.config.*` belongs to the application and is not read as test configuration.
  */
-export async function vitestConfig(cwd: string): Promise<string | false> {
+async function vitestConfig(cwd: string): Promise<string | false> {
   for (const name of vitestConfigs) {
     const file = resolve(cwd, name);
     if ((await stat(file, { throwIfNoEntry: false }))?.isFile()) return file;
@@ -112,7 +20,7 @@ export async function vitestConfig(cwd: string): Promise<string | false> {
   return false;
 }
 
-export async function planVitest(cwd: string, filters: readonly string[]) {
+async function planVitest(cwd: string, filters: readonly string[]) {
   // Vitest is an optional peer, needed only when this runner is selected.
   const { createVitest } = await import('vitest/node');
   const runner = await createVitest('test', {
@@ -127,32 +35,15 @@ export async function planVitest(cwd: string, filters: readonly string[]) {
   const { needs, changes } = await readPlan([...new Set(files.map((spec) => spec.moduleId))]);
   return {
     needs,
-    run: (
-      outputs: SessionOutputs,
-      outputRoot: string,
-      signal: AbortSignal,
-      onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void,
-    ) =>
-      runVitest(cwd, filters, {
-        outputs,
-        outputRoot,
-        signal,
-        changes,
-        ...(onOutput ? { onOutput } : {}),
-      }),
+    run: (options: LaunchOptions) => runVitest(cwd, filters, { ...options, changes }),
+    close: () => Promise.resolve(),
   };
 }
 
-export async function runVitest(
+async function runVitest(
   cwd: string,
   filters: readonly string[],
-  options: {
-    readonly outputs: SessionOutputs;
-    readonly outputRoot: string;
-    readonly signal: AbortSignal;
-    readonly changes?: ReadonlyMap<string, string>;
-    readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
-  },
+  options: LaunchOptions & { readonly changes?: ReadonlyMap<string, string> },
 ): Promise<void> {
   const { outputs, outputRoot, signal, changes } = options;
   signal.throwIfAborted();
@@ -246,3 +137,9 @@ process.on('message', async (message) => {
   process.disconnect?.();
 });
 `;
+
+/** Vitest through its Node API: it hands the outputs over with `provide`. */
+export const vitest: Launcher = {
+  run: (cwd, files, options) => runVitest(cwd, files, options),
+  plan: planVitest,
+};

@@ -17,7 +17,7 @@ export type { RedisOptions };
  * `{ store: true }` for a typed `client` of its keys.
  * @example
  * ```ts
- * const lq = tinfra.use(docker()).bind('cache', redis({ password: 's3cret' }), { store: true });
+ * const t = tinfra.use(docker()).bind('cache', redis({ password: 's3cret' }), { store: true });
  * ```
  */
 export const redis = defineContainerResource({

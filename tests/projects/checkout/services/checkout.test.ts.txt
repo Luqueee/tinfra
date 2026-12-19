@@ -1,7 +1,7 @@
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('creates independently persisted invoices through orders', { needs: ['billing', 'orders'] }, async ({ billing, orders }) => {
   const firstId = 'pilot-order-one';
   const secondId = 'pilot-order-two';

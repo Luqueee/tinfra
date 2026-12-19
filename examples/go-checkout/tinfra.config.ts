@@ -38,7 +38,7 @@ const checkoutService = (databaseUrl: Ref<'url'>, billingUrl: Ref<'url'>) =>
     ready,
   });
 
-const lq = tinfra
+const t = tinfra
   .testing({ inferNeeds: true })
   .use(docker())
   .bind(
@@ -85,8 +85,8 @@ const lq = tinfra
     dispose: (pool) => pool.end(),
   });
 
-export default lq;
+export default t;
 
-export const lostReply = lq.with({
+export const lostReply = t.with({
   checkout: ({ db, 'drop-reply': proxy }) => checkoutService(ref(db, 'url'), ref(proxy, 'url')),
 });

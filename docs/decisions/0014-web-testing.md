@@ -23,7 +23,7 @@ Precedents reviewed: Playwright locators and ARIA snapshots, Testing Library's q
 
 ### 1. Shape: values, no change in `tinfra` or `@tinfra/runtime`
 
-No provider needs a browser, so it is **not** a runtime capability. The browser is a value built in the test process; the technology is passed in as a value (`playwright()`), like `lq.test(vitest)`. The frontend under test is an ordinary `service` (or `external`, or a container) that exposes `url`.
+No provider needs a browser, so it is **not** a runtime capability. The browser is a value built in the test process; the technology is passed in as a value (`playwright()`), like `t.test(vitest)`. The frontend under test is an ordinary `service` (or `external`, or a container) that exposes `url`.
 
 ```ts
 export default tinfra

@@ -63,7 +63,7 @@ function build({ username, password }: MongoOptions = {}) {
  * @remarks Bind it with `{ documents: { database } }` for a typed `client` of its documents.
  * @example
  * ```ts
- * const lq = tinfra
+ * const t = tinfra
  *   .use(docker())
  *   .bind('mongo', mongo({ username: 'app', password: 's3cret' }), { documents: { database: 'app' } });
  * ```

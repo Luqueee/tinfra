@@ -60,14 +60,19 @@ function explicitNeeds(file: ts.SourceFile, options: ts.Expression): string[] {
   return needs;
 }
 
+const runnerExports = new Map([
+  ['tinfra/node-test', 'nodeTest'],
+  ['tinfra/vitest', 'vitest'],
+  ['tinfra/bun-test', 'bunTest'],
+]);
+
 function runnerImports(
   statement: ts.Statement,
 ): { expected: string; imports: ts.NamedImports } | undefined {
   if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
     return undefined;
   const module = statement.moduleSpecifier.text;
-  const expected =
-    module === 'tinfra/node-test' ? 'nodeTest' : module === 'tinfra/vitest' ? 'vitest' : undefined;
+  const expected = runnerExports.get(module);
   const imports = statement.importClause?.namedBindings;
   if (!expected || !imports || !ts.isNamedImports(imports)) return undefined;
   return { expected, imports };

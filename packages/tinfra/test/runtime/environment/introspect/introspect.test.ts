@@ -65,13 +65,13 @@ it('runs the migration with the url in DATABASE_URL before reading, and fails wh
 });
 
 it('Tinfra.introspect reads a bound resource that offers a schema and refuses one that does not', async () => {
-  const lq = tinfra
+  const t = tinfra
     .bind('db', { ...external({ url: 'postgres://db' }), schema: source })
     .bind('plain', external({ url: 'http://x' }));
-  const result = await lq.introspect('db', { dir });
+  const result = await t.introspect('db', { dir });
   expect(result.schema).toEqual(schema);
   expect(await readFile(result.path, 'utf8')).toBe(renderSchema('db', schema));
-  await expect(lq.introspect('plain', { dir })).rejects.toThrow('offers a schema');
+  await expect(t.introspect('plain', { dir })).rejects.toThrow('offers a schema');
 });
 
 it('keeps an owned resource until the schema has been read, then releases it', async () => {
@@ -130,9 +130,9 @@ it('does not prepare an isolated binding, so the migration runs once on the shar
       }),
     },
   };
-  const lq = tinfra.bind('db', isolated, { isolate: 'test' });
-  expect((await lq.introspect('db', { dir })).schema).toEqual(schema);
+  const t = tinfra.bind('db', isolated, { isolate: 'test' });
+  expect((await t.introspect('db', { dir })).schema).toEqual(schema);
   expect(calls).toEqual([]);
-  await (await lq.host(['db'])).close();
+  await (await t.host(['db'])).close();
   expect(calls).toEqual(['prepare']);
 });

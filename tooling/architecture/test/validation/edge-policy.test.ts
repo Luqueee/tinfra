@@ -1,11 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, it } from 'vitest';
-import { checkModuleEdge, checkPackageEdge } from '../../src/validation/edge-policy';
-import type { EdgeContext } from '../../src/validation/edge-policy';
+import { expect, it } from 'bun:test';
+import { makeDirectory, removeTree, tempDir } from './policy-fixture';
+import { checkModuleEdge, checkPackageEdge } from '../../src/validation';
+import type { EdgeContext } from '../../src/validation';
 
-it('requires registered module dependencies even through package barrels', () => {
+it('requires registered module dependencies even through package barrels', async () => {
   const root = path.resolve('/workspace');
   const context: EdgeContext = {
     root,
@@ -75,8 +74,8 @@ it('requires registered module dependencies even through package barrels', () =>
   expect(context.diagnostics.map((item) => item.ruleId)).toEqual(['MODULE-002']);
 });
 
-it('permits a declared optional peer only through its registered public subpath', () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'tinfra-package-edge-'));
+it('permits a declared optional peer only through its registered public subpath', async () => {
+  const root = await tempDir('tinfra-package-edge-');
   const source = {
     name: 'source',
     path: 'src-package',
@@ -111,11 +110,11 @@ it('permits a declared optional peer only through its registered public subpath'
     specifier: 'target/project',
   };
   try {
-    mkdirSync(path.join(root, source.path));
-    checkPackageEdge(edge, context);
+    await makeDirectory(path.join(root, source.path));
+    await checkPackageEdge(edge, context);
     expect(context.diagnostics.map(({ ruleId }) => ruleId)).toEqual(['DEPS-005']);
 
-    writeFileSync(
+    await Bun.write(
       path.join(root, source.path, 'package.json'),
       JSON.stringify({
         peerDependencies: { target: '1.0.0' },
@@ -123,12 +122,12 @@ it('permits a declared optional peer only through its registered public subpath'
       }),
     );
     context.diagnostics.length = 0;
-    checkPackageEdge(edge, context);
+    await checkPackageEdge(edge, context);
     expect(context.diagnostics).toEqual([]);
 
-    checkPackageEdge({ ...edge, specifier: 'target/private' }, context);
+    await checkPackageEdge({ ...edge, specifier: 'target/private' }, context);
     expect(context.diagnostics.map(({ ruleId }) => ruleId)).toEqual(['MODULE-006']);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    await removeTree(root);
   }
 });

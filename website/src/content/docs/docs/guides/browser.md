@@ -32,9 +32,9 @@ Run `tinfra generate site` before testing. It produces `.tinfra/site/web.ts` and
 ```ts
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-lq.test(vitest)('greets after hydration', { needs: ['site'] }, async ({ site }) => {
+t.test(vitest)('greets after hydration', { needs: ['site'] }, async ({ site }) => {
   const home = await site.client.open('home');
   expect(await home.text('greeting')).toBe('Hello, stranger!');
   await home.fill('name', 'Ada');

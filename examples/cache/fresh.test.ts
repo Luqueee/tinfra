@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 
 // Both tests write the same key and find it alone, whatever the order they run in: each has its own server.
 for (const name of ['first', 'second'])

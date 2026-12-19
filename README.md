@@ -95,9 +95,9 @@ Tinfra chooses a port, starts the service and releases it after the test session
 ```ts
 import assert from 'node:assert/strict';
 import { nodeTest } from 'tinfra/node-test';
-import lq from './tinfra.config.ts';
+import t from './tinfra.config.ts';
 
-const test = lq.test(nodeTest);
+const test = t.test(nodeTest);
 
 test('the API responds', { needs: ['api'] }, async ({ api }) => {
   const response = await fetch(api.url);
@@ -177,7 +177,7 @@ Built-in browser, database and container adapter SDKs come with Tinfra. Docker, 
 
 ## Contributing
 
-Use Bun **1.4.2** and install the pinned dependencies:
+Use Bun **1.5.0** and install the pinned dependencies:
 
 ```sh
 bun install --frozen-lockfile
@@ -190,7 +190,7 @@ Before the first `verify:fast` on a machine, prepare what CI prepares in its own
 - **The React Router example's `node_modules`**: `bun tooling/distribution/src/consumer/prepare-example.ts "$NODE" "$(dirname "$NODE")/../lib/node_modules/npm/bin/npm-cli.js"`, where `NODE` is the absolute path of the real `node` binary. With a version manager, `command -v node` returns its shim; use the manager's own lookup, such as `mise which node`.
 - **The documentation site**: `cd website && bun install --frozen-lockfile && bun run build`. The lint of generated files reads its TypeScript configuration and built types.
 
-`bun run typecheck` generates the examples' models before type checking them; a bare `tsc --noEmit` before that reports errors under `examples/` because those generated files do not exist yet.
+`bun run typecheck` generates the examples' models before type checking them; a bare `bun check` before that reports errors under `examples/` because those generated files do not exist yet.
 
 `verify:fast` runs the repository's build, formatting, architecture, OpenSpec, API, lint, type and test checks. Public API changes require maintainer review; the check fails until approved baselines are updated. See the [foundation decision](docs/decisions/0001-engineering-foundation.md) and [Phase 0 plan](docs/decisions/0002-phase-zero-plan.md) for the accepted foundation and repository protection deviation.
 

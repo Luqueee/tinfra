@@ -1,14 +1,13 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { $ } from 'bun';
+import { createTempDirectory, exec } from '../process';
 import { join, resolve } from 'node:path';
 import { packageClosure } from '../workspaces';
 import type { DistributionPackage } from '../workspaces';
 
 type Archive = { readonly name: string; readonly path: string };
 
-function checkImportGraph(graph: string): void {
-  const modules = new Set(readFileSync(graph, 'utf8').trim().split('\n'));
+async function checkImportGraph(graph: string): Promise<void> {
+  const modules = new Set((await Bun.file(graph).text()).trim().split('\n'));
   for (const url of modules) {
     if (
       /\/node_modules\/(?:@apidevtools\/swagger-parser|@balena\/dockerignore|@bufbuild\/protoc-gen-es|@grpc\/grpc-js|@tinfra\/(?:cli|kit|workspaces|discovery-go-[^/]+)|@openclaw\/fs-safe|@puppeteer\/browsers|dockerode|testcontainers|playwright-core|puppeteer-core|json-schema-to-typescript|typescript|vite|vitest|yaml|ioredis|mysql2|pg)(?:\/|$)/.test(
@@ -21,13 +20,11 @@ function checkImportGraph(graph: string): void {
   console.log(`Cold import graph: ${modules.size} distinct resolved modules`);
 }
 
-function checkDeclarations(isolated: string): void {
+async function checkDeclarations(isolated: string): Promise<void> {
   const dist = join(isolated, 'node_modules', 'tinfra', 'dist');
-  const files = readdirSync(dist, { recursive: true, encoding: 'utf8' }).filter((file) =>
-    file.endsWith('.d.ts'),
-  );
+  const files = await Array.fromAsync(new Bun.Glob('**/*.d.ts').scan({ cwd: dist, dot: true }));
   for (const file of files)
-    if (/@tinfra\/discovery-/.test(readFileSync(join(dist, file), 'utf8')))
+    if (/@tinfra\/discovery-/.test(await Bun.file(join(dist, file)).text()))
       throw new Error(`tinfra/dist/${file} references a discovery package`);
   console.log(`Declarations: ${files.length} files free of parser packages`);
 }
@@ -39,7 +36,7 @@ function installClosure(
   name: string,
 ): void {
   const names = new Set(packageClosure(packages, name).map((item) => item.name));
-  execFileSync(
+  exec(
     'npm',
     [
       'install',
@@ -59,14 +56,14 @@ function verifyCompanions(
   archives: readonly Archive[],
 ): void {
   installClosure(isolated, packages, archives, '@tinfra/kit');
-  execFileSync(
+  exec(
     'node',
     ['--input-type=module', '-e', "import { inspect } from '@tinfra/kit'; await inspect('.');"],
     { cwd: isolated, stdio: 'inherit' },
   );
   // The Nestlet client is an optional peer: absent here, and only a started workspace needs it.
   installClosure(isolated, packages, archives, '@tinfra/workspaces');
-  execFileSync(
+  exec(
     'node',
     [
       '--input-type=module',
@@ -77,20 +74,20 @@ function verifyCompanions(
   );
 }
 
-export function verifyColdConsumers(
+export async function verifyColdConsumers(
   root: string,
   packages: DistributionPackage[],
   archives: readonly Archive[],
-): void {
-  const isolated = mkdtempSync(join(tmpdir(), 'tinfra-facade-'));
+): Promise<void> {
+  const isolated = await createTempDirectory('tinfra-facade-');
   try {
-    writeFileSync(
+    await Bun.write(
       join(isolated, 'package.json'),
       JSON.stringify({ private: true, type: 'module' }),
     );
     installClosure(isolated, packages, archives, 'tinfra');
     for (const name of ['cold-import', 'import-graph']) {
-      execFileSync(
+      exec(
         'bun',
         [
           'build',
@@ -103,22 +100,22 @@ export function verifyColdConsumers(
         { cwd: root, stdio: 'inherit' },
       );
     }
-    execFileSync('node', ['cold-import.mjs'], { cwd: isolated, stdio: 'inherit' });
+    exec('node', ['cold-import.mjs'], { cwd: isolated, stdio: 'inherit' });
     const graph = join(isolated, 'import-graph.txt');
-    execFileSync('node', ['--experimental-loader', './import-graph.mjs', 'cold-import.mjs'], {
+    exec('node', ['--experimental-loader', './import-graph.mjs', 'cold-import.mjs'], {
       cwd: isolated,
-      env: { ...process.env, TINFRA_IMPORT_GRAPH: graph },
+      env: { ...Bun.env, TINFRA_IMPORT_GRAPH: graph },
       stdio: 'inherit',
     });
-    checkImportGraph(graph);
-    checkDeclarations(isolated);
-    execFileSync(
+    await checkImportGraph(graph);
+    await checkDeclarations(isolated);
+    exec(
       'node',
       ['--input-type=module', '-e', "import { projectPlan } from 'tinfra'; projectPlan();"],
       { cwd: isolated, stdio: 'inherit' },
     );
     verifyCompanions(isolated, packages, archives);
   } finally {
-    rmSync(isolated, { recursive: true, force: true });
+    await $`rm -rf ${isolated}`.quiet();
   }
 }

@@ -132,7 +132,7 @@ Proposed canonical installation names (verify availability before release):
 bun add -d tinfra
 ```
 
-The root `tinfra` entry exposes lightweight composition and runtime primitives. Use `tinfra/http`, `tinfra/rpc` and `tinfra/web` for clients, `tinfra/resources` for infrastructure, `tinfra/sources` for importers, `tinfra/artifacts` for generation, and `tinfra/project` for reusable project operations. Runner integrations remain at `tinfra/node-test` and `tinfra/vitest`. Tinfra installs the SDKs and tools needed by its built-in adapters; the root entry does not load them. Installation does not download browsers or modify the operating system. Project-selected Vitest and the platform Go helper keep their separate installation contracts. The `tinfra` executable resolves the matching `@tinfra/cli` version through npm, pnpm or Bun without a mandatory CLI dependency. `@tinfra/kit` is the programmatic agent workflow; `tinfra/contracts` supplies portable models.
+The root `tinfra` entry exposes lightweight composition and runtime primitives. Use `tinfra/http`, `tinfra/rpc` and `tinfra/web` for clients, `tinfra/resources` for infrastructure, `tinfra/sources` for importers, `tinfra/artifacts` for generation, and `tinfra/project` for reusable project operations. Runner integrations remain at `tinfra/bun-test`, `tinfra/node-test` and `tinfra/vitest`. Tinfra installs the SDKs and tools needed by its built-in adapters; the root entry does not load them. Installation does not download browsers or modify the operating system. Project-selected Vitest and the platform Go helper keep their separate installation contracts. The `tinfra` executable resolves the matching `@tinfra/cli` version through npm, pnpm or Bun without a mandatory CLI dependency. `@tinfra/kit` is the programmatic agent workflow; `tinfra/contracts` supplies portable models.
 
 Built-in web drivers provision Chromium only on launch if no compatible executable is available. The driver uses its pinned vendor revision, reuses completed caches without network access, and does not install operating-system dependencies. The CLI discloses a possible download before asking for live observation consent. Non-Chromium browsers still require explicit installation.
 
@@ -207,8 +207,8 @@ tinfra test
 ```ts
 // test.ts: bind Vitest to the project once
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
-export const test = lq.test(vitest);
+import t from './tinfra.config';
+export const test = t.test(vitest);
 
 // users.test.ts
 import { expect } from 'vitest';
@@ -224,7 +224,7 @@ test('creates a user', { needs: ['api', 'db'] }, async ({ api, db }) => {
 
 `tinfra test` acquires the resources of the project once, in its main process, and hands their outputs to the Vitest workers; each file attaches, opens its `suite` scope, and every test opens its own `test` scope with exactly the bindings in `needs`. Running the files with plain Vitest fails with a message that says so.
 
-`lq.test(runner)` takes a `Runner`, the port of a test runner: `test` (with `skip` and `only`), `afterAll` and `outputs`. `vitest` from `tinfra/vitest` is a value that implements it with Vitest's own functions, and the runner's options (`timeout`, `retry`...) are typed per runner and travel next to `needs`. `node:test` is the second implementation (`nodeTest` from `tinfra/node-test`, run with `tinfra test --runner=node:test`) and needed no change in the core. It showed that a runner may run its `before` hook before the file declares its tests, so scopes are opened by the first test that runs, not in a hook.
+`t.test(runner)` takes a `Runner`, the port of a test runner: `test` (with `skip` and `only`), `afterAll` and `outputs`. `vitest` from `tinfra/vitest` is a value that implements it with Vitest's own functions, and the runner's options (`timeout`, `retry`...) are typed per runner and travel next to `needs`. `node:test` is the second implementation (`nodeTest` from `tinfra/node-test`, run with `tinfra test --runner=node:test`) and needed no change in the core. `bun:test` is the third (`bunTest` from `tinfra/bun-test`, run with `tinfra test --runner=bun:test`); like `node:test` it reads the outputs from `TINFRA_OUTPUTS`, and it maps Bun's argument order. `node:test` showed that a runner may run its `before` hook before the file declares its tests, so scopes are opened by the first test that runs, not in a hook.
 
 This illustrates a generated client and bound test fixture facade. `findById` requires a supported generated query model or explicit query definition. Tinfra MUST NOT claim arbitrary ORM-like behavior from migrations alone. The fixture selection must be checked statically where possible and validated at runtime. A manual project can obtain the same fixture types directly from declarations, with no generated folder. Tests may use arbitrary TypeScript logic; unknown dependencies are handled conservatively.
 
@@ -281,7 +281,7 @@ export default tinfra
 export default tinfra.use(compose('./compose.yaml')).bind('api', ({ db }) => service({/* … */}));
 
 // 3. Existing infrastructure: borrowed, never started, reset or deleted by Tinfra
-export const staging = lq.with({ db: external({ url: process.env.DATABASE_URL }) });
+export const staging = t.with({ db: external({ url: process.env.DATABASE_URL }) });
 ```
 
 Compose declares topology only: it does not carry a database schema or an HTTP contract. Those come from other sources (a discovery source for a service, `tinfra introspect` for a database) and may be hinted with `x-tinfra` extension keys in the same file. `tinfra compose <name> <file>...` analyzes the YAML statically, without starting anything, and writes `.tinfra/<name>/infra.ts` with the service names and their outputs so `compose<Infra>(...)` is typed; `--check` detects it stale. Several files and inline fragments are merged following Compose's documented rules (`!override`, `!reset`) and handed unchanged to `docker compose` at execution; host ports are always random so parallel sessions do not collide. Anything outside the supported Compose subset is an explicit diagnostic.
@@ -293,11 +293,11 @@ A name is unique within a scope: binding it twice is an error. `with` creates a 
 The core does not depend on a test runner. A runner integration opens and closes scopes (`session`, `suite`, `test`, §7.3); that is its whole contract. The same API is available from code:
 
 ```ts
-import lq from './tinfra.config';
+import t from './tinfra.config';
 import { test } from 'node:test';
 
 test('creates a user', async () => {
-  await using env = await lq.start(['api', 'db']); // only these and their prerequisites
+  await using env = await t.start(['api', 'db']); // only these and their prerequisites
   const user = await env.api.createUser({ name: 'John' });
   assert.equal((await env.db.users.get(user.id))?.name, 'John');
 }); // released in reverse order

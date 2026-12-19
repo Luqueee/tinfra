@@ -1,12 +1,12 @@
-import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createTempDirectory } from './stage';
 
 const socket = 'unix:///var/run/docker.sock';
-const dockerConfig = mkdtempSync(join(tmpdir(), 'tinfra-docker-config-'));
-process.once('exit', () => rmSync(dockerConfig, { recursive: true, force: true }));
+const dockerConfig = await createTempDirectory('tinfra-docker-config-');
+// Exit handlers must be synchronous.
+process.once('exit', () => {
+  Bun.spawnSync(['rm', '-rf', dockerConfig]);
+});
 
 function diagnostic(stderr: string): string {
   return stderr
@@ -32,18 +32,18 @@ export class DockerError extends Error {
  * Runs `action` up to `attempts` times with a growing pause between tries; rethrows the last error.
  * An error for which `retryable` is false is rethrown immediately.
  */
-export function retry<T>(
+export async function retry<T>(
   attempts: number,
-  action: () => T,
+  action: () => Promise<T>,
   pause = 2_000,
   retryable: (error: unknown) => boolean = () => true,
-): T {
+): Promise<T> {
   let failure: unknown;
   let attempt = 0;
   do {
-    sleep(pause * attempt);
+    if (pause * attempt > 0) await Bun.sleep(pause * attempt);
     try {
-      return action();
+      return await action();
     } catch (error) {
       failure = error;
     }
@@ -51,24 +51,18 @@ export function retry<T>(
   throw failure;
 }
 
-function sleep(milliseconds: number): void {
-  if (milliseconds > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
-}
-
 export function docker(args: readonly string[], timeout = 120_000): string {
-  const result = spawnSync('docker', ['--host', socket, ...args], {
-    encoding: 'utf8',
+  const result = Bun.spawnSync(['docker', '--host', socket, ...args], {
     timeout,
-    maxBuffer: 12 * 1024 * 1024,
-    env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: '/tmp', DOCKER_CONFIG: dockerConfig },
+    env: { PATH: Bun.env.PATH ?? '/usr/bin:/bin', HOME: '/tmp', DOCKER_CONFIG: dockerConfig },
   });
-  if (result.error || result.status !== 0) {
-    const note = diagnostic(result.stderr ?? '');
+  if (result.exitCode !== 0) {
+    const note = diagnostic(result.stderr.toString());
     throw new Error(
-      `Docker command failed (${result.error?.name ?? result.status ?? 'signal'})${note ? `: ${note}` : ''}`,
+      `Docker command failed (${result.exitCode ?? 'signal'})${note ? `: ${note}` : ''}`,
     );
   }
-  return result.stdout;
+  return result.stdout.toString();
 }
 
 export function execute(
@@ -131,7 +125,7 @@ export function executeNetwork(
   timeout?: number,
 ): string {
   const wrapper = '"$@"; status=$?; echo $status > "$0"; exit $status';
-  const marker = `/tmp/.tinfra-exec-${randomUUID()}`;
+  const marker = `/tmp/.tinfra-exec-${crypto.randomUUID()}`;
   try {
     return execute(id, cwd, ['sh', '-c', wrapper, marker, ...command], timeout);
   } catch (error) {
@@ -141,9 +135,9 @@ export function executeNetwork(
 }
 
 // A busy Docker daemon can take longer than a few seconds to remove a finished container.
-export function removeContainer(container: string): boolean {
+export async function removeContainer(container: string): Promise<boolean> {
   try {
-    retry(3, () => docker(['rm', '-f', container], 60_000));
+    await retry(3, async () => docker(['rm', '-f', container], 60_000));
     return true;
   } catch {
     return false;
@@ -163,34 +157,34 @@ export function prepareContainer({
   create,
   prepare,
   track,
-  failed = () => {},
+  failed = async () => {},
   pause,
 }: {
-  create: () => string;
-  prepare: (container: string) => void;
+  create: () => Promise<string>;
+  prepare: (container: string) => Promise<void>;
   track: (container: string) => void;
-  failed?: (error: DockerError) => void;
+  failed?: (error: DockerError) => Promise<void>;
   pause?: number;
-}): string {
+}): Promise<string> {
   const attempts = 3;
   let attempt = 0;
   return retry(
     attempts,
-    () => {
+    async () => {
       attempt++;
-      const container = create();
+      const container = await create();
       track(container);
       try {
-        prepare(container);
+        await prepare(container);
         return container;
       } catch (error) {
         // The last attempt is not retried: its container stays tracked for the final cleanup.
         if (!(error instanceof DockerError && error.finished) || attempt === attempts) throw error;
-        if (!removeContainer(container)) {
+        if (!(await removeContainer(container))) {
           throw new Error('Container cleanup failed', { cause: error });
         }
         track('');
-        failed(error);
+        await failed(error);
         throw error;
       }
     },
@@ -211,7 +205,7 @@ function stageBun(temporary: string): void {
     '32',
     '--memory',
     '128m',
-    'oven/bun:1.4.2',
+    'oven/bun:1.5.0',
   ]).trim();
   try {
     docker(['cp', '-L', `${source}:/usr/local/bin/bun`, join(temporary, 'bun')]);
@@ -221,9 +215,9 @@ function stageBun(temporary: string): void {
 }
 
 /** Crea el contenedor aislado y prepara la versión fijada de Bun. */
-export function createContainer(temporary: string): string {
+export async function createContainer(temporary: string): Promise<string> {
   stageBun(temporary);
-  const { uid, gid } = statSync(join(temporary, 'stage'));
+  const { uid, gid } = await Bun.file(join(temporary, 'stage')).stat();
   return docker([
     'create',
     '--network',

@@ -29,14 +29,14 @@ import type { TinfraTesting, Running } from './runner';
  * `start(['api'])` and the handles of the next factory.
  * @example
  * ```ts
- * const lq = tinfra
+ * const t = tinfra
  *   .use(docker())
  *   .bind('db', postgres())
  *   .bind('api', ({ db }) =>
  *     service({ command: ['./api'], env: { DATABASE_URL: ref(db, 'url') }, ready: { type: 'http', path: '/health' } }),
  *   );
  *
- * await using env = await lq.start(['api']);
+ * await using env = await t.start(['api']);
  * ```
  */
 export interface Tinfra<B extends Bindings = NoBindings>
@@ -237,13 +237,13 @@ export interface Tinfra<B extends Bindings = NoBindings>
    * @throws If a name is not bound, or the definition does not fit the kind of binding.
    * @example
    * ```ts
-   * const staging = lq.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
+   * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
    * ```
    */
   with(overrides: Overrides<B>, options?: { readonly plugins?: readonly Plugin[] }): Tinfra<B>;
   /**
    * Passes this description to `fn` and returns its result, so helpers that each add bindings read in
-   * application order. Each step is checked against the previous result, like `step2(step1(lq))`.
+   * application order. Each step is checked against the previous result, like `step2(step1(t))`.
    * `fn` runs once, synchronously, with this same instance; nothing is copied or changed. `R` is free.
    * @example tinfra.use(docker()).pipe(withDb).pipe(withApi)
    */
