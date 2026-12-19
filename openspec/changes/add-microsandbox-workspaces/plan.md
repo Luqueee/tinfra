@@ -21,6 +21,6 @@ Out of scope, as separate later changes: image workflows (Dockerfile and fluent 
 
 **Tests:** hermetic tests with a stand-in SDK (port mapping, cancellation, cleanup failures, missing SDK, exit while held) that also run the conformance suite; a real-microVM test that runs the conformance suite and HTTP traffic on a host with `/dev/kvm`, skipped elsewhere; `verify:fast`, `check:api`, `test:distribution`.
 
-- [x] 1.1 Implement `microsandbox()` under `packages/workspaces/src/microsandbox/` with the same file roles as `nestlet/` and `ssh-docker/`, register the module and the optional peer.
+- [x] 1.1 Implement `microsandbox()` under `packages/workspaces/src/adapters/microsandbox/` with the same file roles as `nestlet/` and `ssh-docker/`, register the module and the optional peer.
 - [x] 1.2 Hermetic tests and conformance; API report, package README and ADR 0021.
 - [x] 1.3 Verify against real microVMs on this machine: conformance suite and HTTP traffic, with no microVM left behind.

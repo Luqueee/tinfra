@@ -1,10 +1,12 @@
-export { NestletCapabilityError, nestlet } from './nestlet';
-export type { NestletWorkspace } from './nestlet';
-export { microsandbox } from './microsandbox';
-export type { MicrosandboxOptions, MicrosandboxWorkspace } from './microsandbox';
-export { sshDocker } from './ssh-docker';
-export type { SshDockerOptions, SshDockerWorkspace } from './ssh-docker';
-export { runWorkspaceRuntimeConformance, workspaces } from './runtime';
+export { NestletCapabilityError, microsandbox, nestlet, sshDocker } from './adapters';
+export type {
+  MicrosandboxOptions,
+  MicrosandboxWorkspace,
+  NestletWorkspace,
+  SshDockerOptions,
+  SshDockerWorkspace,
+} from './adapters';
+export { runWorkspaceRuntimeConformance, workspaces } from './core';
 export type {
   WorkspaceConfig,
   WorkspaceConformanceCheck,
@@ -15,4 +17,4 @@ export type {
   WorkspaceHttpOptions,
   WorkspaceInstance,
   WorkspaceRuntime,
-} from './runtime';
+} from './core';
