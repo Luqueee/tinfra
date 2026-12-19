@@ -159,10 +159,14 @@
       "dependencies": ["tinfra"],
       "entryPoints": ["packages/workspaces/src/index.ts"],
       "modules": [
-        "@tinfra/workspaces/runtime",
-        "@tinfra/workspaces/nestlet",
-        "@tinfra/workspaces/ssh-docker",
-        "@tinfra/workspaces/microsandbox"
+        "@tinfra/workspaces/core",
+        "@tinfra/workspaces/core/port",
+        "@tinfra/workspaces/core/session",
+        "@tinfra/workspaces/core/conformance",
+        "@tinfra/workspaces/adapters",
+        "@tinfra/workspaces/adapters/nestlet",
+        "@tinfra/workspaces/adapters/ssh-docker",
+        "@tinfra/workspaces/adapters/microsandbox"
       ]
     }
   ],
@@ -1477,33 +1481,69 @@
       ]
     },
     {
-      "id": "@tinfra/workspaces/runtime",
+      "id": "@tinfra/workspaces/core",
       "package": "@tinfra/workspaces",
-      "path": "packages/workspaces/src/runtime",
-      "entryPoints": ["packages/workspaces/src/runtime/index.ts"],
-      "allowedModules": ["tinfra/runtime/resources"],
+      "path": "packages/workspaces/src/core",
+      "entryPoints": ["packages/workspaces/src/core/index.ts"],
+      "allowedModules": [
+        "@tinfra/workspaces/core/conformance",
+        "@tinfra/workspaces/core/port",
+        "@tinfra/workspaces/core/session"
+      ]
+    },
+    {
+      "id": "@tinfra/workspaces/core/port",
+      "package": "@tinfra/workspaces",
+      "path": "packages/workspaces/src/core/port",
+      "entryPoints": ["packages/workspaces/src/core/port/index.ts"],
+      "allowedModules": ["tinfra/runtime/resources"]
+    },
+    {
+      "id": "@tinfra/workspaces/core/session",
+      "package": "@tinfra/workspaces",
+      "path": "packages/workspaces/src/core/session",
+      "entryPoints": ["packages/workspaces/src/core/session/index.ts"],
+      "allowedModules": ["@tinfra/workspaces/core/port", "tinfra/runtime/resources"],
       "effectExecution": true
     },
     {
-      "id": "@tinfra/workspaces/nestlet",
+      "id": "@tinfra/workspaces/core/conformance",
       "package": "@tinfra/workspaces",
-      "path": "packages/workspaces/src/nestlet",
-      "entryPoints": ["packages/workspaces/src/nestlet/index.ts"],
-      "allowedModules": ["@tinfra/workspaces/runtime"]
+      "path": "packages/workspaces/src/core/conformance",
+      "entryPoints": ["packages/workspaces/src/core/conformance/index.ts"],
+      "allowedModules": ["@tinfra/workspaces/core/port"]
     },
     {
-      "id": "@tinfra/workspaces/ssh-docker",
+      "id": "@tinfra/workspaces/adapters",
       "package": "@tinfra/workspaces",
-      "path": "packages/workspaces/src/ssh-docker",
-      "entryPoints": ["packages/workspaces/src/ssh-docker/index.ts"],
-      "allowedModules": ["@tinfra/workspaces/runtime"]
+      "path": "packages/workspaces/src/adapters",
+      "entryPoints": ["packages/workspaces/src/adapters/index.ts"],
+      "allowedModules": [
+        "@tinfra/workspaces/adapters/microsandbox",
+        "@tinfra/workspaces/adapters/nestlet",
+        "@tinfra/workspaces/adapters/ssh-docker"
+      ]
     },
     {
-      "id": "@tinfra/workspaces/microsandbox",
+      "id": "@tinfra/workspaces/adapters/nestlet",
       "package": "@tinfra/workspaces",
-      "path": "packages/workspaces/src/microsandbox",
-      "entryPoints": ["packages/workspaces/src/microsandbox/index.ts"],
-      "allowedModules": ["@tinfra/workspaces/runtime"]
+      "path": "packages/workspaces/src/adapters/nestlet",
+      "entryPoints": ["packages/workspaces/src/adapters/nestlet/index.ts"],
+      "allowedModules": ["@tinfra/workspaces/core/port"]
+    },
+    {
+      "id": "@tinfra/workspaces/adapters/ssh-docker",
+      "package": "@tinfra/workspaces",
+      "path": "packages/workspaces/src/adapters/ssh-docker",
+      "entryPoints": ["packages/workspaces/src/adapters/ssh-docker/index.ts"],
+      "allowedModules": ["@tinfra/workspaces/core/port"]
+    },
+    {
+      "id": "@tinfra/workspaces/adapters/microsandbox",
+      "package": "@tinfra/workspaces",
+      "path": "packages/workspaces/src/adapters/microsandbox",
+      "entryPoints": ["packages/workspaces/src/adapters/microsandbox/index.ts"],
+      "allowedModules": ["@tinfra/workspaces/core/port"]
     }
   ],
   "toolingRoots": [

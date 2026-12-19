@@ -76,7 +76,7 @@ export default tinfra.bind(
 
 The architecture policy only lets the `cli` profile depend on the `facade` (`tinfra`). The `adapter` profile may depend on `foundation` and `contracts` only, and the port types live in `tinfra`, so the package is registered as `cli`, as `@tinfra/kit` is. The name misdescribes it; moving those types to something `adapter` may import would remove the mismatch and is a separate decision.
 
-Inside, `runtime` is a registered module with execution permission for Effect, used only to poll readiness. `nestlet` may depend on `runtime` and nothing else.
+Inside, `core/` is the workspace implementation and `adapters/` holds one directory per runtime. In `core/`, `port` holds the types and the helpers every runtime shares, `session` is the registered module with execution permission for Effect, used only to poll readiness, and `conformance` holds the suite. `adapters/nestlet` may depend on `core/port` and nothing else.
 
 ## Alternatives considered
 

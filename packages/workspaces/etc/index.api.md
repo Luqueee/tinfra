@@ -5,6 +5,20 @@
 ## Exports
 
 ````text
+/**
+ * Runs workspaces as Microsandbox microVMs on this machine. The microVM boots an existing OCI
+ * image and maps its port to a free host loopback port, so the endpoint is a plain loopback URL
+ * and nothing is exposed on the network. There is no fallback to Docker or a local process.
+ *
+ * Install `microsandbox` 0.8.7 next to Tinfra; it is loaded only when a workspace starts. The
+ * host needs hardware virtualization (`/dev/kvm` on Linux). Every microVM is named with the
+ * `tinfra-` prefix, so any a crash leaves behind can be found.
+ *
+ * @param options - Removal timeout.
+ * @returns A runtime for {@link workspaces}.
+ */
+export declare function microsandbox(options?: MicrosandboxOptions): WorkspaceRuntime<MicrosandboxWorkspace>;
+
 /** What a microVM needs to start one workspace: an OCI image, its command and its port. */
 export interface MicrosandboxWorkspace {
     /** OCI image reference the microVM boots, such as `docker.io/library/busybox:1.36`. */
@@ -27,18 +41,18 @@ export interface MicrosandboxOptions {
 }
 
 /**
- * Runs workspaces as Microsandbox microVMs on this machine. The microVM boots an existing OCI
- * image and maps its port to a free host loopback port, so the endpoint is a plain loopback URL
- * and nothing is exposed on the network. There is no fallback to Docker or a local process.
+ * Runs workspaces in Nestlet microVMs, as machines of its TypeScript client.
  *
- * Install `microsandbox` 0.8.7 next to Tinfra; it is loaded only when a workspace starts. The
- * host needs hardware virtualization (`/dev/kvm` on Linux). Every microVM is named with the
- * `tinfra-` prefix, so any a crash leaves behind can be found.
+ * Install `nestlet` 0.3.0 next to Tinfra; it is loaded only when a workspace starts. The host
+ * must serve machines (its `system` configuration) and offer the `nat` and `tcp_forward`
+ * capabilities; otherwise starting a workspace fails with {@link NestletCapabilityError}.
  *
- * @param options - Removal timeout.
+ * @param source - A Nestlet host to launch or the socket of one that is already running, or
+ * the path of a JSON file holding the host's `executable`, `assets`, `backend`, `images` and
+ * `system`; the file is read when the first workspace starts, not when the project loads.
  * @returns A runtime for {@link workspaces}.
  */
-export declare function microsandbox(options?: MicrosandboxOptions): WorkspaceRuntime<MicrosandboxWorkspace>;
+export declare function nestlet(source: NestletClientOptions | string): WorkspaceRuntime<NestletWorkspace>;
 
 /** What Nestlet needs to start one workspace: image, command, guest port and environment. */
 export interface NestletWorkspace {
@@ -59,18 +73,36 @@ export declare class NestletCapabilityError extends Error {
 }
 
 /**
- * Runs workspaces in Nestlet microVMs, as machines of its TypeScript client.
+ * Runs workspaces as containers on the Docker engine of a host reached over SSH. The container
+ * publishes its port on the host's loopback and an SSH tunnel forwards it to a free local port,
+ * so the endpoint is a plain loopback URL and nothing is exposed on the network.
  *
- * Install `nestlet` 0.3.0 next to Tinfra; it is loaded only when a workspace starts. The host
- * must serve machines (its `system` configuration) and offer the `nat` and `tcp_forward`
- * capabilities; otherwise starting a workspace fails with {@link NestletCapabilityError}.
+ * It needs only the `ssh` command and key-based access that works without prompts: the host is
+ * whatever `ssh <host>` resolves, so an alias, user and jump host from your SSH configuration all
+ * apply. The user on the host must be able to run `docker`.
  *
- * @param source - A Nestlet host to launch or the socket of one that is already running, or
- * the path of a JSON file holding the host's `executable`, `assets`, `backend`, `images` and
- * `system`; the file is read when the first workspace starts, not when the project loads.
+ * @param host - What `ssh` takes as a destination, for example `deploy@lab.example` or an alias.
+ * @param options - The ssh executable.
  * @returns A runtime for {@link workspaces}.
  */
-export declare function nestlet(source: NestletClientOptions | string): WorkspaceRuntime<NestletWorkspace>;
+export declare function sshDocker(host: string, options?: SshDockerOptions): WorkspaceRuntime<SshDockerWorkspace>;
+
+/** What a Docker host needs to start one workspace: an image, its command, and its port. */
+export interface SshDockerWorkspace {
+    /** Image reference the host's Docker pulls and runs. */
+    readonly image: string;
+    /** Command and arguments that replace the image's default. */
+    readonly command?: readonly string[];
+    /** Port the service listens on inside the container. */
+    readonly port: number;
+    /** Environment variables of the container; they travel as arguments, so they are not secret. */
+    readonly env?: Readonly<Record<string, string>>;
+}
+
+export interface SshDockerOptions {
+    /** The ssh executable. Defaults to `ssh`. */
+    readonly ssh?: string;
+}
 
 /** One check of the workspace runtime contract; run it from any test framework. */
 export interface WorkspaceConformanceCheck {
@@ -177,36 +209,4 @@ export type WorkspaceFactory<Spec> = (spec: Spec, options?: WorkspaceHttpOptions
  * ```
  */
 export declare function workspaces<Spec>(runtime: WorkspaceRuntime<Spec>): WorkspaceFactory<Spec>;
-
-/** What a Docker host needs to start one workspace: an image, its command, and its port. */
-export interface SshDockerWorkspace {
-    /** Image reference the host's Docker pulls and runs. */
-    readonly image: string;
-    /** Command and arguments that replace the image's default. */
-    readonly command?: readonly string[];
-    /** Port the service listens on inside the container. */
-    readonly port: number;
-    /** Environment variables of the container; they travel as arguments, so they are not secret. */
-    readonly env?: Readonly<Record<string, string>>;
-}
-
-export interface SshDockerOptions {
-    /** The ssh executable. Defaults to `ssh`. */
-    readonly ssh?: string;
-}
-
-/**
- * Runs workspaces as containers on the Docker engine of a host reached over SSH. The container
- * publishes its port on the host's loopback and an SSH tunnel forwards it to a free local port,
- * so the endpoint is a plain loopback URL and nothing is exposed on the network.
- *
- * It needs only the `ssh` command and key-based access that works without prompts: the host is
- * whatever `ssh <host>` resolves, so an alias, user and jump host from your SSH configuration all
- * apply. The user on the host must be able to run `docker`.
- *
- * @param host - What `ssh` takes as a destination, for example `deploy@lab.example` or an alias.
- * @param options - The ssh executable.
- * @returns A runtime for {@link workspaces}.
- */
-export declare function sshDocker(host: string, options?: SshDockerOptions): WorkspaceRuntime<SshDockerWorkspace>;
 ````
