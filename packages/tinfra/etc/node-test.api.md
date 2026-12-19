@@ -21,9 +21,9 @@
  * // users.test.ts
  * import assert from 'node:assert/strict';
  * import { nodeTest } from 'tinfra/node-test';
- * import lq from '../../node-test/tinfra.config';
+ * import t from '../../node-test/tinfra.config';
  *
- * const test = lq.test(nodeTest);
+ * const test = t.test(nodeTest);
  * test('creates a user', { needs: ['api'], timeout: 10_000 }, async ({ api }) => {
  *   assert.equal((await fetch(`${api.url}/users`, { method: 'POST' })).status, 201);
  * });

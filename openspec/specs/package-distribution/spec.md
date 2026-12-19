@@ -45,7 +45,7 @@ The `tinfra` package SHALL provide the public `tinfra` executable. The launcher 
 
 #### Scenario: Declaring tests with Vitest
 
-- **WHEN** a test file imports `vitest` from `tinfra/vitest` and calls `lq.test(vitest)`
+- **WHEN** a test file imports `vitest` from `tinfra/vitest` and calls `t.test(vitest)`
 - **THEN** it works as before
 
 #### Scenario: A project without Vitest

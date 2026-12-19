@@ -1,9 +1,9 @@
 import { connect } from 'node:net';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 
 test('the cache is a real Redis on a random port', { needs: ['cache'] }, async ({ cache }) => {
   expect(cache['port']).not.toBe('6379');

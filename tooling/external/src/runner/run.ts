@@ -1,6 +1,4 @@
-import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { $ } from 'bun';
 import { join, resolve } from 'node:path';
 import { cases, parseCase } from './case';
 import {
@@ -13,11 +11,11 @@ import {
   removeContainer,
 } from './docker';
 import type { ExternalCase } from './case';
-import { createReport, stage } from './stage';
+import { createReport, createTempDirectory, stage } from './stage';
 import { stageGo, testGrpcHealth } from './go';
 import { bindings, withoutContract } from './generation';
 
-const root = resolve(import.meta.dirname, '../../../..');
+const root = resolve(import.meta.dir, '../../../..');
 const git = [
   'git',
   '-c',
@@ -34,9 +32,9 @@ const git = [
 const install = ['bun', 'install', '--frozen-lockfile', '--ignore-scripts'];
 const fetchArgs = (commit: string) => [...git, 'fetch', '--depth=1', 'origin', commit];
 
-function cleanup(container: string, temporary: string): boolean {
-  const success = !container || removeContainer(container);
-  if (temporary) rmSync(temporary, { recursive: true, force: true });
+async function cleanup(container: string, temporary: string): Promise<boolean> {
+  const success = !container || (await removeContainer(container));
+  if (temporary) await $`rm -rf ${temporary}`.quiet();
   return success;
 }
 
@@ -45,15 +43,15 @@ interface Context {
   id: string;
   resultDirectory: string;
   result: Record<string, unknown>;
-  phase: (name: string) => void;
-  save: () => void;
+  phase: (name: string) => Promise<void>;
+  save: () => Promise<void>;
 }
 
-function prepareSource(context: Context, spec: ExternalCase): void {
+async function prepareSource(context: Context, spec: ExternalCase): Promise<void> {
   const { container, phase, result } = context;
-  phase('dependencies');
+  await phase('dependencies');
   executeNetwork(container, '/work', install, 300_000);
-  phase('clone');
+  await phase('clone');
   execute(container, '/work/case', [...git, 'init', '--template=/dev/null', 'repo']);
   execute(container, '/work/case/repo', [...git, 'remote', 'add', 'origin', spec.repository]);
   executeNetwork(container, '/work/case/repo', fetchArgs(spec.commit), 300_000);
@@ -62,7 +60,7 @@ function prepareSource(context: Context, spec: ExternalCase): void {
   if (resolved !== spec.commit) throw new Error('Fetched commit mismatch');
   result.resolvedCommit = resolved;
   if (spec.toolchain === 'go1.26.0') {
-    phase('go-dependencies');
+    await phase('go-dependencies');
     const module = join('/work/case/repo', spec.goModule ?? '.');
     execute(container, module, [...git, 'ls-files', '--error-unmatch', '--', 'go.mod', 'go.sum']);
     execute(
@@ -81,10 +79,10 @@ function prepareSource(context: Context, spec: ExternalCase): void {
     );
     execute(container, module, [...git, 'diff', '--exit-code', '--', 'go.mod', 'go.sum']);
   }
-  phase('isolation');
+  await phase('isolation');
   docker(['network', 'disconnect', 'bridge', container]);
   if (spec.toolchain === 'go1.26.0' && context.id !== 'externalGrpcHealth') {
-    phase('go-helper');
+    await phase('go-helper');
     execute(
       container,
       '/work/analyzer',
@@ -94,9 +92,9 @@ function prepareSource(context: Context, spec: ExternalCase): void {
   }
 }
 
-function generate(context: Context): void {
+async function generate(context: Context): Promise<void> {
   const { container, result, phase } = context;
-  phase('generate');
+  await phase('generate');
   const start = performance.now();
   try {
     execute(container, '/work/case', ['sh', '-c', withoutContract], 300_000);
@@ -105,19 +103,19 @@ function generate(context: Context): void {
   }
 }
 
-function testCase(context: Context, spec: ExternalCase): void {
+async function testCase(context: Context, spec: ExternalCase): Promise<void> {
   const { container, id, resultDirectory, result, phase, save } = context;
-  generate(context);
-  phase('artifacts');
+  await generate(context);
+  await phase('artifacts');
   const hashes: Record<string, string> = {};
   for (const file of ['contract.ts']) {
     const data = artifact(container, bindings[id] ?? id, file);
-    writeFileSync(join(resultDirectory, file), data);
-    hashes[file] = createHash('sha256').update(data).digest('hex');
+    await Bun.write(join(resultDirectory, file), data);
+    hashes[file] = new Bun.CryptoHasher('sha256').update(data).digest('hex');
     result.artifacts = hashes;
-    save();
+    await save();
   }
-  phase('typecheck');
+  await phase('typecheck');
   execute(
     container,
     '/work/case',
@@ -126,7 +124,7 @@ function testCase(context: Context, spec: ExternalCase): void {
   );
   if (spec.mode === 'e2e') {
     if (spec.toolchain === 'go1.26.0') {
-      phase('go-service-build');
+      await phase('go-service-build');
       execute(
         container,
         join('/work/case/repo', spec.goModule ?? '.'),
@@ -141,7 +139,7 @@ function testCase(context: Context, spec: ExternalCase): void {
         300_000,
       );
     }
-    phase('test');
+    await phase('test');
     execute(
       container,
       '/work/case',
@@ -156,12 +154,16 @@ function testCase(context: Context, spec: ExternalCase): void {
   }
 }
 
-function prepareStage(directory: string, temporary: string, spec: ExternalCase): void {
+async function prepareStage(
+  directory: string,
+  temporary: string,
+  spec: ExternalCase,
+): Promise<void> {
   const destination = join(temporary, 'stage');
-  stage(root, destination, directory);
+  await stage(root, destination, directory);
   if (spec.toolchain === 'go1.26.0') {
-    stageGo(root, destination);
-    mkdirSync(join(destination, 'bin'), { recursive: true });
+    await stageGo(root, destination);
+    await $`mkdir -p ${join(destination, 'bin')}`.quiet();
   }
 }
 
@@ -171,53 +173,54 @@ function setup(
   temporary: string,
   spec: ExternalCase,
   track: (container: string) => void,
-): string {
+): Promise<string> {
   const { result, save } = base;
   const retried: { phase: unknown; error: string }[] = [];
   return prepareContainer({
     create: () => createContainer(temporary),
-    prepare: (container) => {
-      base.phase('container');
+    prepare: async (container) => {
+      await base.phase('container');
       docker(['cp', '-a', `${temporary}/stage`, `${container}:/work`]);
       docker(['cp', join(temporary, 'bun'), `${container}:/usr/local/bin/bun`]);
       docker(['start', container]);
-      prepareSource({ ...base, container }, spec);
+      await prepareSource({ ...base, container }, spec);
     },
     track,
-    failed: (error) => {
+    failed: async (error) => {
       retried.push({ phase: result.phase, error: error.message });
       result.retriedAttempts = retried;
-      save();
+      await save();
     },
   });
 }
 
-export function run(id: string): void {
+export async function run(id: string): Promise<void> {
   const selected = cases[id];
   if (!Object.hasOwn(cases, id) || !selected) throw new Error('Unknown external case');
   const directory = join(root, selected);
-  const { resultDirectory, result, save, phase } = createReport(root, id);
+  const { resultDirectory, result, save, phase } = await createReport(root, id);
   let container = '';
   let temporary = '';
   let failure: unknown;
   const base = { id, resultDirectory, result, phase, save };
-  save();
+  await save();
   try {
-    const spec = parseCase(JSON.parse(readFileSync(join(directory, 'case.json'), 'utf8')));
+    const spec = parseCase(await Bun.file(join(directory, 'case.json')).json());
     result.repository = spec.repository;
     result.commit = spec.commit;
-    phase('staging');
-    temporary = mkdtempSync(join(tmpdir(), 'tinfra-external-'));
-    prepareStage(directory, temporary, spec);
-    phase('container');
-    container = setup(base, temporary, spec, (live) => {
+    await phase('staging');
+    temporary = await createTempDirectory('tinfra-external-');
+    await prepareStage(directory, temporary, spec);
+    await phase('container');
+    container = await setup(base, temporary, spec, (live) => {
       container = live;
     });
     const context = { ...base, container };
-    if (id === 'externalGrpcHealth') testGrpcHealth(container, phase, () => generate(context));
-    else testCase(context, spec);
+    if (id === 'externalGrpcHealth')
+      await testGrpcHealth(container, phase, () => generate(context));
+    else await testCase(context, spec);
     result.status = 'passed';
-    phase('complete');
+    await phase('complete');
   } catch (error) {
     failure = error;
     result.error =
@@ -225,13 +228,13 @@ export function run(id: string): void {
         ? error.message
         : 'Case or execution failed';
   } finally {
-    if (!cleanup(container, temporary)) {
+    if (!(await cleanup(container, temporary))) {
       result.status = 'failed';
       result.phase = 'cleanup';
       result.error = 'Container cleanup failed';
       failure ??= new Error('Container cleanup failed');
     }
-    save();
+    await save();
   }
   if (failure)
     throw new Error(`External case failed in ${String(result.phase)}; result: ${resultDirectory}`, {

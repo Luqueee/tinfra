@@ -1,6 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
 
 /**
  * `bun run version-packages` (`pin` alone is run by the release workflow): consumes the pending changesets with `changeset version`, records
@@ -8,7 +6,7 @@ import { spawnSync } from 'node:child_process';
  * the lockfile. Package-root changelogs are not used: the architecture rules refuse them and the
  * four packages are released together, so one history covers them.
  */
-const root = resolve(import.meta.dirname, '../../../..');
+const root = resolve(import.meta.dir, '../../../..');
 const changesets = resolve(root, '.changeset');
 const order = ['major', 'minor', 'patch'] as const;
 type Bump = (typeof order)[number];
@@ -35,11 +33,12 @@ export function parseChangeset(text: string): Entry | undefined {
   return bump && summary ? { bump, summary } : undefined;
 }
 
-function pending(): Entry[] {
-  return readdirSync(changesets)
-    .filter((name) => name.endsWith('.md') && name !== 'README.md')
-    .toSorted()
-    .flatMap((name) => parseChangeset(readFileSync(resolve(changesets, name), 'utf8')) ?? []);
+async function pending(): Promise<Entry[]> {
+  const names = (await Array.fromAsync(new Bun.Glob('*.md').scan({ cwd: changesets, dot: true })))
+    .filter((name) => name !== 'README.md')
+    .toSorted();
+  const texts = await Promise.all(names.map((name) => Bun.file(resolve(changesets, name)).text()));
+  return texts.flatMap((text) => parseChangeset(text) ?? []);
 }
 
 /** The section of one version: entries grouped under Major, Minor and Patch Changes. */
@@ -56,16 +55,21 @@ export function renderSection(version: string, entries: readonly Entry[]): strin
 }
 
 function run(command: string, args: readonly string[]): void {
-  const result = spawnSync(command, args, { cwd: root, stdio: 'inherit' });
-  if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed`);
+  const result = Bun.spawnSync([command, ...args], {
+    cwd: root,
+    stdin: 'inherit',
+    stdout: 'inherit',
+    stderr: 'inherit',
+  });
+  if (!result.success) throw new Error(`${command} ${args.join(' ')} failed`);
 }
 
-function prepend(section: string): void {
+async function prepend(section: string): Promise<void> {
   const file = resolve(root, 'CHANGELOG.md');
   const heading = '# Changelog\n\n';
-  const current = readFileSync(file, 'utf8');
+  const current = await Bun.file(file).text();
   if (!current.startsWith(heading)) throw new Error('CHANGELOG.md must start with "# Changelog"');
-  writeFileSync(file, `${heading}${section}\n${current.slice(heading.length)}`);
+  await Bun.write(file, `${heading}${section}\n${current.slice(heading.length)}`);
 }
 
 const platformPackages = ['@tinfra/discovery-go-linux-x64', '@tinfra/discovery-go-darwin-arm64'];
@@ -74,45 +78,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function readManifest(path: string): Record<string, unknown> {
-  const value: unknown = JSON.parse(readFileSync(resolve(root, path), 'utf8'));
+async function readManifest(path: string): Promise<Record<string, unknown>> {
+  const value: unknown = await Bun.file(resolve(root, path)).json();
   if (!isRecord(value)) throw new Error(`${path} is not a manifest`);
   return value;
 }
 
-function pin(path: string, field: 'optionalDependencies' | 'peerDependencies', version: string) {
-  const manifest = readManifest(path);
+async function pin(
+  path: string,
+  field: 'optionalDependencies' | 'peerDependencies',
+  version: string,
+): Promise<void> {
+  const manifest = await readManifest(path);
   const section = manifest[field];
   if (!isRecord(section)) throw new Error(`${path} has no ${field}`);
   for (const name of platformPackages) section[name] = version;
-  writeFileSync(resolve(root, path), `${JSON.stringify(manifest, null, 2)}\n`);
+  await Bun.write(resolve(root, path), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-function pinPlatformPackages(): void {
-  const { version } = readManifest('packages/tinfra/package.json');
+async function pinPlatformPackages(): Promise<void> {
+  const { version } = await readManifest('packages/tinfra/package.json');
   if (typeof version !== 'string') throw new Error('packages/tinfra/package.json has no version');
-  pin('packages/cli/package.json', 'optionalDependencies', version);
-  pin('packages/tinfra/package.json', 'peerDependencies', version);
+  await pin('packages/cli/package.json', 'optionalDependencies', version);
+  await pin('packages/tinfra/package.json', 'peerDependencies', version);
 }
 
-function main(): void {
-  const entries = pending();
+async function main(): Promise<void> {
+  const entries = await pending();
   if (entries.length === 0) throw new Error('No changesets to release');
   run('bun', ['run', 'changeset', 'version']);
-  const library: unknown = JSON.parse(
-    readFileSync(resolve(root, 'packages/tinfra/package.json'), 'utf8'),
-  );
+  const library: unknown = await Bun.file(resolve(root, 'packages/tinfra/package.json')).json();
   const version =
     typeof library === 'object' && library !== null && 'version' in library
       ? library.version
       : undefined;
   if (typeof version !== 'string') throw new Error('packages/tinfra/package.json has no version');
-  prepend(renderSection(version, entries));
-  pinPlatformPackages();
+  await prepend(renderSection(version, entries));
+  await pinPlatformPackages();
   run('bun', ['install', '--lockfile-only']);
 }
 
 if (import.meta.main) {
-  if (process.argv[2] === 'pin') pinPlatformPackages();
-  else main();
+  if (process.argv[2] === 'pin') await pinPlatformPackages();
+  else await main();
 }

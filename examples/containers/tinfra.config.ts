@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { docker, postgres, tinfra, ref, service } from 'tinfra';
 
-const lq = tinfra
+const t = tinfra
   // How containers are run: `via: 'cli'` (default) uses the `docker` command, `'api'` uses dockerode.
   .use(docker())
   // A real Postgres, owned by the session: started before the tests, removed after them.
@@ -14,4 +14,4 @@ const lq = tinfra
     }),
   );
 
-export default lq;
+export default t;

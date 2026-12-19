@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 const renderId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 test(

@@ -131,11 +131,11 @@ describe('write: an existing file', () => {
 import { container, tinfra } from 'tinfra';
 
 // my own config
-const lq = tinfra
+const t = tinfra
   .use(docker())
   .bind('mongo', container({ image: 'mongo:6', port: 27017 })); // keep me
 
-export default lq;
+export default t;
 `;
 
   it('adds only the bindings the chain does not have, keeping the rest as it was', async () => {
@@ -149,14 +149,14 @@ export default lq;
     });
     const text = await readFile(file, 'utf8');
     expect(text).toContain(
-      "// my own config\nconst lq = tinfra\n  .use(docker())\n  .bind('mongo', container({ image: 'mongo:6', port: 27017 }))",
+      "// my own config\nconst t = tinfra\n  .use(docker())\n  .bind('mongo', container({ image: 'mongo:6', port: 27017 }))",
     );
     expect(text).toContain("image: 'mongo:6'");
     expect(text.match(/\.use\(docker\(\)\)/g)).toHaveLength(1);
     expect(text.match(/'mongo'/g)).toHaveLength(1);
     expect(text).toContain("import { postgres, ref, service } from 'tinfra';");
     expect(text).toContain('const required = ');
-    expect(text.endsWith('export default lq;\n')).toBe(true);
+    expect(text.endsWith('export default t;\n')).toBe(true);
   });
 
   it('is unchanged when everything is already bound', async () => {
@@ -198,10 +198,10 @@ export default lq;
 });
 it('adds an explicitly selected web service without running it or replacing an existing source', async () => {
   const input = `import { external, tinfra } from 'tinfra';
-const lq = tinfra.bind('api', external({ url: 'http://127.0.0.1:1' }), {
+const t = tinfra.bind('api', external({ url: 'http://127.0.0.1:1' }), {
   source: { kind: 'express', root: '.', entry: 'server.ts', operation: { id: 'health', path: '/health' } },
 });
-export default lq;
+export default t;
 `;
   const { dir, file } = await config(input);
   const app =

@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { parseCase } from '../../src/runner';
 
 const valid = {
   repository: 'https://github.com/example/project.git',
   commit: 'a'.repeat(40),
-  mode: 'generate',
+  mode: 'generate' as const,
 };
 
 describe('external cases', () => {
@@ -12,7 +12,7 @@ describe('external cases', () => {
     expect(parseCase(valid)).toEqual({ ...valid, prepare: [] });
   });
   it('accepts pinned public Go cases and rejects unsafe module paths', () => {
-    const go = { ...valid, toolchain: 'go1.26.0', goModule: 'examples/service' };
+    const go = { ...valid, toolchain: 'go1.26.0' as const, goModule: 'examples/service' };
     expect(parseCase(go)).toEqual({ ...go, prepare: [] });
     expect(parseCase({ ...go, mode: 'e2e' })).toEqual({ ...go, mode: 'e2e', prepare: [] });
     expect(parseCase({ ...valid, toolchain: 'go1.26.0' })).toEqual({

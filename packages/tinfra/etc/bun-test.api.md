@@ -1,0 +1,67 @@
+# Public API: tinfra/bun-test
+
+<!-- Changes require maintainer review. -->
+
+## Exports
+
+````text
+/** The options of `bun:test` for one test: `timeout`, `retry` and `repeats`. */
+export type BunTestOptions = TestOptions;
+
+/**
+ * `bun:test` as a Tinfra {@link Runner}: pass it to `Tinfra.test`.
+ *
+ * Run the files with `tinfra test --runner=bun:test`: it acquires the resources once and starts
+ * `bun test --isolate`, handing the outputs to every file through `TINFRA_OUTPUTS`. Each file
+ * attaches to them. The options of `bun:test` (`timeout`, `retry`, `repeats`) go in the options of
+ * each test next to `needs`.
+ *
+ * @remarks The first test of a file opens its scopes, so it also pays for building the `session` and
+ * `suite` values. Needs `bun test --isolate`, which gives each file its own module registry, so each
+ * file has its own scopes. Only works when Bun runs the files: it imports `bun:test`.
+ * @example
+ * ```ts
+ * // users.test.ts
+ * import { expect } from 'bun:test';
+ * import { bunTest } from 'tinfra/bun-test';
+ * import t from '../../bun-test/tinfra.config';
+ *
+ * const test = t.test(bunTest);
+ * test('creates a user', { needs: ['api'], timeout: 10_000 }, async ({ api }) => {
+ *   expect((await fetch(`${api.url}/users`, { method: 'POST' })).status).toBe(201);
+ * });
+ * ```
+ */
+export declare const bunTest: Runner<BunTestOptions>;
+````
+
+## Referenced, not exported
+
+```text
+/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
+export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+/** Declares one test in a runner: its name, the runner's own options and its body. */
+export type RunnerTest<O extends object> = (name: string, options: O, fn: () => unknown) => unknown;
+
+/**
+ * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;
+ * Tinfra never imports any of them.
+ *
+ * @typeParam O - The runner's own per-test options (timeouts, retries...), passed through untouched.
+ * @remarks `afterAll` must be per test file. Scopes are opened by the first test that runs, never in
+ * a hook, because a runner may run hooks before the file has declared its tests (`node:test` does).
+ * `outputs` returns what `tinfra test` handed to this process.
+ */
+export interface Runner<O extends object = object> {
+    /** Declares a test; `skip` and `only` declare a skipped or focused one. */
+    readonly test: RunnerTest<O> & {
+        readonly skip: RunnerTest<O>;
+        readonly only: RunnerTest<O>;
+    };
+    /** Runs `fn` once after the last test of the file. */
+    afterAll(fn: () => unknown): unknown;
+    /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
+    outputs(): SessionOutputs | undefined;
+}
+```

@@ -30,9 +30,9 @@ Provide `server.js` and make sure it listens on `PORT` and returns a 2xx respons
 ```ts
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('API is ready', { needs: ['api'] }, async ({ api }) => {
   expect((await fetch(`${api.url}/health`)).ok).toBe(true);
 });

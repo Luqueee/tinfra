@@ -16,8 +16,8 @@ A `Tinfra` description SHALL offer `pipe(fn)`, which calls `fn` exactly once, sy
 
 #### Scenario: Function receives the same instance
 
-- **WHEN** `lq.pipe(fn)` is called
-- **THEN** `fn` runs once with `lq` itself, `lq` is unchanged, and `pipe` returns what `fn` returned
+- **WHEN** `t.pipe(fn)` is called
+- **THEN** `fn` runs once with `t` itself, `t` is unchanged, and `pipe` returns what `fn` returned
 
 #### Scenario: Function throws
 

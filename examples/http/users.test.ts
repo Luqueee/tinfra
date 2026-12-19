@@ -1,9 +1,9 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
 // Bind Vitest to the project; the callbacks get what `use` asks for.
-const test = lq.test(vitest);
+const test = t.test(vitest);
 
 test('returns a user that exists', { needs: ['api'] }, async ({ api }) => {
   expect(await api.client.call('getUser', { id: 'ada' })).toEqual({

@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('calls real GET, PUT and DELETE routes with path and query parameters', { needs: ['reader', 'writer', 'remover'] }, async ({ reader, writer, remover }) => {
   const read = await reader.client.getUser({ path: { id: 'ada' }, query: { lang: 'en' } });
   expect(read).toMatchObject({ status: 200, data: { ok: true } });

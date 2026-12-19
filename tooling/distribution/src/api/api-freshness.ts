@@ -1,16 +1,16 @@
-import { execFileSync } from 'node:child_process';
+import { exec } from '../process';
 import { apiReports } from './api-report';
 import type { ApiReport } from './api-report';
 
-export function freshApiReports(
+export async function freshApiReports(
   root: string,
-  build: () => void = () => {
-    execFileSync('bun', ['tooling/distribution/src/build/build.ts'], {
+  build: () => void | Promise<void> = () => {
+    exec('bun', ['tooling/distribution/src/build/build.ts'], {
       cwd: root,
       stdio: 'inherit',
     });
   },
-): ApiReport[] {
-  build();
+): Promise<ApiReport[]> {
+  await build();
   return apiReports(root);
 }

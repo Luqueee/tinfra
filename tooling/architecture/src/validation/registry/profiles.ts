@@ -1,6 +1,6 @@
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { isRegularFile, listDirectory, pathExists, readText } from './files';
 import type { Diagnostic, PackageRecord, Policy, Registry } from './model';
 
 const requiredFiles = ['package.json', 'tsconfig.json', 'README.md'];
@@ -22,22 +22,22 @@ function problem(ruleId: string, file: string, message: string): Diagnostic {
 }
 
 function allowedNativeEntry(
-  entry: { name: string; isDirectory(): boolean },
+  entry: { name: string; isDirectory: boolean },
   registered: boolean,
 ): boolean {
-  return registered && entry.name === 'analyzer' && entry.isDirectory();
+  return registered && entry.name === 'analyzer' && entry.isDirectory;
 }
 
-function checkRoot(
+async function checkRoot(
   root: string,
   owner: string,
   diagnostics: Diagnostic[],
   nativeGoAnalyzer = false,
-): void {
+): Promise<void> {
   const files = nativeGoAnalyzer ? [...requiredFiles, 'analyzer/go.mod'] : requiredFiles;
   for (const name of files) {
     const file = `${owner}/${name}`;
-    if (!existsSync(path.join(root, file)) || !lstatSync(path.join(root, file)).isFile())
+    if (!(await isRegularFile(path.join(root, file))))
       diagnostics.push(
         problem(
           'PROFILE-002',
@@ -46,8 +46,8 @@ function checkRoot(
         ),
       );
   }
-  if (!existsSync(path.join(root, owner))) return;
-  for (const entry of readdirSync(path.join(root, owner), { withFileTypes: true })) {
+  if (!(await pathExists(path.join(root, owner)))) return;
+  for (const entry of await listDirectory(path.join(root, owner))) {
     if (!packageEntries.includes(entry.name) && !allowedNativeEntry(entry, nativeGoAnalyzer))
       diagnostics.push(
         problem(
@@ -59,11 +59,15 @@ function checkRoot(
   }
 }
 
-function checkModuleBarrel(root: string, index: string, diagnostics: Diagnostic[]): void {
-  if (!existsSync(path.join(root, index))) return;
+async function checkModuleBarrel(
+  root: string,
+  index: string,
+  diagnostics: Diagnostic[],
+): Promise<void> {
+  if (!(await pathExists(path.join(root, index)))) return;
   const sourceFile = ts.createSourceFile(
     index,
-    readFileSync(path.join(root, index), 'utf8'),
+    await readText(path.join(root, index)),
     ts.ScriptTarget.Latest,
     true,
   );
@@ -77,12 +81,12 @@ function checkModuleBarrel(root: string, index: string, diagnostics: Diagnostic[
     );
 }
 
-function checkModule(
+async function checkModule(
   root: string,
   item: string,
   registry: Registry,
   diagnostics: Diagnostic[],
-): void {
+): Promise<void> {
   const module = registry.modules.find((candidate) => candidate.path === item);
   if (!module) {
     diagnostics.push(
@@ -95,7 +99,7 @@ function checkModule(
     return;
   }
   const index = `${item}/index.ts`;
-  if (!module.entryPoints.includes(index) || !existsSync(path.join(root, index)))
+  if (!module.entryPoints.includes(index) || !(await pathExists(path.join(root, index))))
     diagnostics.push(
       problem(
         'MODULE-009',
@@ -103,9 +107,9 @@ function checkModule(
         'A registered module requires its explicit index.ts entry point.',
       ),
     );
-  checkModuleBarrel(root, index, diagnostics);
-  const children = readdirSync(path.join(root, item));
-  if (!children.some((name) => name !== 'index.ts'))
+  await checkModuleBarrel(root, index, diagnostics);
+  const children = await listDirectory(path.join(root, item));
+  if (!children.some((child) => child.name !== 'index.ts'))
     diagnostics.push(
       problem(
         'MODULE-010',
@@ -115,18 +119,18 @@ function checkModule(
     );
 }
 
-function checkSource(
+async function checkSource(
   root: string,
   owner: string,
   registry: Registry,
   diagnostics: Diagnostic[],
-): void {
+): Promise<void> {
   const source = `${owner}/src`;
-  if (!existsSync(path.join(root, source))) return;
-  for (const entry of readdirSync(path.join(root, source), { withFileTypes: true })) {
+  if (!(await pathExists(path.join(root, source)))) return;
+  for (const entry of await listDirectory(path.join(root, source))) {
     const item = `${source}/${entry.name}`;
-    if (entry.isDirectory()) checkModule(root, item, registry, diagnostics);
-    else if (!entry.isFile() || entry.name !== 'index.ts')
+    if (entry.isDirectory) await checkModule(root, item, registry, diagnostics);
+    else if (!entry.isFile || entry.name !== 'index.ts')
       diagnostics.push(
         problem(
           'MODULE-007',
@@ -137,22 +141,22 @@ function checkSource(
   }
 }
 
-function checkTestLayout(
+async function checkTestLayout(
   root: string,
   owner: string,
   registry: Registry,
   diagnostics: Diagnostic[],
-): void {
+): Promise<void> {
   const modules = registry.modules
     .filter((item) => item.path.startsWith(`${owner}/src/`))
     .map((item) => path.basename(item.path));
   if (modules.length === 0) return;
   for (const kind of ['test', 'typetest']) {
     const directory = path.join(root, owner, kind);
-    if (!existsSync(directory)) continue;
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (kind === 'typetest' && entry.isFile() && entry.name === 'tsconfig.json') continue;
-      if (!entry.isDirectory() || !modules.includes(entry.name))
+    if (!(await pathExists(directory))) continue;
+    for (const entry of await listDirectory(directory)) {
+      if (kind === 'typetest' && entry.isFile && entry.name === 'tsconfig.json') continue;
+      if (!entry.isDirectory || !modules.includes(entry.name))
         diagnostics.push(
           problem(
             'PROFILE-006',
@@ -208,12 +212,16 @@ function checkLibraryEntry(item: PackageRecord, diagnostics: Diagnostic[]): void
     );
 }
 
-export function profileDiagnostics(root: string, policy: Policy, registry: Registry): Diagnostic[] {
+export async function profileDiagnostics(
+  root: string,
+  policy: Policy,
+  registry: Registry,
+): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
   for (const item of registry.packages) {
-    checkRoot(root, item.path, diagnostics, item.nativeGoAnalyzer);
-    checkSource(root, item.path, registry, diagnostics);
-    checkTestLayout(root, item.path, registry, diagnostics);
+    await checkRoot(root, item.path, diagnostics, item.nativeGoAnalyzer);
+    await checkSource(root, item.path, registry, diagnostics);
+    await checkTestLayout(root, item.path, registry, diagnostics);
     checkProfile(item, policy, registry, diagnostics);
   }
   for (const source of registry.toolingRoots ?? []) {
@@ -226,9 +234,9 @@ export function profileDiagnostics(root: string, policy: Policy, registry: Regis
           'Tooling roots must declare the tooling profile in the registry.',
         ),
       );
-    checkRoot(root, owner, diagnostics);
-    checkSource(root, owner, registry, diagnostics);
-    checkTestLayout(root, owner, registry, diagnostics);
+    await checkRoot(root, owner, diagnostics);
+    await checkSource(root, owner, registry, diagnostics);
+    await checkTestLayout(root, owner, registry, diagnostics);
   }
   return diagnostics;
 }

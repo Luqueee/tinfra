@@ -1,37 +1,45 @@
-import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { cpSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { $ } from 'bun';
 import { join } from 'node:path';
 
 const packages = ['tinfra', 'cli', 'kit', 'workspaces'];
 
-export function copyCaseFiles(casePath: string, target: string): void {
+/** Creates a private (0700) directory under the system temp directory; `mkdir` without `-p` refuses an existing one. */
+export async function createTempDirectory(prefix: string): Promise<string> {
+  const directory = join(Bun.env.TMPDIR ?? '/tmp', `${prefix}${crypto.randomUUID()}`);
+  await $`mkdir ${directory}`.quiet();
+  await $`chmod 700 ${directory}`.quiet();
+  return directory;
+}
+
+export async function copyCaseFiles(casePath: string, target: string): Promise<void> {
   const destinations = new Set<string>();
-  for (const entry of readdirSync(casePath, { withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const name = entry.name.endsWith('.ts.txt') ? entry.name.slice(0, -4) : entry.name;
+  // Regular files only: a glob skips symlinks, like `Dirent.isFile()`.
+  const entries = await Array.fromAsync(new Bun.Glob('*').scan({ cwd: casePath, dot: true }));
+  for (const entry of entries.toSorted()) {
+    const name = entry.endsWith('.ts.txt') ? entry.slice(0, -4) : entry;
     if (name !== 'case.json' && !name.endsWith('.ts') && !name.endsWith('.go')) continue;
     if (destinations.has(name)) throw new Error('Duplicate staged case file');
     destinations.add(name);
-    cpSync(join(casePath, entry.name), join(target, name));
+    await Bun.write(join(target, name), Bun.file(join(casePath, entry)));
   }
 }
 
-export function stage(root: string, destination: string, casePath: string): void {
-  mkdirSync(destination, { recursive: true });
+export async function stage(root: string, destination: string, casePath: string): Promise<void> {
+  await $`mkdir -p ${destination}`.quiet();
   for (const file of ['package.json', 'bun.lock', 'bunfig.toml'])
-    cpSync(join(root, file), join(destination, file));
-  cpSync(join(root, 'patches'), join(destination, 'patches'), { recursive: true });
+    await Bun.write(join(destination, file), Bun.file(join(root, file)));
+  await $`cp -r ${join(root, 'patches')} ${join(destination, 'patches')}`.quiet();
   for (const name of packages) {
     const source = join(root, 'packages', name);
     const target = join(destination, 'packages', name);
-    mkdirSync(target, { recursive: true });
-    cpSync(join(source, 'package.json'), join(target, 'package.json'));
-    cpSync(join(source, 'dist'), join(target, 'dist'), { recursive: true, dereference: false });
+    await $`mkdir -p ${target}`.quiet();
+    await Bun.write(join(target, 'package.json'), Bun.file(join(source, 'package.json')));
+    // `cp -r` keeps symlinks as links.
+    await $`cp -r ${join(source, 'dist')} ${join(target, 'dist')}`.quiet();
   }
   const target = join(destination, 'case');
-  mkdirSync(target, { recursive: true });
-  copyCaseFiles(casePath, target);
+  await $`mkdir -p ${target}`.quiet();
+  await copyCaseFiles(casePath, target);
   const config = {
     compilerOptions: {
       strict: true,
@@ -45,52 +53,49 @@ export function stage(root: string, destination: string, casePath: string): void
     include: ['./*.ts', './.tinfra/**/*.ts'],
     exclude: ['./repo'],
   };
-  writeFileSync(join(target, 'tsconfig.json'), JSON.stringify(config));
+  await Bun.write(join(target, 'tsconfig.json'), JSON.stringify(config));
 }
 
 export function dirty(root: string): boolean | null {
-  const result = spawnSync(
-    'git',
-    ['-C', root, 'status', '--porcelain', '--untracked-files=normal'],
+  const result = Bun.spawnSync(
+    ['git', '-C', root, 'status', '--porcelain', '--untracked-files=normal'],
     {
-      encoding: 'utf8',
       env: {
-        PATH: process.env.PATH ?? '/usr/bin:/bin',
+        PATH: Bun.env.PATH ?? '/usr/bin:/bin',
         GIT_CONFIG_NOSYSTEM: '1',
         GIT_CONFIG_GLOBAL: '/dev/null',
         HOME: '/tmp',
       },
     },
   );
-  return result.status === 0 ? result.stdout.length > 0 : null;
+  return result.exitCode === 0 ? result.stdout.length > 0 : null;
 }
 
 export function revision(root: string): string {
-  const result = spawnSync('git', ['-C', root, 'rev-parse', '--verify', 'HEAD'], {
-    encoding: 'utf8',
+  const result = Bun.spawnSync(['git', '-C', root, 'rev-parse', '--verify', 'HEAD'], {
     env: {
-      PATH: process.env.PATH ?? '/usr/bin:/bin',
+      PATH: Bun.env.PATH ?? '/usr/bin:/bin',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_CONFIG_GLOBAL: '/dev/null',
       HOME: '/tmp',
     },
   });
-  const value = result.stdout?.trim();
-  return result.status === 0 && value && /^[a-f0-9]{40}$/.test(value) ? value : 'unavailable';
+  const value = result.stdout.toString().trim();
+  return result.exitCode === 0 && value && /^[a-f0-9]{40}$/.test(value) ? value : 'unavailable';
 }
 
-export function createReport(root: string, id: string) {
+export async function createReport(root: string, id: string) {
   const resultDirectory = join(
     root,
     'build',
     'external-results',
     id,
-    `${Date.now()}-${randomUUID()}`,
+    `${Date.now()}-${crypto.randomUUID()}`,
   );
-  mkdirSync(resultDirectory, { recursive: true });
+  await $`mkdir -p ${resultDirectory}`.quiet();
   const toolchain = {
-    bun: '1.4.2',
-    bunImage: 'oven/bun:1.4.2',
+    bun: '1.5.0',
+    bunImage: 'oven/bun:1.5.0',
     node: '24.21.0',
     image: 'node:24.21.0-bookworm',
     docker: 'unix socket',
@@ -107,11 +112,12 @@ export function createReport(root: string, id: string) {
     toolchain,
     artifacts: {},
   };
-  const save = (): void =>
-    writeFileSync(join(resultDirectory, 'result.json'), `${JSON.stringify(result, null, 2)}\n`);
-  const phase = (name: string): void => {
+  const save = async (): Promise<void> => {
+    await Bun.write(join(resultDirectory, 'result.json'), `${JSON.stringify(result, null, 2)}\n`);
+  };
+  const phase = async (name: string): Promise<void> => {
     result.phase = name;
-    save();
+    await save();
   };
   return { resultDirectory, result, save, phase };
 }

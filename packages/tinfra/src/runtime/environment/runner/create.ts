@@ -6,6 +6,7 @@ import type {
   TinfraRegister,
   TinfraTest,
   TinfraTestOptions,
+  UseBindings,
   Names,
   Runner,
   RunnerTest,
@@ -56,6 +57,20 @@ export async function runScoped<B extends Bindings, N extends Names<B>>(
   if (Result.isFailure(result)) throw result.failure;
 }
 
+/** The `use` of a test without `needs` and of a stack: acquires the binding, and what it needs, on first ask. */
+export function useOf<B extends Bindings>(resources: ReturnType<typeof onDemand>): UseBindings<B> {
+  function use<N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
+  function use<const N extends readonly Names<B>[]>(
+    names: N,
+  ): Promise<{ [I in keyof N]: Selected<B, N[I]>[N[I]] }>;
+  async function use(selection: string | readonly string[]) {
+    if (typeof selection !== 'string') return resources.get(selection);
+    const [value] = await resources.get([selection]);
+    return value;
+  }
+  return use;
+}
+
 async function standalone(
   create: () => ReturnType<typeof onDemand>,
   fn: (values: never) => unknown,
@@ -63,13 +78,7 @@ async function standalone(
 ) {
   const resources = create();
   const values = new Proxy(
-    {
-      async use(selection: string | readonly string[]) {
-        if (typeof selection !== 'string') return resources.get(selection);
-        const [value] = await resources.get([selection]);
-        return value;
-      },
-    },
+    { use: useOf(resources) },
     {
       get(target, key, receiver) {
         if (key === 'use') return Reflect.get(target, key, receiver);
@@ -90,7 +99,7 @@ async function standalone(
 
 /** Connects a project to a runner; see `Tinfra.test`. */
 export function createTest<B extends Bindings, O extends object>(
-  lq: Attachable<B>,
+  t: Attachable<B>,
   runner: Runner<O>,
   local: () => ReturnType<typeof onDemand>,
 ): TinfraTest<B, O> {
@@ -99,7 +108,7 @@ export function createTest<B extends Bindings, O extends object>(
     | Promise<{ session: SessionScope<B, Names<B>>; suite: SuiteScope<B, Names<B>> }>
     | undefined;
   // Opened by the first test that runs: by then the file has declared every test, so `wanted` is complete.
-  const open = () => (opened ??= openScopes(lq, () => runner.outputs(), [...wanted]));
+  const open = () => (opened ??= openScopes(t, () => runner.outputs(), [...wanted]));
   runner.afterAll(async () => {
     const pending = opened;
     if (!pending) return;

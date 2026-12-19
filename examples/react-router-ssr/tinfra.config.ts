@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { tinfra, service, playwright, webClient } from 'tinfra';
 
-const lq = tinfra.bind(
+const t = tinfra.bind(
   'routerSite',
   service({
     command: ['npm', 'run', 'dev'],
@@ -20,4 +20,4 @@ const lq = tinfra.bind(
   },
 );
 
-export default lq;
+export default t;

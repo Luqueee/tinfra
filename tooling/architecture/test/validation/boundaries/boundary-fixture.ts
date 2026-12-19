@@ -1,9 +1,10 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { repositoryProfiles } from '../policy-fixture';
+import { makeDirectory, removeTree, repositoryProfiles, tempDir } from '../policy-fixture';
 const roots: string[] = [];
-function fixturePolicy(policy?: { tests?: unknown; toolingRoots?: string[] }): object {
+async function fixturePolicy(policy?: {
+  tests?: unknown;
+  toolingRoots?: string[];
+}): Promise<object> {
   return {
     version: 1,
     production: {
@@ -31,7 +32,7 @@ function fixturePolicy(policy?: { tests?: unknown; toolingRoots?: string[] }): o
       allowNonLiteralDynamicImports: false,
     },
     barrels: { allowWildcard: false, allowExecutableStatements: false, allowDefaultExport: false },
-    profiles: repositoryProfiles(),
+    profiles: await repositoryProfiles(),
     exceptions: 'exceptions.json',
   };
 }
@@ -61,27 +62,27 @@ function fixtureRegistry(toolingRoots: string[] | undefined): object {
     externalDependencies: ['fixture-lib'],
   };
 }
-export function fixture(
+export async function fixture(
   files: Record<string, string>,
   policy?: { tests?: unknown; toolingRoots?: string[] },
-): string {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'tinfra-boundaries-'));
+): Promise<string> {
+  const root = await tempDir('tinfra-boundaries-');
   roots.push(root);
-  const write = (file: string, value: unknown): void => {
+  const write = async (file: string, value: unknown): Promise<void> => {
     const target = path.join(root, file);
-    mkdirSync(path.dirname(target), { recursive: true });
-    writeFileSync(target, typeof value === 'string' ? value : JSON.stringify(value));
+    await makeDirectory(path.dirname(target));
+    await Bun.write(target, typeof value === 'string' ? value : JSON.stringify(value));
   };
-  write('tooling/policies/policy.json', fixturePolicy(policy));
-  write('tooling/policies/exceptions.json', []);
-  write('tooling/policies/registry.json', fixtureRegistry(policy?.toolingRoots));
-  write('packages/core/package.json', {
+  await write('tooling/policies/policy.json', await fixturePolicy(policy));
+  await write('tooling/policies/exceptions.json', []);
+  await write('tooling/policies/registry.json', fixtureRegistry(policy?.toolingRoots));
+  await write('packages/core/package.json', {
     name: '@tinfra/core',
     exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
   });
-  write('packages/core/README.md', '# Core');
-  write('packages/core/tsconfig.json', '{}');
-  write('tsconfig.json', {
+  await write('packages/core/README.md', '# Core');
+  await write('packages/core/tsconfig.json', '{}');
+  await write('tsconfig.json', {
     compilerOptions: {
       module: 'ESNext',
       moduleResolution: 'Bundler',
@@ -90,13 +91,13 @@ export function fixture(
       paths: { '@private': ['packages/core/src/feature/value'] },
     },
   });
-  write('packages/core/src/index.ts', "export type { Value } from './feature';");
-  write('packages/core/src/feature/index.ts', "export type { Value } from './value';");
-  write('packages/core/src/feature/value.ts', 'export type Value = string;');
-  for (const [file, contents] of Object.entries(files)) write(file, contents);
+  await write('packages/core/src/index.ts', "export type { Value } from './feature';");
+  await write('packages/core/src/feature/index.ts', "export type { Value } from './value';");
+  await write('packages/core/src/feature/value.ts', 'export type Value = string;');
+  for (const [file, contents] of Object.entries(files)) await write(file, contents);
   return root;
 }
 
-export function cleanupFixtures(): void {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+export async function cleanupFixtures(): Promise<void> {
+  for (const root of roots.splice(0)) await removeTree(root);
 }

@@ -7,7 +7,7 @@ if (args.length !== 1 || !args[0]) {
   process.exitCode = 1;
 } else {
   try {
-    run(args[0]);
+    await run(args[0]);
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'External case failed');
     process.exitCode = 1;

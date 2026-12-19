@@ -1,27 +1,29 @@
-import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
-const rules = resolve(import.meta.dirname, '../../src/validation/project-rules');
+const rules = resolve(import.meta.dir, '../../src/validation/project-rules');
+
+function bash(args: string[], input: string): string {
+  const result = Bun.spawnSync(['bash', ...args], { stdin: Buffer.from(input) });
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  return result.stdout.toString().trim();
+}
 
 function scope(paths: string[]): string {
   const input = paths.length ? `${paths.join('\0')}\0` : '';
-  return execFileSync('bash', [resolve(rules, 'ci-scope.sh')], { input, encoding: 'utf8' }).trim();
+  return bash([resolve(rules, 'ci-scope.sh')], input);
 }
 
 /** `changes` are `[status, path]` pairs, as `git diff --name-status -z --no-renames` prints them. */
 function changeset(changes: readonly (readonly [string, string])[]): string {
   const input = changes.map(([status, path]) => `${status}\0${path}\0`).join('');
-  return execFileSync('bash', [resolve(rules, 'changeset-required.sh')], {
-    input,
-    encoding: 'utf8',
-  }).trim();
+  return bash([resolve(rules, 'changeset-required.sh')], input);
 }
 
 /** `diff` is the body of `git diff --no-renames -U0` over API reports and changesets. */
 function breaking(diff: string, version: string): string {
   const script = resolve(rules, 'breaking-bump.sh');
-  return execFileSync('bash', [script, version], { input: diff, encoding: 'utf8' }).trim();
+  return bash([script, version], diff);
 }
 
 const report = (lines: string) =>
@@ -33,11 +35,11 @@ const removedDeclaration = report(
 );
 
 describe('ci-scope.sh', () => {
-  it('selects the lightweight path only for explicitly allowed documentation', () => {
+  it('selects the lightweight path only for explicitly allowed documentation', async () => {
     expect(scope(['README.md', 'tooling/architecture/README.md'])).toBe('docs');
   });
 
-  it('runs full checks for unrecognized, mixed or empty changes', () => {
+  it('runs full checks for unrecognized, mixed or empty changes', async () => {
     const changes = [
       [],
       ['packages/core/src/index.ts'],
@@ -56,7 +58,7 @@ describe('ci-scope.sh', () => {
 });
 
 describe('changeset-required.sh', () => {
-  it('asks for a changeset when package code changes without one', () => {
+  it('asks for a changeset when package code changes without one', async () => {
     expect(changeset([['M', 'packages/tinfra/src/runtime/sweep.ts']])).toBe('missing');
     expect(
       changeset([
@@ -67,7 +69,7 @@ describe('changeset-required.sh', () => {
     expect(changeset([['M', 'packages/tinfra/etc/tinfra.api.md']])).toBe('missing');
   });
 
-  it('accepts package changes that add or edit a changeset', () => {
+  it('accepts package changes that add or edit a changeset', async () => {
     expect(
       changeset([
         ['M', 'packages/tinfra/src/index.ts'],
@@ -82,7 +84,7 @@ describe('changeset-required.sh', () => {
     ).toBe('ok');
   });
 
-  it('does not count the changeset README as a changeset', () => {
+  it('does not count the changeset README as a changeset', async () => {
     expect(
       changeset([
         ['M', 'packages/tinfra/src/index.ts'],
@@ -91,7 +93,7 @@ describe('changeset-required.sh', () => {
     ).toBe('missing');
   });
 
-  it('accepts a release pull request, which consumes changesets', () => {
+  it('accepts a release pull request, which consumes changesets', async () => {
     const release = [
       ['M', 'packages/tinfra/package.json'],
       ['D', '.changeset/sweep.md'],
@@ -100,7 +102,7 @@ describe('changeset-required.sh', () => {
     expect(changeset(release)).toBe('ok');
   });
 
-  it('needs no changeset for package READMEs, tests or changes outside the packages', () => {
+  it('needs no changeset for package READMEs, tests or changes outside the packages', async () => {
     const changes: (readonly [string, string])[][] = [
       [],
       [['M', 'packages/tinfra/README.md']],
@@ -118,19 +120,19 @@ describe('changeset-required.sh', () => {
 });
 
 describe('breaking-bump.sh', () => {
-  it('asks for a breaking bump when a report loses a declaration line', () => {
+  it('asks for a breaking bump when a report loses a declaration line', async () => {
     expect(breaking(removedDeclaration, '0.3.0')).toBe('missing');
     expect(breaking(removedDeclaration + changesetFile('patch'), '0.3.0')).toBe('missing');
   });
 
-  it('accepts a minor before 1.0 and only a major from 1.0', () => {
+  it('accepts a minor before 1.0 and only a major from 1.0', async () => {
     expect(breaking(removedDeclaration + changesetFile('minor'), '0.3.0')).toBe('ok');
     expect(breaking(removedDeclaration + changesetFile('"minor"'), '0.3.0')).toBe('ok');
     expect(breaking(removedDeclaration + changesetFile('minor'), '1.2.0')).toBe('missing');
     expect(breaking(removedDeclaration + changesetFile('major'), '1.2.0')).toBe('ok');
   });
 
-  it('ignores doc comments, additions and removals outside the reports', () => {
+  it('ignores doc comments, additions and removals outside the reports', async () => {
     expect(breaking(report('-     * At most `limit` keys.\n+     * Every key.'), '0.3.0')).toBe(
       'ok',
     );
@@ -140,7 +142,7 @@ describe('breaking-bump.sh', () => {
     expect(breaking('', '0.3.0')).toBe('ok');
   });
 
-  it('does not count the changeset README as a changeset', () => {
+  it('does not count the changeset README as a changeset', async () => {
     const readme = changesetFile('minor').replaceAll('.changeset/x.md', '.changeset/README.md');
     expect(breaking(removedDeclaration + readme, '0.3.0')).toBe('missing');
   });

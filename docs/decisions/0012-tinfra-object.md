@@ -64,16 +64,16 @@ The core never imports a test runner. A runner integration opens scopes at the r
 ```ts
 // integration sketch
 beforeAll(async () => {
-  session = await lq.session(names);
+  session = await t.session(names);
   suite = await session.suite(names);
 });
 afterAll(() => suite.close());
-// per test:  const t = await suite.test(names);  …  await t.close();
+// per test:  const scope = await suite.test(names);  …  await scope.close();
 ```
 
 - `tinfra/vitest` is the first integration (an optional peer; `{ needs: ['api', 'db'] }`). It is rewritten on scopes.
 - An integration for `node:test` is the **acceptance criterion** of this design: the same test must run on both without a change in the core. Others (Bun test, Jest) follow demand.
-- The same API is available from code, with no CLI and no runner: `await using env = await lq.start(['api', 'db'])`.
+- The same API is available from code, with no CLI and no runner: `await using env = await t.start(['api', 'db'])`.
 
 ### Three ways to define the same infrastructure
 
@@ -116,9 +116,9 @@ Refinements made before any user depended on the API:
 - `bind` declares resources only; values are declared with `value(name, factory, { scope, needs })`. `with` takes `{ plugins }`, and a test lists its bindings in `{ needs }`: `use` means plugins only.
 - Container resources are one file each, written with `defineContainerResource` in `@tinfra/containers` and checked by `checkResourceSpec` (pinned image, pure `build`, mandatory readiness, outputs, overrides). Users override `image`, `port`, `hostPort`, `env`, `command` and `ready.timeoutMs` on any of them; `hostPort` defaults to a free port chosen by the platform, and the container runtime conformance suite checks that a pinned one is honoured.
 
-Step 4 (done): `tinfra/vitest` exports the runner value `vitest`, used as `lq.test(vitest)`, and `tinfra test` runs a config whose default export is a `tinfra` project.
+Step 4 (done): `tinfra/vitest` exports the runner value `vitest`, used as `t.test(vitest)`, and `tinfra test` runs a config whose default export is a `tinfra` project.
 
-- `tinfra test` calls `lq.host()`: it acquires every resource once (or, with `--only=a,b`, only those bindings and their dependencies, and a test that needs another resource fails with `missing_resource`), in its main process, and passes `host.outputs` (plain strings) to Vitest with `provide`. Each worker re-imports the config and attaches with `lq.session(names, { outputs })`: nothing is started or released there, and `session` values are built in the worker. A file opens one `suite` scope; each test opens a `test` scope with the bindings of its `use` and closes it when it ends.
+- `tinfra test` calls `t.host()`: it acquires every resource once (or, with `--only=a,b`, only those bindings and their dependencies, and a test that needs another resource fails with `missing_resource`), in its main process, and passes `host.outputs` (plain strings) to Vitest with `provide`. Each worker re-imports the config and attaches with `t.session(names, { outputs })`: nothing is started or released there, and `session` values are built in the worker. A file opens one `suite` scope; each test opens a `test` scope with the bindings of its `use` and closes it when it ends.
 - `test(name, { needs: [...] }, fn)`: `fn` receives the bindings, typed, as its only argument (Vitest reads the parameters of a test that uses fixtures, so the context cannot be merged in); `expect` and `onTestFinished` are imported from `vitest`. `skip` and `only` work as in Vitest. Concurrent tests are not offered. Plain Vitest, without `tinfra test`, fails with a message that says so.
 - `tinfra generate [name] [--check]` writes `.tinfra/<name>/contract.ts` for every binding that declares a `source` (`bind(name, service, { source })`: Express, Fastify, Fiber or Gin, discovered statically as before); a project with no sources says so. The generated file exports `contract = generated<Client>(…)`, and `bind(name, service, { source, contract })` gives the test a client typed from it. The first run has no `contract` yet (the file does not exist until `tinfra generate` writes it), exactly like `schema` and `introspect`. A config that is not a `tinfra` project is an error that points here. `bind(name, service, { source, openapi: 'docs/api.json' })` also writes a deterministic OpenAPI document and refuses to overwrite a hand-written file.
 - `bind(name, service, { contract })` attaches a contract to a service: the test receives `{ url, client }`, with `client` an `@tinfra/http` client typed by the contract (the compiler checks operations and inputs; responses are validated). It is built in the process that runs the test, with a dynamic `import('@tinfra/http')` so importing `tinfra` does not load the adapter. The contract is written or imported by the user, or generated from the source of the service (`tinfra generate`).

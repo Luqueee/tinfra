@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('creates an order and reads linked billing from the same project', { needs: ['orders', 'billing'] }, async ({ orders, billing }) => {
   const order = await orders.client.create({ body: { email: 'alex@example.com' } });
   if (order.status !== 201) throw new Error('Order was not created');

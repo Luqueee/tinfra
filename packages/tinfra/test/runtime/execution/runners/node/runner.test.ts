@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { nodeTest } from '../../../src/runtime/node-test';
+import { nodeTest } from '../../../../../src/runtime/execution/runners/node';
 
 afterEach(() => {
   delete process.env['TINFRA_OUTPUTS'];

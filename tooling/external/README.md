@@ -1,6 +1,6 @@
 # External project tooling
 
-Run `bun run build` and then `bun run test:external -- externalExpress`. This requires Docker at `/var/run/docker.sock`, the `node:24.21.0-bookworm` and `oven/bun:1.4.2` images, and network access to public GitHub and the package registry. The runner installs Tinfra's locked dependencies without scripts; upstream provisioning commands are not supported. It disconnects the container network before generation, strict type checking and the project test.
+Run `bun run build` and then `bun run test:external -- externalExpress`. This requires Docker at `/var/run/docker.sock`, the `node:24.21.0-bookworm` and `oven/bun:1.5.0` images, and network access to public GitHub and the package registry. The runner installs Tinfra's locked dependencies without scripts; upstream provisioning commands are not supported. It disconnects the container network before generation, strict type checking and the project test.
 
 For the public Go end-to-end case, run `bun run test:external -- externalFiber` after building Tinfra. The runner clones the pinned public commit without credentials, builds the upstream service offline, and starts it only for the project test.
 
@@ -22,7 +22,7 @@ The run uploads only the available `contract.ts` and `result.json` files from `b
 
 Standard GitHub-hosted compute is free for public repositories; this does not imply unlimited artifact storage. Private repositories have plan-dependent included compute and storage quotas and may incur charges or be limited when those are exhausted. See [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) and [runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 
-To reproduce on a Linux host from the repository root, install Bun 1.4.2 and Go 1.26.0, and provide Docker with access to `/var/run/docker.sock` and the three images described above. With public network access, run:
+To reproduce on a Linux host from the repository root, install Bun 1.5.0 and Go 1.26.0, and provide Docker with access to `/var/run/docker.sock` and the three images described above. With public network access, run:
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts

@@ -16,7 +16,7 @@ import { createApiRuntime } from './api';
  * library to finish and then removes whatever it created, found by a label of its own.
  * @example
  * ```ts
- * const lq = tinfra.use(testcontainers()).bind('db', postgres());
+ * const t = tinfra.use(testcontainers()).bind('db', postgres());
  * ```
  */
 export function testcontainers(): ContainerPlugin {

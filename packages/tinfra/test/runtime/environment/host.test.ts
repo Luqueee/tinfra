@@ -79,15 +79,15 @@ describe('host and attach', () => {
   });
 
   it('says which resources the host did not acquire', async () => {
-    const lq = project([]);
-    await expect(lq.session(['users'], { outputs: {} })).rejects.toThrow(
+    const t = project([]);
+    await expect(t.session(['users'], { outputs: {} })).rejects.toThrow(
       'The host did not acquire: db',
     );
   });
 
   it('builds session values in the attaching process and disposes them there', async () => {
     const disposed: string[] = [];
-    const lq = tinfra.bind('db', owned([], 'db')).value(
+    const t = tinfra.bind('db', owned([], 'db')).value(
       'pool',
       ({ db }) => ({
         url: db.url,
@@ -97,8 +97,8 @@ describe('host and attach', () => {
       }),
       { scope: 'session', needs: ['db'] },
     );
-    const host = await lq.host();
-    const session = await lq.session(['pool'], { outputs: host.outputs });
+    const host = await t.host();
+    const session = await t.session(['pool'], { outputs: host.outputs });
     expect(session.values.pool.url).toBe('url:db');
     await session.close();
     expect(disposed).toEqual(['pool']);
@@ -205,11 +205,11 @@ describe('bind expect.timeoutMs', () => {
 describe('bind expect.used in workers', () => {
   it('never runs the check in a process that attaches to the outputs of a host', async () => {
     const log: string[] = [];
-    const lq = tinfra.bind('sim', owned(log, 'sim'), {
+    const t = tinfra.bind('sim', owned(log, 'sim'), {
       expect: usedBy(log, 'sim', true),
     });
-    const host = await lq.host();
-    const session = await lq.session(['sim'], { outputs: host.outputs });
+    const host = await t.host();
+    const session = await t.session(['sim'], { outputs: host.outputs });
     await session.close();
     expect(log).toEqual(['acquire sim']);
     await host.close();
@@ -252,10 +252,10 @@ describe('bind expect.used', () => {
 
   it('skips a binding that was not started in the session', async () => {
     const log: string[] = [];
-    const lq = tinfra
+    const t = tinfra
       .bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', false) })
       .bind('db', owned(log, 'db'));
-    await lq.host(['db']).then((host) => host.close());
+    await t.host(['db']).then((host) => host.close());
     expect(log).toEqual(['acquire db', 'release db']);
   });
 
@@ -302,23 +302,23 @@ describe('bind expect.used', () => {
 
   it('checks when a start() scope is disposed and when a session closes', async () => {
     const log: string[] = [];
-    const lq = tinfra.bind('sim', owned(log, 'sim'), {
+    const t = tinfra.bind('sim', owned(log, 'sim'), {
       expect: usedBy(log, 'sim', false),
     });
-    const started = await lq.start(['sim']);
+    const started = await t.start(['sim']);
     await expect(started[Symbol.asyncDispose]()).rejects.toThrow(/Binding "sim" was expected/);
-    const session = await lq.session(['sim']);
+    const session = await t.session(['sim']);
     await expect(session.close({ failed: true })).resolves.toBeUndefined();
     expect(log.filter((line) => line.startsWith('check'))).toHaveLength(1);
   });
 
   it('cannot be combined with a resource that changes per scope', async () => {
     const log: string[] = [];
-    const lq = tinfra.bind('sim', owned(log, 'sim'), {
+    const t = tinfra.bind('sim', owned(log, 'sim'), {
       fresh: 'test',
       expect: usedBy(log, 'sim', true),
     });
-    await expect(lq.host()).rejects.toThrow(/cannot expect to be used: it changes per test/);
+    await expect(t.host()).rejects.toThrow(/cannot expect to be used: it changes per test/);
   });
 });
 
@@ -343,10 +343,10 @@ describe('bind expect.used outside tinfra test', () => {
   ])('$outcome when the use() scope closes and the probe answers $answer', async ({ answer }) => {
     const log: string[] = [];
     const { runner, tests } = standalone();
-    const lq = tinfra.bind('sim', owned(log, 'sim'), {
+    const t = tinfra.bind('sim', owned(log, 'sim'), {
       expect: usedBy(log, 'sim', answer),
     });
-    lq.test(runner)('t', async ({ use }) => {
+    t.test(runner)('t', async ({ use }) => {
       await use('sim');
       log.push('body');
     });
@@ -362,12 +362,12 @@ describe('bind expect.used outside tinfra test', () => {
   it('skips a binding the test never asked for', async () => {
     const log: string[] = [];
     const { runner, tests } = standalone();
-    const lq = tinfra
+    const t = tinfra
       .bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', true) })
       .bind('other', owned(log, 'other'), {
         expect: usedBy(log, 'other', false),
       });
-    lq.test(runner)('t', async ({ use }) => {
+    t.test(runner)('t', async ({ use }) => {
       await use('sim');
     });
     await tests[0]?.();

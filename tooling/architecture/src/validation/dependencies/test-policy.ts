@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { listDirectory, pathExists, readJson, readText } from '../registry/files';
 import type { Diagnostic, PackageRecord, Policy, Registry } from '../registry/model';
 import { rootTestCategories } from '../separation';
-import { imports } from './imports';
+import { imports, isRuntimeBuiltin } from './imports';
 import { entrySpecifier } from './manifest';
 import { testSelectionDiagnostics } from './test-selection';
 
@@ -11,7 +11,7 @@ const sourceExtension = /\.[cm]?tsx?$/;
 const relative = (root: string, file: string): string =>
   path.relative(root, file).split(path.sep).join('/');
 
-function testRoots(root: string, registry: Registry): string[] {
+async function testRoots(root: string, registry: Registry): Promise<string[]> {
   const roots = registry.packages.flatMap((item) =>
     ['test', 'typetest'].map((name) => `${item.path}/${name}`),
   );
@@ -20,7 +20,9 @@ function testRoots(root: string, registry: Registry): string[] {
     roots.push(`${base}/test`, `${base}/typetest`);
   }
   roots.push(...rootTestCategories.map((name) => `tests/${name}`));
-  return roots.map((name) => path.join(root, name)).filter((name) => existsSync(name));
+  const absolute = roots.map((name) => path.join(root, name));
+  const present = await Promise.all(absolute.map((name) => pathExists(name)));
+  return absolute.filter((_, index) => present[index]);
 }
 
 type DirectoryContext = {
@@ -30,11 +32,11 @@ type DirectoryContext = {
   diagnostics: Diagnostic[];
   limits: Policy['tests'];
 };
-function inspectDirectory(directory: string, context: DirectoryContext): void {
+async function inspectDirectory(directory: string, context: DirectoryContext): Promise<void> {
   const { root, testRoot, files, diagnostics, limits } = context;
-  const entries = readdirSync(directory, { withFileTypes: true });
-  const sourceFiles = entries.filter((entry) => entry.isFile() && sourceExtension.test(entry.name));
-  const children = entries.filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'));
+  const entries = await listDirectory(directory);
+  const sourceFiles = entries.filter((entry) => entry.isFile && sourceExtension.test(entry.name));
+  const children = entries.filter((entry) => entry.isDirectory && !entry.name.startsWith('.'));
   const counts = [
     ['STRUCT-001', sourceFiles.length, limits.maxFilesPerDirectory],
     ['STRUCT-002', children.length, limits.maxSubdirectories],
@@ -56,7 +58,7 @@ function inspectDirectory(directory: string, context: DirectoryContext): void {
       });
   }
   for (const entry of sourceFiles) files.push(path.join(directory, entry.name));
-  for (const child of children) inspectDirectory(path.join(directory, child.name), context);
+  for (const child of children) await inspectDirectory(path.join(directory, child.name), context);
 }
 
 function owner(file: string, registry: Registry, root: string): PackageRecord | undefined {
@@ -69,9 +71,9 @@ function packageName(specifier: string): string {
     ? specifier.split('/').slice(0, 2).join('/')
     : (specifier.split('/')[0] ?? specifier);
 }
-function manifestDeclares(file: string, name: string): boolean {
-  if (!existsSync(file)) return false;
-  const manifest: unknown = JSON.parse(readFileSync(file, 'utf8'));
+async function manifestDeclares(file: string, name: string): Promise<boolean> {
+  if (!(await Bun.file(file).exists())) return false;
+  const manifest = await readJson(file);
   if (typeof manifest !== 'object' || manifest === null) return false;
   return ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].some(
     (key) => {
@@ -80,10 +82,10 @@ function manifestDeclares(file: string, name: string): boolean {
     },
   );
 }
-function declared(root: string, directory: string, name: string): boolean {
-  return [...new Set([directory, root])].some((base) =>
-    manifestDeclares(path.join(base, 'package.json'), name),
-  );
+async function declared(root: string, directory: string, name: string): Promise<boolean> {
+  for (const base of new Set([directory, root]))
+    if (await manifestDeclares(path.join(base, 'package.json'), name)) return true;
+  return false;
 }
 function publicSpecifier(item: PackageRecord, specifier: string): boolean {
   return item.entryPoints.some((entry) => specifier === entrySpecifier(item, entry));
@@ -94,12 +96,12 @@ type ImportContext = {
   options: ts.CompilerOptions;
   diagnostics: Diagnostic[];
 };
-function checkTestDependency(
+async function checkTestDependency(
   file: string,
   specifier: string,
   target: string | undefined,
   context: ImportContext,
-): void {
+): Promise<void> {
   const { root, registry, diagnostics } = context;
   if (specifier.startsWith('.') || specifier.startsWith('#')) {
     if (!target)
@@ -114,7 +116,10 @@ function checkTestDependency(
   const sourceOwner = owner(file, registry, root);
   const workspace = registry.packages.find((item) => packageName(specifier) === item.name);
   const base = sourceOwner ? path.join(root, sourceOwner.path) : root;
-  if (!(workspace && workspace === sourceOwner) && !declared(root, base, packageName(specifier)))
+  if (
+    !(workspace && workspace === sourceOwner) &&
+    !(await declared(root, base, packageName(specifier)))
+  )
     diagnostics.push({
       ruleId: 'DEPS-005',
       path: relative(root, file),
@@ -122,8 +127,12 @@ function checkTestDependency(
       message: 'Test dependencies must be declared in a package or workspace manifest.',
     });
 }
-function inspectImport(file: string, specifier: string, context: ImportContext): void {
-  if (specifier.startsWith('node:')) return;
+async function inspectImport(
+  file: string,
+  specifier: string,
+  context: ImportContext,
+): Promise<void> {
+  if (isRuntimeBuiltin(specifier)) return;
   const { root, registry, options, diagnostics } = context;
   const sourceOwner = owner(file, registry, root);
   const workspace = registry.packages.find((item) => packageName(specifier) === item.name);
@@ -138,17 +147,17 @@ function inspectImport(file: string, specifier: string, context: ImportContext):
       message: 'Tests must use public package entries across workspaces.',
     });
   }
-  checkTestDependency(file, specifier, target, context);
+  await checkTestDependency(file, specifier, target, context);
 }
-export function testPolicyDiagnostics(
+export async function testPolicyDiagnostics(
   root: string,
   registry: Registry,
   limits: Policy['tests'],
-): Diagnostic[] {
+): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
   const files: string[] = [];
-  for (const testRoot of testRoots(root, registry))
-    inspectDirectory(testRoot, { root, testRoot, files, diagnostics, limits });
+  for (const testRoot of await testRoots(root, registry))
+    await inspectDirectory(testRoot, { root, testRoot, files, diagnostics, limits });
   const configPath = ts.findConfigFile(root, (file) => ts.sys.fileExists(file));
   const config = configPath
     ? ts.readConfigFile(configPath, (file) => ts.sys.readFile(file))
@@ -158,15 +167,10 @@ export function testPolicyDiagnostics(
       ? ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(configPath)).options
       : { moduleResolution: ts.ModuleResolutionKind.Bundler };
   for (const file of files) {
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(file, 'utf8'),
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const source = ts.createSourceFile(file, await readText(file), ts.ScriptTarget.Latest, true);
     diagnostics.push(...testSelectionDiagnostics(source, root));
     for (const specifier of imports(source, root, diagnostics))
-      inspectImport(file, specifier, { root, registry, options, diagnostics });
+      await inspectImport(file, specifier, { root, registry, options, diagnostics });
   }
   return diagnostics;
 }

@@ -46,9 +46,9 @@ export default tinfra
 
 const shared = `
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-export const test = lq.test(vitest);
+export const test = t.test(vitest);
 `;
 
 const tests = `

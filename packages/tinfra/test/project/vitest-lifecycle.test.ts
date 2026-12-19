@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { tinfra } from '../../src/runtime/environment';
-import { runTinfra } from '../../src/project/test-run/test';
+import { runTinfra } from '../../src/project/test-run/command';
 
 async function waitForFile(file: string) {
   const deadline = Date.now() + 10_000;

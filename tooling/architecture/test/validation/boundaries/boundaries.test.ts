@@ -1,13 +1,13 @@
-import { renameSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { validateArchitecture } from '../../../src/validation/check';
+import { afterEach, expect, it } from 'bun:test';
 import { cleanupFixtures, fixture } from './boundary-fixture';
+import { linkPath, movePath } from '../policy-fixture';
+import { validateArchitecture } from '../../../src/validation';
 
 afterEach(cleanupFixtures);
 
-it('accepts registered adapter and root test locations and rejects misplaced tests', () => {
-  const root = fixture({
+it('accepts registered adapter and root test locations and rejects misplaced tests', async () => {
+  const root = await fixture({
     'tooling/policies/registry.json': JSON.stringify({
       version: 1,
       packages: [
@@ -59,7 +59,9 @@ it('accepts registered adapter and root test locations and rejects misplaced tes
     'tooling/distribution/test/build.test.ts': 'export {};',
     'packages/core/misplaced.test.ts': 'export {};',
   });
-  const diagnostics = validateArchitecture(root).filter((item) => item.ruleId === 'STRUCT-005');
+  const diagnostics = (await validateArchitecture(root)).filter(
+    (item) => item.ruleId === 'STRUCT-005',
+  );
   expect(diagnostics.map((item) => item.path)).toEqual([
     'packages/core/misplaced.test.ts',
     'packages/core/test/invalid.test-d.ts',
@@ -67,7 +69,7 @@ it('accepts registered adapter and root test locations and rejects misplaced tes
   ]);
 });
 
-it('rejects missing, unknown, and invalid test policy fields', () => {
+it('rejects missing, unknown, and invalid test policy fields', async () => {
   for (const tests of [
     undefined,
     { maxFilesPerDirectory: 8 },
@@ -91,21 +93,23 @@ it('rejects missing, unknown, and invalid test policy fields', () => {
       maxFeatureDepth: 1.5,
     },
   ]) {
-    expect(validateArchitecture(fixture({}, { tests }))).toEqual(
+    expect(await validateArchitecture(await fixture({}, { tests }))).toEqual<unknown>(
       expect.arrayContaining([expect.objectContaining({ ruleId: 'POLICY-001' })]),
     );
   }
 });
 
-it('accepts registered feature entries and rejects private alias imports', () => {
-  expect(validateArchitecture(fixture({}))).toEqual([]);
-  const root = fixture({ 'packages/core/src/index.ts': "export type { Value } from '@private';" });
-  expect(validateArchitecture(root)).toEqual(
+it('accepts registered feature entries and rejects private alias imports', async () => {
+  expect(await validateArchitecture(await fixture({}))).toEqual([]);
+  const root = await fixture({
+    'packages/core/src/index.ts': "export type { Value } from '@private';",
+  });
+  expect(await validateArchitecture(root)).toEqual<unknown>(
     expect.arrayContaining([expect.objectContaining({ ruleId: 'MODULE-002', actual: '@private' })]),
   );
 });
-it('includes import type expressions in cycle and boundary checks', () => {
-  const root = fixture({
+it('includes import type expressions in cycle and boundary checks', async () => {
+  const root = await fixture({
     'tooling/policies/registry.json': JSON.stringify({
       version: 1,
       packages: [
@@ -140,22 +144,22 @@ it('includes import type expressions in cycle and boundary checks', () => {
     'packages/core/src/other/index.ts': "export type { Other } from './value';",
     'packages/core/src/other/value.ts': "export type Other = import('../feature/value').Value;",
   });
-  const rules = validateArchitecture(root).map((item) => item.ruleId);
-  expect(rules).toEqual(expect.arrayContaining(['DEPS-006', 'MODULE-001', 'MODULE-002']));
+  const rules = (await validateArchitecture(root)).map((item) => item.ruleId);
+  expect(rules).toEqual<unknown>(expect.arrayContaining(['DEPS-006', 'MODULE-001', 'MODULE-002']));
 });
-it('rejects hidden sources, suppressions in tests, default exports and catch-all names', () => {
-  const root = fixture({
+it('rejects hidden sources, suppressions in tests, default exports and catch-all names', async () => {
+  const root = await fixture({
     '.hidden/rogue.ts': 'export {};',
     'packages/core/test/value.test.ts': '// @ts-ignore\nexport {};',
     'packages/core/src/utils/value.ts': 'export default 1;',
   });
-  const rules = validateArchitecture(root).map((item) => item.ruleId);
-  expect(rules).toEqual(
+  const rules = (await validateArchitecture(root)).map((item) => item.ruleId);
+  expect(rules).toEqual<unknown>(
     expect.arrayContaining(['STRUCT-007', 'POLICY-001', 'EXPORT-002', 'NAME-001']),
   );
 });
-it('rejects unregistered manifest exports and symlinked source roots', () => {
-  const root = fixture({
+it('rejects unregistered manifest exports and symlinked source roots', async () => {
+  const root = await fixture({
     'packages/core/package.json': JSON.stringify({
       name: '@tinfra/core',
       exports: { './*': './src/*' },
@@ -164,36 +168,48 @@ it('rejects unregistered manifest exports and symlinked source roots', () => {
   const source = path.join(root, 'packages/core/src');
   const moved = path.join(root, 'packages/core/actual');
   // Keep the link target inside the package to exercise symlink rejection, not traversal.
-  renameSync(source, moved);
-  symlinkSync(moved, source);
-  const rules = validateArchitecture(root).map((item) => item.ruleId);
-  expect(rules).toEqual(expect.arrayContaining(['EXPORT-004', 'STRUCT-004', 'REGISTRY-001']));
+  await movePath(source, moved);
+  await linkPath(moved, source);
+  const rules = (await validateArchitecture(root)).map((item) => item.ruleId);
+  expect(rules).toEqual<unknown>(
+    expect.arrayContaining(['EXPORT-004', 'STRUCT-004', 'REGISTRY-001']),
+  );
 });
 
-it('rejects fixture placement in production and production example imports', () => {
-  const root = fixture({
+it('rejects fixture placement in production and production example imports', async () => {
+  const root = await fixture({
     'packages/core/src/feature/fixtures/value.ts': 'export const value = true;',
     'packages/core/src/feature/value.ts':
       "export type Value = typeof import('../../../examples/example').value;",
     'packages/examples/example.ts': 'export const value = true;',
   });
-  const rules = validateArchitecture(root).map((item) => item.ruleId);
-  expect(rules).toEqual(expect.arrayContaining(['STRUCT-006', 'MODULE-003']));
+  const rules = (await validateArchitecture(root)).map((item) => item.ruleId);
+  expect(rules).toEqual<unknown>(expect.arrayContaining(['STRUCT-006', 'MODULE-003']));
 });
 
-it('requires external imports in production dependencies', () => {
+it('treats node:, bun: and bun as runtime builtins rather than external dependencies', async () => {
+  const diagnostics = await validateArchitecture(
+    await fixture({
+      'packages/core/src/feature/value.ts':
+        "import { $ } from 'bun';\nimport { test } from 'bun:test';\nimport path from 'node:path';\nexport const value = [$, test, path];",
+    }),
+  );
+  expect(diagnostics.filter((item) => item.ruleId.startsWith('DEPS-00'))).toEqual([]);
+});
+
+it('requires external imports in production dependencies', async () => {
   const files = {
     'packages/core/src/feature/value.ts':
       "import type { Value } from 'fixture-lib'; export type { Value };",
     'node_modules/fixture-lib/index.d.ts': 'export type Value = string;',
   };
-  const missing = validateArchitecture(fixture(files));
-  expect(missing).toEqual(
+  const missing = await validateArchitecture(await fixture(files));
+  expect(missing).toEqual<unknown>(
     expect.arrayContaining([
       expect.objectContaining({ ruleId: 'DEPS-005', actual: 'fixture-lib' }),
     ]),
   );
-  const declared = fixture({
+  const declared = await fixture({
     ...files,
     'packages/core/package.json': JSON.stringify({
       name: '@tinfra/core',
@@ -201,31 +217,31 @@ it('requires external imports in production dependencies', () => {
       exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
     }),
   });
-  expect(validateArchitecture(declared)).toEqual([]);
+  expect(await validateArchitecture(declared)).toEqual([]);
   const manifest = {
     name: '@tinfra/core',
     exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
     peerDependencies: { 'fixture-lib': '^1.0.0' },
   };
-  const requiredPeer = fixture({
+  const requiredPeer = await fixture({
     ...files,
     'packages/core/package.json': JSON.stringify(manifest),
   });
-  expect(validateArchitecture(requiredPeer)).toEqual(
+  expect(await validateArchitecture(requiredPeer)).toEqual<unknown>(
     expect.arrayContaining([expect.objectContaining({ ruleId: 'DEPS-005' })]),
   );
-  const optionalPeer = fixture({
+  const optionalPeer = await fixture({
     ...files,
     'packages/core/package.json': JSON.stringify({
       ...manifest,
       peerDependenciesMeta: { 'fixture-lib': { optional: true } },
     }),
   });
-  expect(validateArchitecture(optionalPeer)).toEqual([]);
+  expect(await validateArchitecture(optionalPeer)).toEqual([]);
 });
 
-it('allows documented negative type assertions only in type tests', () => {
-  const root = fixture({
+it('allows documented negative type assertions only in type tests', async () => {
+  const root = await fixture({
     'packages/core/typetest/value.test-d.ts':
       '// @ts-expect-error -- string is not a number\nconst value: number = "x";',
     'packages/core/typetest/undocumented.test-d.ts':
@@ -233,15 +249,17 @@ it('allows documented negative type assertions only in type tests', () => {
     'packages/core/test/value.test.ts':
       '// @ts-expect-error -- not a type test\nconst value: number = "x";',
   });
-  const violations = validateArchitecture(root).filter((item) => item.ruleId === 'POLICY-001');
+  const violations = (await validateArchitecture(root)).filter(
+    (item) => item.ruleId === 'POLICY-001',
+  );
   expect(violations.map((item) => item.path)).toEqual([
     'packages/core/test/value.test.ts',
     'packages/core/typetest/undocumented.test-d.ts',
   ]);
 });
 
-it('rejects resolved TypeScript outside registered source while allowing assets and external packages', () => {
-  const root = fixture({
+it('rejects resolved TypeScript outside registered source while allowing assets and external packages', async () => {
+  const root = await fixture({
     'packages/core/src/feature/value.ts': [
       "import '../../../../dist/value';",
       "import '../../../../build/value';",
@@ -262,7 +280,7 @@ it('rejects resolved TypeScript outside registered source while allowing assets 
     'node_modules/fixture-lib/package.json': JSON.stringify({ types: 'index.d.ts' }),
     'node_modules/fixture-lib/index.d.ts': 'export declare const value: string;',
   });
-  const all = validateArchitecture(root);
+  const all = await validateArchitecture(root);
   const diagnostics = all.filter(
     (item) =>
       item.message === 'Resolved TypeScript import must live under an authorized source root.',
@@ -273,8 +291,8 @@ it('rejects resolved TypeScript outside registered source while allowing assets 
   ).toEqual(['build/value.ts', 'coverage/value.ts', 'dist/value.ts']);
 });
 
-it('requires tooling to import packages by public name rather than private paths', () => {
-  const root = fixture(
+it('requires tooling to import packages by public name rather than private paths', async () => {
+  const root = await fixture(
     {
       'tooling/check/src/check.ts': [
         "import type { Value } from '@tinfra/core';",
@@ -292,7 +310,9 @@ it('requires tooling to import packages by public name rather than private paths
       toolingRoots: ['tooling/check/src'],
     },
   );
-  expect(validateArchitecture(root).filter((item) => item.ruleId === 'MODULE-006')).toEqual([
+  expect(
+    (await validateArchitecture(root)).filter((item) => item.ruleId === 'MODULE-006'),
+  ).toEqual<unknown>([
     expect.objectContaining({
       path: 'tooling/check/src/check.ts',
       actual: '../../../packages/core/src/feature/value',

@@ -189,7 +189,8 @@ async function generateAndInspect(cwd: string, port: number): Promise<string> {
 function writeConsumer(cwd: string, binding: string): void {
   writeFileSync(
     join(cwd, 'consumer.ts'),
-    `import { vitest } from 'tinfra/vitest';\nimport lq from './tinfra.config';\nlq.test(vitest)('consumer', { needs: ['${binding}'] }, async ({ ${binding} }) => {\n  const page = await ${binding}.client.open('page-root');\n  await page.click('element-button-greet');\n});\n`,
+    `import { vitest } from 'tinfra/vitest';\nimport t from './tinfra.config';
+t.test(vitest)('consumer', { needs: ['${binding}'] }, async ({ ${binding} }) => {\n  const page = await ${binding}.client.open('page-root');\n  await page.click('element-button-greet');\n});\n`,
   );
   writeFileSync(
     join(cwd, 'tsconfig.json'),
@@ -270,8 +271,8 @@ function writeSsrTest(cwd: string) {
     join(cwd, 'home.test.ts'),
     `import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
-lq.test(vitest)('saved SSR model hydrates', { needs: ['routerSite'] }, async ({ routerSite }) => {
+import t from './tinfra.config';
+t.test(vitest)('saved SSR model hydrates', { needs: ['routerSite'] }, async ({ routerSite }) => {
   const first = await (await fetch(routerSite.url)).text();
   const second = await (await fetch(routerSite.url)).text();
   const id = (html: string) => html.match(/data-testid="render-id">([^<]+)<\\/p>/)?.[1];
@@ -327,7 +328,7 @@ async function assertChangedTestId(cwd: string, fixture: Example) {
   const id = testId('render-id');
   writeFileSync(
     join(cwd, 'consumer.ts'),
-    `import { vitest } from 'tinfra/vitest'; import lq from './tinfra.config'; lq.test(vitest)('id', { needs: ['routerSite'] }, async ({ routerSite }) => { const page = await routerSite.client.open('page-root'); await page.text('${id}'); });`,
+    `import { vitest } from 'tinfra/vitest'; import t from './tinfra.config'; t.test(vitest)('id', { needs: ['routerSite'] }, async ({ routerSite }) => { const page = await routerSite.client.open('page-root'); await page.text('${id}'); });`,
   );
   expect(checkTypes(cwd).status).toBe(0);
   writeFileSync(

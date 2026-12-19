@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 
 // Both tests find the migrated `users` table, and neither sees the row of the other.
 test('writes to its own database', { needs: ['db'] }, async ({ db }) => {

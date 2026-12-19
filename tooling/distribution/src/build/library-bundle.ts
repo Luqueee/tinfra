@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { exec } from '../process';
 import { resolve } from 'node:path';
 import type { DistributionPackage } from '../workspaces';
 import { finishClientsBundle } from './clients-bundle';
@@ -12,15 +11,13 @@ function dependencyNames(manifest: unknown): string[] {
     return Object.keys(group);
   });
 }
-export function bundleLibrary(root: string, item: DistributionPackage): void {
+export async function bundleLibrary(root: string, item: DistributionPackage): Promise<void> {
   const dist = resolve(root, item.path, 'dist');
   const metafile = resolve(dist, 'grpc-metafile.json');
-  const manifest: unknown = JSON.parse(
-    readFileSync(resolve(root, item.path, 'package.json'), 'utf8'),
-  );
+  const manifest: unknown = await Bun.file(resolve(root, item.path, 'package.json')).json();
   // Bundle only the patched grpc-js dependency tree. Never fold optional providers into entries.
   const external = dependencyNames(manifest).filter((name) => name !== '@grpc/grpc-js');
-  execFileSync(
+  exec(
     'bun',
     [
       'build',
@@ -36,8 +33,8 @@ export function bundleLibrary(root: string, item: DistributionPackage): void {
     ],
     { cwd: root, stdio: 'inherit' },
   );
-  const output = readdirSync(dist, { recursive: true, encoding: 'utf8' })
-    .filter((name) => name.endsWith('.js'))
-    .map((name) => resolve(dist, name));
-  finishClientsBundle(root, output, metafile, item.path);
+  const output = [...new Bun.Glob('**/*.js').scanSync({ cwd: dist, dot: true })].map((name) =>
+    resolve(dist, name),
+  );
+  await finishClientsBundle(root, output, metafile, item.path);
 }

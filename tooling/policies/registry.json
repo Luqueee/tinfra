@@ -8,8 +8,9 @@
       "dependencies": [],
       "entryPoints": [
         "packages/tinfra/src/index.ts",
-        "packages/tinfra/src/runtime/vitest.ts",
-        "packages/tinfra/src/runtime/node-test.ts"
+        "packages/tinfra/src/runtime/execution/runners/vitest/index.ts",
+        "packages/tinfra/src/runtime/execution/runners/node/index.ts",
+        "packages/tinfra/src/runtime/execution/runners/bun/index.ts"
       ],
       "modules": [
         "tinfra/protocols",
@@ -114,6 +115,7 @@
         "tinfra/infrastructure/engines/compose",
         "tinfra/infrastructure/drivers",
         "tinfra/runtime",
+        "tinfra/runtime/execution/runners",
         "tinfra/sources",
         "tinfra/sources/core",
         "tinfra/sources/go",
@@ -123,7 +125,11 @@
         "tinfra/artifacts"
       ],
       "nativeGoAnalyzer": true,
-      "exportNames": { "runtime/vitest": "./vitest", "runtime/node-test": "./node-test" }
+      "exportNames": {
+        "runtime/execution/runners/vitest/index": "./vitest",
+        "runtime/execution/runners/node/index": "./node-test",
+        "runtime/execution/runners/bun/index": "./bun-test"
+      }
     },
     {
       "name": "@tinfra/cli",
@@ -961,25 +967,32 @@
       "allowedModules": []
     },
     {
+      "id": "tooling/distribution/process",
+      "package": "tooling/distribution",
+      "path": "tooling/distribution/src/process",
+      "entryPoints": ["tooling/distribution/src/process/index.ts"],
+      "allowedModules": []
+    },
+    {
       "id": "tooling/distribution/build",
       "package": "tooling/distribution",
       "path": "tooling/distribution/src/build",
       "entryPoints": ["tooling/distribution/src/build/index.ts"],
-      "allowedModules": ["tooling/distribution/workspaces"]
+      "allowedModules": ["tooling/distribution/workspaces", "tooling/distribution/process"]
     },
     {
       "id": "tooling/distribution/api",
       "package": "tooling/distribution",
       "path": "tooling/distribution/src/api",
       "entryPoints": ["tooling/distribution/src/api/index.ts"],
-      "allowedModules": []
+      "allowedModules": ["tooling/distribution/process"]
     },
     {
       "id": "tooling/distribution/consumer",
       "package": "tooling/distribution",
       "path": "tooling/distribution/src/consumer",
       "entryPoints": ["tooling/distribution/src/consumer/index.ts"],
-      "allowedModules": ["tooling/distribution/workspaces"]
+      "allowedModules": ["tooling/distribution/workspaces", "tooling/distribution/process"]
     },
     {
       "id": "tooling/scaffold/proposal",
@@ -1364,11 +1377,7 @@
       "id": "tinfra/runtime",
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime",
-      "entryPoints": [
-        "packages/tinfra/src/runtime/index.ts",
-        "packages/tinfra/src/runtime/node-test.ts",
-        "packages/tinfra/src/runtime/vitest.ts"
-      ],
+      "entryPoints": ["packages/tinfra/src/runtime/index.ts"],
       "allowedModules": [
         "tinfra/runtime/containers",
         "tinfra/runtime/databases",
@@ -1385,6 +1394,17 @@
         "tinfra/runtime/providers/processes",
         "tinfra/runtime/resources"
       ]
+    },
+    {
+      "id": "tinfra/runtime/execution/runners",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/runtime/execution/runners",
+      "entryPoints": [
+        "packages/tinfra/src/runtime/execution/runners/bun/index.ts",
+        "packages/tinfra/src/runtime/execution/runners/node/index.ts",
+        "packages/tinfra/src/runtime/execution/runners/vitest/index.ts"
+      ],
+      "allowedModules": ["tinfra/runtime/environment/types"]
     },
     {
       "id": "tinfra/sources",

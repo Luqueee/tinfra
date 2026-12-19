@@ -1,1 +1,1 @@
-export { runTinfra, runNodeTest, testProjects } from './test';
+export { runTinfra, testProjects } from './command';

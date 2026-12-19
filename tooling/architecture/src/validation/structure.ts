@@ -1,6 +1,6 @@
-import { readdirSync, realpathSync } from 'node:fs';
-import type { Dirent } from 'node:fs';
 import path from 'node:path';
+import { listDirectory, realPath } from './registry/files';
+import type { DirectoryEntry } from './registry/files';
 import type { Diagnostic, PackageRecord, Policy, Registry } from './registry/model';
 
 export type SourceInventory = { files: string[]; diagnostics: Diagnostic[] };
@@ -12,26 +12,26 @@ function sourceFile(name: string): boolean {
   return extensions.has(path.extname(name));
 }
 
-function invalidSourceName(entry: Dirent): boolean {
+function invalidSourceName(entry: DirectoryEntry): boolean {
   if (entry.name.startsWith('.')) return false;
-  if (!entry.isDirectory() && !(entry.isFile() && sourceFile(entry.name))) return false;
-  const name = entry.isDirectory() ? entry.name : entry.name.replace(/\.[cm]?tsx?$/, '');
+  if (!entry.isDirectory && !(entry.isFile && sourceFile(entry.name))) return false;
+  const name = entry.isDirectory ? entry.name : entry.name.replace(/\.[cm]?tsx?$/, '');
   return (
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) ||
-    (entry.isDirectory() &&
+    (entry.isDirectory &&
       /^(?:utils|helpers|misc|common|stuff|shared-utils|manager|(?:part|chunk)-[0-9]+|[0-9]+)$/.test(
         name,
       ))
   );
 }
 
-function collect(
+async function collect(
   directory: string,
   root: string,
   files: string[],
   diagnostics: Diagnostic[],
-): void {
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+): Promise<void> {
+  for (const entry of await listDirectory(directory)) {
     const absolute = path.join(directory, entry.name);
     if (invalidSourceName(entry))
       diagnostics.push({
@@ -39,7 +39,7 @@ function collect(
         path: relative(root, absolute),
         message: 'Source names must be kebab-case and directories must not be generic catch-alls.',
       });
-    if (entry.name.startsWith('.') || entry.isSymbolicLink()) {
+    if (entry.name.startsWith('.') || entry.isSymbolicLink) {
       diagnostics.push({
         ruleId: 'STRUCT-004',
         path: relative(root, absolute),
@@ -47,8 +47,8 @@ function collect(
       });
       continue;
     }
-    if (entry.isDirectory()) collect(absolute, root, files, diagnostics);
-    else if (entry.isFile() && sourceFile(entry.name)) files.push(absolute);
+    if (entry.isDirectory) await collect(absolute, root, files, diagnostics);
+    else if (entry.isFile && sourceFile(entry.name)) files.push(absolute);
   }
 }
 
@@ -58,13 +58,11 @@ type DirectoryContext = {
   policy: Policy;
   diagnostics: Diagnostic[];
 };
-function inspectDirectory(directory: string, context: DirectoryContext): void {
+async function inspectDirectory(directory: string, context: DirectoryContext): Promise<void> {
   const { root, sourceRoot, policy, diagnostics } = context;
-  const entries = readdirSync(directory, { withFileTypes: true }).filter(
-    (entry) => !entry.name.startsWith('.'),
-  );
-  const sourceFiles = entries.filter((entry) => entry.isFile() && sourceFile(entry.name));
-  const children = entries.filter((entry) => entry.isDirectory());
+  const entries = (await listDirectory(directory)).filter((entry) => !entry.name.startsWith('.'));
+  const sourceFiles = entries.filter((entry) => entry.isFile && sourceFile(entry.name));
+  const children = entries.filter((entry) => entry.isDirectory);
   const pathName = relative(root, directory);
   const counts = [
     ['STRUCT-001', sourceFiles.length, policy.production.maxFilesPerDirectory],
@@ -80,7 +78,7 @@ function inspectDirectory(directory: string, context: DirectoryContext): void {
         actual: String(actual),
         message: `Directory exceeds ${ruleId} entry limit.`,
       });
-  for (const child of children) inspectDirectory(path.join(directory, child.name), context);
+  for (const child of children) await inspectDirectory(path.join(directory, child.name), context);
   const depth = path.relative(sourceRoot, directory).split(path.sep).filter(Boolean).length;
   if (depth > policy.production.maxFeatureDepth)
     diagnostics.push({
@@ -96,18 +94,26 @@ function registeredPackageRoot(root: string, item: PackageRecord): string {
   return path.resolve(root, item.path);
 }
 
-function inspectPackageSource(
+async function inspectPackageSource(
   root: string,
   item: PackageRecord,
   policy: Policy,
   inventory: SourceInventory,
-): void {
+): Promise<void> {
   const sourceRoot = path.join(registeredPackageRoot(root, item), 'src');
   try {
-    if (realpathSync(sourceRoot) !== path.join(realpathSync(root), path.relative(root, sourceRoot)))
+    if (
+      (await realPath(sourceRoot)) !==
+      path.join(await realPath(root), path.relative(root, sourceRoot))
+    )
       throw new Error('source root contains a symlink');
-    collect(sourceRoot, root, inventory.files, inventory.diagnostics);
-    inspectDirectory(sourceRoot, { root, sourceRoot, policy, diagnostics: inventory.diagnostics });
+    await collect(sourceRoot, root, inventory.files, inventory.diagnostics);
+    await inspectDirectory(sourceRoot, {
+      root,
+      sourceRoot,
+      policy,
+      diagnostics: inventory.diagnostics,
+    });
   } catch (cause) {
     inventory.diagnostics.push({
       ruleId: 'REGISTRY-001',
@@ -117,14 +123,14 @@ function inspectPackageSource(
   }
 }
 
-function inspectPackages(
+async function inspectPackages(
   root: string,
   registry: Registry,
   policy: Policy,
   inventory: SourceInventory,
-): void {
+): Promise<void> {
   const { diagnostics } = inventory;
-  const repository = realpathSync(root);
+  const repository = await realPath(root);
   for (const item of registry.packages) {
     const packageRoot = registeredPackageRoot(root, item);
     if (!packageRoot.startsWith(`${path.resolve(root)}${path.sep}`)) {
@@ -137,7 +143,7 @@ function inspectPackages(
     }
     let actualRoot: string;
     try {
-      actualRoot = realpathSync(packageRoot);
+      actualRoot = await realPath(packageRoot);
     } catch {
       diagnostics.push({
         ruleId: 'REGISTRY-001',
@@ -154,28 +160,28 @@ function inspectPackages(
       });
       continue;
     }
-    inspectPackageSource(root, item, policy, inventory);
+    await inspectPackageSource(root, item, policy, inventory);
   }
 }
 
-function inspectTooling(
+async function inspectTooling(
   root: string,
   registry: Registry,
   policy: Policy,
   inventory: SourceInventory,
-): void {
+): Promise<void> {
   const { files, diagnostics } = inventory;
-  const repository = realpathSync(root);
+  const repository = await realPath(root);
   for (const source of registry.toolingRoots ?? []) {
     const sourceRoot = path.resolve(root, source);
     try {
       if (
         !/^tooling\/[^/]+\/src$/.test(source) ||
-        realpathSync(sourceRoot) !== path.join(repository, path.relative(root, sourceRoot))
+        (await realPath(sourceRoot)) !== path.join(repository, path.relative(root, sourceRoot))
       )
         throw new Error('invalid tooling root');
-      collect(sourceRoot, root, files, diagnostics);
-      inspectDirectory(sourceRoot, { root, sourceRoot, policy, diagnostics });
+      await collect(sourceRoot, root, files, diagnostics);
+      await inspectDirectory(sourceRoot, { root, sourceRoot, policy, diagnostics });
     } catch (cause) {
       diagnostics.push({
         ruleId: 'REGISTRY-001',
@@ -186,13 +192,13 @@ function inspectTooling(
   }
 }
 
-export function inventorySources(
+export async function inventorySources(
   root: string,
   registry: Registry,
   policy: Policy,
-): SourceInventory {
+): Promise<SourceInventory> {
   const inventory: SourceInventory = { files: [], diagnostics: [] };
-  inspectPackages(root, registry, policy, inventory);
-  inspectTooling(root, registry, policy, inventory);
+  await inspectPackages(root, registry, policy, inventory);
+  await inspectTooling(root, registry, policy, inventory);
   return inventory;
 }

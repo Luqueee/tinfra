@@ -1,4 +1,3 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { rollup } from './rollup';
 
@@ -6,14 +5,14 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function readObject(file: string): Record<string, unknown> {
-  const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
+async function readObject(file: string): Promise<Record<string, unknown>> {
+  const value: unknown = await Bun.file(file).json();
   if (!isObject(value)) throw new Error(`Expected an object in ${file}`);
   return value;
 }
 
-function workspacePaths(root: string): string[] {
-  const value = readObject(resolve(root, 'package.json')).workspaces;
+async function workspacePaths(root: string): Promise<string[]> {
+  const value = (await readObject(resolve(root, 'package.json'))).workspaces;
   if (!Array.isArray(value) || !value.every((item: unknown) => typeof item === 'string'))
     throw new Error('Expected a list of workspace paths');
   return value;
@@ -58,11 +57,11 @@ function entryReport(
   };
 }
 
-function packageReports(root: string, workspacePath: string): ApiReport[] {
+async function packageReports(root: string, workspacePath: string): Promise<ApiReport[]> {
   if (workspacePath.includes('*'))
     throw new Error(`Unsupported workspace pattern: ${workspacePath}`);
   const packageRoot = resolve(root, workspacePath);
-  const manifest = readObject(resolve(packageRoot, 'package.json'));
+  const manifest = await readObject(resolve(packageRoot, 'package.json'));
   if (typeof manifest.name !== 'string' || !isObject(manifest.exports))
     throw new Error(`Missing public exports in ${workspacePath}`);
   if (Object.keys(manifest.exports).length === 0) {
@@ -80,30 +79,43 @@ function packageReports(root: string, workspacePath: string): ApiReport[] {
     .map((entry) => entryReport(workspacePath, packageRoot, name, entry));
 }
 
-export function apiReports(root: string): ApiReport[] {
-  const reports = workspacePaths(root).flatMap((workspacePath) =>
-    packageReports(root, workspacePath),
-  );
+export async function apiReports(root: string): Promise<ApiReport[]> {
+  const reports = (
+    await Promise.all(
+      (await workspacePaths(root)).map((workspacePath) => packageReports(root, workspacePath)),
+    )
+  ).flat();
   if (new Set(reports.map((report) => report.baseline)).size !== reports.length)
     throw new Error('Public entries map to the same API baseline');
   return reports;
 }
 
-export function apiDrift(root: string, reports: ApiReport[]): string[] {
+async function baselineError(root: string, report: ApiReport): Promise<string[]> {
+  const file = Bun.file(resolve(root, report.baseline));
+  return !(await file.exists())
+    ? [`Missing API baseline: ${report.baseline}`]
+    : (await file.text()) !== report.content
+      ? [`API report drift: ${report.baseline}`]
+      : [];
+}
+
+export async function apiDrift(root: string, reports: ApiReport[]): Promise<string[]> {
   const expected = new Set(reports.map((report) => report.baseline));
-  const errors = reports.flatMap((report) => {
-    const path = resolve(root, report.baseline);
-    return !existsSync(path)
-      ? [`Missing API baseline: ${report.baseline}`]
-      : readFileSync(path, 'utf8') !== report.content
-        ? [`API report drift: ${report.baseline}`]
-        : [];
-  });
-  const directories = workspacePaths(root).map((workspacePath) => `${workspacePath}/etc`);
+  const errors = (await Promise.all(reports.map((report) => baselineError(root, report)))).flat();
+  const directories = (await workspacePaths(root)).map((workspacePath) => `${workspacePath}/etc`);
   for (const directory of directories) {
     const path = resolve(root, directory);
-    if (!existsSync(path)) continue;
-    for (const entry of readdirSync(path)) {
+    // A missing etc directory has no baselines to be obsolete.
+    if (
+      !(await Bun.file(path)
+        .stat()
+        .then(
+          () => true,
+          () => false,
+        ))
+    )
+      continue;
+    for (const entry of new Bun.Glob('*').scanSync({ cwd: path, onlyFiles: false, dot: true })) {
       const baseline = `${directory}/${entry}`;
       if (entry.endsWith('.api.md') && !expected.has(baseline))
         errors.push(`Obsolete API baseline: ${baseline}`);

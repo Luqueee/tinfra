@@ -18,7 +18,7 @@ This proposed change SHALL stop the Vitest runner on programmatic cancellation, 
 
 ### Requirement: Include directly registered tests in resource inference
 
-This proposed change SHALL apply the existing inference rules to direct `lq.test(runner)(...)` registrations, including explicit `needs` and supported inline destructuring.
+This proposed change SHALL apply the existing inference rules to direct `t.test(runner)(...)` registrations, including explicit `needs` and supported inline destructuring.
 
 #### Scenario: A direct registration needs a binding
 

@@ -19,7 +19,7 @@ export interface Attachable<B extends Bindings> {
 }
 
 export async function openScopes<B extends Bindings>(
-  lq: Attachable<B>,
+  t: Attachable<B>,
   outputs: () => SessionOutputs | undefined,
   names: readonly Names<B>[],
 ) {
@@ -33,7 +33,7 @@ export async function openScopes<B extends Bindings>(
               'missing_resource',
               'Run these tests with `tinfra test`: it acquires the project resources',
             );
-          return lq.session(names, { outputs: current });
+          return t.session(names, { outputs: current });
         },
         catch: (error) => error,
       }),

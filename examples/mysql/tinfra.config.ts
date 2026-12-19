@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { docker, mysql, tinfra } from 'tinfra';
 import { schema } from './schema';
 
-const lq = tinfra
+const t = tinfra
   .use(docker())
   // `migrate` is your migration command: `tinfra introspect db` runs it on the fresh database
   // (with DATABASE_URL) before it reads the catalog.
@@ -15,4 +15,4 @@ const lq = tinfra
     { schema, isolate: 'test', keep: 'on-failure' },
   );
 
-export default lq;
+export default t;

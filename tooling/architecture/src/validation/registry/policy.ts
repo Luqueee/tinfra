@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { readJson } from './files';
 import type { Diagnostic, ExceptionRecord, ModuleRecord, Policy, Registry } from './model';
 import { exactKeys, object, stringArray, validPackage, validProfiles, validTooling } from './shape';
 
@@ -191,23 +191,19 @@ function exceptionDiagnostics(exceptions: unknown, root: string): Diagnostic[] {
   });
 }
 
-function loadJson(file: string): unknown {
-  const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
-  return value;
-}
 function policyFailure(pathName: string, message: string): { diagnostics: Diagnostic[] } {
   return { diagnostics: [{ ruleId: 'POLICY-001', path: pathName, message }] };
 }
 
-export function loadPolicies(root: string): {
+export async function loadPolicies(root: string): Promise<{
   policy?: Policy;
   registry?: Registry;
   exceptions?: ExceptionRecord[];
   diagnostics: Diagnostic[];
-} {
+}> {
   try {
-    const rawPolicy = loadJson(path.join(root, policyPath));
-    const rawRegistry = loadJson(path.join(root, registryPath));
+    const rawPolicy = await readJson(path.join(root, policyPath));
+    const rawRegistry = await readJson(path.join(root, registryPath));
     if (!validatePolicy(rawPolicy))
       return policyFailure(policyPath, 'Policy does not match the strict version 1 schema.');
     if (!validateRegistry(rawRegistry))
@@ -215,7 +211,7 @@ export function loadPolicies(root: string): {
     const exceptionsFile = path.resolve(root, 'tooling/policies', rawPolicy.exceptions);
     if (!exceptionsFile.startsWith(`${path.resolve(root, 'tooling/policies')}${path.sep}`))
       return policyFailure(policyPath, 'Exception registry must remain inside tooling/policies.');
-    const exceptions = loadJson(exceptionsFile);
+    const exceptions = await readJson(exceptionsFile);
     const diagnostics = exceptionDiagnostics(exceptions, root);
     if (!Array.isArray(exceptions) || !exceptions.every(isException)) return { diagnostics };
     return { policy: rawPolicy, registry: rawRegistry, exceptions, diagnostics };

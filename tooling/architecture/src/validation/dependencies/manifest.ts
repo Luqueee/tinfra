@@ -1,12 +1,12 @@
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { readJson } from '../registry/files';
 import type { Diagnostic, PackageRecord } from '../registry/model';
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-function readManifest(root: string, item: PackageRecord): unknown {
-  return JSON.parse(readFileSync(path.join(root, item.path, 'package.json'), 'utf8'));
+async function readManifest(root: string, item: PackageRecord): Promise<unknown> {
+  return await readJson(path.join(root, item.path, 'package.json'));
 }
 function optionalPeer(manifest: Record<string, unknown>, name: string): boolean {
   const meta = object(manifest.peerDependenciesMeta)
@@ -19,17 +19,25 @@ function optionalPeer(manifest: Record<string, unknown>, name: string): boolean 
     meta.optional === true
   );
 }
-export function declaresOptionalPeer(root: string, item: PackageRecord, name: string): boolean {
+export async function declaresOptionalPeer(
+  root: string,
+  item: PackageRecord,
+  name: string,
+): Promise<boolean> {
   try {
-    const manifest = readManifest(root, item);
+    const manifest = await readManifest(root, item);
     return object(manifest) && optionalPeer(manifest, name);
   } catch {
     return false;
   }
 }
-export function declaresDependency(root: string, item: PackageRecord, name: string): boolean {
+export async function declaresDependency(
+  root: string,
+  item: PackageRecord,
+  name: string,
+): Promise<boolean> {
   try {
-    const manifest = readManifest(root, item);
+    const manifest = await readManifest(root, item);
     return (
       object(manifest) &&
       ((object(manifest.dependencies) && name in manifest.dependencies) ||

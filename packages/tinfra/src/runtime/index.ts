@@ -19,6 +19,9 @@ export type {
   ResourceBinding,
   Scope,
   SessionScope,
+  StackHandle,
+  StackOptions,
+  StackUse,
   SuiteScope,
   ScopeKind,
   SessionOutputs,
@@ -27,6 +30,7 @@ export type {
   ValueBinding,
   ValueOf,
   ValueOptions,
+  UseBindings,
   Values,
   WebBindingMetadata,
 } from './environment';

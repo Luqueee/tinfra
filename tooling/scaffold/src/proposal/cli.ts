@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-
 import { planScaffold, writeScaffold } from './scaffold';
 import type { ScaffoldRequest } from './scaffold';
 
@@ -38,9 +36,9 @@ function parseOptions(args: readonly string[]): { values: Map<string, string>; w
   return { values, write };
 }
 
-function readSources(
+async function readSources(
   values: Map<string, string>,
-): Pick<ScaffoldRequest, 'packageEntry' | 'entry' | 'implementation' | 'test'> {
+): Promise<Pick<ScaffoldRequest, 'packageEntry' | 'entry' | 'implementation' | 'test'>> {
   const entry = values.get('--entry');
   const implementation = values.get('--implementation');
   const test = values.get('--test');
@@ -49,14 +47,16 @@ function readSources(
   if (!entry || !implementation || !test)
     throw new Error('--entry, --implementation and --test must be supplied together');
   return {
-    ...(packageEntry === undefined ? {} : { packageEntry: readFileSync(packageEntry, 'utf8') }),
-    entry: readFileSync(entry, 'utf8'),
-    implementation: readFileSync(implementation, 'utf8'),
-    test: readFileSync(test, 'utf8'),
+    ...(packageEntry === undefined ? {} : { packageEntry: await Bun.file(packageEntry).text() }),
+    entry: await Bun.file(entry).text(),
+    implementation: await Bun.file(implementation).text(),
+    test: await Bun.file(test).text(),
   };
 }
 
-function parseArguments(args: readonly string[]): { request: ScaffoldRequest; write: boolean } {
+async function parseArguments(
+  args: readonly string[],
+): Promise<{ request: ScaffoldRequest; write: boolean }> {
   const kind = args[0];
   if (kind !== 'package' && kind !== 'adapter' && kind !== 'feature')
     throw new Error('Expected package, adapter, or feature');
@@ -72,15 +72,15 @@ function parseArguments(args: readonly string[]): { request: ScaffoldRequest; wr
     ...(packageName === undefined ? {} : { packageName }),
     ...(profile === undefined ? {} : { profile }),
     ...(moduleName === undefined ? {} : { moduleName }),
-    ...readSources(values),
+    ...(await readSources(values)),
   };
   return { request, write };
 }
 
 try {
-  const { request, write } = parseArguments(process.argv.slice(2));
-  const plan = planScaffold(process.cwd(), request);
-  if (write) writeScaffold(process.cwd(), plan);
+  const { request, write } = await parseArguments(Bun.argv.slice(2));
+  const plan = await planScaffold(process.cwd(), request);
+  if (write) await writeScaffold(process.cwd(), plan);
   console.log(JSON.stringify({ mode: write ? 'written' : 'preview', ...plan }, null, 2));
   console.error(
     'Proposed boundary and public API require maintainer approval; registry, dependencies and workspace configuration were not changed.',

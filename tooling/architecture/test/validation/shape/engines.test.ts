@@ -1,22 +1,21 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { engineShapeDiagnostics } from '../../../src/validation/project-rules/engines';
+import { afterEach, expect, it } from 'bun:test';
+import { makeDirectory, removeTree, tempDir } from '../policy-fixture';
+import { engineShapeDiagnostics } from '../../../src/validation';
 
 const roots: string[] = [];
 const resource = 'export const db = defineContainerResource({});\n';
-function fixture(files: Record<string, string>): string {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'tinfra-engines-'));
+async function fixture(files: Record<string, string>): Promise<string> {
+  const root = await tempDir('tinfra-engines-');
   roots.push(root);
   for (const [file, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), text);
+    await makeDirectory(path.dirname(path.join(root, file)));
+    await Bun.write(path.join(root, file), text);
   }
   return root;
 }
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+afterEach(async () => {
+  for (const root of roots.splice(0)) await removeTree(root);
 });
 const p = 'packages/tinfra';
 const good = {
@@ -49,54 +48,56 @@ const browser = {
 };
 const without = (files: Record<string, string>, key: string) =>
   Object.fromEntries(Object.entries(files).filter(([file]) => file !== key));
-const rules = (files: Record<string, string>) =>
-  engineShapeDiagnostics(fixture(files)).map((d) => `${d.ruleId} ${d.path}`);
+const rules = async (files: Record<string, string>) =>
+  (await engineShapeDiagnostics(await fixture(files))).map((d) => `${d.ruleId} ${d.path}`);
 
-it('accepts engines and resources with the standard shape', () => {
-  expect(rules(good)).toEqual([]);
+it('accepts engines and resources with the standard shape', async () => {
+  expect(await rules(good)).toEqual([]);
 });
 
-it('accepts the private browser engines alongside standard engines', () => {
-  expect(rules({ ...good, ...browser })).toEqual([]);
+it('accepts the private browser engines alongside standard engines', async () => {
+  expect(await rules({ ...good, ...browser })).toEqual([]);
 });
 
-it('allows optional locator modules symmetrically and validates the shared adapter', () => {
-  expect(rules({ ...browser, [`${web}/playwright/locators.ts`]: '' })).toEqual([]);
-  expect(rules(without(browser, `${web}/shared/chromium-semantic.ts`))).toEqual([
+it('allows optional locator modules symmetrically and validates the shared adapter', async () => {
+  expect(await rules({ ...browser, [`${web}/playwright/locators.ts`]: '' })).toEqual([]);
+  expect(await rules(without(browser, `${web}/shared/chromium-semantic.ts`))).toEqual([
     `ENGINE-001 ${web}/shared`,
   ]);
-  expect(rules({ ...browser, [`${web}/shared/other.ts`]: '' })).toEqual([
+  expect(await rules({ ...browser, [`${web}/shared/other.ts`]: '' })).toEqual([
     `ENGINE-001 ${web}/shared/other.ts`,
   ]);
   expect(
-    rules({
-      ...without(browser, `${web}/shared/chromium-semantic.ts`),
-      [`${web}/shared/other.ts`]: '',
-    }).toSorted(),
+    (
+      await rules({
+        ...without(browser, `${web}/shared/chromium-semantic.ts`),
+        [`${web}/shared/other.ts`]: '',
+      })
+    ).toSorted(),
   ).toEqual([`ENGINE-001 ${web}/shared`, `ENGINE-001 ${web}/shared/other.ts`].toSorted());
 });
 
-it('requires the browser engines root files', () => {
+it('requires the browser engines root files', async () => {
   for (const file of ['index', 'lifecycle']) {
-    expect(rules(without(browser, `${web}/${file}.ts`))).toEqual([`ENGINE-001 ${web}`]);
+    expect(await rules(without(browser, `${web}/${file}.ts`))).toEqual([`ENGINE-001 ${web}`]);
   }
 });
 
-it('requires all three implementation files in each browser engine folder', () => {
+it('requires all three implementation files in each browser engine folder', async () => {
   for (const engine of ['playwright', 'puppeteer', 'another-engine']) {
     const files =
       engine === 'another-engine'
         ? ['another-engine-driver', 'another-engine-events', 'another-engine-page']
         : ['driver', 'event', 'page'];
     for (const file of files) {
-      expect(rules(without(browser, `${web}/${engine}/${file}.ts`))).toEqual([
+      expect(await rules(without(browser, `${web}/${engine}/${file}.ts`))).toEqual([
         `ENGINE-001 ${web}/${engine}`,
       ]);
     }
   }
 });
 
-it('rejects extra browser engine files and folders', () => {
+it('rejects extra browser engine files and folders', async () => {
   const files = {
     ...browser,
     [`${web}/engines-page-enumeration.ts`]: '',
@@ -105,7 +106,7 @@ it('rejects extra browser engine files and folders', () => {
     [`${web}/puppeteer/nested/extra.ts`]: '',
     [`${web}/puppeteer/extra.json`]: '',
   };
-  expect(rules(files).toSorted()).toEqual(
+  expect((await rules(files)).toSorted()).toEqual(
     [
       `ENGINE-001 ${web}/engines-page-enumeration.ts`,
       `ENGINE-001 ${web}/other`,
@@ -117,7 +118,7 @@ it('rejects extra browser engine files and folders', () => {
   );
 });
 
-it('rejects legacy browser file names', () => {
+it('rejects legacy browser file names', async () => {
   const files = {
     ...browser,
     [`${web}/engines-lifecycle.ts`]: '',
@@ -127,7 +128,7 @@ it('rejects legacy browser file names', () => {
       ),
     ),
   };
-  expect(rules(files).toSorted()).toEqual(
+  expect((await rules(files)).toSorted()).toEqual(
     [
       `ENGINE-001 ${web}/engines-lifecycle.ts`,
       ...['playwright', 'puppeteer'].flatMap((engine) =>
@@ -139,13 +140,13 @@ it('rejects legacy browser file names', () => {
   );
 });
 
-it('does not allow browser engine files in another package', () => {
+it('does not allow browser engine files in another package', async () => {
   const files = {
     [`${p}/src/infrastructure/engines/box/driver.ts`]: '',
     [`${p}/src/infrastructure/engines/box/events.ts`]: '',
     [`${p}/src/infrastructure/engines/box/page.ts`]: '',
   };
-  expect(rules(files).toSorted()).toEqual(
+  expect((await rules(files)).toSorted()).toEqual(
     [
       `ENGINE-001 ${p}/src/infrastructure/engines/box`,
       `ENGINE-001 ${p}/src/infrastructure/engines/box`,
@@ -156,35 +157,35 @@ it('does not allow browser engine files in another package', () => {
   );
 });
 
-it('rejects a transport that misses adapter.ts or invents a file name', () => {
+it('rejects a transport that misses adapter.ts or invents a file name', async () => {
   const files = {
     ...without(good, `${p}/src/infrastructure/engines/box/cli/adapter.ts`),
     [`${p}/src/infrastructure/engines/box/cli/helpers.ts`]: '',
   };
-  expect(rules(files)).toEqual([
+  expect(await rules(files)).toEqual([
     `ENGINE-002 ${p}/src/infrastructure/engines/box/cli`,
     `ENGINE-002 ${p}/src/infrastructure/engines/box/cli/helpers.ts`,
   ]);
 });
 
-it('requires the factory named like the engine and the mirrored tests', () => {
+it('requires the factory named like the engine and the mirrored tests', async () => {
   const files = {
     ...without(good, `${p}/src/infrastructure/engines/box/box.ts`),
     [`${p}/src/infrastructure/engines/box/cli/loader.ts`]: '',
   };
-  expect(rules(files)).toEqual([
+  expect(await rules(files)).toEqual([
     `ENGINE-001 ${p}/src/infrastructure/engines/box`,
     `ENGINE-003 ${p}/test/infrastructure/engines/box/cli/loader.test.ts`,
   ]);
 });
 
-it('requires one defineContainerResource per resource file, listed in the catalog and tested', () => {
+it('requires one defineContainerResource per resource file, listed in the catalog and tested', async () => {
   const files = {
     ...without(good, `${p}/test/infrastructure/resources/dbs/db.test.ts`),
     [`${p}/src/infrastructure/resources/dbs/db.ts`]: `${resource}export const other = 1;\n`,
     [`${p}/src/infrastructure/resources/index.ts`]: '',
   };
-  expect(rules(files)).toEqual([
+  expect(await rules(files)).toEqual([
     `RESOURCE-001 ${p}/src/infrastructure/resources/dbs/db.ts`,
     `RESOURCE-002 ${p}/src/infrastructure/resources/index.ts`,
     `RESOURCE-003 ${p}/test/infrastructure/resources/dbs/db.test.ts`,

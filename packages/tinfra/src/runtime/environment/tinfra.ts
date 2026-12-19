@@ -12,12 +12,10 @@ import {
   declareValue,
   fromDefinition,
   inheritOutput,
+  override,
   include,
-  invoke,
-  keepClient,
   environment,
   generationCapabilities,
-  isResource,
   sourceBindings,
   webBinding,
   withSource,
@@ -39,10 +37,13 @@ import type {
   ValueOptions,
   Values,
   SessionScope,
+  StackHandle,
+  StackOptions,
+  StackUse,
 } from './types';
 import type { BindingOptions, FactoryBindingOptions, Tinfra, WebBindingMetadata } from './types';
 import { introspectWithHost, type IntrospectOptions, type IntrospectResult } from './introspect';
-import { createTest } from './runner';
+import { createTest, runStack, upStack } from './runner';
 import type { TinfraTest, Runner } from './types';
 
 class Root<B extends Bindings> implements Tinfra<B> {
@@ -153,37 +154,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
     overrides: Readonly<Record<string, unknown>>,
     options: { readonly plugins?: readonly Plugin[] } = {},
   ): Root<B> {
-    const entries = new Map(this.#state.entries);
-    for (const [name, definition] of Object.entries(overrides)) {
-      const entry = entries.get(name);
-      if (!entry)
-        throw new TinfraError('unknown_binding', `Cannot redefine "${name}": it is not bound`);
-      if (entry.kind === 'resource') {
-        if (typeof definition !== 'function' && !isResource(definition))
-          throw new TinfraError(
-            'invalid_binding',
-            `"${name}" is a resource: redefine it with a resource or a factory`,
-          );
-        entries.set(name, { ...fromDefinition(definition), ...keepClient(entry) });
-      } else {
-        if (typeof definition !== 'function')
-          throw new TinfraError(
-            'invalid_binding',
-            `"${name}" is a value: redefine it with a factory`,
-          );
-        // The new factory brings its own cleanup: the old `dispose` was written for the old value.
-        entries.set(name, {
-          kind: 'value',
-          scope: entry.scope,
-          needs: entry.needs,
-          build: (v: Readonly<Record<string, unknown>>) => invoke(definition, v),
-        });
-      }
-    }
-    const capabilities = { ...this.#state.capabilities };
-    for (const plugin of options.plugins ?? [])
-      Object.assign(capabilities, { [plugin.capability]: plugin });
-    return inheritOutput(this, new Root<B>({ ...this.#state, entries, capabilities }));
+    return inheritOutput(this, new Root<B>(override(this.#state, overrides, options.plugins)));
   }
 
   pipe<R>(fn: (self: this) => R): R {
@@ -230,6 +201,17 @@ class Root<B extends Bindings> implements Tinfra<B> {
 
   test<O extends object>(runner: Runner<O>): TinfraTest<B, O> {
     return createTest(this, runner, () => onDemand(sessionState(this.#state, this)));
+  }
+
+  run<const N extends readonly Names<B>[], R>(
+    options: StackOptions<N>,
+    fn: (stack: StackUse<B>) => R | Promise<R>,
+  ): Promise<Awaited<R>> {
+    return runStack(() => onDemand(sessionState(this.#state, this)), options, fn);
+  }
+
+  up<const N extends readonly Names<B>[]>(options: StackOptions<N>): Promise<StackHandle<B>> {
+    return upStack(() => onDemand(sessionState(this.#state, this)), options);
   }
 
   async clean(options: Pick<StartOptions, 'signal'> = {}): Promise<readonly string[]> {

@@ -23,10 +23,10 @@ const schema = {
   },
 } as const satisfies DatabaseSchema;
 
-const lq = tinfra.bind('db', external({ url: 'postgres://db' }), { schema });
+const t = tinfra.bind('db', external({ url: 'postgres://db' }), { schema });
 
 async function checks() {
-  await using env = await lq.start(['db']);
+  await using env = await t.start(['db']);
   const { client } = env.db;
   expectTypeOf(env.db.url).toEqualTypeOf<string>();
   const user = await client.get('users', 1);

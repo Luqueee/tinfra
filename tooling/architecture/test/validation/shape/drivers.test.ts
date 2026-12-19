@@ -1,21 +1,20 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { driverShapeDiagnostics } from '../../../src/validation/project-rules/drivers';
+import { afterEach, expect, it } from 'bun:test';
+import { makeDirectory, removeTree, tempDir } from '../policy-fixture';
+import { driverShapeDiagnostics } from '../../../src/validation';
 
 const roots: string[] = [];
-function fixture(files: Record<string, string>): string {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'tinfra-drivers-'));
+async function fixture(files: Record<string, string>): Promise<string> {
+  const root = await tempDir('tinfra-drivers-');
   roots.push(root);
   for (const [file, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), text);
+    await makeDirectory(path.dirname(path.join(root, file)));
+    await Bun.write(path.join(root, file), text);
   }
   return root;
 }
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+afterEach(async () => {
+  for (const root of roots.splice(0)) await removeTree(root);
 });
 
 const registry = {
@@ -47,16 +46,18 @@ const good: Record<string, string> = {
 };
 const without = (key: string) =>
   Object.fromEntries(Object.entries(good).filter(([file]) => file !== key));
-const rules = (files: Record<string, string>) =>
-  driverShapeDiagnostics(fixture(files), registry).map((d) => `${d.ruleId} ${d.path}`);
+const rules = async (files: Record<string, string>) =>
+  (await driverShapeDiagnostics(await fixture(files), registry)).map(
+    (d) => `${d.ruleId} ${d.path}`,
+  );
 
-it('accepts a driver with the standard files, tests and a pure dialect', () => {
-  expect(rules(good)).toEqual([]);
+it('accepts a driver with the standard files, tests and a pure dialect', async () => {
+  expect(await rules(good)).toEqual([]);
 });
 
-it('rejects a missing file and an invented file name', () => {
+it('rejects a missing file and an invented file name', async () => {
   expect(
-    rules({
+    await rules({
       ...without(`${p}/src/infrastructure/drivers/pg/errors.ts`),
       [`${p}/src/infrastructure/drivers/pg/helpers.ts`]: '',
     }),
@@ -66,21 +67,21 @@ it('rejects a missing file and an invented file name', () => {
   ]);
 });
 
-it('rejects a driver without its conformance test', () => {
-  expect(rules(without(`${p}/test/infrastructure/drivers/pg/conformance.test.ts`))).toEqual([
+it('rejects a driver without its conformance test', async () => {
+  expect(await rules(without(`${p}/test/infrastructure/drivers/pg/conformance.test.ts`))).toEqual([
     `DRIVER-002 ${p}/test/infrastructure/drivers/pg/conformance.test.ts`,
   ]);
 });
 
-it('requires a loader test only when the driver has a loader', () => {
-  expect(rules({ ...good, [`${p}/src/infrastructure/drivers/pg/loader.ts`]: '' })).toEqual([
+it('requires a loader test only when the driver has a loader', async () => {
+  expect(await rules({ ...good, [`${p}/src/infrastructure/drivers/pg/loader.ts`]: '' })).toEqual([
     `DRIVER-002 ${p}/test/infrastructure/drivers/pg/loader.test.ts`,
   ]);
 });
 
-it('rejects a dialect that imports a value', () => {
+it('rejects a dialect that imports a value', async () => {
   expect(
-    rules({
+    await rules({
       ...good,
       [`${p}/src/infrastructure/drivers/pg/dialect.ts`]:
         "import { readFileSync } from 'node:fs';\n",
@@ -94,16 +95,16 @@ const keyvalue: Record<string, string> = {
   [`${p}/test/infrastructure/drivers/kv/conformance.test.ts`]: '',
 };
 
-it('holds a driver of a declared key-value family to its own shape, with no dialect or catalog', () => {
-  expect(rules(keyvalue)).toEqual([]);
-  expect(rules({ ...keyvalue, [kv('dialect')]: '' })).toEqual([
+it('holds a driver of a declared key-value family to its own shape, with no dialect or catalog', async () => {
+  expect(await rules(keyvalue)).toEqual([]);
+  expect(await rules({ ...keyvalue, [kv('dialect')]: '' })).toEqual([
     `DRIVER-001 ${p}/src/infrastructure/drivers/kv/dialect.ts`,
   ]);
 });
 
-it('still requires the conformance test of a key-value driver', () => {
+it('still requires the conformance test of a key-value driver', async () => {
   const { [`${p}/test/infrastructure/drivers/kv/conformance.test.ts`]: _, ...rest } = keyvalue;
-  expect(rules(rest)).toEqual([
+  expect(await rules(rest)).toEqual([
     `DRIVER-002 ${p}/test/infrastructure/drivers/kv/conformance.test.ts`,
   ]);
 });
@@ -114,13 +115,13 @@ const document: Record<string, string> = {
   [`${p}/test/infrastructure/drivers/doc/conformance.test.ts`]: '',
 };
 
-it('holds a driver of a declared document family to its own shape, with no dialect or catalog', () => {
-  expect(rules(document)).toEqual([]);
-  expect(rules({ ...document, [doc('dialect')]: '' })).toEqual([
+it('holds a driver of a declared document family to its own shape, with no dialect or catalog', async () => {
+  expect(await rules(document)).toEqual([]);
+  expect(await rules({ ...document, [doc('dialect')]: '' })).toEqual([
     `DRIVER-001 ${p}/src/infrastructure/drivers/doc/dialect.ts`,
   ]);
   const { [`${p}/test/infrastructure/drivers/doc/conformance.test.ts`]: _, ...rest } = document;
-  expect(rules(rest)).toEqual([
+  expect(await rules(rest)).toEqual([
     `DRIVER-002 ${p}/test/infrastructure/drivers/doc/conformance.test.ts`,
   ]);
 });

@@ -1,1 +1,16 @@
 export { validateArchitecture } from './check';
+export { checkModuleEdge, checkPackageEdge, moduleFor } from './edge-policy';
+export type { EdgeContext } from './edge-policy';
+export { repositorySources, separationDiagnostics } from './separation';
+export { testPolicyDiagnostics } from './dependencies/test-policy';
+export { configPolicyDiagnostics } from './project-rules/config-policy';
+export { driverShapeDiagnostics } from './project-rules/drivers';
+export { engineShapeDiagnostics } from './project-rules/engines';
+export { executionDiagnostics } from './project-rules/execution';
+export { publicEffectDiagnostics } from './project-rules/public-effect';
+export { sourceEscapeDiagnostics } from './project-rules/source-escape';
+export { moduleCycleDiagnostics } from './registry/module-cycles';
+export type { Diagnostic, ModuleRecord, Registry } from './registry/model';
+export { loadPolicies } from './registry/policy';
+export { profileDiagnostics } from './registry/profiles';
+export { registryDiagnostics } from './registry/registry';

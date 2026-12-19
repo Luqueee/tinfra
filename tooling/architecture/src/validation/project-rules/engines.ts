@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { listDirectory, pathExists, readText } from '../registry/files';
 import type { Diagnostic } from '../registry/model';
 
 /** Names every engine folder may hold; the ones in `required` must exist. */
@@ -13,26 +13,26 @@ const transportFiles = {
 
 type Listing = { files: string[]; dirs: string[] };
 
-function list(root: string, dir: string): Listing {
-  const entries = readdirSync(path.join(root, dir), { withFileTypes: true });
-  const files = entries.filter((e) => e.isFile() && e.name.endsWith('.ts'));
+async function list(root: string, dir: string): Promise<Listing> {
+  const entries = await listDirectory(path.join(root, dir));
+  const files = entries.filter((e) => e.isFile && e.name.endsWith('.ts'));
   return {
     files: files.map((e) => e.name.slice(0, -3)),
-    dirs: entries.filter((e) => e.isDirectory()).map((e) => e.name),
+    dirs: entries.filter((e) => e.isDirectory).map((e) => e.name),
   };
 }
 
-export function children(root: string, dir: string): string[] {
-  return existsSync(path.join(root, dir)) ? list(root, dir).dirs.toSorted() : [];
+export async function children(root: string, dir: string): Promise<string[]> {
+  return (await pathExists(path.join(root, dir))) ? (await list(root, dir)).dirs.toSorted() : [];
 }
 
-export function folder(
+export async function folder(
   root: string,
   dir: string,
   rule: string,
   names: { required: string[]; optional: string[] },
-): Diagnostic[] {
-  const present = list(root, dir).files;
+): Promise<Diagnostic[]> {
+  const present = (await list(root, dir)).files;
   const allowed = new Set([...names.required, ...names.optional]);
   return [
     ...names.required
@@ -54,14 +54,23 @@ export function folder(
 
 type Mirrored = { readonly source: string; readonly tests: string };
 const infrastructure = 'packages/tinfra/src/infrastructure';
-function transportDiagnostics(root: string, layout: Mirrored, engine: string, transport: string) {
+async function transportDiagnostics(
+  root: string,
+  layout: Mirrored,
+  engine: string,
+  transport: string,
+): Promise<Diagnostic[]> {
   const dir = `${layout.source}/engines/${engine}/${transport}`;
   const tests = `${layout.tests}/engines/${engine}/${transport}`;
-  const hasLoader = existsSync(path.join(root, dir, 'loader.ts'));
+  const hasLoader = await Bun.file(path.join(root, dir, 'loader.ts')).exists();
+  const expected = ['runtime', ...(hasLoader ? ['loader'] : [])];
+  const present = await Promise.all(
+    expected.map((name) => Bun.file(path.join(root, tests, `${name}.test.ts`)).exists()),
+  );
   return [
-    ...folder(root, dir, 'ENGINE-002', transportFiles),
-    ...['runtime', ...(hasLoader ? ['loader'] : [])]
-      .filter((name) => !existsSync(path.join(root, tests, `${name}.test.ts`)))
+    ...(await folder(root, dir, 'ENGINE-002', transportFiles)),
+    ...expected
+      .filter((_, index) => !present[index])
       .map((name) => ({
         ruleId: 'ENGINE-003',
         path: `${tests}/${name}.test.ts`,
@@ -70,64 +79,79 @@ function transportDiagnostics(root: string, layout: Mirrored, engine: string, tr
   ];
 }
 
-function browserEngineDiagnostics(root: string, dir: string): Diagnostic[] {
-  if (!existsSync(path.join(root, dir))) return [];
-  const dirs = children(root, dir);
-  const unexpectedEntries = (folderPath: string, allowedDirs: string[]): Diagnostic[] =>
-    readdirSync(path.join(root, folderPath), { withFileTypes: true })
-      .filter((entry) =>
-        entry.isDirectory()
-          ? !allowedDirs.includes(entry.name)
-          : !entry.isFile() || !entry.name.endsWith('.ts'),
-      )
-      .map((entry) => ({
-        ruleId: 'ENGINE-001',
-        path: `${folderPath}/${entry.name}`,
-        message: 'Unexpected entry in browser engines.',
-      }));
+async function unexpectedEntries(
+  root: string,
+  folderPath: string,
+  allowedDirs: string[],
+): Promise<Diagnostic[]> {
+  return (await listDirectory(path.join(root, folderPath)))
+    .filter((entry) =>
+      entry.isDirectory
+        ? !allowedDirs.includes(entry.name)
+        : !entry.isFile || !entry.name.endsWith('.ts'),
+    )
+    .map((entry) => ({
+      ruleId: 'ENGINE-001',
+      path: `${folderPath}/${entry.name}`,
+      message: 'Unexpected entry in browser engines.',
+    }));
+}
+
+async function browserEngineFolder(
+  root: string,
+  dir: string,
+  engine: string,
+): Promise<Diagnostic[]> {
+  const engineDir = `${dir}/${engine}`;
+  if (engine === 'shared')
+    return [
+      ...(await folder(root, engineDir, 'ENGINE-001', {
+        required: ['chromium-semantic'],
+        optional: ['chrome-for-testing', 'installer', 'provision'],
+      })),
+      ...(await unexpectedEntries(root, engineDir, [])),
+    ];
   return [
-    ...folder(root, dir, 'ENGINE-001', { required: ['index', 'lifecycle'], optional: [] }),
-    ...unexpectedEntries(dir, dirs),
-    ...dirs.flatMap((engine) => {
-      const engineDir = `${dir}/${engine}`;
-      if (engine === 'shared')
-        return [
-          ...folder(root, engineDir, 'ENGINE-001', {
-            required: ['chromium-semantic'],
-            optional: ['chrome-for-testing', 'installer', 'provision'],
-          }),
-          ...unexpectedEntries(engineDir, []),
-        ];
-      return [
-        ...folder(root, engineDir, 'ENGINE-001', {
-          required: ['playwright', 'puppeteer'].includes(engine)
-            ? ['driver', 'event', 'page']
-            : ['driver', 'events', 'page'].map((name) => `${engine}-${name}`),
-          optional: ['playwright', 'puppeteer'].includes(engine) ? ['locators'] : [],
-        }),
-        ...unexpectedEntries(engineDir, []),
-      ];
-    }),
+    ...(await folder(root, engineDir, 'ENGINE-001', {
+      required: ['playwright', 'puppeteer'].includes(engine)
+        ? ['driver', 'event', 'page']
+        : ['driver', 'events', 'page'].map((name) => `${engine}-${name}`),
+      optional: ['playwright', 'puppeteer'].includes(engine) ? ['locators'] : [],
+    })),
+    ...(await unexpectedEntries(root, engineDir, [])),
   ];
 }
 
-function engineDiagnostics(root: string, layout: Mirrored): Diagnostic[] {
+async function browserEngineDiagnostics(root: string, dir: string): Promise<Diagnostic[]> {
+  if (!(await pathExists(path.join(root, dir)))) return [];
+  const dirs = await children(root, dir);
+  const folders = await Promise.all(dirs.map((engine) => browserEngineFolder(root, dir, engine)));
+  return [
+    ...(await folder(root, dir, 'ENGINE-001', { required: ['index', 'lifecycle'], optional: [] })),
+    ...(await unexpectedEntries(root, dir, dirs)),
+    ...folders.flat(),
+  ];
+}
+
+async function engineDiagnostics(root: string, layout: Mirrored): Promise<Diagnostic[]> {
   const infra = layout.source === infrastructure;
   const dir = `${layout.source}/engines`;
-  return children(root, dir).flatMap((engine) => {
-    if (infra && (engine === 'build' || engine === 'compose')) return [];
+  const results: Diagnostic[] = [];
+  for (const engine of await children(root, dir)) {
+    if (infra && (engine === 'build' || engine === 'compose')) continue;
     const engineDir = `${dir}/${engine}`;
     const names = {
       required: engineFiles.required.map((name) => (name === 'ENGINE' ? engine : name)),
       optional: engineFiles.optional,
     };
-    return [
-      ...folder(root, engineDir, 'ENGINE-001', names),
-      ...children(root, engineDir)
-        .filter((transport) => !(infra && engine === 'docker' && transport === 'reaper'))
-        .flatMap((transport) => transportDiagnostics(root, layout, engine, transport)),
-    ];
-  });
+    results.push(...(await folder(root, engineDir, 'ENGINE-001', names)));
+    const transports = (await children(root, engineDir)).filter(
+      (transport) => !(infra && engine === 'docker' && transport === 'reaper'),
+    );
+    for (const transport of transports)
+      results.push(...(await transportDiagnostics(root, layout, engine, transport)));
+  }
+  return results;
 }
 
 function isResourceCall(node: ts.Expression | undefined): boolean {
@@ -140,13 +164,8 @@ function isResourceCall(node: ts.Expression | undefined): boolean {
 }
 
 /** The exported value names of a file, and the ones created with `defineContainerResource`. */
-function exportsOf(file: string): { values: string[]; resources: string[] } {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(file, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+async function exportsOf(file: string): Promise<{ values: string[]; resources: string[] }> {
+  const source = ts.createSourceFile(file, await readText(file), ts.ScriptTarget.Latest, true);
   const declarations = source.statements
     .filter(ts.isVariableStatement)
     .filter((s) => s.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
@@ -159,16 +178,15 @@ function exportsOf(file: string): { values: string[]; resources: string[] } {
   };
 }
 
-function resourceDiagnostics(root: string, layout: Mirrored): Diagnostic[] {
+async function resourceDiagnostics(root: string, layout: Mirrored): Promise<Diagnostic[]> {
   const out: Diagnostic[] = [];
   const dir = `${layout.source}/resources`;
-  const catalog = existsSync(path.join(root, dir, 'index.ts'))
-    ? readFileSync(path.join(root, dir, 'index.ts'), 'utf8')
-    : '';
-  for (const category of children(root, dir)) {
-    for (const name of list(root, `${dir}/${category}`).files) {
+  const catalogFile = Bun.file(path.join(root, dir, 'index.ts'));
+  const catalog = (await catalogFile.exists()) ? await catalogFile.text() : '';
+  for (const category of await children(root, dir)) {
+    for (const name of (await list(root, `${dir}/${category}`)).files) {
       const file = `${dir}/${category}/${name}.ts`;
-      const { values, resources } = exportsOf(path.join(root, file));
+      const { values, resources } = await exportsOf(path.join(root, file));
       if (values.length !== 1 || resources.length !== 1)
         out.push({
           ruleId: 'RESOURCE-001',
@@ -182,7 +200,11 @@ function resourceDiagnostics(root: string, layout: Mirrored): Diagnostic[] {
           path: `${dir}/index.ts`,
           message: `The catalog does not export ${category}/${name}; every resource must be listed.`,
         });
-      if (!existsSync(path.join(root, layout.tests, 'resources', category, `${name}.test.ts`)))
+      if (
+        !(await Bun.file(
+          path.join(root, layout.tests, 'resources', category, `${name}.test.ts`),
+        ).exists())
+      )
         out.push({
           ruleId: 'RESOURCE-003',
           path: `${layout.tests}/resources/${category}/${name}.test.ts`,
@@ -194,19 +216,22 @@ function resourceDiagnostics(root: string, layout: Mirrored): Diagnostic[] {
 }
 
 /** Validate container and browser ports where their implementations live. */
-export function engineShapeDiagnostics(root: string): Diagnostic[] {
+export async function engineShapeDiagnostics(root: string): Promise<Diagnostic[]> {
   const layouts = [
     { source: infrastructure, tests: 'packages/tinfra/test/infrastructure' },
-    ...children(root, 'packages').map((name) => ({
+    ...(await children(root, 'packages')).map((name) => ({
       source: `packages/${name}/src`,
       tests: `packages/${name}/test`,
     })),
   ];
-  return [
-    ...browserEngineDiagnostics(root, 'packages/tinfra/src/protocols/clients/web-engines'),
-    ...layouts.flatMap((layout) => [
-      ...engineDiagnostics(root, layout),
-      ...resourceDiagnostics(root, layout),
-    ]),
-  ];
+  const results = await browserEngineDiagnostics(
+    root,
+    'packages/tinfra/src/protocols/clients/web-engines',
+  );
+  for (const layout of layouts)
+    results.push(
+      ...(await engineDiagnostics(root, layout)),
+      ...(await resourceDiagnostics(root, layout)),
+    );
+  return results;
 }

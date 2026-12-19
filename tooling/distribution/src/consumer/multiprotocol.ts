@@ -1,22 +1,12 @@
-import { execFileSync } from 'node:child_process';
-import {
-  copyFileSync,
-  existsSync,
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { $ } from 'bun';
+import { createTempDirectory, exec } from '../process';
 import { join, resolve } from 'node:path';
 import { Effect } from 'effect';
 import { goAnalyzerDistribution } from '../workspaces';
 
-const root = resolve(import.meta.dirname, '../../../..');
+const root = resolve(import.meta.dir, '../../../..');
 const output = resolve(process.argv[2] ?? '');
-const { version } = goAnalyzerDistribution(root);
+const { version } = await goAnalyzerDistribution(root);
 const packedFiles = {
   tinfra: `file:${join(output, `tinfra-${version}.tgz`)}`,
 };
@@ -75,17 +65,21 @@ function checkBunLock(lock: string, archives: Record<string, string>): void {
     if (!lock.includes(archive)) throw new Error(`Missing local archive in Bun lock: ${archive}`);
   }
 }
-function prepareConsumer(consumer: string, manager: Manager, archives: Record<string, string>) {
-  mkdirSync(consumer);
+async function prepareConsumer(
+  consumer: string,
+  manager: Manager,
+  archives: Record<string, string>,
+) {
+  await $`mkdir ${consumer}`.quiet();
   const manifest = {
     private: true,
     type: 'module',
     ...(manager === 'bun' ? { overrides: archives } : {}),
     dependencies: { ...archives },
   };
-  writeFileSync(join(consumer, 'package.json'), JSON.stringify(manifest));
+  await Bun.write(join(consumer, 'package.json'), JSON.stringify(manifest));
   if (manager === 'pnpm') {
-    writeFileSync(
+    await Bun.write(
       join(consumer, 'pnpm-workspace.yaml'),
       `overrides:\n${Object.entries(archives)
         .map(([name, archive]) => `  ${JSON.stringify(name)}: ${JSON.stringify(archive)}\n`)
@@ -95,13 +89,13 @@ function prepareConsumer(consumer: string, manager: Manager, archives: Record<st
   return manifest;
 }
 
-function verifyBundledSdks(
+async function verifyBundledSdks(
   consumer: string,
   manager: Manager,
   env: NodeJS.ProcessEnv,
   conflicting: boolean,
-): void {
-  execFileSync(
+): Promise<void> {
+  exec(
     'node',
     [
       '--experimental-import-meta-resolve',
@@ -111,31 +105,44 @@ function verifyBundledSdks(
     { cwd: consumer, env, stdio: 'inherit' },
   );
   const browserCache = join(consumer, 'browser-cache');
-  if (existsSync(browserCache) && readdirSync(browserCache, { recursive: true }).length)
+  const cached = (await Bun.file(browserCache)
+    .stat()
+    .then(
+      () => true,
+      () => false,
+    ))
+    ? await Array.fromAsync(
+        new Bun.Glob('**/*').scan({ cwd: browserCache, onlyFiles: false, dot: true }),
+      )
+    : [];
+  if (cached.length)
     throw new Error(`${manager}: browser cache populated during install or import`);
 }
 
-function runMultiprotocol(consumer: string): void {
+async function runMultiprotocol(consumer: string): Promise<void> {
   for (const name of ['multiprotocol-consumer.mjs', 'multiprotocol-server.mjs'])
-    copyFileSync(
-      join(root, 'packages/tinfra/test/protocols/clients/rpc/client', name),
+    await Bun.write(
       join(consumer, name),
+      Bun.file(join(root, 'packages/tinfra/test/protocols/clients/rpc/client', name)),
     );
-  copyFileSync(
-    join(root, 'packages/tinfra/test/sources/compiler/fixtures/descriptors/complete.pb'),
+  await Bun.write(
     join(consumer, 'complete.pb'),
+    Bun.file(join(root, 'packages/tinfra/test/sources/compiler/fixtures/descriptors/complete.pb')),
   );
-  execFileSync('node', ['multiprotocol-consumer.mjs'], { cwd: consumer, stdio: 'inherit' });
+  exec('node', ['multiprotocol-consumer.mjs'], { cwd: consumer, stdio: 'inherit' });
 }
 
-function runConsumer(temp: string, manager: Manager, archives: Record<string, string>): void {
+async function runConsumer(
+  temp: string,
+  manager: Manager,
+  archives: Record<string, string>,
+): Promise<void> {
   const consumer = join(temp, manager);
-  const manifest = prepareConsumer(consumer, manager, archives);
-  const writeManifest = () =>
-    writeFileSync(join(consumer, 'package.json'), JSON.stringify(manifest));
+  const manifest = await prepareConsumer(consumer, manager, archives);
+  const writeManifest = () => Bun.write(join(consumer, 'package.json'), JSON.stringify(manifest));
   const browserCache = join(consumer, 'browser-cache');
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...Bun.env,
     PLAYWRIGHT_BROWSERS_PATH: join(browserCache, 'playwright'),
     PUPPETEER_CACHE_DIR: join(browserCache, 'puppeteer'),
     XDG_CACHE_HOME: join(consumer, 'cache'),
@@ -149,42 +156,41 @@ function runConsumer(temp: string, manager: Manager, archives: Record<string, st
     pnpm: ['install', '--no-frozen-lockfile'],
     bun: ['install'],
   }[manager];
-  const install = () =>
-    execFileSync(manager, installArgs, { cwd: consumer, env, stdio: 'inherit' });
+  const install = () => exec(manager, installArgs, { cwd: consumer, env, stdio: 'inherit' });
   install();
   const lockName = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', bun: 'bun.lock' }[manager];
-  const lock = readFileSync(join(consumer, lockName), 'utf8');
+  const lock = await Bun.file(join(consumer, lockName)).text();
   if (manager === 'npm') checkNpmLock(lock, consumer, archives);
   else if (manager === 'pnpm') checkPnpmLock(lock, archives);
   else checkBunLock(lock, archives);
-  copyFileSync(
-    join(root, 'tests/distribution/bundled-sdks.mjs'),
+  await Bun.write(
     join(consumer, 'bundled-sdks.mjs'),
+    Bun.file(join(root, 'tests/distribution/bundled-sdks.mjs')),
   );
-  verifyBundledSdks(consumer, manager, env, false);
+  await verifyBundledSdks(consumer, manager, env, false);
   Object.assign(manifest.dependencies, { vite: '7.3.1', typescript: '5.9.3' });
-  writeManifest();
+  await writeManifest();
   install();
-  verifyBundledSdks(consumer, manager, env, true);
+  await verifyBundledSdks(consumer, manager, env, true);
   Object.assign(manifest.dependencies, {
     '@bufbuild/protobuf': '2.10.2',
     '@grpc/grpc-js': '1.14.3',
     effect: '4.2.0',
   });
-  writeManifest();
+  await writeManifest();
   install();
-  runMultiprotocol(consumer);
+  await runMultiprotocol(consumer);
 }
 
 await Effect.runPromise(
   Effect.scoped(
     Effect.gen(function* () {
       const temp = yield* Effect.acquireRelease(
-        Effect.sync(() => mkdtempSync(join(tmpdir(), 'tinfra-multiprotocol-'))),
-        (path) => Effect.sync(() => rmSync(path, { recursive: true, force: true })),
+        Effect.promise(() => createTempDirectory('tinfra-multiprotocol-')),
+        (path) => Effect.promise(() => $`rm -rf ${path}`.quiet()),
       );
       for (const manager of ['npm', 'pnpm', 'bun'] as const)
-        runConsumer(temp, manager, packedFiles);
+        yield* Effect.promise(() => runConsumer(temp, manager, packedFiles));
     }),
   ),
 );

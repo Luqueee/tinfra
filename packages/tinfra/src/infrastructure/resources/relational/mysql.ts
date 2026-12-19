@@ -30,7 +30,7 @@ export interface MysqlOptions {
  * @throws If container options are invalid.
  * @example
  * ```ts
- * const lq = tinfra.use(docker()).bind('db', mysql({ database: 'shop' }), { isolate: 'test' });
+ * const t = tinfra.use(docker()).bind('db', mysql({ database: 'shop' }), { isolate: 'test' });
  * ```
  */
 export const mysql = defineContainerResource({

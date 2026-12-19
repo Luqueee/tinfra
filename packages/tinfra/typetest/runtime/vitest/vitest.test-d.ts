@@ -1,12 +1,12 @@
 import { external } from '../../../src';
 import { expectTypeOf } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
-import { vitest } from '../../../src/runtime/vitest';
+import { vitest } from '../../../src/runtime/execution/runners/vitest';
 
-const lq = tinfra
+const t = tinfra
   .bind('db', external({ url: 'postgres://db' }))
   .value('length', ({ db }) => db.url.length, { scope: 'test', needs: ['db'] });
-const test = lq.test(vitest);
+const test = t.test(vitest);
 
 test('gets what it uses, typed', { needs: ['db', 'length'] }, (values) => {
   expectTypeOf(values.db).toEqualTypeOf<Readonly<{ url: string }>>();

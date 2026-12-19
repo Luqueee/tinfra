@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { external, tinfra, ref, service } from 'tinfra';
 
-const lq = tinfra
+const t = tinfra
   // A database that already exists: borrowed, so Tinfra never starts or stops it.
   .bind('db', external({ url: 'postgres://localhost:5432/app' }))
   // A service that receives the database URL through its environment.
@@ -27,4 +27,4 @@ const lq = tinfra
   .value('admin', () => ({ id: randomUUID(), name: 'admin' }), { scope: 'session' });
 
 // `tinfra test` reads the project from the default export.
-export default lq;
+export default t;

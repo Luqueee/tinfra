@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { nodeTest } from 'tinfra/node-test';
-import lq from '#project';
+import t from '#project';
 
 // Bind node:test to the project; the callbacks get what `needs` asks for.
-const test = lq.test(nodeTest);
+const test = t.test(nodeTest);
 
 test(
   'the service sees the database of the project',

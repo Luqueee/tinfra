@@ -163,7 +163,7 @@ function isPublicImport(edge: EdgeTarget, item: PackageRecord, root: string): bo
       path.resolve(root, entry) === edge.target && entrySpecifier(item, entry) === edge.specifier,
   );
 }
-export function checkPackageEdge(edge: EdgeTarget, context: EdgeContext): void {
+export async function checkPackageEdge(edge: EdgeTarget, context: EdgeContext): Promise<void> {
   const { file, target, specifier } = edge;
   const { root, registry, diagnostics } = context;
   const sourcePackage = packageFor(file, registry.packages, root);
@@ -173,7 +173,7 @@ export function checkPackageEdge(edge: EdgeTarget, context: EdgeContext): void {
     sourcePackage &&
     targetPackage.name !== sourcePackage.name &&
     !sourcePackage.dependencies.includes(targetPackage.name) &&
-    !declaresOptionalPeer(root, sourcePackage, targetPackage.name)
+    !(await declaresOptionalPeer(root, sourcePackage, targetPackage.name))
   )
     diagnostics.push({
       ruleId: 'DEPS-005',

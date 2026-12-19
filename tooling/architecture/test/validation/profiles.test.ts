@@ -1,18 +1,15 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { moduleCycleDiagnostics } from '../../src/validation/registry/module-cycles';
-import { loadPolicies } from '../../src/validation/registry/policy';
-import { profileDiagnostics } from '../../src/validation/registry/profiles';
-import type { Registry } from '../../src/validation/registry/model';
+import { afterEach, expect, it } from 'bun:test';
+import { makeDirectory, removeFile, removeTree, tempDir } from './policy-fixture';
+import { loadPolicies, moduleCycleDiagnostics, profileDiagnostics } from '../../src/validation';
+import type { Registry } from '../../src/validation';
 
 const roots: string[] = [];
-const policy = loadPolicies(process.cwd()).policy;
+const policy = (await loadPolicies(process.cwd())).policy;
 if (!policy) throw new Error('Repository architecture policy is invalid');
 
-function fixture(): { root: string; registry: Registry } {
-  const root = mkdtempSync(join(tmpdir(), 'tinfra-profiles-'));
+async function fixture(): Promise<{ root: string; registry: Registry }> {
+  const root = await tempDir('tinfra-profiles-');
   roots.push(root);
   const files: Record<string, string> = {
     'package.json': '{}',
@@ -24,8 +21,8 @@ function fixture(): { root: string; registry: Registry } {
   };
   for (const [file, contents] of Object.entries(files)) {
     const target = join(root, 'packages/example', file);
-    mkdirSync(join(target, '..'), { recursive: true });
-    writeFileSync(target, contents);
+    await makeDirectory(join(target, '..'));
+    await Bun.write(target, contents);
   }
   return {
     root,
@@ -54,98 +51,102 @@ function fixture(): { root: string; registry: Registry } {
     },
   };
 }
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+afterEach(async () => {
+  for (const root of roots.splice(0)) await removeTree(root);
 });
 
-it('accepts a registered, nonempty module and valid profile', () => {
-  const { root, registry } = fixture();
-  expect(profileDiagnostics(root, policy, registry)).toEqual([]);
+it('accepts a registered, nonempty module and valid profile', async () => {
+  const { root, registry } = await fixture();
+  expect(await profileDiagnostics(root, policy, registry)).toEqual([]);
   expect(moduleCycleDiagnostics(registry)).toEqual([]);
 });
 
-it('reports missing and invalid profiles', () => {
-  const { root, registry } = fixture();
+it('reports missing and invalid profiles', async () => {
+  const { root, registry } = await fixture();
   const item = registry.packages[0];
   if (!item) throw new Error('missing fixture');
   for (const profile of [undefined, 'unknown', 'tooling']) {
     if (profile === undefined) delete item.profile;
     else item.profile = profile;
     expect(
-      profileDiagnostics(root, policy, registry).some(
+      (await profileDiagnostics(root, policy, registry)).some(
         (diagnostic) => diagnostic.ruleId === 'PROFILE-001',
       ),
     ).toBe(true);
   }
 });
 
-it('rejects missing required files and unauthorized root entries', () => {
-  const { root, registry } = fixture();
-  rmSync(join(root, 'packages/example/README.md'));
-  writeFileSync(join(root, 'packages/example/rogue.ts'), 'export {};');
-  const ids = profileDiagnostics(root, policy, registry).map((item) => item.ruleId);
+it('rejects missing required files and unauthorized root entries', async () => {
+  const { root, registry } = await fixture();
+  await removeFile(join(root, 'packages/example/README.md'));
+  await Bun.write(join(root, 'packages/example/rogue.ts'), 'export {};');
+  const ids = (await profileDiagnostics(root, policy, registry)).map((item) => item.ruleId);
   expect(ids).toContain('PROFILE-002');
   expect(ids).toContain('PROFILE-003');
 });
 
-it('allows a native Go analyzer only when registered with a module manifest', () => {
-  const { root, registry } = fixture();
+it('allows a native Go analyzer only when registered with a module manifest', async () => {
+  const { root, registry } = await fixture();
   const owner = registry.packages[0];
   if (!owner) throw new Error('missing fixture');
   const analyzer = join(root, owner.path, 'analyzer');
-  mkdirSync(analyzer);
-  expect(profileDiagnostics(root, policy, registry).map(({ ruleId }) => ruleId)).toEqual([
+  await makeDirectory(analyzer);
+  expect((await profileDiagnostics(root, policy, registry)).map(({ ruleId }) => ruleId)).toEqual([
     'PROFILE-003',
   ]);
   owner.nativeGoAnalyzer = true;
-  expect(profileDiagnostics(root, policy, registry).map(({ ruleId }) => ruleId)).toEqual([
+  expect((await profileDiagnostics(root, policy, registry)).map(({ ruleId }) => ruleId)).toEqual([
     'PROFILE-002',
   ]);
-  writeFileSync(join(analyzer, 'go.mod'), 'module example.test/analyzer\n');
-  expect(profileDiagnostics(root, policy, registry)).toEqual([]);
+  await Bun.write(join(analyzer, 'go.mod'), 'module example.test/analyzer\n');
+  expect(await profileDiagnostics(root, policy, registry)).toEqual([]);
 });
 
-it('rejects flat source files and unregistered modules', () => {
-  const { root, registry } = fixture();
-  writeFileSync(join(root, 'packages/example/src/flat.ts'), 'export {};');
-  mkdirSync(join(root, 'packages/example/src/unregistered'));
-  const ids = profileDiagnostics(root, policy, registry).map((item) => item.ruleId);
+it('rejects flat source files and unregistered modules', async () => {
+  const { root, registry } = await fixture();
+  await Bun.write(join(root, 'packages/example/src/flat.ts'), 'export {};');
+  await makeDirectory(join(root, 'packages/example/src/unregistered'));
+  const ids = (await profileDiagnostics(root, policy, registry)).map((item) => item.ruleId);
   expect(ids).toContain('MODULE-007');
   expect(ids).toContain('MODULE-008');
 });
 
-it('accepts mirrored test directories and rejects unowned test entries', () => {
-  const { root, registry } = fixture();
+it('accepts mirrored test directories and rejects unowned test entries', async () => {
+  const { root, registry } = await fixture();
   const test = join(root, 'packages/example/test');
-  mkdirSync(join(test, 'feature'), { recursive: true });
-  writeFileSync(join(test, 'feature/value.test.ts'), 'export {};');
+  await makeDirectory(join(test, 'feature'));
+  await Bun.write(join(test, 'feature/value.test.ts'), 'export {};');
   expect(
-    profileDiagnostics(root, policy, registry).some((item) => item.ruleId === 'PROFILE-006'),
+    (await profileDiagnostics(root, policy, registry)).some(
+      (item) => item.ruleId === 'PROFILE-006',
+    ),
   ).toBe(false);
-  writeFileSync(join(test, 'flat.test.ts'), 'export {};');
+  await Bun.write(join(test, 'flat.test.ts'), 'export {};');
   expect(
-    profileDiagnostics(root, policy, registry).some((item) => item.ruleId === 'PROFILE-006'),
+    (await profileDiagnostics(root, policy, registry)).some(
+      (item) => item.ruleId === 'PROFILE-006',
+    ),
   ).toBe(true);
 });
-it('rejects missing, invalid and empty module barrels', () => {
-  const { root, registry } = fixture();
+it('rejects missing, invalid and empty module barrels', async () => {
+  const { root, registry } = await fixture();
   const index = join(root, 'packages/example/src/feature/index.ts');
-  rmSync(index);
+  await removeFile(index);
   expect(
-    profileDiagnostics(root, policy, registry).some((item) => item.ruleId === 'MODULE-009'),
+    (await profileDiagnostics(root, policy, registry)).some((item) => item.ruleId === 'MODULE-009'),
   ).toBe(true);
-  writeFileSync(index, 'const value = 1;');
+  await Bun.write(index, 'const value = 1;');
   expect(
-    profileDiagnostics(root, policy, registry).some((item) => item.ruleId === 'MODULE-009'),
+    (await profileDiagnostics(root, policy, registry)).some((item) => item.ruleId === 'MODULE-009'),
   ).toBe(true);
-  rmSync(join(root, 'packages/example/src/feature/value.ts'));
+  await removeFile(join(root, 'packages/example/src/feature/value.ts'));
   expect(
-    profileDiagnostics(root, policy, registry).some((item) => item.ruleId === 'MODULE-010'),
+    (await profileDiagnostics(root, policy, registry)).some((item) => item.ruleId === 'MODULE-010'),
   ).toBe(true);
 });
 
-it('rejects profile-incompatible dependencies and missing public entry', () => {
-  const { root, registry } = fixture();
+it('rejects profile-incompatible dependencies and missing public entry', async () => {
+  const { root, registry } = await fixture();
   const item = registry.packages[0];
   if (!item) throw new Error('missing fixture');
   item.dependencies.push('@example/adapter');
@@ -158,13 +159,13 @@ it('rejects profile-incompatible dependencies and missing public entry', () => {
     entryPoints: [],
     modules: [],
   });
-  const ids = profileDiagnostics(root, policy, registry).map((entry) => entry.ruleId);
+  const ids = (await profileDiagnostics(root, policy, registry)).map((entry) => entry.ruleId);
   expect(ids).toContain('PROFILE-004');
   expect(ids).toContain('PROFILE-005');
 });
 
-it('rejects a registered module dependency cycle', () => {
-  const { registry } = fixture();
+it('rejects a registered module dependency cycle', async () => {
+  const { registry } = await fixture();
   const first = registry.modules[0];
   if (!first) throw new Error('missing fixture');
   first.allowedModules.push('example/other');

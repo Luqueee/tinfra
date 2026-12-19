@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 const authorization = `Basic ${Buffer.from('ada:secret').toString('base64')}`;
 
 test('calls real Gin routes with parameters, binding rules and basic auth', { needs: ['api'] }, async ({ api }) => {

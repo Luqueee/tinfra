@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { expect, it } from 'vitest';
-import { buildState } from '../../src/build/build-state';
+import { $ } from 'bun';
+import { join } from 'node:path';
+import { expect, it } from 'bun:test';
+import { buildState } from '../../src/build';
+import { createTempDirectory } from '../../src/process';
 
 const packages = ['left', 'right'].map((name) => ({
   name,
@@ -11,13 +11,9 @@ const packages = ['left', 'right'].map((name) => ({
   entries: [],
 }));
 
-function workspace() {
-  const root = mkdtempSync(join(tmpdir(), 'tinfra-build-'));
-  const write = (file: string, text = '') => {
-    const path = join(root, file);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  };
+async function workspace() {
+  const root = await createTempDirectory('tinfra-build-');
+  const write = (file: string, text = '') => Bun.write(join(root, file), text);
   for (const file of [
     'bun.lock',
     'patches/@grpc%2Fgrpc-js@1.14.3.patch',
@@ -25,7 +21,7 @@ function workspace() {
     'tsconfig.base.json',
     'tooling/policies/registry.json',
   ])
-    write(file);
+    await write(file);
   for (const { path } of packages) {
     for (const file of [
       'package.json',
@@ -34,26 +30,26 @@ function workspace() {
       'dist/index.js',
       'dist/index.d.ts',
     ])
-      write(`${path}/${file}`);
+      await write(`${path}/${file}`);
   }
-  buildState(root, packages, true).finish();
+  await (await buildState(root, packages, true)).finish();
   return { root, write };
 }
 
-it('reuses unchanged packages but re-bundles a changed source even if its length is unchanged', () => {
-  const { root, write } = workspace();
+it('reuses unchanged packages but re-bundles a changed source even if its length is unchanged', async () => {
+  const { root, write } = await workspace();
   try {
-    write('left/src/index.ts', 'export const value = 1;');
-    buildState(root, packages, false).finish();
-    write('left/src/index.ts', 'export const value = 2;');
-    const changed = buildState(root, packages, false);
+    await write('left/src/index.ts', 'export const value = 1;');
+    await (await buildState(root, packages, false)).finish();
+    await write('left/src/index.ts', 'export const value = 2;');
+    const changed = await buildState(root, packages, false);
     expect(changed.rebuild).toBe(false);
     expect(packages.map((_, index) => changed.bundle(index))).toEqual([true, false]);
-    changed.finish();
-    const warm = buildState(root, packages, false);
+    await changed.finish();
+    const warm = await buildState(root, packages, false);
     expect(packages.map((_, index) => warm.bundle(index))).toEqual([false, false]);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    await $`rm -rf ${root}`.quiet();
   }
 });
 
@@ -63,16 +59,16 @@ it.each([
   'changed lockfile',
   'changed patch',
   'interrupted build',
-])('discards incremental state on %s', (event) => {
-  const { root, write } = workspace();
+])('discards incremental state on %s', async (event) => {
+  const { root, write } = await workspace();
   try {
-    if (event === 'source removal') rmSync(join(root, 'left/src/index.ts'));
-    if (event === 'missing declaration') rmSync(join(root, 'right/dist/index.d.ts'));
-    if (event === 'changed lockfile') write('bun.lock', 'new lock');
-    if (event === 'changed patch') write('patches/@grpc%2Fgrpc-js@1.14.3.patch', 'new patch');
-    if (event === 'interrupted build') buildState(root, packages, false);
-    expect(buildState(root, packages, false).rebuild).toBe(true);
+    if (event === 'source removal') await $`rm ${join(root, 'left/src/index.ts')}`.quiet();
+    if (event === 'missing declaration') await $`rm ${join(root, 'right/dist/index.d.ts')}`.quiet();
+    if (event === 'changed lockfile') await write('bun.lock', 'new lock');
+    if (event === 'changed patch') await write('patches/@grpc%2Fgrpc-js@1.14.3.patch', 'new patch');
+    if (event === 'interrupted build') await buildState(root, packages, false);
+    expect((await buildState(root, packages, false)).rebuild).toBe(true);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    await $`rm -rf ${root}`.quiet();
   }
 });

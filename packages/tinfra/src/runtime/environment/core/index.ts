@@ -12,6 +12,7 @@ export {
   invoke,
   isResource,
   keepClient,
+  override,
   sourceBindings,
   sessionState,
   generationCapabilities,

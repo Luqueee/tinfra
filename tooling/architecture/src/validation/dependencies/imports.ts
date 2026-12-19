@@ -2,6 +2,10 @@ import path from 'node:path';
 import ts from 'typescript';
 import type { Diagnostic } from '../registry/model';
 
+/** Runtime-provided modules (`node:*`, `bun:*` and the bare `bun` module) need no registry or manifest entry. */
+export function isRuntimeBuiltin(specifier: string): boolean {
+  return specifier === 'bun' || specifier.startsWith('node:') || specifier.startsWith('bun:');
+}
 function importTypeSpecifier(node: ts.Node): string | undefined {
   if (!ts.isImportTypeNode(node) || !ts.isLiteralTypeNode(node.argument)) return undefined;
   return ts.isStringLiteralLike(node.argument.literal) ? node.argument.literal.text : undefined;

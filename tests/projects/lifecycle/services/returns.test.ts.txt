@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import lq from './tinfra.config';
+import t from './tinfra.config';
 
-const test = lq.test(vitest);
+const test = t.test(vitest);
 test('only uses the returns environment and its relaxed billing operation', { needs: ['orders', 'billing'] }, async ({ orders, billing }) => {
   const result = await billing.client.refund({ body: {} });
   expect(result).toMatchObject({ status: 200, data: { email: '' } });
