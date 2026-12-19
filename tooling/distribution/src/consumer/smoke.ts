@@ -99,6 +99,7 @@ try {
       '--save-exact',
       'ajv@8.17.1',
       'vitest@5.1.2',
+      'microsandbox@0.8.7',
       'nestlet@0.3.0',
       '@types/node@26.6.11',
       '@types/bun@1.5.0',

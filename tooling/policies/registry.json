@@ -161,7 +161,8 @@
       "modules": [
         "@tinfra/workspaces/runtime",
         "@tinfra/workspaces/nestlet",
-        "@tinfra/workspaces/ssh-docker"
+        "@tinfra/workspaces/ssh-docker",
+        "@tinfra/workspaces/microsandbox"
       ]
     }
   ],
@@ -1496,6 +1497,13 @@
       "path": "packages/workspaces/src/ssh-docker",
       "entryPoints": ["packages/workspaces/src/ssh-docker/index.ts"],
       "allowedModules": ["@tinfra/workspaces/runtime"]
+    },
+    {
+      "id": "@tinfra/workspaces/microsandbox",
+      "package": "@tinfra/workspaces",
+      "path": "packages/workspaces/src/microsandbox",
+      "entryPoints": ["packages/workspaces/src/microsandbox/index.ts"],
+      "allowedModules": ["@tinfra/workspaces/runtime"]
     }
   ],
   "toolingRoots": [
@@ -1535,6 +1543,7 @@
     "ioredis",
     "mongodb",
     "consola",
-    "nestlet"
+    "nestlet",
+    "microsandbox"
   ]
 }

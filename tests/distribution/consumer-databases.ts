@@ -1,4 +1,6 @@
 import type {
+  MicrosandboxOptions,
+  MicrosandboxWorkspace,
   NestletCapabilityError,
   NestletWorkspace,
   SshDockerOptions,
@@ -12,6 +14,7 @@ import type {
   WorkspaceHttpOptions,
   WorkspaceInstance,
   WorkspaceRuntime,
+  microsandbox,
   nestlet,
   runWorkspaceRuntimeConformance,
   sshDocker,
@@ -131,6 +134,8 @@ export type WorkspaceExports = [
   Same<InstanceType<typeof NestletCapabilityError>['capability'], 'nat' | 'tcp_forward'>,
   Same<ReturnType<typeof sshDocker>, WorkspaceRuntime<SshDockerWorkspace>>,
   Same<Parameters<typeof sshDocker>[1], SshDockerOptions | undefined>,
+  Same<ReturnType<typeof microsandbox>, WorkspaceRuntime<MicrosandboxWorkspace>>,
+  Same<Parameters<typeof microsandbox>[0], MicrosandboxOptions | undefined>,
   Same<ReturnType<typeof workspaces<number>>, WorkspaceFactory<number>>,
   Same<Awaited<ReturnType<WorkspaceRuntime<number>['connect']>>, WorkspaceConnection<number>>,
   Same<Awaited<ReturnType<WorkspaceConnection<number>['acquire']>>, WorkspaceInstance>,
