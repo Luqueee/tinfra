@@ -142,6 +142,27 @@ describe('breaking-bump.sh', () => {
     expect(breaking('', '0.3.0')).toBe('ok');
   });
 
+  it('does not count a declaration that only moves inside the report', async () => {
+    const moved = report(
+      '-    keys(pattern?: string): Promise<string[]>;\n-    ttl(key: string): Promise<number>;\n+    ttl(key: string): Promise<number>;\n+    keys(pattern?: string): Promise<string[]>;',
+    );
+    expect(breaking(moved, '0.3.0')).toBe('ok');
+  });
+
+  it('still counts a declaration that disappears while another one moves', async () => {
+    const lost = report(
+      '-    keys(pattern?: string): Promise<string[]>;\n-    ttl(key: string): Promise<number>;\n+    ttl(key: string): Promise<number>;',
+    );
+    expect(breaking(lost, '0.3.0')).toBe('missing');
+  });
+
+  it('counts a declaration that is added back only in another report', async () => {
+    const elsewhere =
+      report('-    ttl(key: string): Promise<number>;') +
+      report('+    ttl(key: string): Promise<number>;').replaceAll('tinfra/etc', 'other/etc');
+    expect(breaking(elsewhere, '0.3.0')).toBe('missing');
+  });
+
   it('does not count the changeset README as a changeset', async () => {
     const readme = changesetFile('minor').replaceAll('.changeset/x.md', '.changeset/README.md');
     expect(breaking(removedDeclaration + readme, '0.3.0')).toBe('missing');
