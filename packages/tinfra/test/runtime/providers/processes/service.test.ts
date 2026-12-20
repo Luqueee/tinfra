@@ -120,6 +120,17 @@ describe('a job', () => {
     });
   });
 
+  it('fails the session when its command does not exist, instead of waiting forever', async () => {
+    const migrate = job({ command: ['/nonexistent/bin/migrate', 'up'] });
+    const error: unknown = await withSession({ migrate }, async () => undefined).catch(
+      (e: unknown) => e,
+    );
+    if (!(error instanceof ResourceError)) throw new Error('expected a ResourceError');
+    expect(error.id).toBe('migrate');
+    expect(String(error.cause)).toContain('Job "migrate" could not start');
+    expect(String(error.cause)).toContain('ENOENT');
+  });
+
   it('fails the session with the exit status and the end of its output, before anything depends on it starts', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'tinfra-job-'));
     const marker = join(dir, 'started');

@@ -4,10 +4,12 @@ import { createInterface } from 'node:readline';
 import { Effect } from 'effect';
 import type { ProcessConfig } from './model';
 
-/** How the supervised command ended; `code` is `null` when a signal ended it. */
+/** How the supervised command ended; `code` is `null` when a signal ended it or it never started. */
 export interface ExitStatus {
   readonly code: number | null;
   readonly signal: string | null;
+  /** Why the command could not start (`spawn ./migrate ENOENT`); it then has no exit of its own. */
+  readonly startError?: string;
 }
 
 export interface OwnedChild {
@@ -124,7 +126,10 @@ export function spawnService(service: ProcessConfig): OwnedChild {
   const exit = new Promise<ExitStatus>((resolve) => {
     child.on('message', (message) => {
       const status = exitStatus(message);
-      if (status) resolve(status);
+      if (status) return resolve(status);
+      // A start failure is reported without an exit, and the guard stays alive: without this the wait never ends.
+      const error = serviceError(message);
+      if (error) resolve({ code: null, signal: null, startError: error.message });
     });
     // The guard died first (killed, or it failed to start): there is no status of the command.
     child.once('exit', () => resolve({ code: null, signal: 'guard' }));
