@@ -1,6 +1,6 @@
 {
   "name": "@tinfra/cli",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Command implementation used on demand by the tinfra package.",
   "homepage": "https://tinfra.luqueee.dev",
   "bugs": {
@@ -34,7 +34,7 @@
     }
   },
   "optionalDependencies": {
-    "@tinfra/discovery-go-darwin-arm64": "0.5.0",
-    "@tinfra/discovery-go-linux-x64": "0.5.0"
+    "@tinfra/discovery-go-darwin-arm64": "0.5.1",
+    "@tinfra/discovery-go-linux-x64": "0.5.1"
   }
 }
