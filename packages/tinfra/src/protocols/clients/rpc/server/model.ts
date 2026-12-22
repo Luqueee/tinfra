@@ -13,6 +13,8 @@ import type { Metadata, UnaryStatus } from '../client';
 export interface CallContext {
   /** The request metadata the client sent. */
   readonly metadata: Metadata;
+  /** Fecha límite real en milisegundos Unix, o Infinity si no hay plazo. */
+  readonly deadline: number;
   /** Aborts when the client cancels the call or the server closes. */
   readonly signal: AbortSignal;
 }
