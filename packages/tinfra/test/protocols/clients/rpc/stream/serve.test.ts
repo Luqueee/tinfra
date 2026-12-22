@@ -21,6 +21,36 @@ it('answers a unary call with the handler result and records it with its metadat
   });
 });
 
+it('exposes the transport deadline for unary and streaming calls', async () => {
+  const deadlines: number[] = [];
+  await using peer = await grpc.serve([
+    grpc.handle(double, (request, call) => {
+      deadlines.push(call.deadline);
+      return request;
+    }),
+    grpc.handle(count, async (_request, stream, call) => {
+      deadlines.push(call.deadline);
+      await stream.send({ value: 1n });
+    }),
+  ]);
+  await using client = grpc.client({ baseUrl: peer.address, security: insecure });
+
+  await client.bind(double).call({ value: 1n });
+  expect(deadlines[0]).toBe(Infinity);
+
+  const before = Date.now();
+  await client.bind(double).call({ value: 1n }, { timeoutMs: 60_000 });
+  expect(deadlines[1]).toBeGreaterThan(before + 50_000);
+  expect(deadlines[1]).toBeLessThanOrEqual(Date.now() + 60_000);
+
+  const streamBefore = Date.now();
+  expect(await collect(client.bind(count).open({ value: 1n }, { timeoutMs: 60_000 }))).toEqual([
+    1n,
+  ]);
+  expect(deadlines[2]).toBeGreaterThan(streamBefore + 50_000);
+  expect(deadlines[2]).toBeLessThanOrEqual(Date.now() + 60_000);
+});
+
 it('plays server, client and bidirectional streams', async () => {
   await using peer = await grpc.serve([
     grpc.handle(count, async (request, stream) => {

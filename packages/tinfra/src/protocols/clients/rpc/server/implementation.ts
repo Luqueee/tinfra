@@ -15,6 +15,7 @@ import type { CallContext, HandlerFunction, RecordedCall, ServerWriter } from '.
 type Any = ServerUnaryCall<unknown, unknown>;
 interface Cancellable {
   metadata: Any['metadata'];
+  getDeadline: Any['getDeadline'];
   on(event: 'cancelled', listener: () => void): unknown;
 }
 
@@ -26,7 +27,11 @@ export interface Recorder {
 function begin(recorder: Recorder, method: DescMethod, call: Cancellable, handled: boolean) {
   const abort = new AbortController();
   call.on('cancelled', () => abort.abort());
-  const context: CallContext = { metadata: fromGrpcMetadata(call.metadata), signal: abort.signal };
+  const context: CallContext = {
+    metadata: fromGrpcMetadata(call.metadata),
+    deadline: Number(call.getDeadline()),
+    signal: abort.signal,
+  };
   const record: RecordedCall = {
     method: `${method.parent.typeName}/${method.name}`,
     metadata: context.metadata,
