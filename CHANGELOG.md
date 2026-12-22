@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+### Minor Changes
+
+- Expose the real gRPC deadline in server call contexts for unary and streaming handlers.
+
 ## 0.5.0
 
 ### Minor Changes
