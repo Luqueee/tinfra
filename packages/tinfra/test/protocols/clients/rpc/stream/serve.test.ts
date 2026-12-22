@@ -22,7 +22,7 @@ it('answers a unary call with the handler result and records it with its metadat
 });
 
 it('exposes the transport deadline for unary and streaming calls', async () => {
-  const deadlines: number[] = [];
+  const deadlines: (number | undefined)[] = [];
   await using peer = await grpc.serve([
     grpc.handle(double, (request, call) => {
       deadlines.push(call.deadline);

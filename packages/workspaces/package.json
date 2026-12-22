@@ -1,6 +1,6 @@
 {
   "name": "@tinfra/workspaces",
-  "version": "0.6.0",
+  "version": "0.5.1",
   "description": "Run HTTP services in the workspaces of a pluggable runtime for Tinfra.",
   "homepage": "https://tinfra.luqueee.dev",
   "bugs": {

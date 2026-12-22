@@ -1,6 +1,6 @@
 {
   "name": "tinfra",
-  "version": "0.6.0",
+  "version": "0.5.1",
   "description": "Experimental integration-testing toolkit for TypeScript: test real services, contracts and infrastructure.",
   "homepage": "https://tinfra.luqueee.dev",
   "bugs": {
@@ -69,8 +69,8 @@
   },
   "peerDependencies": {
     "@grpc/grpc-js": "1.14.3",
-    "@tinfra/discovery-go-darwin-arm64": "0.6.0",
-    "@tinfra/discovery-go-linux-x64": "0.6.0",
+    "@tinfra/discovery-go-darwin-arm64": "0.5.1",
+    "@tinfra/discovery-go-linux-x64": "0.5.1",
     "vitest": ">=5.0.0 <6.0.0"
   },
   "peerDependenciesMeta": {
