@@ -65,6 +65,9 @@ export type {
   ResourceRef,
   Template,
 } from './runtime';
+export { Fragile, network } from './protocols/network';
+export type { Network, NetworkOptions, NetworkService } from './protocols/network';
+export type { SurvivalReport, SurvivalScenario, SurvivalTry } from './protocols/network';
 export { CycleError, plan, select } from './runtime';
 export { ResourceError, withSession } from './runtime';
 export type { Session, SessionOptions } from './runtime';

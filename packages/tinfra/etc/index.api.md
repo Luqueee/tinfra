@@ -1045,6 +1045,8 @@ export declare const grpc: {
 export interface CallContext {
     /** The request metadata the client sent. */
     readonly metadata: Metadata;
+    /** Fecha límite real en milisegundos Unix, o Infinity si no hay plazo. */
+    readonly deadline?: number;
     /** Aborts when the client cancels the call or the server closes. */
     readonly signal: AbortSignal;
 }
@@ -1800,6 +1802,131 @@ export type WebContract = typeof webContract.Type;
 
 /** Validate an external portable web contract, rejecting unknown properties. */
 export declare function decodeWebContract(value: unknown): WebContract;
+
+/** A service your application calls: the local address of a running one, or a function that plays its part. */
+export type NetworkService = string | ((request: Request) => Response | Promise<Response>);
+
+/** Options of `network`. */
+export interface NetworkOptions<Name extends string = string> {
+    /** The services your application calls, by name. */
+    readonly services?: Readonly<Record<Name, NetworkService>>;
+    /** Fixed ports, for an application that already has its addresses. */
+    readonly ports?: Partial<Readonly<Record<NoInfer<Name>, number>>>;
+    /** Where to listen. Default: `127.0.0.1`. `0.0.0.0` also lets containers and other machines in. */
+    readonly host?: string;
+}
+
+/**
+ * What the client does and what must be true in the end.
+ *
+ * @remarks Every attempt gets a new `id`, the same when its client tries again: send it to your
+ * application to find later what belongs to the attempt.
+ * @typeParam Data - The example or the variants.
+ * @typeParam Given - What `given` returns; without it, `Data`.
+ */
+export interface SurvivalScenario<Data = undefined, Given = Data> {
+    /** Normal data. Small changes to it are tried too: one number, text, boolean or list at a time. */
+    readonly example?: Data;
+    /** How many small changes to try. Default: 100. */
+    readonly changes?: number;
+    /** Repeats the small changes of an earlier report. Default: a different one each time. */
+    readonly seed?: number;
+    /** More data to try, by name. */
+    readonly variants?: Readonly<Record<string, Data>>;
+    /** Creates what must exist before. Nothing is broken here. */
+    readonly given?: (id: string, data: Data) => Given | Promise<Given>;
+    /** What the client does. Throwing, or a `Response` that is not `ok`, means that it saw an error. */
+    readonly run: (id: string, data: NoInfer<Given>) => unknown;
+    /** What must be true in the end. Throw or return `false` when it is not. */
+    readonly check: (id: string, data: NoInfer<Given>) => unknown;
+    /**
+     * How long your application may take to recover, in milliseconds. Default: 5000. A lower value is
+     * faster, but misses what the application does later than that.
+     */
+    readonly patience?: number;
+    /** Stops trying when it aborts; pass the one of your test. */
+    readonly signal?: AbortSignal;
+}
+
+/** One thing that was tried. */
+export interface SurvivalTry {
+    /** `example`, the name of the variant, or the small change: `total: 0`. */
+    readonly variant: string;
+    /** The small change to the example, if there was one. */
+    readonly change?: {
+        /** `items.0.price`, or empty when the example is a single value. */
+        readonly field: string;
+        readonly from: unknown;
+        readonly to: unknown;
+    };
+    /** Absent when only the data changed. */
+    readonly fault?: 'twice at once' | 'unreachable' | 'reply lost' | 'error 503';
+    /** The call that was broken, if there was one. */
+    readonly call?: {
+        readonly service: string;
+        /** The method and the path with its identifiers replaced: `POST /orders/:id/pay`. */
+        readonly operation: string;
+        /** 0 for the first call like this one in an attempt, 1 for the second. */
+        readonly turn: number;
+    };
+    /**
+     * `refused`: the application did not accept the changed data, which is not a failure. `skipped`: the
+     * variant in `like` makes the same call and tried it. `missed`: the call to break did not happen
+     * again. The last two were not tried.
+     */
+    readonly result: 'passed' | 'broken' | 'refused' | 'skipped' | 'missed';
+    readonly like?: string;
+    /** What was wrong, usually in the words of `check`, when the result is `broken`. */
+    readonly wrong?: string;
+    /** What each client saw, in order: a status, `ok` or the message of an error. */
+    readonly clients: readonly string[];
+}
+
+/** Everything that `survives` tried. As text, a table and an explanation of what broke. */
+export interface SurvivalReport {
+    readonly tries: readonly SurvivalTry[];
+    readonly broken: readonly SurvivalTry[];
+    readonly seconds: number;
+    /** Pass it to `survives` to repeat the same small changes. Absent when there were none. */
+    readonly seed?: number;
+    toString(): string;
+}
+
+/** Local addresses in front of your services, which can break the calls that go through them. */
+export interface Network<Name extends string = string> extends AsyncDisposable {
+    /** Give these to your application instead of the real addresses. */
+    readonly url: Readonly<Record<Name, string>>;
+    /**
+     * Runs the scenario, then repeats it with two clients at once, breaking one call at a time and with
+     * small changes to the example.
+     *
+     * @returns What was tried, when nothing broke; otherwise it rejects with `Fragile`.
+     * @remarks It takes longer than the default timeout of most test runners: raise it.
+     */
+    survives<Data = undefined>(scenario: SurvivalScenario<Data> & {
+        readonly given?: undefined;
+    }): Promise<SurvivalReport>;
+    survives<Given = never, Data = undefined>(scenario: SurvivalScenario<Data, Given> & Required<Pick<SurvivalScenario<Data, Given>, 'given'>>): Promise<SurvivalReport>;
+    /** Stops a running scenario and frees the ports. */
+    close(): Promise<void>;
+}
+
+/** What `survives` rejects with, after trying everything, when something broke. */
+export declare class Fragile extends TinfraError {
+    readonly report: SurvivalReport;
+    constructor(report: SurvivalReport);
+}
+
+/**
+ * Puts a network that can fail between your application and the services that it calls.
+ *
+ * @remarks Preview: its API may change in a minor version.
+ * @example
+ * await using net = await network({ services: { bank: 'http://localhost:4001' } });
+ * // Give net.url.bank to your application, then:
+ * await net.survives({ example, run, check });
+ */
+export declare function network<const Name extends string = never>(options?: NetworkOptions<Name>): Promise<Network<Name>>;
 
 /** Where an image comes from when the project builds it instead of pulling it. */
 export interface BuildSpec {
@@ -3855,8 +3982,9 @@ export type Ready = {
  *
  * @remarks Codes include `resource_failed`, `dependency_cycle`, `timeout`, `unknown_binding`,
  * `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
- * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`, and
- * `isolation_unsupported`, `missing_binary` and `expectation_failed`.
+ * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
+ * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
+ * `network_busy`, `scenario_failed` and `fragile`.
  */
 export declare class TinfraError extends Error {
     readonly code: string;

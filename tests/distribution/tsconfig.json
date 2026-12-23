@@ -11,7 +11,7 @@
   "files": [
     "consumer.ts",
     "web/consumer-web.ts",
-    "rpc/consumer-rpc.ts",
+    "protocols/consumer-rpc.ts",
     "consumer-gin.ts",
     "project/types.ts",
     "project/api.ts",
@@ -21,6 +21,7 @@
     "project/consumer-expect.ts",
     "project/consumer-pipe.ts",
     "project/consumer-sweep.ts",
-    "project/consumer-sandbox.ts"
+    "project/consumer-sandbox.ts",
+    "protocols/consumer-network.ts"
   ]
 }
