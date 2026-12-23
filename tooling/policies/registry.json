@@ -58,6 +58,7 @@
         "tinfra/runtime/providers/isolation",
         "tinfra/runtime/databases",
         "tinfra/runtime/resources",
+        "tinfra/protocols/network",
         "tinfra/runtime/execution/graph",
         "tinfra/runtime/execution",
         "tinfra/runtime/containers",
@@ -598,6 +599,14 @@
       "entryPoints": ["packages/tinfra/src/runtime/resources/index.ts"],
       "allowedModules": ["tinfra/runtime/containers", "tinfra/runtime/databases"],
       "pure": true
+    },
+    {
+      "id": "tinfra/protocols/network",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/protocols/network",
+      "entryPoints": ["packages/tinfra/src/protocols/network/index.ts"],
+      "allowedModules": ["tinfra/runtime/resources"],
+      "effectExecution": true
     },
     {
       "id": "tinfra/runtime/execution/graph",
