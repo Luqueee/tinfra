@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+### Minor Changes
+
+- Add `network()` and `net.survives()`, which check that an application keeps its promises when a call to another service fails, its reply is lost, two clients act at once or the data changes slightly. It is a preview: its API may change in a minor version.
+
+### Patch Changes
+
+- A `job` whose command cannot start (a missing executable or a `cwd` without permission) now fails the session with `Job "<id>" could not start: <reason>` instead of waiting forever.
+
 ## 0.5.1
 
 ### Patch Changes
