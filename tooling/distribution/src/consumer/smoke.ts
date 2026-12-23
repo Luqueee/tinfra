@@ -11,7 +11,7 @@ const packages = (await distributionPackages(root)).filter((item) => !item.priva
 const consumerTypes = [
   'consumer.ts',
   'web/consumer-web.ts',
-  'rpc/consumer-rpc.ts',
+  'protocols/consumer-rpc.ts',
   'project/types.ts',
   'project/api.ts',
   'consumer-gin.ts',
@@ -23,12 +23,13 @@ const consumerTypes = [
   'project/consumer-pipe.ts',
   'project/consumer-sweep.ts',
   'project/consumer-sandbox.ts',
+  'protocols/consumer-network.ts',
 ];
 const consumerScripts = [
   'consumer.mjs',
   'web/consumer-web.mjs',
   'web/consumer-include.mjs',
-  'rpc/consumer-rpc.mjs',
+  'protocols/consumer-rpc.mjs',
   'project/consumer.mjs',
   'consumer-resources.mjs',
   'consumer-databases.mjs',
@@ -37,6 +38,7 @@ const consumerScripts = [
   'project/consumer-pipe.mjs',
   'project/consumer-sweep.mjs',
   'project/consumer-sandbox.mjs',
+  'protocols/consumer-network.mjs',
 ];
 // `bun:test` does not load under Node, so these run only with Bun.
 const bunConsumerScripts = ['project/consumer-bun.mjs'];
@@ -144,7 +146,7 @@ try {
       resolve(root, 'packages/tinfra/test/sources/compiler/fixtures/descriptors/complete.pb'),
     ),
   );
-  for (const dir of ['rpc', 'web', 'project']) await $`mkdir ${join(temp, dir)}`.quiet();
+  for (const dir of ['protocols', 'web', 'project']) await $`mkdir ${join(temp, dir)}`.quiet();
   for (const name of [
     ...consumerTypes,
     ...consumerScripts,

@@ -89,6 +89,55 @@ Use `t.test(vitest)` from `tinfra/vitest` to declare tests, then run `tinfra tes
 
 When one expensive scenario serves many independent checks, `sweep()` from `tinfra/vitest` runs them all and reports every finding in one run: `const s = sweep(); await s.run('health', async () => { … }); s.finish();`. A step that throws is recorded and the next one still runs; `finish()` prints a summary and throws one `AggregateError` (`2 of 5 steps failed: a; b`). Lines go to `console.log`; pass `{ log }` to send them elsewhere.
 
+`network()` (preview: its API may change in a minor version) checks that an application survives a bad network. It gives each service that your application calls a local address, and `survives` repeats what the client does with two clients at once and breaking one call at a time: the service is not reached, its reply is lost, or it answers 503. Then, with nothing broken, it tries small changes to the example. When the client of a broken attempt sees an error it tries again once. After each attempt `check` must hold. It needs no Tinfra project and works in any test runner:
+
+```ts
+import { network } from 'tinfra';
+
+test('charges once', { timeout: 120_000 }, async ({ signal }) => {
+  await using net = await network({ services: { bank: 'http://localhost:4001' } });
+  await startShop({ BANK_URL: net.url.bank }); // your application, in any language
+
+  await net.survives({
+    example: { total: 4200 },
+    run: (id, order) => buy(id, order),
+    check: async (id, order) => expect(await chargesOf(id)).toEqual([order.total]),
+    signal,
+  });
+});
+```
+
+```text
+Breaks in 3 of 5 tries  7.5s
+
+                         twice at once   unreachable   reply lost   error 503
+example                  ✗
+  POST /charges → bank                   ✓             ✗            ✓
+
+1 small change   ✓ 0   ✗ 1   refused 0   seed 482913
+
+✗ example: two clients at once
+    The clients saw 201 and 201
+    expected [ 4200, 4200 ] to deeply equal [ 4200 ]
+
+✗ example: bank did POST /charges, but its reply was lost
+    The client saw 502, tried again and got 201
+    expected [ 4200, 4200 ] to deeply equal [ 4200 ]
+
+✗ total: 0 instead of 4200
+    The client saw 201
+    expected [] to deeply equal [ 0 ]
+```
+
+- Raise the timeout of the test: every attempt waits until the application is quiet, and runners stop at 5 seconds by default. `signal` stops the attempts when the test times out; `bun:test` does not have one, so leave it out there.
+- `id` is new in every attempt, and the same when its client tries again. Send it to your application to find later what belongs to the attempt. Attempts leave their data behind.
+- `run` fails when it throws or returns a `Response` that is not `ok`. A scenario that fails before anything is broken, or an application that never calls the addresses in `url`, rejects with `scenario_failed`; what breaks afterwards rejects with `Fragile`, which has the `report`.
+- Small changes replace one number, text, boolean or list of `example` at a time: 0, -1, an empty text, one unit more, and then random values. Refusing them is right: a status below 500 or an error thrown by `run`. A status of 500 or more, a closed connection (any `TypeError`) or a `check` that does not hold is a failure, and the rest of that field is left out. There are 100, which take about 15 seconds in a fast application: choose with `changes`, `0` for none. `seed` repeats those of a report.
+- `variants: { card: …, voucher: … }` tries more data. `given: (id, data) => …` creates what must exist before; nothing is broken there, and `run` and `check` receive what it returns.
+- `patience` (5000 ms) is how long the application may take to recover. Lower it for a fast application without background work.
+- A service can be a function, `(request) => Response.json({ paid: true })`. Addresses must be on this machine; to break calls to another one, write `(request) => fetch(…)` yourself. For an application that already has its addresses, fix `ports: { bank: 4101 }`; for one in a container, listen with `host: '0.0.0.0'`, which opens the services to your network while the test runs.
+- It breaks one HTTP/1.1 call at a time, with complete bodies: no streaming, WebSocket, gRPC or database connections. Passing does not prove that there are no defects.
+
 To omit `needs`, opt in with `t.testing({ inferNeeds: true })` in `tinfra.config.ts`. Declare `const test = t.test(vitest)` (or use `nodeTest` or `bunTest`) in the test file and destructure the bindings in the inline callback: `test('creates an order', async ({ checkout, sql }) => { … })`. Tinfra hosts the inferred dependencies unless `--only` overrides the selection. Use explicit `needs` for callbacks that cannot be analyzed statically.
 
 Outside `tinfra test`, use `test('creates an order', async ({ use }) => { … })`. `await use('checkout')` returns the typed binding; `await use(['checkout', 'sql'])` returns an ordered, typed tuple. Requests in one test share acquired dependencies and Tinfra closes them when the test ends.
