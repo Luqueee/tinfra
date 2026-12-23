@@ -52,7 +52,7 @@
     },
     "packages/cli": {
       "name": "@tinfra/cli",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "bin": {
         "tinfra-cli": "./dist/commands/bin.js",
       },
@@ -62,8 +62,8 @@
         "tinfra": "workspace:*",
       },
       "optionalDependencies": {
-        "@tinfra/discovery-go-darwin-arm64": "0.5.1",
-        "@tinfra/discovery-go-linux-x64": "0.5.1",
+        "@tinfra/discovery-go-darwin-arm64": "0.6.0",
+        "@tinfra/discovery-go-linux-x64": "0.6.0",
       },
       "peerDependencies": {
         "vitest": ">=5.0.0 <6.0.0",
@@ -74,7 +74,7 @@
     },
     "packages/kit": {
       "name": "@tinfra/kit",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "dependencies": {
         "effect": "4.2.0",
         "tinfra": "workspace:*",
@@ -82,7 +82,7 @@
     },
     "packages/tinfra": {
       "name": "tinfra",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "bin": {
         "tinfra": "./dist/project/launcher/bin.js",
       },
@@ -117,8 +117,8 @@
       },
       "peerDependencies": {
         "@grpc/grpc-js": "1.14.3",
-        "@tinfra/discovery-go-darwin-arm64": "0.5.1",
-        "@tinfra/discovery-go-linux-x64": "0.5.1",
+        "@tinfra/discovery-go-darwin-arm64": "0.6.0",
+        "@tinfra/discovery-go-linux-x64": "0.6.0",
         "vitest": ">=5.0.0 <6.0.0",
       },
       "optionalPeers": [
@@ -130,7 +130,7 @@
     },
     "packages/workspaces": {
       "name": "@tinfra/workspaces",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "dependencies": {
         "effect": "4.2.0",
         "tinfra": "workspace:*",
