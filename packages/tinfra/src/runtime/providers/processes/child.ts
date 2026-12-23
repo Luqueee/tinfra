@@ -104,6 +104,23 @@ function serviceError(report: unknown): Error | undefined {
     : error;
 }
 
+/** How the command supervised by `guard` ends, also when either of them could not start. */
+function commandExit(guard: ChildProcess): Promise<ExitStatus> {
+  return new Promise((resolve) => {
+    // The guard itself could not start (a `cwd` without permission): Node emits no 'exit' then.
+    guard.on('error', (error) => resolve({ code: null, signal: null, startError: error.message }));
+    guard.on('message', (message) => {
+      const status = exitStatus(message);
+      if (status) return resolve(status);
+      // A start failure is reported without an exit, and the guard stays alive: without this the wait never ends.
+      const error = serviceError(message);
+      if (error) resolve({ code: null, signal: null, startError: error.message });
+    });
+    // The guard was killed first: there is no status of the command.
+    guard.once('exit', () => resolve({ code: null, signal: 'guard' }));
+  });
+}
+
 export function spawnService(service: ProcessConfig): OwnedChild {
   const [command, ...args] = service.command;
   if (!command) throw new Error('Service command must contain an executable');
@@ -123,17 +140,7 @@ export function spawnService(service: ProcessConfig): OwnedChild {
       resolve(new Error(`Service exited (code ${code}, signal ${signal})`)),
     );
   });
-  const exit = new Promise<ExitStatus>((resolve) => {
-    child.on('message', (message) => {
-      const status = exitStatus(message);
-      if (status) return resolve(status);
-      // A start failure is reported without an exit, and the guard stays alive: without this the wait never ends.
-      const error = serviceError(message);
-      if (error) resolve({ code: null, signal: null, startError: error.message });
-    });
-    // The guard died first (killed, or it failed to start): there is no status of the command.
-    child.once('exit', () => resolve({ code: null, signal: 'guard' }));
-  });
+  const exit = commandExit(child);
   const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
   // The lines go to the log file and to the observer; without an observer, error output reaches
   // this process's own, as it did when the child inherited it.
