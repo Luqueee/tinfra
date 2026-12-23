@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { Effect, Result } from 'effect';
 import type { Lease, Provider } from '../../resources';
 import { spawnService, stopService } from './child';
-import type { OwnedChild } from './child';
+import type { ExitStatus, OwnedChild } from './child';
 import { logPath, removeLog } from './logs';
 import type { JobConfig, ProcessConfig } from './model';
 import { checkPort, fillPort, freePort, wantsPort } from './port';
@@ -132,7 +132,8 @@ export const startedProvider: Provider<ProcessConfig, { log: string }> = {
   },
 };
 
-function describeExit({ code, signal }: { code: number | null; signal: string | null }): string {
+function describeExit({ code, signal, startError }: ExitStatus): string {
+  if (startError !== undefined) return `could not start: ${startError}`;
   return code === null ? `was ended by ${signal}` : `exited with code ${code}`;
 }
 
