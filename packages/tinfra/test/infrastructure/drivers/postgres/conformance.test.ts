@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
+import { integer, pgTable, text } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ConstraintViolation,
   runRelationalDriverConformance,
 } from '../../../../src/runtime/databases';
-import { postgresDriver } from '../../../../src/infrastructure/drivers/postgres';
+import { drizzleClient, postgresDriver } from '../../../../src/infrastructure/drivers/postgres';
 
 /** Runs against a real PostgreSQL that this file starts with Docker, so it needs Docker. */
 const suffix = randomUUID().replaceAll('-', '').slice(0, 8);
@@ -89,6 +90,13 @@ describe('PostgreSQL against a real server', () => {
     expect(failure).toMatchObject({ kind: 'unique', table: users });
     expect(String(failure)).not.toContain('a@x.test');
     expect(await connection.count({ table: users, where: {} })).toBe(1);
+  });
+
+  it('queries the real database with a schema-typed Drizzle client', async () => {
+    const table = pgTable(items, { id: integer('id').primaryKey(), note: text('note') });
+    const db = await drizzleClient({ table })(outputs, { signal: signal() });
+    expect(await db.select().from(table).orderBy(table.id)).toEqual(rows);
+    await db[Symbol.asyncDispose]();
   });
 
   it('marks a serial column as defaulted in the catalog', async () => {

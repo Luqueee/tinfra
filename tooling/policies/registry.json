@@ -1588,6 +1588,8 @@
     "puppeteer-core",
     "testcontainers",
     "pg",
+    "drizzle-orm",
+    "postgres",
     "mysql2",
     "ioredis",
     "mongodb",

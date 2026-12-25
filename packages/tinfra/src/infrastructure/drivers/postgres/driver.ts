@@ -3,6 +3,7 @@ import { relationalIsolation } from '../../../runtime/providers/isolation';
 import type { IsolatingSpec, RelationalDriver } from '../../../runtime/databases';
 import type { Isolation } from '../../../runtime/resources';
 import type { Client } from 'pg';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { readCatalog } from './catalog';
 import { postgresDialect } from './dialect';
 import { constraint, refused } from './errors';
@@ -54,3 +55,28 @@ export const postgresDriver: RelationalDriver = defineRelationalDriver(spec);
  */
 export const postgresIsolation = (command?: readonly string[]): Isolation =>
   relationalIsolation(spec, command);
+
+/** A Drizzle database whose underlying postgres connection is closed with its binding. */
+export type DrizzleClient<Schema extends Record<string, unknown>> = PostgresJsDatabase<Schema> & {
+  readonly [Symbol.asyncDispose]: () => Promise<void>;
+};
+
+/** Builds a schema-typed Drizzle client for the effective URL of a PostgreSQL binding. */
+export function drizzleClient<Schema extends Record<string, unknown>>(schema: Schema) {
+  return async (
+    outputs: Readonly<Record<string, string>>,
+    { signal }: { readonly signal: AbortSignal },
+  ): Promise<DrizzleClient<Schema>> => {
+    signal.throwIfAborted();
+    const url = outputs['url'];
+    if (url === undefined) throw new TypeError('A Drizzle client needs a url');
+    const [{ default: postgres }, { drizzle }] = await Promise.all([
+      import('postgres'),
+      import('drizzle-orm/postgres-js'),
+    ]);
+    signal.throwIfAborted();
+    const sql = postgres(url);
+    const database = drizzle(sql, { schema });
+    return Object.assign(database, { [Symbol.asyncDispose]: () => sql.end() });
+  };
+}

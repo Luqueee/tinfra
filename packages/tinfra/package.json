@@ -65,12 +65,16 @@
   },
   "devDependencies": {
     "@grpc/grpc-js": "1.14.3",
-    "bun-types": "1.5.0"
+    "bun-types": "1.5.0",
+    "drizzle-orm": "0.45.4",
+    "postgres": "4.3.0"
   },
   "peerDependencies": {
     "@grpc/grpc-js": "1.14.3",
     "@tinfra/discovery-go-darwin-arm64": "0.6.0",
     "@tinfra/discovery-go-linux-x64": "0.6.0",
+    "drizzle-orm": ">=0.45.0 <0.46.0",
+    "postgres": ">=3.0.0 <5.0.0",
     "vitest": ">=5.0.0 <6.0.0"
   },
   "peerDependenciesMeta": {
@@ -81,6 +85,12 @@
       "optional": true
     },
     "@tinfra/discovery-go-linux-x64": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "postgres": {
       "optional": true
     },
     "vitest": {

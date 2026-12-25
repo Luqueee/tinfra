@@ -21,6 +21,7 @@ export type {
   RedisOptions,
 } from './resources';
 export {
+  drizzleClient,
   mongoDriver,
   mysqlDriver,
   mysqlIsolation,
@@ -28,3 +29,4 @@ export {
   postgresIsolation,
   redisDriver,
 } from './drivers';
+export type { DrizzleClient } from './drivers';
