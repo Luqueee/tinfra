@@ -165,16 +165,26 @@ export async function response(
     throw new Error(`${pointer}: response description is required`);
   if (item.object.content === undefined) return { status: Number(status) };
   const content = record(item.object.content, `${pointer}/content`);
-  only(content, ['application/json'], `${pointer}/content`);
-  const media = record(content['application/json'], `${pointer}/content/application~1json`);
+  const type = jsonMediaType(content, `${pointer}/content`);
+  const token = type.replace('/', '~1');
+  const media = record(content[type], `${pointer}/content/${token}`);
   only(media, ['schema'], pointer);
   if (media.schema === undefined) throw new Error(`${pointer}: JSON response schema is required`);
   const schema = await schemas.add(
     item.document,
-    `${item.pointer}/content/application~1json/schema`,
+    `${item.pointer}/content/${token}/schema`,
     media.schema,
   );
   return { status: Number(status), schema };
+}
+
+/** The one JSON type of a response: `application/json` or a suffix such as `problem+json`. */
+function jsonMediaType(content: Record<string, unknown>, where: string): string {
+  const types = Object.keys(content);
+  const json = types.filter((type) => /^application\/(?:[\w.-]+\+)?json$/.test(type));
+  only(content, json, where);
+  if (json.length > 1) throw new Error(`${where}: only one JSON media type is supported`);
+  return json[0] ?? 'application/json';
 }
 
 export async function requestBody(

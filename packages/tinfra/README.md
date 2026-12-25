@@ -83,6 +83,9 @@ what it cannot represent; list `ignore: ['security', 'headers', 'extensions']` t
 credentials with `credentials` on `bind`), and `limits` to raise the 20 operations / 128 schemas slice per document.
 `mergeContracts` joins portable contracts programmatically.
 
+A response may declare one JSON media type, `application/json` or `application/*+json` such as
+`application/problem+json`. Request bodies are `application/json`.
+
 `tinfra --help` (or `-h` after any command) prints the usage without starting anything, and an unknown option is an error, not a file filter.
 
 Use `t.test(vitest)` from `tinfra/vitest` to declare tests, then run `tinfra test`; pass file paths or name filters (`tinfra test checkout.test.ts`) to run only those. A `vitest.config.*` in the project directory is loaded (its `include`, `testTimeout` and plugins apply); a `vite.config.*` is not. `tinfra test --only=api` hosts only `api` and what it depends on; a test that needs another resource fails with `missing_resource`.
