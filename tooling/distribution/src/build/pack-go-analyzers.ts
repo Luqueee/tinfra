@@ -70,7 +70,7 @@ try {
           version,
           description: `Tinfra Go analyzer for ${os} ${cpu}.`,
           license: 'MIT',
-          homepage: 'https://tinfra.luqueee.dev',
+          homepage: 'https://luqueee.dev/docs/tinfra/',
           repository: {
             type: 'git',
             url: 'git+https://github.com/Luqueee/tinfra.git',
