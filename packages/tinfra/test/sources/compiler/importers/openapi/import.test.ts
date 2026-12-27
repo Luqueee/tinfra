@@ -64,6 +64,43 @@ it('imports shared external references and a recursive schema graph', async () =
   }
 });
 
+async function importResponse(content: Record<string, unknown>) {
+  const root = await mkdtemp(join(tmpdir(), 'tinfra-openapi-'));
+  try {
+    const responses = {
+      201: { description: 'created' },
+      409: { description: 'conflict', content },
+    };
+    await writeFile(
+      join(root, 'api.json'),
+      JSON.stringify({
+        openapi: '3.1.0',
+        paths: { '/items': { post: { operationId: 'create', responses } } },
+      }),
+    );
+    return await importOpenApi(join(root, 'api.json'), { roots: [root] });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+it('imports a Problem Details response as JSON', async () => {
+  const schema = { type: 'object', properties: { title: { type: 'string' } } };
+  const contract = await importResponse({ 'application/problem+json': { schema } });
+  const response = contract.operations[0]?.responses?.[1];
+  expect(response?.status).toBe(409);
+  expect(contract.schemas.find((item) => item.id === response?.schema)?.schema).toEqual(schema);
+});
+
+it.each([
+  [['text/plain'], 'unsupported field text/plain'],
+  [['application/xml'], 'unsupported field application/xml'],
+  [['application/json', 'application/problem+json'], 'only one JSON media type'],
+])('rejects the response media types %j', async (types, message) => {
+  const content = Object.fromEntries(types.map((type) => [type, { schema: { type: 'string' } }]));
+  await expect(importResponse(content)).rejects.toThrow(message);
+});
+
 it('rejects references through symlinks outside permitted roots', async () => {
   const base = await mkdtemp(join(tmpdir(), 'tinfra-openapi-'));
   const root = join(base, 'root');

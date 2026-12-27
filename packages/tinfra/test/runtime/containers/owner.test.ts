@@ -26,6 +26,20 @@ describe('isGone', () => {
     expect(await isGone(await currentOwner())).toBe(false);
   });
 
+  it('reads the same start time whatever the language and time zone of who checks', async () => {
+    const mine = await currentOwner();
+    const { LC_ALL, TZ } = process.env;
+    try {
+      Object.assign(process.env, { LC_ALL: 'es_ES.UTF-8', TZ: 'Asia/Tokyo' });
+      expect(await isGone(mine)).toBe(false);
+    } finally {
+      for (const [name, value] of Object.entries({ LC_ALL, TZ })) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
   it('is true for a process that ended', async () => {
     const child = spawn(process.execPath, ['-e', '']);
     const owner = await new Promise<{ pid: number }>((done) => {

@@ -20,8 +20,11 @@ async function linuxStart(pid: number): Promise<string | undefined> {
 }
 
 function psStart(pid: number): Promise<string | undefined> {
+  // `lstart` is printed in the caller's language and time zone; the owner and whoever checks it
+  // must read the same text, or a live process looks gone and its containers are removed.
+  const env = { ...process.env, LC_ALL: 'C', TZ: 'UTC' };
   return new Promise((done) => {
-    execFile('ps', ['-o', 'lstart=', '-p', String(pid)], (error, out) =>
+    execFile('ps', ['-o', 'lstart=', '-p', String(pid)], { env }, (error, out) =>
       done(error ? undefined : out.trim() || undefined),
     );
   });
