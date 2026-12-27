@@ -100,6 +100,28 @@ jobs:
             npm publish "$archive" --access public --tag "$DIST_TAG" --provenance --ignore-scripts
           done < "$RUNNER_TEMP/publish-order"
 
+  context7:
+    name: refresh Context7
+    needs: publish
+    if: inputs.dist_tag == 'latest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Request a documentation refresh
+        shell: bash
+        env:
+          CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
+        run: |
+          if [[ -z "$CONTEXT7_API_KEY" ]]; then
+            echo "::error::the CONTEXT7_API_KEY Actions secret is not set"
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer $CONTEXT7_API_KEY" \
+            --json '{"libraryName":"/luqueee/tinfra"}' \
+            https://context7.com/api/v1/refresh
+
   record:
     name: record the release
     needs: publish
