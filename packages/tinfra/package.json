@@ -1,6 +1,6 @@
 {
   "name": "tinfra",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "TypeScript integration testing toolkit for real services, isolated databases and HTTP failures. Works with Vitest, node:test and bun:test.",
   "keywords": [
     "api-testing",
