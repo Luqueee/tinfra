@@ -1,0 +1,8 @@
+ping GET /ping
+want: package load: 
+want: main.go:3:12: 
+-- main.go --
+package main
+
+func main( {
+}

@@ -1,0 +1,48 @@
+s GET /users/:userID/posts/:postID
+u PUT /users/:userID
+d DELETE /users/:userID
+n PATCH /users/:userID
+want: "postID"
+want: "X-Trace"
+want: "limit"
+want: "display_name"
+want: "status":204
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+
+func main() {
+	r := gin.New()
+	r.GET("/users/:userID/posts/:postID", func(c *gin.Context) {
+		limit := c.DefaultQuery("limit", "10")
+		q := c.Query("q")
+		cursor, ok := c.GetQuery("cursor")
+		c.JSON(200, gin.H{"user": c.Param("userID"), "post": c.Param("postID"), "limit": limit, "q": q, "cursor": cursor, "ok": ok, "trace": c.GetHeader("X-Trace")})
+	})
+	r.PUT("/users/:userID", func(c *gin.Context) {
+		var body struct {
+			Display string   `json:"display_name" binding:"required"`
+			Kind    string   `json:"kind" binding:"required,oneof=a b"`
+			Age     int      `json:"age,omitempty" binding:"required,min=1,max=200"`
+			Tags    []string `json:"tags,omitempty"`
+			Untag   bool
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			c.AbortWithStatusJSON(422, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(200, body)
+	})
+	r.DELETE("/users/:userID", func(c *gin.Context) { c.JSON(204, nil) })
+	r.PATCH("/users/:userID", func(c *gin.Context) {
+		var patch struct {
+			Note string `json:"note"`
+		}
+		_ = c.ShouldBindJSON(&patch)
+		c.IndentedJSON(200, []string{c.Param("userID")})
+	})
+}

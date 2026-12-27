@@ -1,0 +1,20 @@
+ping GET /ping
+want: "pong"
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+	"crypto/tls"
+	"database/sql"
+	"net/http"
+)
+
+
+func main() {
+	r := gin.New()
+	_ = http.StatusOK
+	_ = sql.Open
+	_ = tls.Dial
+	r.GET("/ping", func(c *gin.Context) { c.JSON(200, "pong") })
+}

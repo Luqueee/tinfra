@@ -2,7 +2,7 @@ import { $ } from 'bun';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'bun:test';
 import { createTempDirectory } from '../../src/process';
-import { distributionPackages, goAnalyzerDistribution, packageClosure } from '../../src/workspaces';
+import { distributionPackages, packageClosure } from '../../src/workspaces';
 
 const roots: string[] = [];
 async function fixture(): Promise<string> {
@@ -99,30 +99,4 @@ it('rejects unsupported export conditions instead of silently omitting consumers
     }),
   );
   await expect(distributionPackages(root)).rejects.toThrow();
-});
-
-it('rejects platform helper pins that do not match the CLI and library', async () => {
-  const root = await fixture();
-  const directory = join(root, 'packages/cli');
-  const manifest = join(directory, 'package.json');
-  const optionalDependencies = {
-    '@tinfra/discovery-go-linux-x64': '1.0.0',
-    '@tinfra/discovery-go-darwin-arm64': '1.0.0',
-  };
-  const library = join(root, 'packages/tinfra');
-  const peerDependenciesMeta = Object.fromEntries(
-    Object.keys(optionalDependencies).map((name) => [name, { optional: true }]),
-  );
-  await Bun.write(
-    join(library, 'package.json'),
-    JSON.stringify({
-      version: '1.0.0',
-      peerDependencies: optionalDependencies,
-      peerDependenciesMeta,
-    }),
-  );
-  await Bun.write(manifest, JSON.stringify({ version: '1.0.0', optionalDependencies }));
-  expect((await goAnalyzerDistribution(root)).version).toBe('1.0.0');
-  await Bun.write(manifest, JSON.stringify({ version: '1.0.1', optionalDependencies }));
-  await expect(goAnalyzerDistribution(root)).rejects.toThrow('must be pinned');
 });

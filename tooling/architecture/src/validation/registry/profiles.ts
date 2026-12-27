@@ -12,6 +12,7 @@ const packageEntries = [
   'package.json',
   'tsconfig.json',
   'README.md',
+  'embedded.json',
   'dist',
   'node_modules',
   'tsconfig.tsbuildinfo',

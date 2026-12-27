@@ -35,30 +35,33 @@ async function importFiberSource(
   );
 }
 
+/** `caller` is handed on rather than interrupting, so it rejects only once everything has stopped. */
+const loadFiberSource = (options: FiberSourceOptions, caller?: AbortSignal) =>
+  Effect.runPromise(
+    Effect.tryPromise({
+      try: async (signal) => ({
+        contract: await importFiberSource(options, caller ?? signal),
+        diagnostics: [],
+      }),
+      catch: (cause) =>
+        cause instanceof FiberSourceError
+          ? cause
+          : new FiberSourceError(
+              'FIBER_IMPORT_FAILED',
+              cause instanceof Error
+                ? `Could not load Fiber source: ${cause.message}`
+                : 'Could not load Fiber source',
+              { cause },
+            ),
+    }),
+  );
+
 export const fiberSourceImporter = {
   id: 'tinfra.fiber-source',
   version: '1',
   sourceFormat: 'fiber-source',
   requiredCapabilities: ['filesystem.read'],
-  load: (options) =>
-    Effect.runPromise(
-      Effect.tryPromise({
-        try: async (signal) => ({
-          contract: await importFiberSource(options, signal),
-          diagnostics: [],
-        }),
-        catch: (cause) =>
-          cause instanceof FiberSourceError
-            ? cause
-            : new FiberSourceError(
-                'FIBER_IMPORT_FAILED',
-                cause instanceof Error
-                  ? `Could not load Fiber source: ${cause.message}`
-                  : 'Could not load Fiber source',
-                { cause },
-              ),
-      }),
-    ),
+  load: (options) => loadFiberSource(options),
 } satisfies ContractImporter<FiberSourceOptions, Promise<ImportResult<PortableHttpContract>>>;
 
 const fiberSourceSchema = Schema.Struct({
@@ -81,13 +84,19 @@ export const fiberSourceAdapter = defineSourceAdapter<FiberSourceOptions, Portab
   kind: 'fiber',
   version: '1',
   decode: decodeFiberSource,
-  discover: (input, context) =>
-    fiberSourceImporter.load({
-      root: resolve(context.cwd, input.root),
-      analyzer: resolveGoAnalyzer(
-        input.analyzer ? resolve(context.cwd, input.analyzer) : undefined,
-      ),
-      operations: input.operations,
-    }),
+  discover: (input, context) => {
+    // Resolved before loading so a missing analyzer is reported as such.
+    const analyzer = input.analyzer
+      ? resolveGoAnalyzer(resolve(context.cwd, input.analyzer))
+      : undefined;
+    return loadFiberSource(
+      {
+        root: resolve(context.cwd, input.root),
+        ...(analyzer === undefined ? {} : { analyzer }),
+        operations: input.operations,
+      },
+      context.signal,
+    );
+  },
   fingerprint: (input, context) => goFingerprint(input, context.cwd),
 });

@@ -4,7 +4,7 @@ This standalone Next.js 15.5.9 App Router example renders a fresh ID and an init
 
 ## Install and run
 
-Use Node.js 24 or Node.js 26 or newer (Vitest 5.1.2 does not support Node 25), npm, Bun 1.5.0, Go 1.25, and a platform supported by Next.js 15.5.9 and Playwright's Chromium. The Tinfra packages in this checkout are version `0.0.0`; build and pack them using the distribution smoke tooling. From the repository root, choose new, empty absolute paths for the artifacts and isolated consumer:
+Use Node.js 24 or Node.js 26 or newer (Vitest 5.1.2 does not support Node 25), npm, Bun 1.5.0, Go 1.27 or newer (building the packages compiles the Go analyzer), and a platform supported by Next.js 15.5.9 and Playwright's Chromium. The Tinfra packages in this checkout are version `0.0.0`; build and pack them using the distribution smoke tooling. From the repository root, choose new, empty absolute paths for the artifacts and isolated consumer:
 
 ```sh
 export PACK_DIR=/absolute/path/to/packed-tinfra-artifacts
@@ -13,10 +13,9 @@ mkdir -p "$PACK_DIR" "$EXAMPLE_DIR"
 bun install --frozen-lockfile
 bun run build:clean
 bun tooling/distribution/src/consumer/smoke.ts "$PACK_DIR"
-PLATFORM="$(node -p "process.platform + '-' + process.arch")"
 tar -C examples/next-ssr --exclude=node_modules --exclude=.next --exclude=.tinfra -cf - . | tar -C "$EXAMPLE_DIR" -xf -
 cd "$EXAMPLE_DIR"
-npm install --no-audit --no-fund "$PACK_DIR"/tinfra-*.tgz "$PACK_DIR/discovery-go-$PLATFORM-0.0.0.tgz"
+npm install --no-audit --no-fund "$PACK_DIR"/tinfra-*.tgz
 npx playwright-core install chromium
 npx tinfra generate site
 npx tinfra generate site --check
@@ -25,7 +24,7 @@ node -e "const fs = require('node:fs'); const p = 'tsconfig.json'; const c = JSO
 npx tsc --noEmit
 ```
 
-The smoke command also runs the distribution consumer checks and packs both supported Go analyzer platforms; the install selects only the current platform's analyzer. The analyzer artifacts are currently available for `linux-x64` and `darwin-arm64`; other platforms cannot use these instructions unchanged. Install all non-platform Tinfra tarballs together, not just `tinfra` and `tinfra`: the CLI and their transitive workspace packages must resolve to those local artifacts rather than registry copies. Check `package-lock.json` for local `file:` resolutions for the Tinfra packages and `npm ls` for the installed dependency tree. `@tinfra/kit` is a transitive CLI dependency, not an application or configuration dependency. The Playwright peer and Chromium are explicit prerequisites; the driver does not download the browser. Playwright may require additional operating-system libraries.
+The smoke command also runs the distribution consumer checks. Install all the Tinfra tarballs together: the CLI and their transitive workspace packages must resolve to those local artifacts rather than registry copies. Check `package-lock.json` for local `file:` resolutions for the Tinfra packages and `npm ls` for the installed dependency tree. `@tinfra/kit` is a transitive CLI dependency, not an application or configuration dependency. The Playwright peer and Chromium are explicit prerequisites; the driver does not download the browser. Playwright may require additional operating-system libraries.
 
 `tinfra generate` writes `.tinfra/site/web.ts`, the model registration and its ownership manifest; do not edit them. Generation and `--check` do not start Next.js. The test must run through `tinfra test`, not directly through Vitest, so Tinfra can acquire and release the service and test-scoped client. On its first start Next creates `.next/`, `next-env.d.ts` and a local `tsconfig.json` in the isolated consumer. The command above adds the generated registry for type checking and selects `bundler` module resolution: Next's generated `node` setting resolves to the deprecated `node10` mode, which TypeScript 6 rejects. Regenerate the model before type checking whenever the contract changes.
 

@@ -1,0 +1,4 @@
+ping GET /ping
+want: module root must be a main package
+-- main.go --
+package app

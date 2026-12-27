@@ -61,10 +61,6 @@
         "effect": "4.2.0",
         "tinfra": "workspace:*",
       },
-      "optionalDependencies": {
-        "@tinfra/discovery-go-darwin-arm64": "0.7.0",
-        "@tinfra/discovery-go-linux-x64": "0.7.0",
-      },
       "peerDependencies": {
         "vitest": ">=5.0.0 <6.0.0",
       },
@@ -121,16 +117,12 @@
       },
       "peerDependencies": {
         "@grpc/grpc-js": "1.14.3",
-        "@tinfra/discovery-go-darwin-arm64": "0.7.0",
-        "@tinfra/discovery-go-linux-x64": "0.7.0",
         "@typespec/compiler": ">=1.19.0 <2.0.0",
         "@typespec/openapi3": ">=1.19.0 <2.0.0",
         "vitest": ">=5.0.0 <6.0.0",
       },
       "optionalPeers": [
         "@grpc/grpc-js",
-        "@tinfra/discovery-go-darwin-arm64",
-        "@tinfra/discovery-go-linux-x64",
         "@typespec/compiler",
         "@typespec/openapi3",
         "vitest",

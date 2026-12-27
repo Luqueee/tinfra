@@ -1,0 +1,33 @@
+login POST /api/v1/auth/login
+item GET /api/v1/admin/items/:itemID
+top GET /api/health
+want: "login"
+want: "itemID"
+want: "top"
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+
+func main() {
+	r := gin.New()
+	api := r.Group("/api")
+	api.GET("/health", func(c *gin.Context) { c.JSON(200, "ok") })
+	v1 := api.Group("/v1")
+	{
+		auth := v1.Group("/auth")
+		auth.POST("/login", func(c *gin.Context) {
+			var body struct {
+				User string `json:"user"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			c.JSON(200, gin.H{"token": body.User})
+		})
+		admin := v1.Group("/admin", gin.BasicAuth(gin.Accounts{"a": "b"}))
+		items := admin.Group("/items")
+		items.GET("/:itemID", func(c *gin.Context) { c.JSON(200, gin.H{"id": c.Param("itemID")}) })
+	}
+}

@@ -1,0 +1,22 @@
+ping GET /ping
+want: "pong"
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+
+func main() {
+	r := gin.New()
+	r.GET("/ping", func(c *gin.Context) { c.JSON(200, "pong") })
+}
+-- size.go --
+package main
+
+import "unsafe"
+
+var _ [unsafe.Sizeof(uintptr(0)) - 8]byte
+
+var _ [8 - unsafe.Sizeof(int(0))]byte

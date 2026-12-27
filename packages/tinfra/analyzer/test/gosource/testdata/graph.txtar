@@ -1,0 +1,140 @@
+-- go.mod --
+module example.test/app
+
+go 1.25
+-- main.go --
+package main
+
+import (
+	_ "example.test/app/good"
+	_ "example.test/app/hub"
+)
+
+func main() {}
+-- hub/hub.go --
+// Package hub keeps the errors of the broken packages away from the main package.
+package hub
+
+import (
+	_ "example.test/app/usescycle"
+	_ "example.test/app/cyclea"
+	_ "example.test/app/threea"
+	_ "example.test/app/usesprogram"
+	_ "example.test/app/usesprivate"
+	_ "example.test/app/syntax"
+	_ "example.test/app/typeerror"
+	_ "example.test/app/usesbroken"
+	_ "example.test/app/ignoresbroken"
+	_ "example.test/app/missingimport"
+	_ "example.test/app/mismatch"
+	_ "example.test/app/excluded"
+	_ "example.test/app/empty"
+	_ "example.test/app/clause"
+	_ "example.test/app/newer"
+)
+-- good/good.go --
+package good
+
+import (
+	"net/http"
+	"time"
+	"unsafe"
+)
+
+type List[T any] struct {
+	Items []T `json:"items"`
+}
+
+type Alias = List[time.Time]
+
+var (
+	Value  Alias
+	Client *http.Client
+	Size   = unsafe.Sizeof(int(0))
+)
+
+func First[T any](l List[T]) T { return l.Items[0] }
+
+var Called = First(List[int]{})
+-- usescycle/u.go --
+package usescycle
+
+import _ "example.test/app/cyclea"
+-- cyclea/a.go --
+package cyclea
+
+import _ "example.test/app/cycleb"
+-- cycleb/b.go --
+package cycleb
+
+import _ "example.test/app/cyclea"
+-- threea/a.go --
+package threea
+
+import _ "example.test/app/threeb"
+-- threeb/b.go --
+package threeb
+
+import _ "example.test/app/threec"
+-- threec/c.go --
+package threec
+
+import _ "example.test/app/threea"
+-- program/main.go --
+package main
+
+func main() {}
+-- usesprogram/u.go --
+package usesprogram
+
+import _ "example.test/app/program"
+-- private/internal/secret/s.go --
+package secret
+
+const Key = "k"
+-- usesprivate/u.go --
+package usesprivate
+
+import _ "example.test/app/private/internal/secret"
+-- syntax/s.go --
+package syntax
+
+func broken( {
+-- typeerror/t.go --
+package typeerror
+
+var Name int = "bad"
+
+var Fine = 1
+-- usesbroken/u.go --
+package usesbroken
+
+import "example.test/app/typeerror"
+
+var _ = typeerror.Missing
+-- ignoresbroken/u.go --
+package ignoresbroken
+
+import "example.test/app/typeerror"
+
+var Fine = typeerror.Fine
+-- missingimport/m.go --
+package missingimport
+
+import _ "example.com/absent"
+-- mismatch/a.go --
+package mismatch
+-- mismatch/b.go --
+package other
+-- excluded/a.go --
+//go:build never
+
+package excluded
+-- empty/README --
+no Go files
+-- clause/c.go --
+package func
+-- newer/n.go --
+//go:build go1.99
+
+package newer

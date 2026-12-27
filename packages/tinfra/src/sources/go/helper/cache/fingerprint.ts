@@ -5,6 +5,7 @@ import { sha256 as digest, treeDigest as tree } from '../../../core';
 import { sourcePackageIdentity } from '../../../core/fingerprint';
 import type { GoSourceOptions } from '../model';
 import { resolveGoAnalyzer } from '../resolve-analyzer';
+import { wasmAnalyzerIdentity } from '../wasm/analyzer';
 
 const missing = (error: unknown) =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -30,7 +31,8 @@ async function optionalTree(path: string): Promise<string> {
 
 async function goCandidate(directory: string): Promise<string | undefined> {
   try {
-    const executable = await realpath(resolve(directory || '.', 'go'));
+    const name = process.platform === 'win32' ? 'go.exe' : 'go';
+    const executable = await realpath(resolve(directory || '.', name));
     const root = process.env.GOROOT || dirname(dirname(executable));
     if (dirname(executable) !== join(root, 'bin')) throw new Error('Unsupported Go launcher');
     if (!(await lstat(join(root, 'src'))).isDirectory()) throw new Error('Incomplete Go toolchain');
@@ -96,18 +98,34 @@ async function modulePresence(root: string): Promise<string[]> {
   return present;
 }
 
-async function goInputs(root: string, analyzer: string): Promise<unknown> {
+/** Where `go env -w` writes: under Go's `os.UserConfigDir`. */
+function goEnvFile(): string {
+  if (process.env.GOENV) return process.env.GOENV;
+  const config =
+    process.platform === 'win32'
+      ? (process.env.APPDATA ?? join(homedir(), 'AppData/Roaming'))
+      : process.platform === 'darwin'
+        ? join(homedir(), 'Library/Application Support')
+        : process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
+  return join(config, 'go/env');
+}
+
+const environmentNames = ['PATH', 'HOME', 'XDG_CONFIG_HOME', 'USERPROFILE', 'APPDATA'];
+
+async function goInputs(root: string, analyzer: string | undefined): Promise<unknown> {
   const mod = await readFile(join(root, 'go.mod'), 'utf8');
   if (/^\s*replace(?:\s|\()/m.test(mod)) throw new Error('Module replacements are not cacheable');
   const env = Object.fromEntries(
     Object.entries(process.env)
-      .filter(
-        ([name]) => name.startsWith('GO') || ['PATH', 'HOME', 'XDG_CONFIG_HOME'].includes(name),
-      )
+      // Windows names are case-insensitive: it spells the search path `Path`.
+      .map(([name, value]): [string, string | undefined] => [
+        process.platform === 'win32' ? name.toUpperCase() : name,
+        value,
+      ])
+      .filter(([name]) => name.startsWith('GO') || environmentNames.includes(name))
       .toSorted(([a], [b]) => a.localeCompare(b)),
   );
-  const goenvPath =
-    process.env.GOENV || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'go/env');
+  const goenvPath = goEnvFile();
   const goenv = process.env.GOENV === 'off' ? 'off' : await optionalTree(goenvPath);
   if (
     goenv !== 'off' &&
@@ -119,8 +137,12 @@ async function goInputs(root: string, analyzer: string): Promise<unknown> {
   return {
     env,
     goenv,
-    go: await (toolchain ??= goIdentity()),
-    analyzer: await tree(analyzer),
+    // A failure is not remembered: Go may be installed while a server keeps running.
+    go: await (toolchain ??= goIdentity().catch((error: unknown) => {
+      toolchain = undefined;
+      throw error;
+    })),
+    analyzer: analyzer === undefined ? await wasmAnalyzerIdentity() : await tree(analyzer),
     modules: await modulePresence(root),
   };
 }
@@ -132,7 +154,7 @@ export async function goFingerprint(
   try {
     const root = resolve(cwd, input.root);
     if ((await realpath(root)) !== root) return undefined;
-    const analyzer = resolveGoAnalyzer(input.analyzer ? resolve(cwd, input.analyzer) : undefined);
+    const analyzer = input.analyzer ? resolveGoAnalyzer(resolve(cwd, input.analyzer)) : undefined;
     const adapter = await sourcePackageIdentity();
     return digest(
       JSON.stringify({

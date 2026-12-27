@@ -1,0 +1,22 @@
+{
+  "assets": [
+    {
+      "id": "go-discovery-wasm",
+      "kind": "wasm",
+      "path": "analyzer/build/analyzer.wasm",
+      "optional": true
+    },
+    {
+      "id": "go-discovery-runtime",
+      "kind": "text",
+      "path": "analyzer/build/wasm_exec.js",
+      "optional": true
+    },
+    {
+      "id": "go-discovery-worker",
+      "kind": "text",
+      "path": "analyzer/build/worker.js",
+      "optional": true
+    }
+  ]
+}

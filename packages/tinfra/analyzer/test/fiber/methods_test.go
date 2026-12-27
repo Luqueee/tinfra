@@ -1,7 +1,6 @@
 package fiber_test
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,6 +9,7 @@ import (
 
 	"tinfra.internal/discovery-go/internal/gosource"
 
+	"tinfra.internal/discovery-go/internal/difftest"
 	"tinfra.internal/discovery-go/internal/frameworks/fiber"
 )
 
@@ -59,7 +59,7 @@ func TestMethodsAndParameters(t *testing.T) {
 	}
 	write(main)
 	selections := []gosource.Selection{{ID: "read", Method: "GET", Path: "/users/:id"}, {ID: "put", Method: "PUT", Path: "/users/:id"}, {ID: "patch", Method: "PATCH", Path: "/users/:id"}, {ID: "delete", Method: "DELETE", Path: "/users/:id"}}
-	report, err := fiber.Analyze(context.Background(), root, selections)
+	report, err := difftest.Analyze(t, fiber.Analyze, root, selections)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestMethodsAndParameters(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			write(strings.Replace(main, tc.from, tc.to, 1))
-			_, err := fiber.Analyze(context.Background(), root, []gosource.Selection{{ID: "x", Method: "GET", Path: tc.path}})
+			_, err := difftest.Analyze(t, fiber.Analyze, root, []gosource.Selection{{ID: "x", Method: "GET", Path: tc.path}})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected %q, got %v", tc.want, err)
 			}

@@ -1,0 +1,20 @@
+ping GET /ping
+want: package load: 
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+
+func main() {
+	r := gin.New()
+	r.GET("/ping", func(c *gin.Context) { c.JSON(200, "pong") })
+}
+-- broken.go --
+package main
+
+func broken() {
+	if {
+}

@@ -1,0 +1,4 @@
+ping GET /ping
+want: expected 'IDENT'
+-- main.go --
+package func

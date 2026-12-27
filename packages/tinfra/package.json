@@ -31,7 +31,9 @@
     "tinfra": "./dist/project/launcher/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "analyzer/build/analyzer.json",
+    "analyzer/build/licenses"
   ],
   "type": "module",
   "types": "./dist/index.d.ts",
@@ -88,20 +90,12 @@
   },
   "peerDependencies": {
     "@grpc/grpc-js": "1.14.3",
-    "@tinfra/discovery-go-darwin-arm64": "0.7.0",
-    "@tinfra/discovery-go-linux-x64": "0.7.0",
     "@typespec/compiler": ">=1.19.0 <2.0.0",
     "@typespec/openapi3": ">=1.19.0 <2.0.0",
     "vitest": ">=5.0.0 <6.0.0"
   },
   "peerDependenciesMeta": {
     "@grpc/grpc-js": {
-      "optional": true
-    },
-    "@tinfra/discovery-go-darwin-arm64": {
-      "optional": true
-    },
-    "@tinfra/discovery-go-linux-x64": {
       "optional": true
     },
     "@typespec/compiler": {

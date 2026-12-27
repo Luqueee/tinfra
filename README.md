@@ -199,7 +199,7 @@ bun run verify:fast
 
 Before the first `verify:fast` on a machine, prepare what CI prepares in its own steps; without them the checks fail for reasons unrelated to your change:
 
-- **Go 1.27.4**, as in CI. The Go analyzers and `bun run test:distribution` build with `GOTOOLCHAIN=local`, so an older Go fails with `go.mod requires go >= 1.27.0` instead of downloading a newer one.
+- **Go 1.27.4**, as in CI. `bun run build` compiles the Go analyzer with `GOTOOLCHAIN=local`; with an older Go or none it warns and builds `tinfra` without it, and the Go discovery tests and `bun run test:distribution` then fail.
 - **The React Router example's `node_modules`**: `bun tooling/distribution/src/consumer/prepare-example.ts "$NODE" "$(dirname "$NODE")/../lib/node_modules/npm/bin/npm-cli.js"`, where `NODE` is the absolute path of the real `node` binary. With a version manager, `command -v node` returns its shim; use the manager's own lookup, such as `mise which node`.
 - **The documentation site**: `cd website && bun install --frozen-lockfile && bun run build`. The lint of generated files reads its TypeScript configuration and built types.
 

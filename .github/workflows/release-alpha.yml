@@ -62,7 +62,6 @@ jobs:
             echo "tinfra@$version is already published; bump the version first" >&2
             exit 1
           fi
-          bun tooling/distribution/src/build/release-version.ts pin
           # Bun pack resolves workspace:* against its lockfile.
           bun install --ignore-scripts
           mkdir "$RUNNER_TEMP/alpha"
@@ -78,7 +77,6 @@ jobs:
           for workspace in $(jq -r '.workspaces[]' package.json); do
             jq -er --arg version "$version" 'select(.version == $version) | .name' "$workspace/package.json"
           done > "$RUNNER_TEMP/expected-packages"
-          printf '%s\n' '@tinfra/discovery-go-linux-x64' '@tinfra/discovery-go-darwin-arm64' >> "$RUNNER_TEMP/expected-packages"
           for archive in "$out"/*.tgz; do
             tar -tf "$archive" > "$RUNNER_TEMP/tar-contents"
             grep -Fxq 'package/LICENSE' "$RUNNER_TEMP/tar-contents"

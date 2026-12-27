@@ -6,6 +6,8 @@ import { distributionPackages } from '../workspaces';
 import { buildState } from './build-state';
 import { bundleLibrary } from './library-bundle';
 import { declarationSpecifier } from './declaration-specifier';
+import { collectEmbedded } from './embedded/collect';
+import { buildGoWasm } from './go/wasm';
 
 const root = resolve(import.meta.dir, '../../../..');
 const packages = await distributionPackages(root);
@@ -68,6 +70,9 @@ async function rewriteDeclarations(directory: string): Promise<void> {
 
 for (const [index, item] of packages.entries()) {
   await rewriteDeclarations(resolve(root, item.path, 'dist'));
+  if (item.name === 'tinfra') await buildGoWasm(root, process.argv.includes('--clean'));
+  // Independent of the bundle stamp: an asset-only change rebuilds no JavaScript.
+  await collectEmbedded(resolve(root, item.path));
   if (!state.bundle(index)) continue;
   const entryPoints = item.name === 'tinfra' ? [] : item.entries;
   if (item.name === 'tinfra') await bundleLibrary(root, item);
