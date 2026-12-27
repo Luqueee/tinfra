@@ -12,5 +12,5 @@ The portable contract does not record the media type, so OpenAPI emitted from an
 
 **Tests:** importer unit tests for the accepted, non-JSON and several-types cases; a generated client decoding a `problem+json` failure.
 
-- [ ] 1.1 Accept one `application/*+json` response media type, with tests, README and a changeset.
-- [ ] 1.2 `bun run verify:fast` and applicable checks; report unverified paths.
+- [x] 1.1 Accept one `application/*+json` response media type, with tests, README and a changeset.
+- [x] 1.2 `bun run verify:fast` and applicable checks; report unverified paths.

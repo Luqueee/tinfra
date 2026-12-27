@@ -2,7 +2,7 @@
 
 ### Requirement: Import JSON suffix response media types
 
-Proposed, not implemented. The OpenAPI importer SHALL accept a response whose only media type is `application/json` or an `application/*+json` type, such as `application/problem+json`, and import its schema as a JSON response. It SHALL keep rejecting other media types and responses that declare more than one. Request bodies SHALL remain `application/json` only, because the client sends that type.
+The OpenAPI importer SHALL accept a response whose only media type is `application/json` or an `application/*+json` type, such as `application/problem+json`, and import its schema as a JSON response. It SHALL keep rejecting other media types and responses that declare more than one. Request bodies SHALL remain `application/json` only, because the client sends that type.
 
 #### Scenario: Problem Details response
 
