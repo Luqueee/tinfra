@@ -39,10 +39,15 @@ export function vitestRequire(cwd: string): NodeJS.Require {
   }
 }
 
+function isVitestNode(module: unknown): module is typeof VitestNode {
+  return typeof module === 'object' && module !== null && 'createVitest' in module;
+}
+
 async function planVitest(cwd: string, filters: readonly string[]) {
   // Vitest is an optional peer, needed only when this runner is selected.
-  const { createVitest }: typeof VitestNode = vitestRequire(cwd)('vitest/node');
-  const runner = await createVitest('test', {
+  const vitestNode: unknown = vitestRequire(cwd)('vitest/node');
+  if (!isVitestNode(vitestNode)) throw new Error('The installed Vitest has no createVitest');
+  const runner = await vitestNode.createVitest('test', {
     root: cwd,
     run: true,
     config: await vitestConfig(cwd),
