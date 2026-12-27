@@ -27,10 +27,10 @@ const awaited = (fn: () => unknown) => async (): Promise<void> => {
  * // users.test.ts
  * import { expect } from 'bun:test';
  * import { bunTest } from 'tinfra/bun-test';
- * import t from '../../bun-test/tinfra.config';
+ * import t from './tinfra.config';
  *
  * const test = t.test(bunTest);
- * test('creates a user', { needs: ['api'], timeout: 10_000 }, async ({ api }) => {
+ * test('creates a user', async ({ api }) => {
  *   expect((await fetch(`${api.url}/users`, { method: 'POST' })).status).toBe(201);
  * });
  * ```

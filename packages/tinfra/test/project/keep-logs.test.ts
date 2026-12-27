@@ -44,6 +44,7 @@ describe('tinfra test logs', () => {
       cwd,
       runner: 'node:test',
       files: ['pass.test.mjs'],
+      only: ['api'],
       logs: { dir: 'kept-pass' },
     });
     const [run] = await runs('kept-pass');
@@ -58,6 +59,7 @@ describe('tinfra test logs', () => {
         cwd,
         runner: 'node:test',
         files: ['fail.test.mjs'],
+        only: ['api'],
         logs: { dir: 'kept-fail' },
       }),
     ).rejects.toThrow();
@@ -68,7 +70,7 @@ describe('tinfra test logs', () => {
   });
 
   it('keeps nothing without the option', async () => {
-    await testProjects({ cwd, runner: 'node:test', files: ['pass.test.mjs'] });
+    await testProjects({ cwd, runner: 'node:test', files: ['pass.test.mjs'], only: ['api'] });
     expect(existsSync(join(cwd, 'kept-none'))).toBe(false);
     expect((await readdir(cwd)).filter((name) => name.startsWith('kept-none'))).toEqual([]);
   });

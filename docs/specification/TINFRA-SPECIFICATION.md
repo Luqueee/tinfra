@@ -205,26 +205,23 @@ tinfra test
 ```
 
 ```ts
-// test.ts: bind Vitest to the project once
-import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
-export const test = t.test(vitest);
-
 // users.test.ts
 import { expect } from 'vitest';
-import { test } from './test';
+import { vitest } from 'tinfra/vitest';
+import t from './tinfra.config';
 
-test('creates a user', { needs: ['api', 'db'] }, async ({ api, db }) => {
-  const user = await api.createUser({ name: 'John' });
-  expect(user.name).toBe('John');
-  const stored = await db.query.users.findById(user.id);
-  expect(stored?.name).toBe('John');
+const test = t.test(vitest);
+
+test('creates a user', async ({ api, db }) => {
+  const user = await api.client.createUser({ body: { name: 'John' } });
+  expect(user.status).toBe(201);
+  expect(await db.client.count('users', { name: 'John' })).toBe(1);
 });
 ```
 
-`tinfra test` acquires the resources of the project once, in its main process, and hands their outputs to the Vitest workers; each file attaches, opens its `suite` scope, and every test opens its own `test` scope with exactly the bindings in `needs`. Running the files with plain Vitest fails with a message that says so.
+`tinfra test` infers bindings from inline test callbacks by default. It acquires the selected resources and their dependencies once in the main process and hands their outputs to workers. Each file opens a suite scope and each test opens a test scope. Explicit selection is supported. Set `.testing({ inferNeeds: false })` to disable analysis and host every resource unless overridden with `--only`. Running managed files directly with Vitest is not supported.
 
-`t.test(runner)` takes a `Runner`, the port of a test runner: `test` (with `skip` and `only`), `afterAll` and `outputs`. `vitest` from `tinfra/vitest` is a value that implements it with Vitest's own functions, and the runner's options (`timeout`, `retry`...) are typed per runner and travel next to `needs`. `node:test` is the second implementation (`nodeTest` from `tinfra/node-test`, run with `tinfra test --runner=node:test`) and needed no change in the core. `bun:test` is the third (`bunTest` from `tinfra/bun-test`, run with `tinfra test --runner=bun:test`); like `node:test` it reads the outputs from `TINFRA_OUTPUTS`, and it maps Bun's argument order. `node:test` showed that a runner may run its `before` hook before the file declares its tests, so scopes are opened by the first test that runs, not in a hook.
+`t.test(runner)` takes a `Runner`, the port of a test runner: `test` (with `skip` and `only`), `afterAll` and `outputs`. `vitest` from `tinfra/vitest` is a value that implements it with Vitest's own functions, and the runner's options (`timeout`, `retry`...) are typed per runner and travel with explicit selection. `node:test` is the second implementation (`nodeTest` from `tinfra/node-test`, run with `tinfra test --runner=node:test`) and needed no change in the core. `bun:test` is the third (`bunTest` from `tinfra/bun-test`, run with `tinfra test --runner=bun:test`); like `node:test` it reads the outputs from `TINFRA_OUTPUTS`, and it maps Bun's argument order. `node:test` showed that a runner may run its `before` hook before the file declares its tests, so scopes are opened by the first test that runs, not in a hook.
 
 This illustrates a generated client and bound test fixture facade. `findById` requires a supported generated query model or explicit query definition. Tinfra MUST NOT claim arbitrary ORM-like behavior from migrations alone. The fixture selection must be checked statically where possible and validated at runtime. A manual project can obtain the same fixture types directly from declarations, with no generated folder. Tests may use arbitrary TypeScript logic; unknown dependencies are handled conservatively.
 
@@ -303,7 +300,7 @@ test('creates a user', async () => {
 }); // released in reverse order
 ```
 
-`tinfra/vitest` is the first integration (`test('…', { needs: ['api', 'db'] }, async ({ api, db }) => …)`); `node:test` is the second and the acceptance criterion: the same test must run on both without a change in the core. A value bound with `bind` lives in the test process; a worker re-imports the configuration and rebuilds its `suite` and `test` handles, and receives only serializable outputs of the `session` scope. To influence a running service, pass configuration through `env` or declare a fake service as a resource: objects inside a service process cannot be substituted.
+`tinfra/vitest` is the first integration (`test('…', async ({ api, db }) => …)`); `node:test` is the second and the acceptance criterion: the same test must run on both without a change in the core. A value bound with `bind` lives in the test process; a worker re-imports the configuration and rebuilds its `suite` and `test` handles, and receives only serializable outputs of the `session` scope. To influence a running service, pass configuration through `env` or declare a fake service as a resource: objects inside a service process cannot be substituted.
 
 ### 4.9 Developer experience (illustrative, not implemented)
 

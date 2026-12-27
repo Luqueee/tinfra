@@ -54,9 +54,11 @@ export interface Sweep {
  *
  * @example
  * ```ts
- * import { sweep } from 'tinfra/vitest';
+ * import { sweep, vitest } from 'tinfra/vitest';
+ * import t from './tinfra.config';
  *
- * test('checks the stack', { needs: ['api'] }, async ({ api }) => {
+ * const test = t.test(vitest);
+ * test('checks the stack', async ({ api }) => {
  *   const s = sweep();
  *   await s.run('health', async () => {
  *     if (!(await fetch(`${api.url}/health`)).ok) throw new Error('unhealthy');
@@ -79,15 +81,13 @@ export declare function sweep(options?: SweepOptions): Sweep;
  * so it also pays for building the `session` and `suite` values; give it a longer `timeout` if those are slow.
  * @example
  * ```ts
- * // test.ts
- * import { vitest } from 'tinfra/vitest';
- * import t from '../../vitest/tinfra.config';
- * export const test = t.test(vitest);
- *
  * // users.test.ts
- * import { test } from '../../vitest/test';
- * test('creates a user', { needs: ['api'], timeout: 10_000 }, async ({ api }) => {
- *   await fetch(`${api.url}/users`, { method: 'POST' });
+ * import { expect } from 'vitest';
+ * import { vitest } from 'tinfra/vitest';
+ * import t from './tinfra.config';
+ * const test = t.test(vitest);
+ * test('creates a user', async ({ api }) => {
+ *   expect((await fetch(`${api.url}/users`, { method: 'POST' })).status).toBe(201);
  * });
  * ```
  */

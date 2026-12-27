@@ -50,9 +50,11 @@ const message = (error: unknown): string =>
  *
  * @example
  * ```ts
- * import { sweep } from 'tinfra/vitest';
+ * import { sweep, vitest } from 'tinfra/vitest';
+ * import t from './tinfra.config';
  *
- * test('checks the stack', { needs: ['api'] }, async ({ api }) => {
+ * const test = t.test(vitest);
+ * test('checks the stack', async ({ api }) => {
  *   const s = sweep();
  *   await s.run('health', async () => {
  *     if (!(await fetch(`${api.url}/health`)).ok) throw new Error('unhealthy');

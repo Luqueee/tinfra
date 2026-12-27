@@ -121,7 +121,8 @@ it('propagates cancellation while acquiring resources', async () => {
       },
     },
   });
-  const result = runTinfra(project, {
+  // No test files here: inference would plan every test of this repository.
+  const result = runTinfra(project.testing({ inferNeeds: false }), {
     cwd: process.cwd(),
     runner: 'vitest',
     files: [],

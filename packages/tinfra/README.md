@@ -1,6 +1,42 @@
-# tinfra
+# Tinfra
 
-Install `tinfra` as a development dependency. Use these import paths from the same package:
+Tinfra is a TypeScript integration testing toolkit for real services, isolated databases and HTTP failures. Use Vitest, `node:test` or `bun:test` to run your tests. Tinfra manages the resources they request. The API is experimental.
+
+[Documentation](https://luqueee.dev/docs/tinfra/) · [Examples and requirements](https://github.com/Luqueee/tinfra/tree/main/examples) · [CLI](https://luqueee.dev/docs/tinfra/reference/cli/) · [Coding agents](https://luqueee.dev/docs/tinfra/ai-agents/) · [Markdown index](https://luqueee.dev/docs/tinfra/llms.txt)
+
+## Run a first test
+
+With Node.js 24, npm and registry access, run this in a directory without a `tinfra-demo` entry:
+
+```sh
+npx tinfra create demo
+cd tinfra-demo
+npm test
+```
+
+The command creates a local HTTP service and runs a test. `npm test` runs it again. No Docker is needed for this demo. Try this test in place of `greeting.test.ts` in that project:
+
+```ts
+import assert from 'node:assert/strict';
+import { nodeTest } from 'tinfra/node-test';
+import t from './tinfra.config.ts';
+
+const test = t.test(nodeTest);
+
+test('greets over HTTP', async ({ service }) => {
+  const response = await fetch(service.url);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'Hello, Tinfra!');
+});
+```
+
+For an existing project, run `npm install --save-dev tinfra` and `npx tinfra add .` to preview a configuration. See the [first test guide](https://luqueee.dev/docs/tinfra/first-test/) for the service and configuration files. [Isolated PostgreSQL](https://luqueee.dev/docs/tinfra/examples/isolated-postgres/) requires Docker; the [HTTP fault guide](https://luqueee.dev/docs/tinfra/guides/network-failures/) covers the preview proxy separately.
+
+For Vitest, install `vitest@5` and `@tinfra/cli` locally alongside `tinfra`, keeping both Tinfra packages at the same version. Otherwise the [cached CLI can fail to resolve Vitest](https://luqueee.dev/docs/tinfra/guides/troubleshooting/#cannot-find-package-vitest).
+
+## Public imports
+
+Use these import paths from the same package:
 
 | Import                                                 | Use                                                                            |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
@@ -141,7 +177,7 @@ example                  ✗
 - A service can be a function, `(request) => Response.json({ paid: true })`. Addresses must be on this machine; to break calls to another one, write `(request) => fetch(…)` yourself. For an application that already has its addresses, fix `ports: { bank: 4101 }`; for one in a container, listen with `host: '0.0.0.0'`, which opens the services to your network while the test runs.
 - It breaks one HTTP/1.1 call at a time, with complete bodies: no streaming, WebSocket, gRPC or database connections. Passing does not prove that there are no defects.
 
-To omit `needs`, opt in with `t.testing({ inferNeeds: true })` in `tinfra.config.ts`. Declare `const test = t.test(vitest)` (or use `nodeTest` or `bunTest`) in the test file and destructure the bindings in the inline callback: `test('creates an order', async ({ checkout, sql }) => { … })`. Tinfra hosts the inferred dependencies unless `--only` overrides the selection. Use explicit `needs` for callbacks that cannot be analyzed statically.
+`tinfra test` infers bindings by default. Declare `const test = t.test(vitest)` (or use `nodeTest` or `bunTest`) in the test file and destructure the bindings in the inline callback: `test('creates an order', async ({ checkout, sql }) => { … })`. Tinfra hosts those bindings and their dependencies unless `--only` overrides the selection. For dynamic registrations or projects that rely on starting every resource, set `.testing({ inferNeeds: false })` in `tinfra.config.ts` and use explicit selection.
 
 Outside `tinfra test`, use `test('creates an order', async ({ use }) => { … })`. `await use('checkout')` returns the typed binding; `await use(['checkout', 'sql'])` returns an ordered, typed tuple. Requests in one test share acquired dependencies and Tinfra closes them when the test ends.
 

@@ -5,7 +5,7 @@ import t from './tinfra.config';
 const test = t.test(vitest);
 const renderId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-test('renders fresh server values and initial semantics', { needs: ['site'] }, async ({ site }) => {
+test('renders fresh server values and initial semantics', async ({ site }) => {
   const first = await fetch(site.url);
   expect(first.ok).toBe(true);
   const html = await first.text();
@@ -27,7 +27,7 @@ test('renders fresh server values and initial semantics', { needs: ['site'] }, a
   expect(await home.text('greeting')).toBe('Hello, stranger!');
 });
 
-test('hydrates greetings and isolates open pages', { needs: ['site'] }, async ({ site }) => {
+test('hydrates greetings and isolates open pages', async ({ site }) => {
   const home = await site.client.open('home');
   const other = await site.client.open('home');
   await home.fill('name', '  Ada  ');
@@ -39,7 +39,7 @@ test('hydrates greetings and isolates open pages', { needs: ['site'] }, async ({
   expect(await home.text('greeting')).toBe('Hello, stranger!');
 });
 
-test('starts each test with a fresh greeting', { needs: ['site'] }, async ({ site }) => {
+test('starts each test with a fresh greeting', async ({ site }) => {
   const home = await site.client.open('home');
   expect(await home.text('greeting')).toBe('Hello, stranger!');
 });
