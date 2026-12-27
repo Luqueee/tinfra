@@ -48,6 +48,8 @@ Generation writes `.tinfra/api/contract.ts` and the requested OpenAPI document. 
 
 `tinfra` imports OpenAPI and compiled protobuf descriptor sets into portable contracts. Roots bound the files the import may read; provide directories appropriate to your project. RPC `methods` optionally selects method names.
 
+An OpenAPI source file may also be a TypeSpec `.tsp` file. It is compiled with the `@typespec/compiler` and `@typespec/openapi3` installed in your project, which runs the libraries it imports; see the [package guide](https://github.com/Luqueee/tinfra/tree/main/packages/tinfra#readme) for its limits.
+
 ```ts
 import { importDescriptorSet, importOpenApi } from 'tinfra';
 

@@ -47,20 +47,21 @@ async function dereference(
   return located;
 }
 
-function requireParameterSchema(schemas: Schemas, id: string, location: string): void {
+/** Rejects unsupported parameter schemas and reports whether the resolved one is an array. */
+function requireParameterSchema(schemas: Schemas, id: string, location: string): boolean {
   const seen = new Set<string>();
-  function check(current: string, arrayAllowed: boolean): void {
+  function check(current: string, arrayAllowed: boolean): boolean {
     if (seen.has(current)) throw new Error(`${id}: cyclic parameter schema`);
     seen.add(current);
     const object = record(schemas.get(current)?.schema, current);
     if (typeof object.$ref === 'string') return check(object.$ref, arrayAllowed);
-    if (scalar(object)) return;
-    if (arrayAllowed && supportedArrayItems(object, current, check)) return;
+    if (scalar(object)) return false;
+    if (arrayAllowed && supportedArrayItems(object, current, check)) return true;
     throw new Error(
       `${id}: ${location} parameter must use a supported scalar${arrayAllowed ? ' or scalar array' : ''} schema`,
     );
   }
-  check(id, location === 'query');
+  return check(id, location === 'query');
 }
 
 function supportedArrayItems(
@@ -104,7 +105,11 @@ export async function parameter(
     throw new Error(`${pointer}: invalid or unsupported parameter`);
   validateSerialization(location, style, explode, pointer);
   const schemaId = await schemas.add(item.document, `${item.pointer}/schema`, schema);
-  requireParameterSchema(schemas, schemaId, location);
+  // The client only writes arrays as repeated keys, so `?id=1,2` would be sent wrong.
+  if (requireParameterSchema(schemas, schemaId, location) && explode === false)
+    throw new Error(
+      `${pointer}: array query parameters must be form/explode; explode false is supported only for scalars`,
+    );
   return {
     name,
     in: location,
@@ -131,7 +136,8 @@ function validParameter(
 function parameterSerialization(location: string, style: unknown, explode: unknown) {
   return {
     ...(location === 'query' && style !== undefined ? { style: 'form' as const } : {}),
-    ...(location === 'query' && explode !== undefined ? { explode: true as const } : {}),
+    // A scalar's `explode: false` has the same wire form, so it is left out.
+    ...(location === 'query' && explode === true ? { explode: true as const } : {}),
   };
 }
 
@@ -142,7 +148,10 @@ function validateSerialization(
   pointer: string,
 ): void {
   if (location === 'query') {
-    if ((style !== undefined && style !== 'form') || (explode !== undefined && explode !== true))
+    if (
+      (style !== undefined && style !== 'form') ||
+      (explode !== undefined && typeof explode !== 'boolean')
+    )
       throw new Error(`${pointer}: only form/explode query parameters are supported`);
   } else if (
     (style !== undefined && style !== 'simple') ||

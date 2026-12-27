@@ -53,7 +53,9 @@ install Docker, browser binaries or operating-system libraries during package in
 contracts support GET, POST, PUT, PATCH and DELETE, including structured inputs
 for paths, queries, headers and bodies and status-specific responses. Portable HTTP
 operations reference schema IDs and preserve parameter locations and requiredness;
-query arrays use form style with explode true.
+query arrays use form style with explode true. The OpenAPI importer also accepts
+`explode: false` on a scalar query parameter, which sends the same request, and
+rejects it on an array.
 
 `decodeWebContract` validates portable version 1 web contracts at an external-data
 boundary. Pages and elements carry stable IDs and provenance; elements have a
@@ -118,6 +120,15 @@ joins the documents into one contract that `tinfra generate` writes and `generat
 what it cannot represent; list `ignore: ['security', 'headers', 'extensions']` to drop those parts on purpose (send the
 credentials with `credentials` on `bind`), and `limits` to raise the 20 operations / 128 schemas slice per document.
 `mergeContracts` joins portable contracts programmatically.
+
+A file ending in `.tsp` is compiled with [TypeSpec](https://typespec.io) and imported as the OpenAPI 3.1 it describes,
+without writing it; `importOpenApi` accepts one too. Install `@typespec/compiler`, `@typespec/openapi3` and the
+libraries your files import in your project: Tinfra does not download them. Compiling runs the decorators and libraries
+those files import, so trust them as you trust `tinfra.config.ts`; `roots` does not limit what the compiler reads.
+The file must describe one service without versions, `tspconfig.yaml` is not read, and these sources are compiled on
+every run instead of cached. Cancelling generation kills the compiler, and so does taking more than 60 seconds. The importer's limits still apply: declare `@query(#{ explode: true })` on query arrays
+and give every response a numeric status. A constraint such as `@maxLength` on a nullable (`T | null`) property is
+rejected by the importer's strict schema check.
 
 A response may declare one JSON media type, `application/json` or `application/*+json` such as
 `application/problem+json`. Request bodies are `application/json`.

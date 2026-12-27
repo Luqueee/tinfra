@@ -1593,6 +1593,8 @@
     "mongodb",
     "consola",
     "nestlet",
-    "microsandbox"
+    "microsandbox",
+    "@typespec/compiler",
+    "@typespec/openapi3"
   ]
 }
