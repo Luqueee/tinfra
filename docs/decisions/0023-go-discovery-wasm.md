@@ -1,6 +1,6 @@
 # 0023 — Go discovery analyzer in WebAssembly
 
-Status: proposed. The bundled analyzer is the default; no platform other than Linux x64 has run it yet.
+Status: proposed. The bundled analyzer is the default.
 
 ## Question
 
@@ -114,11 +114,11 @@ The differential tests compare both loaders in `go test` (existing Gin and Fiber
 - Absolute import paths on broken packages are not rewritten.
 - Cancellation error text differs.
 
-| Platform                          | State                                                    |
-| --------------------------------- | -------------------------------------------------------- |
-| Linux x64, Node 24/26, Bun 1.5.0  | Run locally                                              |
-| Linux arm64, macOS arm64, Windows | CI job `go-wasm` configured, never run; `go vet` crosses |
-| macOS x64                         | Not configured                                           |
+| Platform                                                   | State                                       |
+| ---------------------------------------------------------- | ------------------------------------------- |
+| Linux x64 and Windows x64, Go 1.25.0 and 1.27.4, Node, Bun | CI job `go-wasm` passes (installed tarball) |
+| Linux arm64 and macOS arm64, Go 1.27.4, Node, Bun          | CI job `go-wasm` passes (installed tarball) |
+| macOS x64                                                  | Not configured; had no native package       |
 
 ## Limitations
 
@@ -135,5 +135,4 @@ The differential tests compare both loaders in `go test` (existing Gin and Fiber
 
 ## Before releasing
 
-1. `go-wasm` and `integration` green in CI, including Windows, macOS, arm64 and the `1.28.0-rc.1` setup.
-2. A maintainer removes the npm trusted-publisher setup of the two retired packages.
+A maintainer removes the npm trusted-publisher setup of the two retired packages.

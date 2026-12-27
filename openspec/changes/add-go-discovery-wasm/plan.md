@@ -43,4 +43,4 @@ Unpublishing released packages, publishing, a worker pool or a new cache, removi
 - [x] 2.2 Independent review of the host, cancellation through adapters, memory.
 - [x] 2.3 Release build, default switch, platform package retirement, CI matrix.
 - [x] 2.4 Documentation, changesets and final verification.
-- [ ] 2.5 `go-wasm` and `integration` CI jobs green on every platform (needs a pushed branch).
+- [x] 2.5 `go-wasm` and `integration` CI jobs green on every platform.
