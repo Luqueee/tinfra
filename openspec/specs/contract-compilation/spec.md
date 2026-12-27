@@ -389,3 +389,48 @@ A generated service contract SHALL declare each schema once, in a shared interfa
 
 - **WHEN** a schema has a description
 - **THEN** the generated types keep it and the manifest does not, while a property named `description` stays in the manifest
+
+### Requirement: Import scalar query parameters with explode false
+
+The OpenAPI importer SHALL accept `explode: false` on a query parameter whose resolved schema is a scalar, and omit `explode` from the portable parameter because the wire form is the same. It SHALL reject `explode: false` on an array query parameter, because the client does not write comma-separated query lists, and SHALL keep rejecting a non-boolean `explode` or a `style` other than `form`.
+
+#### Scenario: Scalar with explode false
+
+- **WHEN** a query parameter with `explode: false` has a string, integer, number or boolean schema, directly or through `$ref`
+- **THEN** generation succeeds and the client sends the value as `name=value`
+
+#### Scenario: Array with explode false
+
+- **WHEN** a query parameter with `explode: false` has an array schema, directly or through `$ref`
+- **THEN** generation fails saying that `explode: false` is supported only for scalars
+
+### Requirement: Compile TypeSpec documents of an OpenAPI source
+
+The OpenAPI importer SHALL compile a `.tsp` file with the `@typespec/compiler` and `@typespec/openapi3` that the file resolves, without downloading them, and import the resulting OpenAPI 3.1 document without writing it. The file MUST describe one service without versions. A source with a `.tsp` file SHALL NOT use the discovery cache.
+
+Compiling runs the libraries the project imports, which are trusted like its configuration.
+
+#### Scenario: Generate from TypeSpec
+
+- **WHEN** `source.files` names a `.tsp` file and the project has the compiler installed
+- **THEN** `tinfra generate` writes the contract of the compiled document, resolving its relative `$ref` next to the `.tsp` file
+
+#### Scenario: File that does not compile
+
+- **WHEN** compiling reports an error
+- **THEN** generation fails with the compiler diagnostics
+
+#### Scenario: Compiler not installed
+
+- **WHEN** the file cannot resolve `@typespec/compiler` or `@typespec/openapi3`
+- **THEN** generation fails naming the missing package
+
+#### Scenario: A compiled input changes
+
+- **WHEN** an imported `.tsp` file or the installed compiler changes after generation
+- **THEN** the next check compiles again and reports the stale contract
+
+#### Scenario: Cancelled or endless compilation
+
+- **WHEN** generation is aborted, or compiling takes more than 60 seconds
+- **THEN** the compiler process is killed and generation fails with the abort reason or a time limit message

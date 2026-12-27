@@ -52,7 +52,7 @@ flowchart TD
 
 - Gin and Fiber discovery runs the bundled analyzer. A source that sets `analyzer` runs that executable. There is no fallback from one to the other.
 - The host runs two fixed Go commands, then one worker thread and Go runtime per analysis. At most `min(8, cores)` analyses run at once; the compiled module is reused.
-- The adapter's `AbortSignal` stops the Go commands and terminates the worker. One 30-second timeout covers an analysis, not the wait for a slot.
+- The adapter's `AbortSignal` stops the Go commands and terminates the worker. The host Go commands have 5 minutes, because `go list -export` compiles every dependency and a cold build cache takes longer than any analysis; the analysis in the worker has 30 seconds. Neither covers the wait for a slot. A native `analyzer` executable runs both steps in one process and has 5 minutes 30 seconds.
 - The platform packages, their packaging and their release steps are removed. Published versions stay on npm. The native source stays as the reference of the differential tests.
 
 ## Toolchain compatibility
