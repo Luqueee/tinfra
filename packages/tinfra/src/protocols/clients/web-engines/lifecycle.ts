@@ -39,6 +39,23 @@ export function own<A>(
 
 export const closing = (close: () => Promise<void>) => attempt(close);
 
+function isCollector(value: unknown): value is { gc(synchronously: boolean): void } {
+  return (
+    typeof value === 'object' && value !== null && 'gc' in value && typeof value.gc === 'function'
+  );
+}
+
+/**
+ * Playwright talks to its browser over two extra pipes of the child process. Bun before 1.5.0 can
+ * close the pipes of a new child when it later collects an earlier one, and then the launch, a new
+ * page or `close()` never settles. Collecting right before the spawn leaves no earlier pipe to do
+ * it. Does nothing outside Bun.
+ */
+export function releaseStalePipes(): void {
+  const runtime: unknown = Reflect.get(globalThis, 'Bun');
+  if (isCollector(runtime)) runtime.gc(true);
+}
+
 /** The raw events of a browser context, consumed in order by the observation log. */
 export class Events implements AsyncIterable<RawWebEvent> {
   private readonly queue: RawWebEvent[] = [];
