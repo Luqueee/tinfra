@@ -2,7 +2,7 @@
   "name": "tinfra",
   "version": "0.6.1",
   "description": "Experimental integration-testing toolkit for TypeScript: test real services, contracts and infrastructure.",
-  "homepage": "https://tinfra.luqueee.dev",
+  "homepage": "https://luqueee.dev",
   "bugs": {
     "url": "https://github.com/Luqueee/tinfra/issues"
   },
