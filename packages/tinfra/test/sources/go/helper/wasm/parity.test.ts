@@ -56,8 +56,15 @@ beforeAll(async () => {
   });
   packaged.directory = url;
   // A cold build cache takes longer to compile Gin and Fiber than an analysis is allowed to run.
-  for (const app of ['gin-app', 'fiber-app'])
-    await execute('go', ['list', '-export', '-deps', './...'], { cwd: join(projects, app), env });
+  // Run the analyzer itself, without that limit: its `go list` settings decide the cache keys.
+  for (const framework of ['gin', 'fiber'])
+    await execute(native, [
+      framework,
+      join(projects, `${framework}-app`),
+      'get',
+      'GET',
+      '/users/:id',
+    ]);
 }, 300_000);
 
 afterAll(async () => {
