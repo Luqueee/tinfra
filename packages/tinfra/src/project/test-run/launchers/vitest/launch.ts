@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type * as VitestNode from 'vitest/node';
 import { withCleanup } from '../../cleanup';
 import { readPlan } from '../../plan';
 import type { LaunchOptions, Launcher } from '../model';
@@ -20,9 +23,25 @@ async function vitestConfig(cwd: string): Promise<string | false> {
   return false;
 }
 
+/**
+ * The project's own Vitest, which its test files import too. The CLI may run from a package manager's
+ * cache, where Vitest is not installed; a project without one uses the Vitest beside this package.
+ */
+export function vitestRequire(cwd: string): NodeJS.Require {
+  const project = createRequire(join(cwd, 'package.json'));
+  try {
+    project.resolve('vitest/node');
+    return project;
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'MODULE_NOT_FOUND'))
+      throw error;
+    return createRequire(import.meta.url);
+  }
+}
+
 async function planVitest(cwd: string, filters: readonly string[]) {
   // Vitest is an optional peer, needed only when this runner is selected.
-  const { createVitest } = await import('vitest/node');
+  const { createVitest }: typeof VitestNode = vitestRequire(cwd)('vitest/node');
   const runner = await createVitest('test', {
     root: cwd,
     run: true,
@@ -47,7 +66,7 @@ async function runVitest(
 ): Promise<void> {
   const { outputs, outputRoot, signal, changes } = options;
   signal.throwIfAborted();
-  const vitest = import.meta.resolve('vitest/node');
+  const vitest = pathToFileURL(vitestRequire(cwd).resolve('vitest/node')).href;
   const child = spawn(process.execPath, ['--input-type=module', '-e', vitestWorker], {
     cwd,
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],

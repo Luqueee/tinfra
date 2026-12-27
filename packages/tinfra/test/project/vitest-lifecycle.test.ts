@@ -1,9 +1,12 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { tinfra } from '../../src/runtime/environment';
 import { runTinfra } from '../../src/project/test-run/command';
+import { vitestRequire } from '../../src/project/test-run/launchers/vitest/launch';
 
 async function waitForFile(file: string) {
   const deadline = Date.now() + 10_000;
@@ -376,3 +379,20 @@ import { test } from './test.mjs';
     await rm(cwd, { recursive: true, force: true });
   }
 }, 60_000);
+
+it("uses the project's Vitest, and the one beside Tinfra when the project has none", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'tinfra-vitest-require-'));
+  try {
+    const own = createRequire(import.meta.url).resolve('vitest/node');
+    expect(vitestRequire(cwd).resolve('vitest/node')).toBe(own);
+    const vitest = join(cwd, 'node_modules', 'vitest');
+    await mkdir(vitest, { recursive: true });
+    const manifest = { name: 'vitest', exports: { './node': { default: './node.js' } } };
+    await writeFile(join(vitest, 'package.json'), JSON.stringify(manifest));
+    await writeFile(join(vitest, 'node.js'), '');
+    const found = await realpath(vitestRequire(cwd).resolve('vitest/node'));
+    expect(found).toBe(await realpath(join(vitest, 'node.js')));
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
