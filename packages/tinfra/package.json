@@ -1,6 +1,6 @@
 {
   "name": "tinfra",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "TypeScript integration testing toolkit for real services, isolated databases and HTTP failures. Works with Vitest, node:test and bun:test.",
   "keywords": [
     "api-testing",
@@ -88,8 +88,8 @@
   },
   "peerDependencies": {
     "@grpc/grpc-js": "1.14.3",
-    "@tinfra/discovery-go-darwin-arm64": "0.6.1",
-    "@tinfra/discovery-go-linux-x64": "0.6.1",
+    "@tinfra/discovery-go-darwin-arm64": "0.7.0",
+    "@tinfra/discovery-go-linux-x64": "0.7.0",
     "@typespec/compiler": ">=1.19.0 <2.0.0",
     "@typespec/openapi3": ">=1.19.0 <2.0.0",
     "vitest": ">=5.0.0 <6.0.0"

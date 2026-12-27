@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0
+
+### Minor Changes
+
+- `tinfra test` now starts only the bindings destructured by inline test callbacks and their dependencies. Declare `const test = t.test(runner)` in the test file. If you register tests through shared wrappers or rely on starting every resource, set `.testing({ inferNeeds: false })` to keep the previous behavior.
+
+### Patch Changes
+
+- On Bun before 1.5.0, a Playwright browser launched after another one could hang on launch, on a new page or on `close()` until the test timed out. The driver now collects earlier pipes before it starts the browser. Upgrading Bun to 1.5.0 or later removes the underlying fault.
+- `tinfra generate` now accepts `explode: false` on a scalar OpenAPI query parameter, which sends the same request as `explode: true`. It failed with `only form/explode query parameters are supported`. Arrays with `explode: false` are still rejected.
+- `source.openapi.files` and `importOpenApi` accept TypeSpec `.tsp` files. They are compiled with the `@typespec/compiler` and `@typespec/openapi3` installed in your project (optional peer dependencies) and imported as OpenAPI 3.1. Compiling runs the libraries your files import.
+- `tinfra test` now loads the Vitest installed in the project. In a project without `@tinfra/cli`, it failed with `Cannot find package 'vitest'`.
+
 ## 0.6.1
 
 ### Patch Changes
