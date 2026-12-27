@@ -100,6 +100,16 @@ jobs:
             npm publish "$archive" --access public --tag "$DIST_TAG" --provenance --ignore-scripts
           done < "$RUNNER_TEMP/publish-order"
 
+  context7:
+    name: refresh Context7
+    needs: publish
+    if: inputs.dist_tag == 'latest'
+    permissions:
+      actions: read
+    uses: ./.github/workflows/context7-refresh.yml
+    secrets:
+      CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
+
   record:
     name: record the release
     needs: publish
