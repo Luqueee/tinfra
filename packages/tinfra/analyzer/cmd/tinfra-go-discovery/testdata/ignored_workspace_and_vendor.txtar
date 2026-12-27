@@ -1,0 +1,21 @@
+ping GET /ping
+want: "pong"
+-- main.go --
+package main
+
+import "github.com/gin-gonic/gin"
+
+func main() {
+	r := gin.New()
+	r.GET("/ping", func(c *gin.Context) { c.JSON(200, gin.H{"message": "pong"}) })
+}
+-- go.work --
+go 1.25
+
+use ./missing
+-- vendor/modules.txt --
+# example.test/other v1.0.0
+-- vendor/github.com/gin-gonic/gin/broken.go --
+package gin
+
+not go

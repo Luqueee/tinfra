@@ -1,12 +1,12 @@
 package fiber_test
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"tinfra.internal/discovery-go/internal/difftest"
 	"tinfra.internal/discovery-go/internal/frameworks/fiber"
 	"tinfra.internal/discovery-go/internal/gosource"
 )
@@ -60,7 +60,7 @@ func analyzeHelpers(t *testing.T, method, handler string) (gosource.Report, erro
 			t.Fatal(err)
 		}
 	}
-	return fiber.Analyze(context.Background(), root, []gosource.Selection{{ID: "x", Method: method, Path: "/x"}})
+	return difftest.Analyze(t, fiber.Analyze, root, []gosource.Selection{{ID: "x", Method: method, Path: "/x"}})
 }
 
 func TestContextHelpersAreFollowedWhenProven(t *testing.T) {

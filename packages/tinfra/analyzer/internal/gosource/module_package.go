@@ -45,8 +45,9 @@ func ModulePackage(ctx context.Context, root string, module *packages.Module, pa
 	if module == nil || !strings.HasPrefix(path, module.Path+"/") {
 		return nil
 	}
+	host, _ := loader(ctx)
 	cfg := Config(ctx, root, packages.NeedName|packages.NeedFiles|packages.NeedModule)
-	metadata, err := packages.Load(cfg, path)
+	metadata, err := host.load(cfg, path)
 	if err != nil || len(metadata) != 1 || len(metadata[0].Errors) != 0 || metadata[0].Module == nil {
 		return nil
 	}
@@ -60,7 +61,7 @@ func ModulePackage(ctx context.Context, root string, module *packages.Module, pa
 		}
 	}
 	cfg.Mode |= packages.NeedCompiledGoFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo
-	loaded, err := packages.Load(cfg, path)
+	loaded, err := host.load(cfg, path)
 	if err != nil || len(loaded) != 1 || len(loaded[0].Errors) != 0 || loaded[0].TypesInfo == nil {
 		return nil
 	}

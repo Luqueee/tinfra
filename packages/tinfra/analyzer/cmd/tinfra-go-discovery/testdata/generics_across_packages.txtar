@@ -1,0 +1,54 @@
+page GET /page
+pair GET /pair
+want: "items"
+want: "Left"
+want: handlers/handlers.go
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"example.test/app/handlers"
+	"example.test/app/lib"
+)
+
+func main() {
+	r := gin.New()
+	r.GET("/page", handlers.Page)
+	r.GET("/pair", func(c *gin.Context) {
+		var v lib.Pair[handlers.User]
+		c.JSON(200, v)
+	})
+}
+-- handlers/handlers.go --
+package handlers
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"example.test/app/lib"
+)
+
+type User struct {
+	Name string `json:"name"`
+}
+
+type Users = lib.Page[User]
+
+func Page(c *gin.Context) {
+	var page Users = lib.NewPage(User{})
+	c.JSON(200, page)
+}
+-- lib/lib.go --
+package lib
+
+type Page[T any] struct {
+	Items []T      `json:"items"`
+}
+
+type Pair[T any] struct {
+	Left, Right T
+}
+
+func NewPage[T any](v ...T) Page[T] { return Page[T]{Items: v} }

@@ -1,7 +1,6 @@
 package fiber_test
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +8,7 @@ import (
 
 	"tinfra.internal/discovery-go/internal/gosource"
 
+	"tinfra.internal/discovery-go/internal/difftest"
 	"tinfra.internal/discovery-go/internal/frameworks/fiber"
 )
 
@@ -29,7 +29,7 @@ func TestLockedLookupInference(t *testing.T) {
 		}
 	}
 	selected := []gosource.Selection{{ID: "by-order", Path: "/invoices/by-order"}}
-	report, err := fiber.Analyze(context.Background(), root, selected)
+	report, err := difftest.Analyze(t, fiber.Analyze, root, selected)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestLockedLookupInference(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte(altered), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fiber.Analyze(context.Background(), root, selected); err == nil || !strings.Contains(err.Error(), "expected missing-result guard") {
+	if _, err := difftest.Analyze(t, fiber.Analyze, root, selected); err == nil || !strings.Contains(err.Error(), "expected missing-result guard") {
 		t.Fatalf("expected lookup guard rejection, got %v", err)
 	}
 }

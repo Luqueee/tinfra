@@ -1,0 +1,30 @@
+a GET /a
+b POST /b
+c PUT /c/:id
+d PATCH /d/:id
+e DELETE /e/:id
+want: "a"
+want: "e"
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+func a(c *gin.Context) { c.JSON(200, []int{1}) }
+
+func b(c *gin.Context) {
+	var body struct{ A string }
+	_ = c.BindJSON(&body)
+	c.PureJSON(201, map[string]bool{})
+}
+
+func main() {
+	r := gin.New()
+	r.GET("/a", a)
+	r.POST("/b", b)
+	r.PUT("/c/:id", b)
+	r.PATCH("/d/:id", b)
+	r.DELETE("/e/:id", a)
+}

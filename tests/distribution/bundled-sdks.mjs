@@ -24,13 +24,7 @@ const sdks = [
 ];
 for (const sdk of sdks)
   assert.ok(import.meta.resolve(sdk, tinfraEntry), `Tinfra cannot resolve ${sdk}`);
-for (const name of [
-  '@tinfra/cli',
-  '@tinfra/kit',
-  'vitest',
-  '@tinfra/discovery-go-linux-x64',
-  '@tinfra/discovery-go-darwin-arm64',
-]) {
+for (const name of ['@tinfra/cli', '@tinfra/kit', 'vitest']) {
   assert.throws(
     () => import.meta.resolve(name, tinfraEntry),
     { code: 'ERR_MODULE_NOT_FOUND' },

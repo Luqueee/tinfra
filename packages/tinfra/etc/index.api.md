@@ -4759,7 +4759,7 @@ export declare const ginSourceImporter: {
 
 export declare const ginSourceAdapter: import("../../index.js").SourceAdapter<PortableHttpContract>;
 
-/** Resolve the installed platform helper, or use an explicit absolute executable path. */
+/** Check an explicit analyzer executable; sources without one use the packaged analyzer. */
 export declare function resolveGoAnalyzer(analyzer?: string): string;
 ````
 

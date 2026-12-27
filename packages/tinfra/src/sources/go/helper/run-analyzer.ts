@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { GoSourceOptions } from './model';
 import { resolveGoAnalyzer } from './resolve-analyzer';
+import { runWasmAnalyzer } from './wasm/analyzer';
 
 const execute = promisify(execFile);
 
@@ -17,6 +18,8 @@ export async function runAnalyzer(
     ...input.operations.flatMap(({ id, method, path }) => [id, method ?? 'POST', path]),
   ];
   try {
+    if (input.analyzer === undefined)
+      return await runWasmAnalyzer({ framework, root: input.root, args }, signal);
     const { stdout } = await execute(resolveGoAnalyzer(input.analyzer), args, {
       signal,
       encoding: 'utf8',

@@ -1,0 +1,50 @@
+create POST /albums/:id
+method POST /method
+want: "title"
+want: handlers/albums.go
+want: "X-Test"
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+	"example.test/app/handlers"
+)
+
+
+func main() {
+	r := gin.New()
+	r.POST("/albums/:id", handlers.Create)
+	h := handlers.New()
+	r.POST("/method", h.Create)
+}
+-- handlers/albums.go --
+package handlers
+
+import "github.com/gin-gonic/gin"
+
+type Album struct {
+	Title string `json:"title" binding:"required"`
+}
+
+func Create(c *gin.Context) {
+	c.Param("id")
+	c.Query("q")
+	c.GetHeader("X-Test")
+	var album Album
+	if c.ShouldBindJSON(&album) != nil {
+		c.JSON(400, gin.H{"error": "bad"})
+		return
+	}
+	c.JSON(201, album)
+}
+
+type Handler struct{}
+
+func New() *Handler { return &Handler{} }
+
+func (*Handler) Create(c *gin.Context) {
+	var album Album
+	c.BindJSON(&album)
+	c.JSON(201, album)
+}

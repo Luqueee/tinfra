@@ -289,8 +289,12 @@ stops the whole group; Tinfra does not own processes that left it.
 Third-party frameworks can attach an `adapters` array to the default export with
 `Object.assign`. Use `defineSourceAdapter` from `tinfra` to validate,
 discover and fingerprint a source; augment `TinfraSources` to type its kind.
-Built-in kinds cannot be overridden. Fiber and Gin analysis on a cache miss
-requires Go 1.25, even with a prebuilt helper.
+Built-in kinds cannot be overridden.
+
+The Go analyzer for Fiber and Gin ships inside `tinfra` as WebAssembly and runs on your machine,
+so there is nothing else to install or compile. Analysis on a cache miss still needs a local Go
+toolchain, 1.25 or newer, on `PATH`: Tinfra runs `go env` and `go list` in the module and never
+downloads a toolchain. A source may set `analyzer` to run its own analyzer executable instead.
 
 The Fiber analyzer follows the app returned by a function called from `main` (`root` must be
 the `main` package, such as `cmd/server`) through calls that pass it to functions of the same

@@ -1,0 +1,8 @@
+ping GET /ping
+want: build constraints exclude all Go files
+-- main.go --
+//go:build never
+
+package main
+
+func main() {}

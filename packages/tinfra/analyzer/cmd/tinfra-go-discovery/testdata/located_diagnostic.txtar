@@ -1,0 +1,17 @@
+ping GET /ping
+want: RESPONSE: status must be a constant integer
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+
+func main() {
+	r := gin.New()
+	r.GET("/ping", func(c *gin.Context) {
+		status := len(c.Query("q"))
+		c.JSON(status, "pong")
+	})
+}

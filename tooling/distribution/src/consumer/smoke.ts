@@ -1,9 +1,10 @@
 import { $ } from 'bun';
 import { createTempDirectory, exec } from '../process';
 import { join, resolve } from 'node:path';
-import { distributionPackages, goAnalyzerDistribution } from '../workspaces';
+import { distributionPackages, releaseVersion } from '../workspaces';
 import { verifyColdConsumers } from './cold-consumer';
 import { checkConsumerCoverage } from './consumer-coverage';
+import { packEmbeddedFixture, verifyEmbeddedConsumer } from './embedded-consumer';
 
 const root = resolve(import.meta.dir, '../../../..');
 const output = process.argv[2] ? resolve(process.argv[2]) : undefined;
@@ -54,7 +55,7 @@ checkConsumerCoverage(
   await consumerSources(consumerTypes),
   await consumerSources([...consumerScripts, ...bunConsumerScripts]),
 );
-const { version, targets } = await goAnalyzerDistribution(root);
+const version = await releaseVersion(root);
 const temp = await createTempDirectory('tinfra-distribution-');
 try {
   const archives: { name: string; path: string }[] = [];
@@ -77,13 +78,10 @@ try {
     }
     archives.push({ name: item.name, path });
   }
-  exec('bun', ['run', 'pack:go-analyzers', temp], { cwd: root, stdio: 'inherit' });
-  const target = `${process.platform}-${process.arch}`;
-  if (!targets.some(({ os, cpu }) => `${os}-${cpu}` === target))
-    throw new Error(`No distribution smoke helper for ${target}`);
-  const binaryArchive = join(temp, `discovery-go-${target}-${version}.tgz`);
-  if (!(await Bun.file(binaryArchive).exists()))
-    throw new Error(`No distribution smoke helper for ${target}`);
+  const tinfra = archives.find((item) => item.name === 'tinfra');
+  if (!tinfra) throw new Error('No tinfra tarball was packed');
+  exec('bash', [join(import.meta.dir, 'verify-analyzer.sh'), tinfra.path], { stdio: 'inherit' });
+  const embeddedArchive = await packEmbeddedFixture(root, temp);
   const fakeBin = join(temp, 'fake-bin');
   await $`mkdir ${fakeBin}`.quiet();
   const goMarker = join(temp, 'go-invoked');
@@ -106,7 +104,7 @@ try {
       '@types/node@26.6.11',
       '@types/bun@1.5.0',
       ...archives.map((item) => item.path),
-      binaryArchive,
+      embeddedArchive,
     ],
     {
       cwd: temp,
@@ -128,17 +126,6 @@ try {
     throw new Error(
       'The installed tinfra command did not generate the sample environment template',
     );
-  for (const runtime of ['node', 'bun']) {
-    exec(
-      runtime,
-      [
-        '--input-type=module',
-        '-e',
-        "import { resolveGoAnalyzer } from 'tinfra'; import { accessSync, constants } from 'node:fs'; accessSync(resolveGoAnalyzer(), constants.X_OK)",
-      ],
-      { cwd: temp, stdio: 'inherit' },
-    );
-  }
   await $`cp -r ${resolve(root, 'packages/tinfra/test/protocols/clients/rpc/fixtures')} ${join(temp, 'clients-tls')}`.quiet();
   await Bun.write(
     join(temp, 'clients-tls/complete.pb'),
@@ -165,16 +152,14 @@ try {
     for (const script of [...consumerScripts, 'clients-tls.mjs'])
       exec(runner, [script], { cwd: temp, stdio: 'inherit' });
   for (const script of bunConsumerScripts) exec('bun', [script], { cwd: temp, stdio: 'inherit' });
+  await verifyEmbeddedConsumer(root, temp);
   exec(resolve(root, 'node_modules/.bin/tsc'), ['--project', join(temp, 'tsconfig.json')], {
     cwd: temp,
     stdio: 'inherit',
   });
   if (output) {
     await $`mkdir -p ${output}`.quiet();
-    for (const path of [
-      ...archives.map((item) => item.path),
-      ...targets.map(({ os, cpu }) => join(temp, `discovery-go-${os}-${cpu}-${version}.tgz`)),
-    ])
+    for (const { path } of archives)
       await Bun.write(join(output, path.slice(temp.length + 1)), Bun.file(path));
   }
 } finally {

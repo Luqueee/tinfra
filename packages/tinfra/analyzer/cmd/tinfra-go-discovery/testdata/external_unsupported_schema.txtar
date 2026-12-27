@@ -1,0 +1,72 @@
+user GET /user
+want: embedded JSON fields are unsupported
+-- go.mod --
+module example.test/app
+
+go 1.25
+
+require (
+	example.test/model v0.0.0
+	github.com/gin-gonic/gin v0.0.0
+)
+
+replace github.com/gin-gonic/gin => ./gin
+
+replace example.test/model => ./external
+-- external/go.mod --
+module example.test/model
+
+go 1.24
+-- external/model.go --
+package model
+
+import (
+	"encoding/json"
+	"time"
+
+	"example.test/model/internal/base"
+)
+
+type ID string
+
+type Alias = base.Entity
+
+type User struct {
+	base.Entity
+	ID      ID            `json:"id"`
+	Created time.Time     `json:"created"`
+	Raw     json.RawMessage `json:"raw,omitempty"`
+	Friends []*User       `json:"-"`
+}
+
+type Page[T any] struct {
+	Items []T `json:"items"`
+	Next  *T  `json:"next,omitempty"`
+}
+
+func Wrap[T any](v T) Page[T] { return Page[T]{Items: []T{v}} }
+
+const Status = 202
+-- external/internal/base/base.go --
+package base
+
+type Entity struct {
+	Version int    `json:"version"`
+	Owner   string `json:"owner,omitempty"`
+}
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+	"example.test/model"
+)
+
+
+func main() {
+	r := gin.New()
+	r.GET("/user", func(c *gin.Context) {
+		var u model.User
+		c.JSON(200, u)
+	})
+}

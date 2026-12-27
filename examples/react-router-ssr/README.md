@@ -4,7 +4,7 @@ This standalone React Router Framework 7.14.2 example renders a fresh ID from a 
 
 ## Install and run
 
-Use Node.js 24 or Node.js 26 or newer (Vitest 5.1.2 does not support Node 25), npm, Bun 1.5.0, Go 1.27 or newer, and a platform supported by React Router 7.14.2 and Playwright's Chromium. The Tinfra packages in this checkout are version `0.0.0`; build and pack them using the distribution smoke tooling. From the repository root, choose new, empty absolute paths for the artifacts and isolated consumer:
+Use Node.js 24 or Node.js 26 or newer (Vitest 5.1.2 does not support Node 25), npm, Bun 1.5.0, Go 1.27 or newer (building the packages compiles the Go analyzer), and a platform supported by React Router 7.14.2 and Playwright's Chromium. The Tinfra packages in this checkout are version `0.0.0`; build and pack them using the distribution smoke tooling. From the repository root, choose new, empty absolute paths for the artifacts and isolated consumer:
 
 ```sh
 export PACK_DIR=/absolute/path/to/packed-tinfra-artifacts
@@ -13,10 +13,9 @@ mkdir -p "$PACK_DIR" "$EXAMPLE_DIR"
 bun install --frozen-lockfile
 bun run build:clean
 bun tooling/distribution/src/consumer/smoke.ts "$PACK_DIR"
-PLATFORM="$(node -p "process.platform + '-' + process.arch")"
 tar -C examples/react-router-ssr --exclude=node_modules --exclude=.react-router --exclude=build --exclude=.tinfra -cf - . | tar -C "$EXAMPLE_DIR" -xf -
 cd "$EXAMPLE_DIR"
-npm install --ignore-scripts --no-audit --no-fund "$PACK_DIR"/tinfra-*.tgz "$PACK_DIR/discovery-go-$PLATFORM-0.0.0.tgz"
+npm install --ignore-scripts --no-audit --no-fund "$PACK_DIR"/tinfra-*.tgz
 npx playwright-core install chromium
 npx tinfra test --generate home.test.ts
 npx tinfra test home.test.ts
@@ -28,7 +27,7 @@ Typecheck after generation with the example's strict compiler options. The comma
 npm run typecheck
 ```
 
-The smoke command also runs distribution consumer checks and packs both supported Go analyzer platforms; the install selects only the current platform's analyzer. Analyzer artifacts are currently available for `linux-x64` and `darwin-arm64`; other platforms cannot use these instructions unchanged. Install all non-platform Tinfra tarballs together so the CLI and transitive workspace packages resolve to local artifacts, not registry copies. Check `package-lock.json` for local `file:` resolutions for the Tinfra packages and `npm ls` for the installed dependency tree. `@tinfra/kit` is a transitive CLI dependency, not an application or configuration dependency. The Playwright peer and Chromium are explicit prerequisites; the driver does not download the browser. Playwright may require additional operating-system libraries.
+The smoke command also runs distribution consumer checks. Install all the Tinfra tarballs together so the CLI and transitive workspace packages resolve to local artifacts, not registry copies. Check `package-lock.json` for local `file:` resolutions for the Tinfra packages and `npm ls` for the installed dependency tree. `@tinfra/kit` is a transitive CLI dependency, not an application or configuration dependency. The Playwright peer and Chromium are explicit prerequisites; the driver does not download the browser. Playwright may require additional operating-system libraries.
 
 `tinfra test --generate` asks for explicit terminal consent before starting the configured application and a dedicated observation browser. It then writes the generated model and ownership manifest before acquiring test resources. Read the notice before deciding: normal JavaScript and browser requests of any method, including third-party requests, can cause effects or disclose data; the service inherits the terminal's environment and credentials. Visible names and URL paths may be sensitive. Tinfra does not sandbox the app or contain network traffic. It does not automatically click, fill or submit controls. Declining consent starts neither the app nor browser; unattended observation fails closed without an existing approved policy. Do not edit generated files. Use `tinfra test`, not plain Vitest, to acquire and release the service and test-scoped client.
 

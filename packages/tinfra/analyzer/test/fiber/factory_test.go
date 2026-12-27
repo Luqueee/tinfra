@@ -1,12 +1,12 @@
 package fiber_test
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"tinfra.internal/discovery-go/internal/difftest"
 	"tinfra.internal/discovery-go/internal/frameworks/fiber"
 	"tinfra.internal/discovery-go/internal/gosource"
 )
@@ -122,7 +122,7 @@ func TestIndirectRegistrationWithHandlerFactories(t *testing.T) {
 		{ID: "create", Path: "/items/multi"},
 		{ID: "remove", Method: "DELETE", Path: "/items/remove"},
 	}
-	report, err := fiber.Analyze(context.Background(), entry, all)
+	report, err := difftest.Analyze(t, fiber.Analyze, entry, all)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestIndirectRegistrationWithHandlerFactories(t *testing.T) {
 		if len(selected) == 0 {
 			selected = all
 		}
-		if _, err := fiber.Analyze(context.Background(), entry, selected); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := difftest.Analyze(t, fiber.Analyze, entry, selected); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: expected %q, got %v", data, want, err)
 		}
 	}

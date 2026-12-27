@@ -101,13 +101,36 @@ func Config(ctx context.Context, root string, mode packages.LoadMode) *packages.
 	return &packages.Config{Context: ctx, Dir: root, Env: env(), Mode: mode}
 }
 
+// supportedGo is the range of toolchains whose export data is tested with the libraries of
+// this build.
+const supportedGo = "Go 1.25 to 1.28"
+
+// unreadableExportData reports whether e is a failed import because go/packages could not
+// read the export data of the imported package.
+func unreadableExportData(e packages.Error) bool {
+	return e.Kind == packages.TypeError && strings.HasPrefix(e.Msg, "could not import ") && strings.Contains(e.Msg, " (reading ")
+}
+
+func toolchainVersion(cfg *packages.Config) string {
+	cmd := exec.CommandContext(cfg.Context, "go", "env", "GOVERSION")
+	cmd.Dir, cmd.Env = cfg.Dir, cfg.Env
+	out, err := cmd.Output()
+	if err != nil {
+		return "of unknown version"
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // Load loads and checks the module's single main package.
 func Load(ctx context.Context, root, framework string) (*Package, error) {
-	if _, err := exec.LookPath("go"); err != nil {
-		return nil, fmt.Errorf("%s source analysis requires Go 1.25 on PATH: %w", framework, err)
+	host, custom := loader(ctx)
+	if !custom {
+		if _, err := exec.LookPath("go"); err != nil {
+			return nil, fmt.Errorf("%s source analysis requires Go 1.25 on PATH: %w", framework, err)
+		}
 	}
 	cfg := Config(ctx, root, packages.NeedName|packages.NeedFiles|packages.NeedCompiledGoFiles|packages.NeedSyntax|packages.NeedTypes|packages.NeedTypesInfo|packages.NeedModule)
-	pkgs, err := packages.Load(cfg, ".")
+	pkgs, err := host.load(cfg, ".")
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +138,15 @@ func Load(ctx context.Context, root, framework string) (*Package, error) {
 		return nil, fmt.Errorf("expected one main package")
 	}
 	p := pkgs[0]
+	for _, e := range p.Errors {
+		if unreadableExportData(e) {
+			version := host.goVersion
+			if version == "" {
+				version = toolchainVersion(cfg)
+			}
+			return nil, fmt.Errorf("%s source analysis cannot read the type information written by the go command %s; supported: %s. Use a supported Go toolchain or update tinfra: %v", framework, version, supportedGo, e)
+		}
+	}
 	if len(p.Errors) > 0 {
 		return nil, fmt.Errorf("package load: %v", p.Errors[0])
 	}

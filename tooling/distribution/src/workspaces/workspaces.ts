@@ -28,37 +28,13 @@ function strings(value: unknown): string[] {
 async function read(root: string, path: string): Promise<Record<string, unknown>> {
   return object(await Bun.file(resolve(root, path)).json());
 }
-export async function goAnalyzerDistribution(root: string): Promise<{
-  version: string;
-  targets: readonly { os: string; cpu: string; goarch: string }[];
-}> {
-  const manifest = await read(root, 'packages/cli/package.json');
-  const version = manifest.version;
-  if (
-    typeof version !== 'string' ||
-    !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)
-  )
-    throw new Error('Invalid CLI package version');
-  const dependencies = object(manifest.optionalDependencies);
-  const library = await read(root, 'packages/tinfra/package.json');
-  const peers = object(library.peerDependencies);
-  const meta = object(library.peerDependenciesMeta);
-  const targets = [
-    { os: 'linux', cpu: 'x64', goarch: 'amd64' },
-    { os: 'darwin', cpu: 'arm64', goarch: 'arm64' },
-  ];
-  for (const { os, cpu } of targets) {
-    const name = `@tinfra/discovery-go-${os}-${cpu}`;
-    if (
-      dependencies[name] !== version ||
-      peers[name] !== version ||
-      object(meta[name]).optional !== true ||
-      library.version !== version
-    )
-      throw new Error(`${name} must be pinned to matching CLI and library version ${version}`);
-  }
-  return { version, targets };
+/** The version the public packages are released at. */
+export async function releaseVersion(root: string): Promise<string> {
+  const { version } = await read(root, 'packages/tinfra/package.json');
+  if (typeof version !== 'string') throw new Error('packages/tinfra has no version');
+  return version;
 }
+
 function entry(path: string, name: string, conditions: unknown): Entry {
   const value = object(conditions);
   if (

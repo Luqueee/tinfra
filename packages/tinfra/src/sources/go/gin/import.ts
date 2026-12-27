@@ -35,30 +35,33 @@ async function importGinSource(
   );
 }
 
+/** `caller` is handed on rather than interrupting, so it rejects only once everything has stopped. */
+const loadGinSource = (options: GinSourceOptions, caller?: AbortSignal) =>
+  Effect.runPromise(
+    Effect.tryPromise({
+      try: async (signal) => ({
+        contract: await importGinSource(options, caller ?? signal),
+        diagnostics: [],
+      }),
+      catch: (cause) =>
+        cause instanceof GinSourceError
+          ? cause
+          : new GinSourceError(
+              'GIN_IMPORT_FAILED',
+              cause instanceof Error
+                ? `Could not load Gin source: ${cause.message}`
+                : 'Could not load Gin source',
+              { cause },
+            ),
+    }),
+  );
+
 export const ginSourceImporter = {
   id: 'tinfra.gin-source',
   version: '1',
   sourceFormat: 'gin-source',
   requiredCapabilities: ['filesystem.read'],
-  load: (options) =>
-    Effect.runPromise(
-      Effect.tryPromise({
-        try: async (signal) => ({
-          contract: await importGinSource(options, signal),
-          diagnostics: [],
-        }),
-        catch: (cause) =>
-          cause instanceof GinSourceError
-            ? cause
-            : new GinSourceError(
-                'GIN_IMPORT_FAILED',
-                cause instanceof Error
-                  ? `Could not load Gin source: ${cause.message}`
-                  : 'Could not load Gin source',
-                { cause },
-              ),
-      }),
-    ),
+  load: (options) => loadGinSource(options),
 } satisfies ContractImporter<GinSourceOptions, Promise<ImportResult<PortableHttpContract>>>;
 
 const ginSourceSchema = Schema.Struct({
@@ -81,13 +84,19 @@ export const ginSourceAdapter = defineSourceAdapter<GinSourceOptions, PortableHt
   kind: 'gin',
   version: '1',
   decode: decodeGinSource,
-  discover: (input, context) =>
-    ginSourceImporter.load({
-      root: resolve(context.cwd, input.root),
-      analyzer: resolveGoAnalyzer(
-        input.analyzer ? resolve(context.cwd, input.analyzer) : undefined,
-      ),
-      operations: input.operations,
-    }),
+  discover: (input, context) => {
+    // Resolved before loading so a missing analyzer is reported as such.
+    const analyzer = input.analyzer
+      ? resolveGoAnalyzer(resolve(context.cwd, input.analyzer))
+      : undefined;
+    return loadGinSource(
+      {
+        root: resolve(context.cwd, input.root),
+        ...(analyzer === undefined ? {} : { analyzer }),
+        operations: input.operations,
+      },
+      context.signal,
+    );
+  },
   fingerprint: (input, context) => goFingerprint(input, context.cwd),
 });

@@ -1,0 +1,15 @@
+ping GET /ping
+want: could not import example.test/model
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+	"example.test/model"
+)
+
+
+func main() {
+	r := gin.New()
+	r.GET("/ping", func(c *gin.Context) { c.JSON(200, "pong") })
+}

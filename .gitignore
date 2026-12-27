@@ -6,4 +6,5 @@ coverage/
 .DS_Store
 build/external-results/
 build/tmp/
+packages/tinfra/analyzer/build/
 examples/private-examples/

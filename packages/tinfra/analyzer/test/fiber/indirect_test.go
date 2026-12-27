@@ -1,7 +1,6 @@
 package fiber_test
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +8,7 @@ import (
 
 	"tinfra.internal/discovery-go/internal/gosource"
 
+	"tinfra.internal/discovery-go/internal/difftest"
 	"tinfra.internal/discovery-go/internal/frameworks/fiber"
 )
 
@@ -60,7 +60,7 @@ func Register(app *fiber.App) { app.Post("/target", 1, 2) }
 	selection := []gosource.Selection{{ID: "target", Path: "/target"}}
 	check := func(want string) {
 		t.Helper()
-		if _, err := fiber.Analyze(context.Background(), entry, selection); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := difftest.Analyze(t, fiber.Analyze, entry, selection); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("expected %q, got %v", want, err)
 		}
 	}

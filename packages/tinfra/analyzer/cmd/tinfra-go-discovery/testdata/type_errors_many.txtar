@@ -1,0 +1,24 @@
+ping GET /ping
+want: package load: 
+want: b.go:3:13: cannot use
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+
+func main() {
+	r := gin.New()
+	first()
+	r.GET("/ping", func(c *gin.Context) { c.JSON(200, "pong") })
+}
+-- b.go --
+package main
+
+var _ int = "b"
+-- c.go --
+package main
+
+var _ = missing

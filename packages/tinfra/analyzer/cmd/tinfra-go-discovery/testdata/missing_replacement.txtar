@@ -1,0 +1,28 @@
+ping GET /ping
+want: package load: 
+-- go.mod --
+module example.test/app
+
+go 1.25
+
+require (
+	example.test/model v0.0.0
+	github.com/gin-gonic/gin v0.0.0
+)
+
+replace github.com/gin-gonic/gin => ./gin
+
+replace example.test/model => ./external
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+	"example.test/model"
+)
+
+
+func main() {
+	r := gin.New()
+	r.GET("/ping", func(c *gin.Context) { c.JSON(200, "pong") })
+}

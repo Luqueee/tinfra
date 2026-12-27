@@ -98,6 +98,7 @@
         "tinfra/infrastructure/engines/testcontainers",
         "tinfra/infrastructure/engines/testcontainers/api",
         "tinfra/infrastructure/resources",
+        "tinfra/infrastructure/embedded",
         "tinfra/infrastructure/drivers/redis",
         "tinfra/infrastructure/drivers/mongodb",
         "tinfra/infrastructure/drivers/mysql",
@@ -354,6 +355,7 @@
       "path": "packages/tinfra/src/sources/go/helper",
       "entryPoints": ["packages/tinfra/src/sources/go/helper/index.ts"],
       "allowedModules": [
+        "tinfra/infrastructure/embedded",
         "tinfra/protocols/contracts/assembly",
         "tinfra/protocols/contracts/http",
         "tinfra/sources/core",
@@ -361,7 +363,8 @@
         "tinfra/sources/core/route",
         "tinfra/sources/core/selection",
         "tinfra/sources/core/sources"
-      ]
+      ],
+      "effectExecution": true
     },
     {
       "id": "tinfra/sources/go/fiber",
@@ -1189,6 +1192,14 @@
       "path": "packages/tinfra/src/infrastructure/engines/testcontainers/api",
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/testcontainers/api/index.ts"],
       "allowedModules": ["tinfra/infrastructure/engines/build", "tinfra/runtime/containers"],
+      "effectExecution": true
+    },
+    {
+      "id": "tinfra/infrastructure/embedded",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/infrastructure/embedded",
+      "entryPoints": ["packages/tinfra/src/infrastructure/embedded/index.ts"],
+      "allowedModules": [],
       "effectExecution": true
     },
     {

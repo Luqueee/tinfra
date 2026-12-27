@@ -1,0 +1,33 @@
+g GET /g
+h GET /h
+want: "items"
+want: "value"
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+type Number interface{ ~int | ~float64 }
+
+type Box[T any] struct {
+	Value T `json:"value"`
+}
+
+type Slice[T Number] struct {
+	Items []T `json:"items"`
+}
+
+func wrap[T Number](v T) Slice[T] { return Slice[T]{Items: []T{v}} }
+
+func main() {
+	r := gin.New()
+	r.GET("/g", func(c *gin.Context) {
+		c.JSON(200, wrap(3))
+	})
+	r.GET("/h", func(c *gin.Context) {
+		var v Box[Box[string]]
+		c.JSON(200, v)
+	})
+}

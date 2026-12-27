@@ -1,7 +1,6 @@
 package gin_test
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 
 	"golang.org/x/tools/txtar"
 
+	"tinfra.internal/discovery-go/internal/difftest"
 	"tinfra.internal/discovery-go/internal/frameworks/gin"
 	"tinfra.internal/discovery-go/internal/gosource"
 )
@@ -112,7 +112,10 @@ func TestAnalyze(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			report, err := gin.Analyze(context.Background(), materialize(t, archive), selections(t, archive))
+			report, err := difftest.Analyze(t, gin.Analyze, materialize(t, archive), selections(t, archive))
+			if os.Getenv("TINFRA_GO_CONSUMER_BIN") != "" && err != nil && strings.Contains(err.Error(), "go.mod requires go >= ") {
+				t.Skip("the fixture needs a newer consumer toolchain: ", err)
+			}
 			if want, rejected := section(archive, "error"); rejected {
 				if err == nil || !strings.Contains(err.Error(), want) {
 					t.Fatalf("want error containing %q, got %v", want, err)
@@ -143,7 +146,7 @@ func TestReportMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := gin.Analyze(context.Background(), materialize(t, archive), selections(t, archive))
+	report, err := difftest.Analyze(t, gin.Analyze, materialize(t, archive), selections(t, archive))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +164,7 @@ func TestPackageHandlerMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := gin.Analyze(context.Background(), materialize(t, archive), selections(t, archive))
+	report, err := difftest.Analyze(t, gin.Analyze, materialize(t, archive), selections(t, archive))
 	if err != nil {
 		t.Fatal(err)
 	}

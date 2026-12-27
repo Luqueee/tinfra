@@ -1,0 +1,18 @@
+ping GET /ping
+want: errors parsing go.mod
+-- go.mod --
+module example.test/app
+
+foo bar
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+
+func main() {
+	r := gin.New()
+	r.GET("/ping", func(c *gin.Context) { c.JSON(200, "pong") })
+}

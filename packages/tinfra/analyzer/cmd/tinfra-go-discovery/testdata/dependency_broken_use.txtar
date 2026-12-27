@@ -1,0 +1,26 @@
+ping GET /ping
+want: package load: 
+want: dep.Missing
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+	"example.test/app/dep"
+)
+
+
+func main() {
+	r := gin.New()
+	_ = dep.Missing
+	r.GET("/ping", func(c *gin.Context) { c.JSON(200, "pong") })
+	_ = dep.Name
+}
+-- dep/dep.go --
+package dep
+
+import "github.com/gin-gonic/gin"
+
+var Name = "n"
+
+func Ping(c *gin.Context) { c.JSON(200, Name) }

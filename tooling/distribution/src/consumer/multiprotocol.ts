@@ -2,11 +2,11 @@ import { $ } from 'bun';
 import { createTempDirectory, exec } from '../process';
 import { join, resolve } from 'node:path';
 import { Effect } from 'effect';
-import { goAnalyzerDistribution } from '../workspaces';
+import { releaseVersion } from '../workspaces';
 
 const root = resolve(import.meta.dir, '../../../..');
 const output = resolve(process.argv[2] ?? '');
-const { version } = await goAnalyzerDistribution(root);
+const version = await releaseVersion(root);
 const packedFiles = {
   tinfra: `file:${join(output, `tinfra-${version}.tgz`)}`,
 };

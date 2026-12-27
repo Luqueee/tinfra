@@ -1,0 +1,31 @@
+ping GET /ping
+want: handler must be a function literal
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+	"example.test/app/dep"
+)
+
+
+func main() {
+	r := gin.New()
+	_ = dep.Name
+	r.GET("/ping", dep.Ping)
+}
+-- dep/dep.go --
+package dep
+
+import (
+	_ "example.test/app/tool"
+	"github.com/gin-gonic/gin"
+)
+
+var Name = "n"
+
+func Ping(c *gin.Context) { c.JSON(200, Name) }
+-- tool/main.go --
+package main
+
+func main() {}

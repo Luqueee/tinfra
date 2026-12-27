@@ -1,0 +1,51 @@
+p GET /p
+want: embedded JSON fields are unsupported
+-- main.go --
+package main
+
+import (
+	"github.com/gin-gonic/gin"
+)
+
+type Name string
+
+type Email = string
+
+type Count int
+
+type Base struct {
+	ID      int    `json:"id"`
+	private string
+	Skipped string `json:"-"`
+}
+
+type Profile struct {
+	Base
+	Name  Name               `json:"name" binding:"required"`
+	Email Email              `json:"email,omitempty"`
+	N     *Count             `json:"n"`
+	Meta  map[string]float64 `json:"meta,omitempty"`
+	List  []Base             `json:"list"`
+	Plain bool
+}
+
+type List[T any] struct {
+	Items []T `json:"items"`
+}
+
+type Pair = List[Name]
+
+func first[T any](v []T) (out T) {
+	if len(v) > 0 {
+		out = v[0]
+	}
+	return out
+}
+
+func main() {
+	r := gin.New()
+	r.GET("/p", func(c *gin.Context) {
+		var p Profile
+		c.JSON(200, p)
+	})
+}

@@ -11,7 +11,7 @@ test -f "$out/CHANGELOG.md"
 
 shopt -s nullglob
 archives=("$out"/*.tgz)
-[[ ${#archives[@]} == 6 ]]
+[[ ${#archives[@]} == 4 ]]
 for archive in "${archives[@]}"; do
   [[ ${archive##*/} =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*\.tgz$ ]]
 done
@@ -31,16 +31,17 @@ for archive in "${archives[@]}"; do
         (if .key == "tinfra" or (.key | startswith("@tinfra/")) then .value == $version else true end))) |
     .name' "$work/manifest")
   case "$name" in
-    @tinfra/discovery-go-linux-x64) key=1 ;;
-    @tinfra/discovery-go-darwin-arm64) key=2 ;;
-    tinfra) key=3 ;;
-    @tinfra/kit) key=4 ;;
-    @tinfra/workspaces) key=5 ;;
-    @tinfra/cli) key=6 ;;
+    tinfra)
+      key=1
+      bash "$(dirname "$0")/verify-analyzer.sh" "$archive"
+      ;;
+    @tinfra/kit) key=2 ;;
+    @tinfra/workspaces) key=3 ;;
+    @tinfra/cli) key=4 ;;
     *) exit 1 ;;
   esac
   [[ ! -e $work/$key ]]
   printf '%s\n' "$archive" > "$work/$key"
 done
 : > "$order"
-for key in {1..6}; do cat "$work/$key" >> "$order"; done
+for key in {1..4}; do cat "$work/$key" >> "$order"; done
