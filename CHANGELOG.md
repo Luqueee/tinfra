@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+### Patch Changes
+
+- The OpenAPI importer accepts `application/*+json` responses, such as `application/problem+json`.
+- Do not remove the containers of a live process when the run that sweeps orphans uses another language or time zone.
+
 ## 0.6.0
 
 ### Minor Changes
