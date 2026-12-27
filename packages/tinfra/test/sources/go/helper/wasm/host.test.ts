@@ -11,7 +11,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { Effect } from 'effect';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { embedded } from '../../../../../src/infrastructure/embedded';
@@ -122,18 +122,24 @@ const alive = (pid: number) => {
   }
 };
 
-/** Puts a `go` that never finishes `go list` first on PATH, and returns where it records its pid. */
+/**
+ * Puts a `go` first on PATH whose `go list` runs until `release` appears beside the file where it
+ * records its pid, and passes that file on.
+ */
 async function withStuckGo<T>(use: (pidFile: string) => Promise<T>): Promise<T> {
   const bin = join(root, 'bin');
   const pidFile = join(bin, 'pid');
   await mkdir(bin, { recursive: true });
   await rm(pidFile, { force: true });
+  await rm(join(bin, 'release'), { force: true });
   await writeFile(
     join(bin, 'go'),
     `#!/bin/sh
 if [ "$1" = env ]; then echo '{"GOARCH":"amd64","GOVERSION":"go1.27.4"}'; exit; fi
 echo $$ > "$STUB_PID"
-exec sleep 60
+trap 'exit 130' INT
+while [ ! -e "\${STUB_PID%/*}/release" ]; do sleep 0.01; done
+echo '{"ImportPath":"example.test/slow"}'
 `,
   );
   await chmod(join(bin, 'go'), 0o755);
@@ -233,19 +239,6 @@ describe('the WebAssembly analyzer host', () => {
     });
   });
 
-  it('gives up after 30 seconds and stops what it started', () =>
-    withStuckGo(async (pidFile) => {
-      vi.useFakeTimers();
-      const result = run('echo');
-      result.catch(() => {});
-      const pid = await started(pidFile);
-      vi.advanceTimersByTime(30_000);
-      await expect(result).rejects.toMatchObject({
-        message: 'Gin analyzer timed out after 30 seconds',
-      });
-      expect(alive(pid)).toBe(false);
-    }));
-
   it('says how to get the analyzer when the assets are missing', async () => {
     const { url } = await embeddedDirectory({});
     await expect(
@@ -255,5 +248,44 @@ describe('the WebAssembly analyzer host', () => {
         embedded(url),
       ),
     ).rejects.toThrow('Cannot load the Go analyzer packaged with tinfra');
+  });
+});
+
+describe('the time limits of the WebAssembly analyzer host', () => {
+  it('lets the Go commands compile for longer than the analysis may take', () =>
+    withStuckGo(async (pidFile) => {
+      vi.useFakeTimers();
+      const result = run('echo');
+      result.catch(() => {});
+      await started(pidFile);
+      vi.advanceTimersByTime(299_999);
+      await writeFile(join(dirname(pidFile), 'release'), '');
+      await expect(result).resolves.toContain('example.test/slow');
+    }));
+
+  it('gives the Go commands 5 minutes and stops them', () =>
+    withStuckGo(async (pidFile) => {
+      vi.useFakeTimers();
+      const result = run('echo');
+      result.catch(() => {});
+      const pid = await started(pidFile);
+      vi.advanceTimersByTime(300_000);
+      await expect(result).rejects.toMatchObject({
+        message:
+          'Gin analyzer timed out: go env and go list, which compiles the dependencies, exceeded 5 minutes',
+      });
+      expect(alive(pid)).toBe(false);
+    }));
+
+  it('gives the analysis 30 seconds and stops the worker', async () => {
+    const beat = join(root, 'slow-beat');
+    vi.useFakeTimers();
+    const result = run('spin', beat);
+    result.catch(() => {});
+    await until(() => existsSync(beat));
+    vi.advanceTimersByTime(30_000);
+    await expect(result).rejects.toMatchObject({
+      message: 'Gin analyzer timed out: analyzing the sources exceeded 30 seconds',
+    });
   });
 });

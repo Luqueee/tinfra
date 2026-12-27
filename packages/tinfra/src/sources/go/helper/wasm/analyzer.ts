@@ -8,7 +8,10 @@ import { goPackages } from './commands';
 import { GoWasmError, title } from './errors';
 import { runWorker } from './worker';
 
-const timeout = 30_000;
+/** `go list -export` compiles every dependency, which takes minutes with a cold build cache. */
+export const goLimit = 5 * 60_000;
+/** For what follows the Go commands: the analysis of the sources. */
+export const analysisLimit = 30_000;
 // Each analysis runs `go list` and a Go runtime of its own: unbounded, 48 at once peak near 1 GiB
 // of memory, 8 at a time near 400 MiB in about the same wall time.
 const slots = Semaphore.makeUnsafe(Math.min(8, availableParallelism()));
@@ -54,23 +57,25 @@ const listed = (framework: string, root: string) =>
         : goPackages(framework, cwd),
   );
 
+const within = (duration: number, message: string) =>
+  Effect.timeoutOrElse({ duration, orElse: () => Effect.fail(new GoWasmError({ message })) });
+
 const analysis = ({ framework, root, args }: Invocation, assets: Embedded) =>
   Effect.gen(function* () {
-    const [module, runtime, script] = yield* load(assets);
+    const analyzing = within(
+      analysisLimit,
+      `${title(framework)} analyzer timed out: analyzing the sources exceeded ${analysisLimit / 1000} seconds`,
+    );
+    const compiling = within(
+      goLimit,
+      `${title(framework)} analyzer timed out: go env and go list, which compiles the dependencies, exceeded ${goLimit / 60_000} minutes`,
+    );
+    const [module, runtime, script] = yield* analyzing(load(assets));
     const windows = process.platform === 'win32';
-    const request = { args, windows, ...(yield* listed(framework, root)) };
-    return yield* runWorker(framework, script, { module, runtime, request });
+    const request = { args, windows, ...(yield* compiling(listed(framework, root))) };
+    return yield* analyzing(runWorker(framework, script, { module, runtime, request }));
   }).pipe(
-    Effect.timeoutOrElse({
-      duration: timeout,
-      orElse: () =>
-        Effect.fail(
-          new GoWasmError({
-            message: `${title(framework)} analyzer timed out after ${timeout / 1000} seconds`,
-          }),
-        ),
-    }),
-    // Outside the timeout: waiting for a slot is not analysis time.
+    // Outside the time limits: waiting for a slot is not analysis time.
     slots.withPermits(1),
   );
 

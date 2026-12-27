@@ -2,9 +2,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { GoSourceOptions } from './model';
 import { resolveGoAnalyzer } from './resolve-analyzer';
-import { runWasmAnalyzer } from './wasm/analyzer';
+import { analysisLimit, goLimit, runWasmAnalyzer } from './wasm/analyzer';
+import { title } from './wasm/errors';
 
-const execute = promisify(execFile);
+// The executable runs `go list` itself, so its two steps share one limit.
+const executableLimit = goLimit + analysisLimit;
 
 export async function runAnalyzer(
   framework: string,
@@ -20,24 +22,23 @@ export async function runAnalyzer(
   try {
     if (input.analyzer === undefined)
       return await runWasmAnalyzer({ framework, root: input.root, args }, signal);
-    const { stdout } = await execute(resolveGoAnalyzer(input.analyzer), args, {
+    const { stdout } = await promisify(execFile)(resolveGoAnalyzer(input.analyzer), args, {
       signal,
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: executableLimit,
       maxBuffer: 4 * 1024 * 1024,
     });
     return stdout;
   } catch (cause) {
-    const stderr =
-      cause instanceof Error && 'stderr' in cause && typeof cause.stderr === 'string'
-        ? cause.stderr.trim()
-        : '';
-    throw makeError(
-      stderr ||
-        (cause instanceof Error
-          ? cause.message
-          : `${framework[0]?.toUpperCase()}${framework.slice(1)} analyzer process failed`),
-      cause,
-    );
+    throw makeError(failure(framework, signal, cause), cause);
   }
+}
+
+function failure(framework: string, signal: AbortSignal, cause: unknown): string {
+  if (!(cause instanceof Error)) return `${title(framework)} analyzer process failed`;
+  // `execFile` marks a child it killed itself: at the time limit, or when aborted.
+  if ('killed' in cause && cause.killed === true && !signal.aborted)
+    return `${title(framework)} analyzer executable timed out: go list, which compiles the dependencies, and analyzing the sources together exceeded ${executableLimit / 1000} seconds`;
+  const stderr = 'stderr' in cause && typeof cause.stderr === 'string' ? cause.stderr.trim() : '';
+  return stderr || cause.message;
 }

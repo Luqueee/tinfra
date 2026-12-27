@@ -35,7 +35,7 @@ The built-in discovery adapters SHALL support the documented static subsets of E
 #### Scenario: Analyze Go source
 
 - **WHEN** a Fiber or Gin source cache miss is analyzed
-- **THEN** discovery requires a Go 1.25 toolchain even if a prebuilt helper is used
+- **THEN** discovery requires a local Go 1.25 or newer toolchain, although the analyzer itself ships with `tinfra`
 
 ### Requirement: Register external source adapters
 
