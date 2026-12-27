@@ -6,7 +6,7 @@ import type { Browser, BrowserContext, BrowserType, Page } from 'playwright-core
 import { attempt } from '../../web/driver';
 import type { WebBrowser, WebContext, WebDriver } from '../../web/driver';
 import { observeContext } from './event';
-import { closing, execute, own } from '../lifecycle';
+import { closing, execute, own, releaseStalePipes } from '../lifecycle';
 import { chromeForTesting, loadBrowserTools } from '../shared/chrome-for-testing';
 import { isExecutable, provisionChromium } from '../shared/provision';
 import { wrapPage } from './page';
@@ -185,13 +185,14 @@ function launchNative(
   headless?: boolean,
   executablePath?: string,
 ) {
-  return attempt(() =>
-    peer[name].launch({
+  return attempt(() => {
+    releaseStalePipes();
+    return peer[name].launch({
       ...(headless === undefined ? {} : { headless }),
       ...(name === 'chromium' ? { chromiumSandbox: true } : {}),
       ...(executablePath === undefined ? {} : { executablePath }),
-    }),
-  ).pipe(
+    });
+  }).pipe(
     Effect.mapError((error) =>
       error instanceof Error && /executable doesn't exist/i.test(error.message)
         ? name === 'chromium'

@@ -43,6 +43,24 @@ async function checkServerClose(closed: Promise<Error | undefined>): Promise<voi
   if (error) throw error;
 }
 
+function isCollector(value: unknown): value is { gc(synchronously: boolean): void } {
+  return (
+    typeof value === 'object' && value !== null && 'gc' in value && typeof value.gc === 'function'
+  );
+}
+
+// Fails only on Bun before 1.5.0, where collecting an earlier browser closed the later one's pipes.
+it('keeps a browser usable when an earlier one is collected after its launch', async () => {
+  const signal = new AbortController().signal;
+  const earlier = await playwright().launch({}, { signal });
+  await earlier.close();
+  await using browser = await playwright().launch({}, { signal });
+  const runtime: unknown = Reflect.get(globalThis, 'Bun');
+  if (isCollector(runtime)) runtime.gc(true);
+  await using context = await browser.newContext();
+  await expect(context.newPage()).resolves.toBeDefined();
+}, 30_000);
+
 it('observes independent requests and closes with explicitly incomplete pending headers', async () => {
   let started: (() => void) | undefined;
   const pendingStarted = new Promise<void>((resolve) => {
