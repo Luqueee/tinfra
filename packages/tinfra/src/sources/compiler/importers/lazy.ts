@@ -3,3 +3,10 @@ import type { OpenApiImportOptions } from './openapi';
 export async function importOpenApi(path: string, options: OpenApiImportOptions) {
   return (await import('./openapi')).importOpenApi(path, options);
 }
+export async function importCancellableOpenApi(
+  path: string,
+  options: OpenApiImportOptions,
+  signal: AbortSignal,
+) {
+  return (await import('./openapi')).importCancellableOpenApi(path, options, signal);
+}

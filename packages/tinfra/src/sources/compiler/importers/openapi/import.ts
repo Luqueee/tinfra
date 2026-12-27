@@ -6,6 +6,7 @@ import { jsonSchemaCodec } from '../../../../protocols/contracts/json-schema';
 import { Schemas } from '../../schemas/json-schema';
 import { Documents, type DocumentSession, record } from '../../documents';
 import { operation } from './operation';
+import { compileDocument } from './compile';
 import { only } from './components';
 import type { ImportContext } from './components';
 import { ignoring } from './ignore';
@@ -32,15 +33,25 @@ function validatePath(path: string): void {
     throw new Error(`Unsupported path: ${path}`);
 }
 
-export async function importOpenApi(
+export function importOpenApi(
   path: string,
   options: OpenApiImportOptions,
 ): Promise<PortableHttpContract> {
-  return importDocuments(
-    path,
-    await Documents.create(options.roots, options.ignore && ignoring(options.ignore)),
-    { ...defaultLimits, ...options.limits },
+  return importCancellableOpenApi(path, options);
+}
+
+export async function importCancellableOpenApi(
+  path: string,
+  options: OpenApiImportOptions,
+  signal?: AbortSignal,
+): Promise<PortableHttpContract> {
+  const documents = await Documents.create(
+    options.roots,
+    options.ignore && ignoring(options.ignore),
   );
+  // Loaded under its own path, so relative references resolve as they would next to the file.
+  if (path.endsWith('.tsp')) await documents.load(path, await compileDocument(path, signal));
+  return importDocuments(path, documents, { ...defaultLimits, ...options.limits });
 }
 
 export async function importDocuments(

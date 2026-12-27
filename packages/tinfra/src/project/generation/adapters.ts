@@ -6,8 +6,8 @@ import { mergeContracts } from '../../protocols/contracts/http';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
 import {
   defineSourceAdapter,
+  importCancellableOpenApi,
   importDescriptorSet,
-  importOpenApi,
   sha256,
   sourcePackageIdentity,
   treeDigest,
@@ -97,12 +97,12 @@ function importOptions(options: OpenApiSourceOptions, cwd: string): OpenApiImpor
   };
 }
 
-async function discover(options: OpenApiSourceOptions, cwd: string) {
+async function discover(options: OpenApiSourceOptions, { cwd, signal }: SourceContext) {
   const settings = importOptions(options, cwd);
   const contracts: PortableHttpContract[] = [];
   for (const file of options.files) {
     try {
-      contracts.push(await importOpenApi(resolve(cwd, file), settings));
+      contracts.push(await importCancellableOpenApi(resolve(cwd, file), settings, signal));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       throw new Error(`${file}: ${message}`, { cause });
@@ -112,6 +112,9 @@ async function discover(options: OpenApiSourceOptions, cwd: string) {
 }
 
 async function fingerprint(options: OpenApiSourceOptions, cwd: string) {
+  // shortcut: TypeSpec sources are compiled on every run, because only compiling tells which files
+  // and libraries were read; digest those with the cache entry if compile time hurts.
+  if (options.files.some((file) => file.endsWith('.tsp'))) return undefined;
   try {
     const settings = importOptions(options, cwd);
     const roots = await Promise.all(
@@ -137,6 +140,6 @@ export const openApiSourceAdapter: SourceAdapter<PortableHttpContract> = defineS
   kind: 'openapi',
   version: '1',
   decode,
-  discover: (options, context) => discover(options, context.cwd),
+  discover: (options, context) => discover(options, context),
   fingerprint: (options, context) => fingerprint(options, context.cwd),
 });

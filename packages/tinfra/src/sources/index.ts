@@ -59,5 +59,10 @@ export {
   GinSourceError,
   resolveGoAnalyzer,
 } from './go';
-export { importOpenApi, importDescriptorSet, DescriptorImportError } from './compiler';
+export {
+  importCancellableOpenApi,
+  importOpenApi,
+  importDescriptorSet,
+  DescriptorImportError,
+} from './compiler';
 export type { OpenApiIgnorable, OpenApiImportOptions, DescriptorImportOptions } from './compiler';

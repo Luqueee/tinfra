@@ -19,14 +19,14 @@ export function record(value: unknown, where: string): Record<string, unknown> {
   }
   return Object.fromEntries(Object.entries(value));
 }
-async function readDocument(
-  path: string,
-  canonical: string,
-): Promise<{ text: string; value: JsonValue }> {
+async function readText(path: string, canonical: string): Promise<string> {
   const info = await stat(canonical);
   if (!info.isFile() || info.size > maxBytes)
     throw new Error(`Invalid or oversized document: ${path}`);
-  const text = await readFile(canonical, 'utf8');
+  return readFile(canonical, 'utf8');
+}
+
+function parseText(path: string, text: string): { text: string; value: JsonValue } {
   if (Buffer.byteLength(text) > maxBytes) throw new Error(`Oversized document: ${path}`);
   const parsed = parseDocument(text, { uniqueKeys: true, stringKeys: true });
   if (parsed.errors.length || parsed.warnings.length)
@@ -86,7 +86,8 @@ export class Documents {
     return new Documents(await Promise.all(roots.map((root) => realpath(root))), prepare);
   }
 
-  async load(path: string): Promise<Document> {
+  /** `source` stands in for the content of the file, such as the document compiled from it. */
+  async load(path: string, source?: string): Promise<Document> {
     const canonical = await realpath(path);
     const cached = this.cache.get(canonical);
     if (cached) return cached;
@@ -96,7 +97,7 @@ export class Documents {
     });
     if (rootIndex < 0) throw new Error(`Reference outside permitted roots: ${path}`);
     if (this.cache.size >= maxDocuments) throw new Error('OpenAPI document limit exceeded');
-    const { text, value } = await readDocument(path, canonical);
+    const { text, value } = parseText(path, source ?? (await readText(path, canonical)));
     const root = this.roots[rootIndex];
     if (root === undefined) throw new Error('Source root disappeared');
     const id = `root${rootIndex}/${relative(root, canonical).split(sep).join('/')}`;

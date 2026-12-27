@@ -144,6 +144,7 @@ it.each([
     },
     'form/explode',
   ],
+  [{ name: 'q', in: 'query', explode: 'false', schema: { type: 'string' } }, 'form/explode'],
   [{ name: 'q', in: 'query', schema: { type: 'object' } }, 'parameter must use'],
   [{ name: 'cookie', in: 'cookie', schema: { type: 'string' } }, 'unsupported parameter'],
 ])('rejects unsupported parameter serialization %#', async (parameter, message) => {
@@ -168,6 +169,61 @@ it.each([
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+async function importQueryParameter(schema: unknown, explode: boolean) {
+  const root = await mkdtemp(join(tmpdir(), 'tinfra-openapi-'));
+  try {
+    await writeFile(
+      join(root, 'shared.json'),
+      JSON.stringify({
+        Kind: { type: 'string', enum: ['kena', 'custom'] },
+        Ids: { type: 'array', items: { type: 'string' } },
+      }),
+    );
+    await writeFile(
+      join(root, 'api.json'),
+      JSON.stringify({
+        openapi: '3.1.0',
+        paths: {
+          '/items': {
+            get: {
+              operationId: 'items',
+              parameters: [{ name: 'q', in: 'query', explode, schema }],
+              responses: { 200: { description: 'ok' } },
+            },
+          },
+        },
+      }),
+    );
+    const contract = await importOpenApi(join(root, 'api.json'), { roots: [root] });
+    return contract.operations[0]?.parameters?.[0];
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+it.each([{ type: 'string' }, { $ref: 'shared.json#/Kind' }])(
+  'drops explode false from a scalar query parameter %j',
+  async (schema) => {
+    const parameter = await importQueryParameter(schema, false);
+    expect(parameter).toMatchObject({ name: 'q', in: 'query' });
+    expect(parameter).not.toHaveProperty('explode');
+  },
+);
+
+it.each([{ type: 'array', items: { type: 'string' } }, { $ref: 'shared.json#/Ids' }])(
+  'rejects explode false on an array query parameter %j',
+  async (schema) => {
+    await expect(importQueryParameter(schema, false)).rejects.toThrow(
+      'explode false is supported only for scalars',
+    );
+  },
+);
+
+it('keeps explode true on a query parameter', async () => {
+  const parameter = await importQueryParameter({ $ref: 'shared.json#/Ids' }, true);
+  expect(parameter).toHaveProperty('explode', true);
 });
 
 it.each([
