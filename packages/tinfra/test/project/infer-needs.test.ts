@@ -153,7 +153,10 @@ it('plans only the given files and directories', async () => {
 it('requires bun on the PATH before planning anything', () => {
   process.env['PATH'] = join(cwd, 'empty');
   expect(() => launcherFor('bun:test').require?.()).toThrow('Bun is required');
-  expect(launcherFor('node:test').require).toBeUndefined();
+  // Under Bun, `node:test` needs a real Node on the PATH; under Node it is the running process.
+  if (process.versions['bun'])
+    expect(() => launcherFor('node:test').require?.()).toThrow('Node is required');
+  else expect(launcherFor('node:test').require).toBeUndefined();
   expect(() => launcherFor('rspec')).toThrow('Unknown test runner');
 });
 

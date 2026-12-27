@@ -1,7 +1,22 @@
 {
   "name": "tinfra",
   "version": "0.6.1",
-  "description": "Experimental integration-testing toolkit for TypeScript: test real services, contracts and infrastructure.",
+  "description": "TypeScript integration testing toolkit for real services, isolated databases and HTTP failures. Works with Vitest, node:test and bun:test.",
+  "keywords": [
+    "api-testing",
+    "bun-test",
+    "database-isolation",
+    "docker",
+    "fault-injection",
+    "integration-testing",
+    "microservices",
+    "node-test",
+    "postgresql",
+    "resilience-testing",
+    "test-infrastructure",
+    "typescript",
+    "vitest"
+  ],
   "homepage": "https://luqueee.dev/docs/tinfra/",
   "bugs": {
     "url": "https://github.com/Luqueee/tinfra/issues"

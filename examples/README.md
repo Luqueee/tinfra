@@ -10,6 +10,7 @@ Most projects are a `tinfra.config.ts` (the resources) plus a test file (which b
 | [containers](containers)                 | A real Postgres started by `docker()`, shared by the service and the tests, released at the end               | Docker              |
 | [compose](compose)                       | A Docker Compose file as the infrastructure: every service is a binding, started by the real `docker compose` | Docker              |
 | [node-test](node-test)                   | The same project as `object`, run with `node:test` instead of Vitest (`--runner=node:test`)                   | Node                |
+| [bun-test](bun-test)                     | Bind the Bun runner with `t.test(bunTest)` and select it with `--runner=bun:test`                             | Bun + Node          |
 | [kit](kit)                               | `@tinfra/kit`: the script an assistant writes to inspect a project, write its configuration and probe it      | Node                |
 | [database](database)                     | `tinfra introspect`: the schema of a real Postgres as a typed file, and the typed read client built on it     | Docker              |
 | [mysql](mysql)                           | The same typed schema and per-test isolation on MySQL 8, with its own `mysql()` resource                      | Docker              |

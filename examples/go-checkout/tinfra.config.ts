@@ -39,7 +39,6 @@ const checkoutService = (databaseUrl: Ref<'url'>, billingUrl: Ref<'url'>) =>
   });
 
 const t = tinfra
-  .testing({ inferNeeds: true })
   .use(docker())
   .bind(
     'db',

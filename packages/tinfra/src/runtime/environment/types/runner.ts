@@ -33,7 +33,7 @@ export interface Runner<O extends object = object> {
 export interface TinfraTesting<Description> {
   /** Reads the configuration of this project's managed test runner. */
   testing(): { readonly inferNeeds: boolean };
-  /** Configures static inference of test dependencies in the managed runner. */
+  /** The managed runner infers test bindings by default. Set `inferNeeds` to false to host all resources without analysis. */
   testing(options: { readonly inferNeeds: boolean }): Description;
 }
 
@@ -75,7 +75,7 @@ export interface StackHandle<B extends Bindings> extends StackUse<B>, AsyncDispo
   stop(): Promise<void>;
 }
 
-/** Declares one test; the callback receives the bindings listed in `needs`, typed. */
+/** Declares one test with inferred or explicitly selected bindings. */
 export interface TinfraRegister<B extends Bindings, O extends object> {
   <const N extends readonly Names<B>[]>(
     name: string,
@@ -173,15 +173,18 @@ export interface Running<B extends Bindings> {
    *
    * @typeParam O - The runner's own per-test options, which `test` accepts next to `needs`.
    * @param runner - The runner: `vitest` from `tinfra/vitest`, or your own {@link Runner}.
-   * @returns A `test` function; each test receives the bindings listed in its `needs`, typed.
+   * @returns A `test` function. Destructure the bindings in an inline callback in the same file.
    * @throws When a test runs outside `tinfra test`: the resources would not exist.
    * @remarks `tinfra test` acquires the resources once; each file opens its own suite scope and each
    * test its own test scope, closed when it ends. The callback receives the bindings, not the
    * runner's context. Concurrent tests are not offered.
    * @example
    * ```ts
-   * export const test = t.test(vitest);
-   * test('creates a user', { needs: ['api', 'db'] }, async ({ api }) => {});
+   * const test = t.test(vitest);
+   * test('creates a user', async ({ api }) => {
+   *   const response = await fetch(`${api.url}/users`, { method: 'POST' });
+   *   if (response.status !== 201) throw new Error('User not created');
+   * });
    * ```
    */
   test<O extends object>(runner: Runner<O>): TinfraTest<B, O>;

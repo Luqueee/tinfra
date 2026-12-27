@@ -24,10 +24,10 @@ const awaited = (fn: () => unknown) => async (): Promise<void> => {
  * // users.test.ts
  * import assert from 'node:assert/strict';
  * import { nodeTest } from 'tinfra/node-test';
- * import t from '../../node-test/tinfra.config';
+ * import t from './tinfra.config.ts';
  *
  * const test = t.test(nodeTest);
- * test('creates a user', { needs: ['api'], timeout: 10_000 }, async ({ api }) => {
+ * test('creates a user', async ({ api }) => {
  *   assert.equal((await fetch(`${api.url}/users`, { method: 'POST' })).status, 201);
  * });
  * ```

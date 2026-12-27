@@ -37,7 +37,7 @@
     "example:bun-test": "bun run build && cd examples/bun-test && node ../../packages/cli/dist/commands/bin.js test --runner=bun:test",
     "example:http": "bun run build && cd examples/http && node ../../packages/cli/dist/commands/bin.js test",
     "example:containers": "bun run build && cd examples/containers && node ../../packages/cli/dist/commands/bin.js test",
-    "example:compose": "bun run build && cd examples/compose && node ../../packages/cli/dist/commands/bin.js compose stack compose.yaml && node ../../packages/cli/dist/commands/bin.js compose stack compose.yaml --check && node ../../packages/cli/dist/commands/bin.js test; status=$?; rm -rf .tinfra; exit $status",
+    "example:compose": "bun run build && cd examples/compose && node ../../packages/cli/dist/commands/bin.js compose stack compose.yaml --output generated --check && node ../../packages/cli/dist/commands/bin.js test --output generated",
     "example:database": "bun run build && cd examples/database && node ../../packages/cli/dist/commands/bin.js introspect db && cat .tinfra/db/schema.ts && node ../../packages/cli/dist/commands/bin.js introspect db --check && node ../../packages/cli/dist/commands/bin.js test; status=$?; rm -rf .tinfra; exit $status",
     "example:mysql": "bun run build && cd examples/mysql && node ../../packages/cli/dist/commands/bin.js introspect db && cat .tinfra/db/schema.ts && node ../../packages/cli/dist/commands/bin.js introspect db --check && node ../../packages/cli/dist/commands/bin.js test; status=$?; rm -rf .tinfra; exit $status",
     "example:cache": "bun run build && cd examples/cache && node ../../packages/cli/dist/commands/bin.js test",

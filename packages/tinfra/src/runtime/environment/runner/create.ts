@@ -83,7 +83,7 @@ async function standalone(
       get(target, key, receiver) {
         if (key === 'use') return Reflect.get(target, key, receiver);
         throw new Error(
-          `Binding "${String(key)}" requires tinfra test with testing({ inferNeeds: true }); use use(name) outside it`,
+          `Binding "${String(key)}" is inferred only by tinfra test, for a test declared in the same file; pass { needs } or call use(name)`,
         );
       },
     },

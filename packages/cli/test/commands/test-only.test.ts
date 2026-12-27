@@ -16,7 +16,22 @@ beforeAll(async () => {
   const entry = JSON.stringify(resolve('packages/tinfra/src/index.ts'));
   await writeFile(join(cwd, 'package.json'), '{"type":"module"}');
   await writeFile(join(cwd, 'noop.test.mjs'), '');
-  for (const name of ['a.test.ts', 'b.spec.ts']) await writeFile(join(cwd, name), '');
+  for (const name of ['b.spec.ts', 'fail.test.ts']) await writeFile(join(cwd, name), '');
+  await writeFile(
+    join(cwd, 'a.test.ts'),
+    `import { bunTest } from 'tinfra/bun-test';
+import t from './tinfra.config';
+const test = t.test(bunTest);
+test('reads the api', async ({ api }) => {});
+`,
+  );
+  await mkdir(join(cwd, 'all'));
+  await writeFile(
+    join(cwd, 'all', 'tinfra.config.ts'),
+    `import t from '../tinfra.config.ts';
+export default t.testing({ inferNeeds: false });
+`,
+  );
   // Each resource leaves a marker file when it is acquired; `api` depends on `db`.
   await writeFile(
     join(cwd, 'tinfra.config.ts'),
@@ -42,9 +57,12 @@ export default tinfra
 const path = process.env['PATH'];
 const directory = process.cwd();
 const signal = new AbortController().signal;
-afterEach(() => {
+afterEach(async () => {
   process.env['PATH'] = path ?? '';
   process.chdir(directory);
+  for (const name of ['db', 'cache', 'api']) {
+    await rm(join(cwd, `acquired-${name}`), { force: true });
+  }
 });
 afterAll(async () => {
   if (cwd) await rm(cwd, { recursive: true, force: true });
@@ -55,6 +73,11 @@ it('hosts only the selected bindings and their dependencies, and rejects unknown
   expect(['db', 'cache', 'api'].some(acquired)).toBe(false);
   await run(['api']);
   expect([acquired('db'), acquired('api'), acquired('cache')]).toEqual([true, true, false]);
+});
+
+it('hosts every resource when the project opts out of inference', async () => {
+  await testProjects({ cwd: join(cwd, 'all'), runner: 'node:test', files: ['../noop.test.mjs'] });
+  expect(['db', 'cache', 'api'].every(acquired)).toBe(true);
 });
 
 // A `bun` that records how it was started and exits 3 when an argument contains "fail".
@@ -72,18 +95,18 @@ case "$*" in *fail*) exit 3;; esac
   process.env['PATH'] = [bin, path].join(delimiter);
 }
 
-it('runs bun test isolated over the files with the outputs, and succeeds on exit 0', async () => {
+it('runs bun test isolated, hosting what the matched files need', async () => {
   await fakeBun();
-  for (const name of ['db', 'cache', 'api'])
-    await rm(join(cwd, `acquired-${name}`), { force: true });
-  await testProjects({ cwd, runner: 'bun:test', files: ['a.test.ts', 'b.spec.ts'], signal });
+  // `a.test` names no file: like `bun test`, it selects the test files whose path contains it.
+  await testProjects({ cwd, runner: 'bun:test', files: ['a.test', 'b.spec.ts'], signal });
   const call = (await readFile(join(cwd, 'call'), 'utf8')).split('\n');
-  expect(call.slice(0, 4)).toEqual(['test', '--isolate', 'a.test.ts', 'b.spec.ts']);
+  expect(call.slice(0, 3)).toEqual(['test', '--isolate', '--preload']);
+  expect(call.slice(4, 6).map((file) => basename(file))).toEqual(['a.test.ts', 'b.spec.ts']);
   expect(
     call.some((line) => line.startsWith('OUTPUTS=') && line.includes('"db":{"url":"db"}')),
   ).toBe(true);
   expect(call.some((line) => line.startsWith('CWD=') && line.endsWith(basename(cwd)))).toBe(true);
-  expect(acquired('db')).toBe(true);
+  expect([acquired('db'), acquired('api'), acquired('cache')]).toEqual([true, true, false]);
 });
 
 it('passes the exit status of bun test on', async () => {
@@ -94,8 +117,6 @@ it('passes the exit status of bun test on', async () => {
 });
 
 it('fails before acquiring any resource when bun is not on the PATH', async () => {
-  for (const name of ['db', 'cache', 'api'])
-    await rm(join(cwd, `acquired-${name}`), { force: true });
   process.env['PATH'] = join(cwd, 'empty');
   await expect(
     testProjects({ cwd, runner: 'bun:test', files: ['a.test.ts'], signal }),

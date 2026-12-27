@@ -83,7 +83,7 @@ async function inferred(
 }
 
 /**
- * Runs the tests of a `tinfra` project: acquires every resource once, in this process, and hands
+ * Runs the tests of a `tinfra` project: acquires selected resources in this process and hands
  * their outputs to the test processes, which attach with `Tinfra.test`.
  */
 export async function runTinfra(

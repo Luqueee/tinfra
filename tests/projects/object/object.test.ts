@@ -44,16 +44,12 @@ export default tinfra
   );
 `;
 
-const shared = `
+const tests = `
+import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
 import t from './tinfra.config';
 
-export const test = t.test(vitest);
-`;
-
-const tests = `
-import { expect } from 'vitest';
-import { test } from './test';
+const test = t.test(vitest);
 
 test('the service reads the database of the project', { needs: ['api', 'repo'] }, async ({ api, repo }) => {
   expect(await (await fetch(api.url)).text()).toBe(repo.url);
@@ -68,7 +64,6 @@ beforeAll(() => {
   root = scratch('.tinfra-object-');
   writeFileSync(join(root, 'server.cjs'), server);
   writeFileSync(join(root, 'tinfra.config.ts'), config);
-  writeFileSync(join(root, 'test.ts'), shared);
   writeFileSync(join(root, 'project.test.ts'), tests);
 });
 

@@ -1,8 +1,10 @@
 # Tinfra
 
-Tinfra is a TypeScript-first toolkit for testing services and infrastructure written in any language. Declare the resources your tests need, run them with Vitest or `node:test`, and use typed clients for supported HTTP, gRPC and web workflows.
+Tinfra is a TypeScript integration testing toolkit for real services, isolated databases and HTTP failures. Start a Go backend from a TypeScript test, give each test a fresh PostgreSQL database or check that retrying an order does not create a second invoice. Keep your runner: Vitest, `node:test` or `bun:test`.
 
-> **Status: experimental.** `0.1.0` is published on npm. APIs and platform support may change before 1.0.
+[Documentation](https://luqueee.dev/docs/tinfra/) · [Runnable examples](examples/README.md) · [API](packages/tinfra/README.md) · [CLI](https://luqueee.dev/docs/tinfra/reference/cli/) · [Agent guide](https://luqueee.dev/docs/tinfra/ai-agents/) · [Markdown index](https://luqueee.dev/docs/tinfra/llms.txt)
+
+> **Experimental.** Check [npm](https://www.npmjs.com/package/tinfra) for the latest release. This branch can include unreleased changes. APIs and platform support may change before 1.0.
 
 ## Try the demo
 
@@ -47,7 +49,7 @@ npm install --save-dev tinfra
 # or: bun add --dev tinfra
 ```
 
-`tinfra` provides the public command. It fetches the matching `@tinfra/cli` on demand using the package manager that launched it; you do not need to install or invoke `@tinfra/cli` yourself. The first download needs registry access. Linked from a checkout of this repository, it runs the CLI built beside it (`packages/cli/dist`) instead, so unreleased changes of both packages run together.
+`tinfra` provides the public command. It fetches the matching `@tinfra/cli` on demand using the package manager that launched it. The first download needs registry access. For Vitest, install the matching CLI locally too (see below). Linked from a checkout of this repository, it runs the CLI built beside it (`packages/cli/dist`) instead, so unreleased changes of both packages run together.
 
 From the directory where you want the configuration, inspect an existing project:
 
@@ -71,11 +73,22 @@ Add scripts to your existing `package.json`:
 
 Then run `npm run test:integration`, `npm run tinfra:generate` or `npm run tinfra:check` (or the equivalent `pnpm` / `bun run` commands). `generate --check` checks configured generated artifacts without writing them or starting services. Use `tinfra test --generate` to generate before running tests.
 
-To use Vitest instead, install a compatible Vitest 5 release in your project and use `"test:integration": "tinfra test"`; the default runner is Vitest. `node:test` needs no Vitest installation. See the [CLI guide](packages/cli/README.md) for command options and the [Tinfra guide](packages/tinfra/README.md) for configuration and test APIs.
+Vitest is the default for `tinfra test`. For a new Vitest project, run `npm install --save-dev tinfra @tinfra/cli vitest@5` and use `"test:integration": "tinfra test"`. In an existing project match the CLI version to `tinfra`: a [cached CLI may not resolve Vitest](https://luqueee.dev/docs/tinfra/guides/troubleshooting/#cannot-find-package-vitest). `node:test` needs no Vitest installation. See the [runner adapters](https://luqueee.dev/docs/tinfra/guides/runners/) and [CLI guide](packages/cli/README.md).
 
 ### Declare a service and test it
 
-For a project with an existing `server.js` that listens on `process.env.PORT`, a minimal `tinfra.config.ts` is:
+In a Node.js 24 project, save this as `server.js` (or use your own service that listens on `PORT` and returns 200 at `/`):
+
+```js
+import { createServer } from 'node:http';
+
+createServer((_, response) => response.end('Hello, Tinfra!')).listen(
+  Number(process.env.PORT),
+  '127.0.0.1',
+);
+```
+
+Declare the process in `tinfra.config.ts`:
 
 ```ts
 import { service, tinfra } from 'tinfra';
@@ -90,7 +103,7 @@ export default tinfra.bind(
 );
 ```
 
-Tinfra chooses a port, starts the service and releases it after the test session. A test can request that binding in `api.test.ts`:
+Tinfra chooses a port, starts the service and releases it after the test session. In this checkout, `tinfra test` infers the bindings from the callback by default. Save the test as `api.test.ts`:
 
 ```ts
 import assert from 'node:assert/strict';
@@ -99,31 +112,29 @@ import t from './tinfra.config.ts';
 
 const test = t.test(nodeTest);
 
-test('the API responds', { needs: ['api'] }, async ({ api }) => {
+test('the API responds', async ({ api }) => {
   const response = await fetch(api.url);
   assert.equal(response.status, 200);
 });
 ```
 
+Declare `const test = t.test(nodeTest)` in each test file, not in an imported helper. The runner reads inline callbacks before it starts resources. For dynamic registrations or shared wrappers that already select their bindings explicitly, set `.testing({ inferNeeds: false })` to keep the previous behavior.
+
 Run `npm run test:integration`. This example expects the service to return HTTP 200 at `/`; it does not generate a contract. For a typed HTTP client, see the [manual contract example](examples/http/README.md).
 
-### Compose helpers with `pipe`
+### Start PostgreSQL and Redis for a test
 
-When a project is assembled from helper functions that each add bindings, `pipe` lists them in the order they apply instead of nesting them inside out:
+For a project that needs both services, use this `tinfra.config.ts` with Docker running:
 
 ```ts
-import { docker, external, tinfra } from 'tinfra';
-import type { Bindings, Tinfra } from 'tinfra';
+import { docker, postgres, redis, tinfra } from 'tinfra';
 
-const withDb = <B extends Bindings>(t: Tinfra<B>) =>
-  t.bind('db', external({ url: process.env.DATABASE_URL ?? '' }));
-const withCache = <B extends Bindings>(t: Tinfra<B>) =>
-  t.bind('cache', external({ url: process.env.REDIS_URL ?? '' }));
-
-export default tinfra.use(docker()).pipe(withDb).pipe(withCache);
+export default tinfra.use(docker()).bind('db', postgres()).bind('cache', redis());
 ```
 
-`pipe(fn)` calls `fn` once, synchronously, with the same immutable project and returns what `fn` returns. Each step is type-checked against the previous one, as in `withCache(withDb(tinfra.use(docker())))`.
+A callback that destructures `{ db, cache }` gets `db.url` and `cache.url`. Tinfra starts the containers and removes them after the session. If a service already exists, bind `external({ url })` instead: you supply its address and Tinfra does not start or stop it.
+
+You only need [`.pipe()`](https://luqueee.dev/docs/tinfra/guides/projects/) if you want to reuse a configuration helper: `project.pipe(withCache)` means `withCache(project)`.
 
 ### Fail the run when a simulator was not used
 
@@ -151,10 +162,12 @@ export default tinfra.bind(
 
 - **Projects and resources:** declare local processes, containers, Compose services, databases and caches; Tinfra manages their configured lifecycles.
 - **Clients and contracts:** send raw HTTP requests, define contracts manually, or generate supported contracts and typed clients from sources. Unary and streaming gRPC clients and browser clients are also available.
-- **Tests:** select resources with `needs`, run with Vitest or `node:test`, and use the same project operations programmatically.
+- **Tests:** destructure the resources you use, run with Vitest, `node:test` or `bun:test`, and use the same project operations programmatically.
+- **Isolation:** [run PostgreSQL tests in parallel](https://luqueee.dev/docs/tinfra/recipes/parallel-postgres-vitest/) with separate databases. The container examples require Docker.
+- **Resilience:** [test lost HTTP responses](https://luqueee.dev/docs/tinfra/guides/network-failures/) with the preview `network()` and `net.survives()` APIs. The separate [Go checkout example](examples/go-checkout/) uses its own proxy and checks persisted orders and invoices in PostgreSQL.
 - **Web discovery:** inspect supported routes statically or opt in to consent-based browser observation. Observation is not a substitute for reviewing the resulting evidence.
 
-For example, use the HTTP client without configuring a project:
+For an existing service, use the HTTP client without configuring a project. Replace the illustrative URL with your own:
 
 ```typescript
 import { http } from 'tinfra';

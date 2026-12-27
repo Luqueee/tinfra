@@ -29,6 +29,7 @@ export const bun = processLauncher({
     ...files,
   ],
   patterns: ['**/*{.,_}{test,spec}.{js,cjs,mjs,ts,cts,mts,tsx,jsx}'],
+  substringFilters: true,
   loader,
   bin: 'bun',
 });

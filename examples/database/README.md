@@ -19,7 +19,7 @@ export default tinfra.use(docker()).bind('db', postgres({ migrate: [...] }), { s
 ```
 
 ```ts
-test('reads persisted state', { needs: ['db'] }, async ({ db }) => {
+test('reads persisted state', async ({ db }) => {
   const ana = await db.client.get('users', 1); // { id: number; name: string; bio: string | null; ... } | undefined
   expect(await db.client.count('users')).toBe(2);
   expect(await db.client.find('users', { bio: null })).toHaveLength(2);

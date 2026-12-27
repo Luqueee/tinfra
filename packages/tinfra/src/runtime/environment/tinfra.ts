@@ -164,7 +164,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
   testing(): { readonly inferNeeds: boolean };
   testing(options: { readonly inferNeeds: boolean }): Root<B>;
   testing(options?: { readonly inferNeeds: boolean }) {
-    if (options === undefined) return { inferNeeds: this.#state.testing?.inferNeeds ?? false };
+    if (options === undefined) return { inferNeeds: this.#state.testing?.inferNeeds ?? true };
     return inheritOutput(
       this,
       new Root<B>({ ...this.#state, testing: { inferNeeds: options.inferNeeds } }),

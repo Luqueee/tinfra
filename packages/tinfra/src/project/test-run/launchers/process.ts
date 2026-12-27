@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { readPlan } from '../plan';
 import { discover, writeLoader } from './files';
 import type { LaunchOptions, Launcher } from './model';
@@ -8,23 +8,28 @@ import type { LaunchOptions, Launcher } from './model';
 /** Thrown before any resource starts when the runner's executable is not on the `PATH`. */
 export class RunnerNotInstalledError extends Error {
   constructor(runner: string, bin: string) {
+    const tool = bin === 'bun' ? 'Bun' : 'Node';
     super(
-      `Bun is required to run tests with --runner=${runner}, but no \`${bin}\` executable is on the PATH. Install Bun (https://bun.sh) or use --runner=vitest or --runner=node:test.`,
+      `${tool} is required to run tests with --runner=${runner}, but no \`${bin}\` executable is on the PATH. Install ${tool} or use --runner=vitest.`,
     );
     this.name = 'RunnerNotInstalledError';
   }
 }
 
-function onPath(bin: string): boolean {
+function onPath(bin: string): string | undefined {
   const exe = process.platform === 'win32' ? `${bin}.exe` : bin;
-  return (process.env['PATH'] ?? '').split(delimiter).some((dir) => {
+  for (const dir of (process.env['PATH'] ?? '').split(delimiter)) {
+    // `bun run` can put a `node` that is Bun itself on the PATH, in a `bun-node-*` directory.
+    if (bin === 'node' && basename(dir).startsWith('bun-node-')) continue;
+    const path = join(dir || '.', exe);
     try {
-      accessSync(join(dir || '.', exe), constants.X_OK);
-      return true;
+      accessSync(path, constants.X_OK);
+      return path;
     } catch {
-      return false;
+      // Not in this directory.
     }
-  });
+  }
+  return undefined;
 }
 
 /** A test runner that runs as a child process over test files and reads `TINFRA_OUTPUTS`. */
@@ -37,9 +42,11 @@ export interface ProcessSpec {
   readonly args: (files: readonly string[], preload?: string) => readonly string[];
   /** Files it discovers when none are given, as globs. */
   readonly patterns: readonly string[];
+  /** Whether the runner treats a file argument that names nothing as part of a path. */
+  readonly substringFilters?: boolean;
   /** Module that applies the inferred needs to the sources, when the runner loads it. */
   readonly loader?: string;
-  /** Executable that must be on the `PATH` before the resources start. */
+  /** Executable that must be on the `PATH` before the resources start; replaces `command`. */
   readonly bin?: string;
 }
 
@@ -51,7 +58,7 @@ function runChild(
 ): Promise<void> {
   const { outputs, signal, outputRoot, onOutput } = options;
   return new Promise((done, fail) => {
-    const child = spawn(spec.command, [...args], {
+    const child = spawn((spec.bin && onPath(spec.bin)) || spec.command, [...args], {
       cwd,
       signal,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -91,9 +98,10 @@ export function processLauncher(spec: ProcessSpec): Launcher {
       : {}),
     run: (cwd, files, options) => runChild(spec, cwd, spec.args(files), options),
     plan: async (cwd, filters) => {
-      const files = await discover(cwd, filters, spec.patterns);
+      const files = await discover(cwd, filters, spec.patterns, spec.substringFilters);
       const { needs, changes } = await readPlan(files);
-      const loaded = spec.loader ? await writeLoader(spec.loader, changes) : undefined;
+      const loaded =
+        spec.loader && changes.size > 0 ? await writeLoader(spec.loader, changes) : undefined;
       return {
         needs,
         run: (options) => runChild(spec, cwd, spec.args(files, loaded?.preload), options),
