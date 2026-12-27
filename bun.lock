@@ -52,7 +52,7 @@
     },
     "packages/cli": {
       "name": "@tinfra/cli",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "bin": {
         "tinfra-cli": "./dist/commands/bin.js",
       },
@@ -70,7 +70,7 @@
     },
     "packages/kit": {
       "name": "@tinfra/kit",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "dependencies": {
         "effect": "4.2.0",
         "tinfra": "workspace:*",
@@ -78,7 +78,7 @@
     },
     "packages/tinfra": {
       "name": "tinfra",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "bin": {
         "tinfra": "./dist/project/launcher/bin.js",
       },
@@ -130,7 +130,7 @@
     },
     "packages/workspaces": {
       "name": "@tinfra/workspaces",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "dependencies": {
         "effect": "4.2.0",
         "tinfra": "workspace:*",
