@@ -177,11 +177,11 @@ One Linux x64 machine, on 2026-12-28, with operations that do no work. Each acto
 ## Risks still to be proven
 
 - **Older runtimes.** The kernel gives the same results on Node 24.24, Node 26.15 and Bun 1.5. Older versions were not tried.
-- **Instrumentation effort.** Nobody has yet tested real application code this way. If declaring each operation is too much work, the later phases lose their purpose. Try it on one real case before proposing a public API.
+- **Instrumentation effort.** Nobody has yet tested real application code this way. If declaring each operation is too much work, the later phases lose their purpose. Try it on one real case before proposing a public API. ADR 0029 records the first trial, on a Go service, which did not answer this.
 
 ## Later changes
 
-Each one needs its own proposal and approval, in this order unless evidence changes it:
+On hold: ADR 0029 says what would justify them. Each one needs its own proposal and approval, in this order unless evidence changes it:
 
 1. **Saved traces:** a versioned format, strict replay and checking a fix. An old trace can only fail again, pass in that order or no longer apply; proving a fix takes a new exploration.
 2. **Public API and runners:** names, defaults, reports and the command. `tinfra replay` is already reserved for another purpose.
