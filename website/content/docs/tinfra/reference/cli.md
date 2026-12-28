@@ -206,4 +206,4 @@ checkout="$PWD"
 tinfra() { node "$checkout/packages/cli/dist/commands/bin.js" "$@"; }
 ```
 
-The signatures behind these commands are in the [API report](https://github.com/Luqueee/tinfra/blob/v{{tinfraVersion}}/packages/tinfra/etc/index.api.md).
+The signatures behind these commands are in the [API report](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/packages/tinfra/etc/index.api.md).

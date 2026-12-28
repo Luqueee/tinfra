@@ -27,7 +27,7 @@ ${fence('sh', 'Python', '', 'pip install nestlet        # Python 3.11 or later')
 
 ${fence('sh', 'Go', '', 'go get github.com/Luqueee/nestlet/sdks/go/src        # Go 1.26 or later')}
 
-${fence('sh', 'CLI', '', 'curl -fsSL https://github.com/Luqueee/nestlet/releases/latest/download/install.sh | sh\nnestlet daemon install --user        # Linux')}
+${fence('sh', 'CLI', '', 'curl -fsSL https://github.com/tinfra-dev/nestlet/releases/latest/download/install.sh | sh\nnestlet daemon install --user        # Linux')}
 
 - **Linux x86-64 with KVM:** the SDKs run machines inside your process, with no daemon. The CLI uses a local host.
 - **macOS on Apple silicon:** needs the Nestlet host. No snapshots, forks or shared directories; tested on one Mac.

@@ -19,12 +19,12 @@
   ],
   "homepage": "https://tinfra.dev/",
   "bugs": {
-    "url": "https://github.com/Luqueee/tinfra/issues"
+    "url": "https://github.com/tinfra-dev/tinfra/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Luqueee/tinfra.git",
+    "url": "git+https://github.com/tinfra-dev/tinfra.git",
     "directory": "packages/tinfra"
   },
   "bin": {

@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/tinfra"><img src="https://img.shields.io/npm/v/tinfra?color=22685d" alt="Tinfra version on npm"></a>
-  <a href="https://github.com/Luqueee/tinfra/actions/workflows/ci.yml"><img src="https://github.com/Luqueee/tinfra/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main"></a>
+  <a href="https://github.com/tinfra-dev/tinfra/actions/workflows/ci.yml"><img src="https://github.com/tinfra-dev/tinfra/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main"></a>
   <a href="LICENSE"><img src="https://img.shields.io/npm/l/tinfra?color=22685d" alt="MIT license"></a>
 </p>
 
@@ -142,7 +142,7 @@ With `keep: 'on-failure'`, Tinfra prints the failed test's database URL and wait
 To run the full example, clone the repository and use Node.js 24, Bun 1.5.0 and a running Docker daemon. The script removes `examples/database/.tinfra` when it finishes.
 
 ```sh
-git clone https://github.com/Luqueee/tinfra.git
+git clone https://github.com/tinfra-dev/tinfra.git
 cd tinfra
 bun install --frozen-lockfile
 bun run example:database

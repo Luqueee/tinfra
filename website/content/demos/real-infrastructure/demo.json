@@ -8,7 +8,7 @@
     "A local Docker daemon; `postgres:17` is pulled on first run"
   ],
   "commands": [
-    "git clone --branch \"v$(npm view tinfra version)\" --depth 1 https://github.com/Luqueee/tinfra",
+    "git clone --branch \"v$(npm view tinfra version)\" --depth 1 https://github.com/tinfra-dev/tinfra",
     "cd tinfra",
     "bun install --frozen-lockfile",
     "bun run example:containers"

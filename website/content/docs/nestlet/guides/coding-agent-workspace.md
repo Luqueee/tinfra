@@ -93,10 +93,10 @@ To skip `npm install` on every task, install once, take a disk snapshot and star
 The repository ships a skill that teaches a coding agent the CLI workflow: create a machine, copy the project, run tests, fetch results and delete the machine. It needs a host 0.7.6 or later.
 
 ```sh title="Terminal"
-npx skills add Luqueee/nestlet --skill nestlet
+npx skills add tinfra-dev/nestlet --skill nestlet
 ```
 
-Its source is [skills/nestlet/SKILL.md](https://github.com/Luqueee/nestlet/blob/main/skills/nestlet/SKILL.md).
+Its source is [skills/nestlet/SKILL.md](https://github.com/tinfra-dev/nestlet/blob/main/skills/nestlet/SKILL.md).
 
 ## Related
 

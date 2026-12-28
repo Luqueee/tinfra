@@ -102,4 +102,4 @@ http://localhost:4000
 
 The script prints the response but asserts nothing; it shows the wiring rather than testing it.
 
-Await all work that depends on the services before the scope ends, because they stop when `env` goes out of scope. The [Go checkout example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) uses explicit sessions to test a lost reply and a retry.
+Await all work that depends on the services before the scope ends, because they stop when `env` goes out of scope. The [Go checkout example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) uses explicit sessions to test a lost reply and a retry.

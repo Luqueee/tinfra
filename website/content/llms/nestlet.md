@@ -17,7 +17,7 @@ Use it when your program should create and destroy Linux VMs itself on hardware 
 - TypeScript: `npm install nestlet`
 - Python: `pip install nestlet`
 - Go: `go get github.com/Luqueee/nestlet/sdks/go/src`
-- Host and CLI on Linux or macOS: `curl -fsSL https://github.com/Luqueee/nestlet/releases/latest/download/install.sh | sh`, then `nestlet daemon install --user` on Linux or `nestlet daemon install` on macOS
+- Host and CLI on Linux or macOS: `curl -fsSL https://github.com/tinfra-dev/nestlet/releases/latest/download/install.sh | sh`, then `nestlet daemon install --user` on Linux or `nestlet daemon install` on macOS
 
 See [installation](/nestlet/installation).
 
@@ -143,5 +143,5 @@ See [security](/nestlet/security). Do not give a network, volumes or credentials
 - [Troubleshooting](/nestlet/troubleshooting)
 - [Changelog](/nestlet/changelog)
 - [npm](https://www.npmjs.com/package/nestlet), [PyPI](https://pypi.org/project/nestlet/), [Go module](https://pkg.go.dev/github.com/Luqueee/nestlet/sdks/go/src)
-- [Source on GitHub](https://github.com/Luqueee/nestlet) (no license file published)
-- Agent skill: `npx skills add Luqueee/nestlet --skill nestlet` (host 0.7.6 or later)
+- [Source on GitHub](https://github.com/tinfra-dev/nestlet) (no license file published)
+- Agent skill: `npx skills add tinfra-dev/nestlet --skill nestlet` (host 0.7.6 or later)

@@ -153,4 +153,4 @@ Nestlet is experimental, and not every platform is at the same point:
 
 A virtual machine is a stronger boundary than a container, but Nestlet does not promise isolation for hostile code. Use it with guests and workloads you trust.
 
-[Read the runtime reference](https://github.com/Luqueee/nestlet/blob/main/docs/runtime/README.md) · [Browse the SDKs](https://github.com/Luqueee/nestlet/tree/main/sdks) · [See the C interface](https://github.com/Luqueee/nestlet/blob/main/crates/nestlet-ffi/include/nestlet.h)
+[Read the runtime reference](https://github.com/tinfra-dev/nestlet/blob/main/docs/runtime/README.md) · [Browse the SDKs](https://github.com/tinfra-dev/nestlet/tree/main/sdks) · [See the C interface](https://github.com/tinfra-dev/nestlet/blob/main/crates/nestlet-ffi/include/nestlet.h)

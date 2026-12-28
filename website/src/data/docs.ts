@@ -9,14 +9,14 @@ export const tinfraSoftware = {
   description:
     'Open-source TypeScript toolkit for integration tests against real services, isolated databases and containers.',
   url: 'https://tinfra.dev/',
-  codeRepository: 'https://github.com/Luqueee/tinfra',
+  codeRepository: 'https://github.com/tinfra-dev/tinfra',
   subjectOf: { '@id': 'https://tinfra.dev/#article' },
   keywords: ['Integration testing', 'Database isolation', 'HTTP fault injection'],
   programmingLanguage: 'TypeScript',
   runtimePlatform: `Node.js ${release.node}`,
   version: release.version,
   license: `https://spdx.org/licenses/${release.license}.html`,
-  sameAs: ['https://www.npmjs.com/package/tinfra', 'https://github.com/Luqueee/tinfra'],
+  sameAs: ['https://www.npmjs.com/package/tinfra', 'https://github.com/tinfra-dev/tinfra'],
 };
 
 /** The same for Nestlet. No license field: the repository has not published one. */
@@ -27,7 +27,7 @@ export const nestletSoftware = {
   description:
     'Experimental runtime for disposable Linux microVMs, written in Rust and used from TypeScript, Python, Go and a command-line tool.',
   url: 'https://tinfra.dev/projects/nestlet/',
-  codeRepository: 'https://github.com/Luqueee/nestlet',
+  codeRepository: 'https://github.com/tinfra-dev/nestlet',
   subjectOf: { '@id': 'https://tinfra.dev/nestlet/#article' },
   keywords: ['Linux microVM', 'Disposable virtual machine', 'KVM', 'OCI images'],
   programmingLanguage: 'Rust',
@@ -37,7 +37,7 @@ export const nestletSoftware = {
   sameAs: [
     'https://www.npmjs.com/package/nestlet',
     'https://pypi.org/project/nestlet/',
-    'https://github.com/Luqueee/nestlet',
+    'https://github.com/tinfra-dev/nestlet',
   ],
 };
 
@@ -59,12 +59,12 @@ export const docsLibraries: Record<
 > = {
   tinfra: {
     name: 'Tinfra',
-    repository: 'https://github.com/Luqueee/tinfra',
+    repository: 'https://github.com/tinfra-dev/tinfra',
     software: tinfraSoftware,
   },
   nestlet: {
     name: 'Nestlet',
-    repository: 'https://github.com/Luqueee/nestlet',
+    repository: 'https://github.com/tinfra-dev/nestlet',
     software: nestletSoftware,
     languages: { typescript: 'TypeScript', python: 'Python', go: 'Go' },
   },

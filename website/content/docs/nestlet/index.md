@@ -45,4 +45,4 @@ Linux x86-64 is the primary host. Apple Silicon Macs and Windows x86-64 work thr
 - [AI agents](/nestlet/ai-agents): the decision steps an agent follows to use Nestlet.
 - [How Nestlet works](/nestlet/how-it-works) and [security](/nestlet/security).
 
-The source is public at [github.com/Luqueee/nestlet](https://github.com/Luqueee/nestlet). No license file has been published yet.
+The source is public at [github.com/tinfra-dev/nestlet](https://github.com/tinfra-dev/nestlet). No license file has been published yet.

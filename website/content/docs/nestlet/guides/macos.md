@@ -19,7 +19,7 @@ This page is written from the source and the project's test record. None of its 
 ## Set up
 
 ```sh title="Terminal"
-curl -fsSL https://github.com/Luqueee/nestlet/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/tinfra-dev/nestlet/releases/latest/download/install.sh | sh
 nestlet daemon install
 ```
 
