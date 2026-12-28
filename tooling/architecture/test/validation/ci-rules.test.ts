@@ -14,6 +14,8 @@ function scope(paths: string[], script = 'ci-scope.sh'): string {
   return bash([resolve(rules, script)], input);
 }
 
+const goWasm = (paths: string[]): string => scope(paths, 'go-wasm-scope.sh');
+
 /** `changes` are `[status, path]` pairs, as `git diff --name-status -z --no-renames` prints them. */
 function changeset(changes: readonly (readonly [string, string])[]): string {
   const input = changes.map(([status, path]) => `${status}\0${path}\0`).join('');
@@ -58,8 +60,6 @@ describe('ci-scope.sh', () => {
 });
 
 describe('go-wasm-scope.sh', () => {
-  const goWasm = (paths: string[]) => scope(paths, 'go-wasm-scope.sh');
-
   it('runs for the analyzer, its loader, its packaging, CI or an unknown change', async () => {
     const changes = [
       [],
