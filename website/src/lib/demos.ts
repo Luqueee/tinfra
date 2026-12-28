@@ -23,7 +23,8 @@ export function sourceUrl(demo: Demo, path: string, lines?: string) {
   const anchor = lines ? `#L${lines.replace('-', '-L')}` : '';
   const repository = demo.library === 'nestlet' ? 'Luqueee/portfolio' : 'tinfra-dev/tinfra';
   // Nestlet examples are pinned to the portfolio commit that published them.
-  const ref = demo.library === 'nestlet' ? '7400137fbaca191f6533640184f45336707a9bdd' : release.ref;
+  const ref =
+    demo.library === 'nestlet' ? '7400137fbaca191f6533640184f45336707a9bdd' : `v${release.version}`;
   return `https://github.com/${repository}/${path.includes('.') ? 'blob' : 'tree'}/${ref}/${path}${anchor}`;
 }
 

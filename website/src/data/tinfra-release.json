@@ -1,6 +1,5 @@
 {
-  "version": "0.8.1",
-  "ref": "v0.8.1",
+  "version": "0.10.0",
   "license": "MIT",
   "node": "24"
 }

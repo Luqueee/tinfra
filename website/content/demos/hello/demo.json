@@ -4,7 +4,7 @@
   "architecture": ["TypeScript test", "Greeter service (Node.js)"],
   "requirements": ["Node.js 24", "Access to the npm registry", "No Docker"],
   "commands": ["npx tinfra create demo", "cd tinfra-demo", "npm test"],
-  "path": "packages/cli/src/create/demo.ts",
+  "path": "packages/tinfra/src/project/setup/scaffold/demo/demo.ts",
   "related": [
     {
       "title": "Run your first test",

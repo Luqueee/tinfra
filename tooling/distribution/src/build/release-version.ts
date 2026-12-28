@@ -2,8 +2,9 @@ import { resolve } from 'node:path';
 
 /**
  * `bun run version-packages`: consumes the pending changesets with `changeset version`, records
- * them in the root CHANGELOG.md under the new version and refreshes the lockfile. Package-root changelogs are not used: the architecture rules refuse them and the
- * four packages are released together, so one history covers them.
+ * them in the root CHANGELOG.md under the new version, points the website at that version and
+ * refreshes the lockfile. Package-root changelogs are not used: the architecture rules refuse them
+ * and the four packages are released together, so one history covers them.
  */
 const root = resolve(import.meta.dir, '../../../..');
 const changesets = resolve(root, '.changeset');
@@ -71,6 +72,13 @@ async function prepend(section: string): Promise<void> {
   await Bun.write(file, `${heading}${section}\n${current.slice(heading.length)}`);
 }
 
+/** The website's release file with another version, which its pages show and link to. */
+export function withVersion(text: string, version: string): string {
+  const field = /"version": "[^"]*"/;
+  if (!field.test(text)) throw new Error('The website release file has no version');
+  return text.replace(field, `"version": "${version}"`);
+}
+
 async function main(): Promise<void> {
   const entries = await pending();
   if (entries.length === 0) throw new Error('No changesets to release');
@@ -82,6 +90,8 @@ async function main(): Promise<void> {
       : undefined;
   if (typeof version !== 'string') throw new Error('packages/tinfra/package.json has no version');
   await prepend(renderSection(version, entries));
+  const website = resolve(root, 'website/src/data/tinfra-release.json');
+  await Bun.write(website, withVersion(await Bun.file(website).text(), version));
   run('bun', ['install', '--lockfile-only']);
 }
 
