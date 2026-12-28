@@ -9,10 +9,12 @@ function bash(args: string[], input: string): string {
   return result.stdout.toString().trim();
 }
 
-function scope(paths: string[]): string {
+function scope(paths: string[], script = 'ci-scope.sh'): string {
   const input = paths.length ? `${paths.join('\0')}\0` : '';
-  return bash([resolve(rules, 'ci-scope.sh')], input);
+  return bash([resolve(rules, script)], input);
 }
+
+const goWasm = (paths: string[]): string => scope(paths, 'go-wasm-scope.sh');
 
 /** `changes` are `[status, path]` pairs, as `git diff --name-status -z --no-renames` prints them. */
 function changeset(changes: readonly (readonly [string, string])[]): string {
@@ -54,6 +56,33 @@ describe('ci-scope.sh', () => {
       ['README.md\npackages/core/src/index.ts'],
     ];
     for (const paths of changes) expect(scope(paths)).toBe('full');
+  });
+});
+
+describe('go-wasm-scope.sh', () => {
+  it('runs for the analyzer, its loader, its packaging, CI or an unknown change', async () => {
+    const changes = [
+      [],
+      ['packages/tinfra/analyzer/cmd/tinfra-go-discovery/main.go'],
+      ['packages/tinfra/src/infrastructure/embedded/wasm.ts'],
+      ['packages/tinfra/src/sources/go/helper/wasm/worker.ts'],
+      ['tooling/distribution/src/build/go/wasm.ts'],
+      ['tooling/distribution/src/consumer/go-wasm/smoke.ts'],
+      ['bun.lock'],
+      ['.github/workflows/ci.yml'],
+      ['README.md', 'packages/tinfra/embedded.json'],
+    ];
+    for (const paths of changes) expect(goWasm(paths)).toBe('true');
+  });
+
+  it('skips changes that cannot reach the analyzer', async () => {
+    const paths = [
+      'packages/tinfra/src/infrastructure/components/cache/lock.ts',
+      'packages/cli/src/commands/main.ts',
+      'tooling/distribution/src/consumer/cold-consumer.ts',
+      'packages/tinfra/package.json.md',
+    ];
+    expect(goWasm(paths)).toBe('false');
   });
 });
 
