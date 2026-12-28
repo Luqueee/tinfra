@@ -1461,6 +1461,45 @@ export interface DemoResult {
     readonly manager: DemoManager;
 }
 
+/**
+ * Two operations to send at the same time, and how to see what they left.
+ *
+ * @remarks Preview: its API may change in a minor version.
+ * @typeParam Given - What `given` returns; `undefined` without it.
+ */
+export interface AtOnceScenario<Given = undefined> {
+    /** Creates the data that both operations touch. It is called with a new `id` for each attempt. */
+    readonly given?: (id: string) => Given | Promise<Given>;
+    /** Exactly two operations, by name. One is refused when it throws or returns a `Response` that is not `ok`. */
+    readonly run: Readonly<Record<string, (id: string, data: NoInfer<Given>) => unknown>>;
+    /**
+     * What a user can see of that data afterwards. It is called as soon as both operations have
+     * answered: if the application finishes its work later, wait for that work here.
+     */
+    readonly read: (id: string, data: NoInfer<Given>) => unknown;
+    /** How many times to try both at once. Default: 100. */
+    readonly tries?: number;
+    /** Stops the attempts, for example when the test times out. */
+    readonly signal?: AbortSignal;
+}
+
+/**
+ * Runs two different operations at the same time, and fails when the result is not what one after
+ * the other would leave, whichever goes first.
+ *
+ * @remarks Preview: its API may change in a minor version.
+ * @example
+ * await atOnce({
+ *   given: (id) => createTeam(id, ['ana', 'leo']),
+ *   run: {
+ *     'ana leaves': (id, team) => leave(team, 'ana'),
+ *     'leo leaves': (id, team) => leave(team, 'leo'),
+ *   },
+ *   read: (id, team) => membersOf(team),
+ * });
+ */
+export declare function atOnce<Given = undefined>(scenario: AtOnceScenario<Given>): Promise<void>;
+
 export declare function createHttpClient<const TContract extends HttpContract = Record<string, never>>(options: HttpClientOptions<TContract>): HttpClient<TContract>;
 
 export declare class HttpStatusError extends Error {
@@ -4571,7 +4610,7 @@ export declare function reapOrphans(runtime: ContainerRuntime, options: {
  * `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
  * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
  * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
- * `network_busy`, `scenario_failed` and `fragile`.
+ * `network_busy`, `scenario_failed`, `fragile` and `neither_order`.
  */
 export declare class TinfraError extends Error {
     readonly code: string;

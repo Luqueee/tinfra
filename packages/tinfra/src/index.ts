@@ -1,9 +1,7 @@
 export { defineHttpContract, mergeContracts } from './protocols/contracts/http';
 export type { GetOperation, HttpContract } from './protocols/contracts/http';
-export type { TinfraSources } from './runtime';
 export { generated, tinfra } from './runtime';
-export type { Generated } from './runtime';
-export type { ClientFactory } from './runtime';
+export type { ClientFactory, Generated, TinfraSources } from './runtime';
 export type {
   Bindings,
   Handles,
@@ -67,6 +65,8 @@ export type {
 export { Fragile, network } from './protocols/network';
 export type { Network, NetworkOptions, NetworkService } from './protocols/network';
 export type { SurvivalReport, SurvivalScenario, SurvivalTry } from './protocols/network';
+export { atOnce } from './protocols/at-once';
+export type { AtOnceScenario } from './protocols/at-once';
 export { CycleError, plan, select } from './runtime';
 export { ResourceError, withSession } from './runtime';
 export type { Session, SessionOptions } from './runtime';

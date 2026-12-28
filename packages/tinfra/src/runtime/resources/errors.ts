@@ -5,7 +5,7 @@
  * `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
  * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
  * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
- * `network_busy`, `scenario_failed` and `fragile`.
+ * `network_busy`, `scenario_failed`, `fragile` and `neither_order`.
  */
 export class TinfraError extends Error {
   /**
