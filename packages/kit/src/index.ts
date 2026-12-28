@@ -37,5 +37,19 @@ export type {
   Value,
   WebClientSpec,
 } from 'tinfra';
+export { ComponentError, components, defineComponent, loadComponents, localFiles } from 'tinfra';
+export type { LoadComponentsOptions } from 'tinfra';
+export { runComponentConformance, runComponentSourceConformance } from 'tinfra';
+export type { Component, ComponentArtifact, ComponentDeclaration, ComponentFile } from 'tinfra';
+export type { ComponentPackage, ComponentRuntime, ComponentSource } from 'tinfra';
+export type { ComponentSourceContext } from 'tinfra';
+export type { ComponentErrorCode, ComponentEvent, ComponentManifest } from 'tinfra';
+export type { ComponentManifestFile } from 'tinfra';
+export type { ComponentOptions, BuiltComponent, LockedComponent, PackedComponent } from 'tinfra';
+export type {
+  ComponentConformanceCheck,
+  ComponentConformanceOptions,
+  ComponentSourceConformanceOptions,
+} from 'tinfra';
 export { workspace, write } from 'tinfra';
 export type { WorkspaceProject, WriteOptions, WriteResult } from 'tinfra';

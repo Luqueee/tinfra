@@ -23,6 +23,8 @@ export type { AddResult } from 'tinfra';
 
 export type { Binding } from 'tinfra';
 
+export type { BuiltComponent } from 'tinfra';
+
 export type { CheckedProject } from 'tinfra';
 
 export { checkProjects } from 'tinfra';
@@ -30,6 +32,42 @@ export { checkProjects } from 'tinfra';
 export { cleanProjects } from 'tinfra';
 
 export type { CleanupOptions } from 'tinfra';
+
+export type { Component } from 'tinfra';
+
+export type { ComponentArtifact } from 'tinfra';
+
+export type { ComponentConformanceCheck } from 'tinfra';
+
+export type { ComponentConformanceOptions } from 'tinfra';
+
+export type { ComponentDeclaration } from 'tinfra';
+
+export { ComponentError } from 'tinfra';
+
+export type { ComponentErrorCode } from 'tinfra';
+
+export type { ComponentEvent } from 'tinfra';
+
+export type { ComponentFile } from 'tinfra';
+
+export type { ComponentManifest } from 'tinfra';
+
+export type { ComponentManifestFile } from 'tinfra';
+
+export type { ComponentOptions } from 'tinfra';
+
+export type { ComponentPackage } from 'tinfra';
+
+export type { ComponentRuntime } from 'tinfra';
+
+export { components } from 'tinfra';
+
+export type { ComponentSource } from 'tinfra';
+
+export type { ComponentSourceConformanceOptions } from 'tinfra';
+
+export type { ComponentSourceContext } from 'tinfra';
 
 export { composeInfra } from 'tinfra';
 
@@ -42,6 +80,8 @@ export type { ProjectContainerSpec as ContainerSpec } from 'tinfra';
 export { createDemo } from 'tinfra';
 
 export type { DatabaseSpec } from 'tinfra';
+
+export { defineComponent } from 'tinfra';
 
 export type { DemoManager } from 'tinfra';
 
@@ -77,11 +117,21 @@ export type { Kind } from 'tinfra';
 
 export { KitError } from 'tinfra';
 
+export { loadComponents } from 'tinfra';
+
+export type { LoadComponentsOptions } from 'tinfra';
+
+export { localFiles } from 'tinfra';
+
+export type { LockedComponent } from 'tinfra';
+
 export type { Manifest } from 'tinfra';
 
 export type { ManifestBuilder } from 'tinfra';
 
 export type { MissingBinary } from 'tinfra';
+
+export type { PackedComponent } from 'tinfra';
 
 export { projectPlan as plan } from 'tinfra';
 
@@ -96,6 +146,10 @@ export type { ProjectReady as Ready } from 'tinfra';
 export { projectRef as ref } from 'tinfra';
 
 export type { ProjectRef as Ref } from 'tinfra';
+
+export { runComponentConformance } from 'tinfra';
+
+export { runComponentSourceConformance } from 'tinfra';
 
 export { secret } from 'tinfra';
 

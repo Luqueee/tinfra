@@ -98,6 +98,7 @@
         "tinfra/infrastructure/engines/testcontainers",
         "tinfra/infrastructure/engines/testcontainers/api",
         "tinfra/infrastructure/resources",
+        "tinfra/infrastructure/components",
         "tinfra/infrastructure/embedded",
         "tinfra/infrastructure/drivers/redis",
         "tinfra/infrastructure/drivers/mongodb",
@@ -668,6 +669,7 @@
       "path": "packages/cli/src/commands",
       "entryPoints": ["packages/cli/src/commands/index.ts"],
       "allowedModules": [
+        "tinfra/infrastructure/components",
         "@tinfra/cli/add",
         "@tinfra/cli/report",
         "tinfra/project",
@@ -689,7 +691,9 @@
       "path": "packages/tinfra/src/project",
       "entryPoints": ["packages/tinfra/src/project/index.ts"],
       "allowedModules": [
+        "tinfra/infrastructure/components",
         "tinfra/protocols/contracts/web",
+        "tinfra/project/config",
         "tinfra/project/config/options",
         "tinfra/project/generation",
         "tinfra/project/generation/compose-adapter",
@@ -735,6 +739,7 @@
       "path": "packages/tinfra/src/project/config",
       "entryPoints": ["packages/tinfra/src/project/config/index.ts"],
       "allowedModules": [
+        "tinfra/infrastructure/components",
         "tinfra/protocols/contracts/http",
         "tinfra/artifacts",
         "tinfra/artifacts/artifacts",
@@ -1183,6 +1188,14 @@
       "effectExecution": true
     },
     {
+      "id": "tinfra/infrastructure/components",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/infrastructure/components",
+      "entryPoints": ["packages/tinfra/src/infrastructure/components/index.ts"],
+      "allowedModules": [],
+      "effectExecution": true
+    },
+    {
       "id": "tinfra/infrastructure/embedded",
       "package": "tinfra",
       "path": "packages/tinfra/src/infrastructure/embedded",
@@ -1362,6 +1375,7 @@
       "path": "packages/tinfra/src/infrastructure",
       "entryPoints": ["packages/tinfra/src/infrastructure/index.ts"],
       "allowedModules": [
+        "tinfra/infrastructure/components",
         "tinfra/infrastructure/drivers",
         "tinfra/infrastructure/engines",
         "tinfra/infrastructure/resources"

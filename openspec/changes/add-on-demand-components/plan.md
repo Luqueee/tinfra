@@ -45,8 +45,8 @@ Stop for review after each phase. Include user documentation, examples, compatib
 
 **Tests:** A clean external consumer and a repo-owned fixture produce identical archives on repeated builds; lock drift, unknown schemas, missing licenses, undeclared imports, path collisions and tampering fail safely.
 
-- [ ] 2.1 Agree the manifest, recipe and descriptor schemas and ownership. Implement the local source and deterministic author operations; keep build outputs out of the source tree and npm payload.
-- [ ] 2.2 Provide reusable source and packed-component conformance checks, independent of static verification. Test blocked network, hostile parent packages and Bun auto-install. Document the external author workflow and apply the phase verification rule.
+- [x] 2.1 Agree the manifest, recipe and descriptor schemas and ownership. Implement the local source and deterministic author operations; keep build outputs out of the source tree and npm payload. The author supplies compiled files; a recipe that runs a compiler belongs to 5.1.
+- [x] 2.2 Provide reusable source and packed-component conformance checks, independent of static verification. Test blocked network, hostile parent packages and Bun auto-install. Document the external author workflow and apply the phase verification rule.
 
 ## Phase 3: Share verified downloads across projects
 
@@ -72,7 +72,7 @@ Stop for review after each phase. Include user documentation, examples, compatib
 
 **Tests:** Rebuild a representative source artifact with pinned tools, compare bytes, verify notices and simulate interrupted uploads, duplicate tags, changed payloads and an SDK referencing an unpublished artifact.
 
-- [ ] 5.1 Register the approved build boundary and integrate component selection and verification with `tooling/distribution`. Keep privileged publication separate from untrusted builds. Exercise a local release fixture without publishing.
+- [ ] 5.1 Register the approved build boundary, let a recipe run a compiler inside it, and integrate component selection and verification with `tooling/distribution`. Keep privileged publication separate from untrusted builds. Exercise a local release fixture without publishing.
 - [ ] 5.2 Gate SDK packaging on verified immutable references, test rollback and offline reuse, and check the four installed packages for payload growth, import side effects and bundled Go compatibility. Apply the phase verification rule.
 
 ## Phase 6: Qualify Valkey as an opt-in store

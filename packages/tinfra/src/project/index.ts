@@ -6,6 +6,7 @@ export {
   doctorProjects,
   generateProjects,
   introspectProject,
+  loadComponents,
   testProjects,
 } from './operations';
 export type {
@@ -17,6 +18,7 @@ export type {
   GeneratedProject,
   GenerationOptions,
   IntrospectionOptions,
+  LoadComponentsOptions,
   SelectionOptions,
   TestOptions,
 } from './operations';

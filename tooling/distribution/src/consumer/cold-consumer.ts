@@ -38,6 +38,39 @@ for (const [from, api] of Object.entries({ sdk, kit })) {
 }
 `;
 
+/** An external component authored where only `tinfra` and `@tinfra/kit` are installed. */
+const componentWithoutCli = `
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { components, loadComponents, runComponentConformance } from '@tinfra/kit';
+
+assert.equal(existsSync('node_modules/@tinfra/cli'), false);
+await mkdir('external-component', { recursive: true });
+await writeFile('external-component/index.mjs', 'export default 1;');
+await writeFile('external-component/NOTICE', 'notice');
+await writeFile('external-component/components.mjs', \`
+import { defineComponent, localFiles } from 'tinfra';
+export default defineComponent({
+  id: 'external',
+  source: localFiles(),
+  manifest: { version: '1.0.0', license: 'MIT', notices: ['NOTICE'], files: ['index.mjs', 'NOTICE'], entry: 'index.mjs', runtimes: ['node'] },
+});
+\`);
+const cwd = process.cwd() + '/external-component';
+const options = { cwd, components: await loadComponents({ cwd, file: 'components.mjs' }) };
+await components.lock(options);
+const archives = [];
+for (let round = 0; round < 2; round++) {
+  await components.build(options);
+  await components.verify(options);
+  const [packed] = await components.pack(options);
+  for (const check of runComponentConformance({ descriptor: packed.descriptor })) await check.run();
+  archives.push(await readFile(packed.archive));
+}
+assert.ok(archives[0].equals(archives[1]));
+`;
+
 async function checkImportGraph(graph: string): Promise<void> {
   const modules = new Set((await Bun.file(graph).text()).trim().split('\n'));
   for (const url of modules) {
@@ -94,6 +127,10 @@ function verifyCompanions(
     { cwd: isolated, stdio: 'inherit' },
   );
   exec('node', ['--input-type=module', '-e', commandsWithoutCli], {
+    cwd: isolated,
+    stdio: 'inherit',
+  });
+  exec('node', ['--input-type=module', '-e', componentWithoutCli], {
     cwd: isolated,
     stdio: 'inherit',
   });

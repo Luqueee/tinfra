@@ -1,5 +1,7 @@
+import type { Component } from '../infrastructure/components';
 import type { WebContract } from '../protocols/contracts/web';
 import type { WebDiscoveryResult } from '../sources/core';
+import type { LoadComponentsOptions } from './config';
 import type {
   CheckedProject,
   CommandOptions,
@@ -42,7 +44,14 @@ export interface ComposeOptions {
   readonly signal?: AbortSignal;
 }
 
+export type { LoadComponentsOptions } from './config';
 // Operations load on demand so importing the project API does not require optional feature packages.
+
+export async function loadComponents(
+  options: LoadComponentsOptions,
+): Promise<readonly Component[]> {
+  return (await import('./config')).loadComponents(options);
+}
 
 export async function generateProjects(
   options: GenerationOptions = {},

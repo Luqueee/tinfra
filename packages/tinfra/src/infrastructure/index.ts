@@ -28,3 +28,32 @@ export {
   postgresIsolation,
   redisDriver,
 } from './drivers';
+export {
+  ComponentError,
+  components,
+  defineComponent,
+  localFiles,
+  runComponentConformance,
+  runComponentSourceConformance,
+} from './components';
+export type {
+  BuiltComponent,
+  Component,
+  ComponentArtifact,
+  ComponentConformanceCheck,
+  ComponentConformanceOptions,
+  ComponentSourceConformanceOptions,
+  ComponentDeclaration,
+  ComponentErrorCode,
+  ComponentEvent,
+  ComponentFile,
+  ComponentManifest,
+  ComponentManifestFile,
+  ComponentOptions,
+  ComponentPackage,
+  ComponentRuntime,
+  ComponentSource,
+  ComponentSourceContext,
+  LockedComponent,
+  PackedComponent,
+} from './components';

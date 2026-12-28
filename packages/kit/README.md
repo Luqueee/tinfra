@@ -81,6 +81,7 @@ Every `tinfra` command is a function, exported by both `tinfra` and `@tinfra/kit
 | `introspect <name> [--check]`                                         | `introspectProject({ name, check })`                                           |
 | `compose <name> <file>... [--output] [--check]`                       | `composeInfra({ name, files, output, check })`                                 |
 | `clean`                                                               | `cleanProjects()`                                                              |
+| `component <lock\|build\|verify\|pack> <file> [--output]`             | `loadComponents({ file })`, then `components.<verb>({ components, output })`   |
 
 `--verbose` and `--help` only change what the terminal shows.
 
@@ -112,6 +113,47 @@ await testProjects({ cwd, runner: 'node:test', files: ['greeting.test.ts'] });
 - A failure is a rejected promise. `addProject` and `createDemo` use `KitError` with a stable `code`: `answer-required`, `answer-invalid`, `demo-exists`, `install-failed`.
 - Live web observation during `testProjects` or `generateProjects` asks `onWebConsent` first; without it, it fails closed.
 - Pass `signal` to cancel. Output arrives in `onOutput`; `testProjects` also reports `onProgress`, `onStart`, `onReady` and `onWarning`.
+
+## External components
+
+A component is a set of local files that you describe once and pack into an archive, without publishing an npm package.
+
+```ts
+// components.ts
+import { defineComponent, localFiles } from '@tinfra/kit';
+
+export default defineComponent({
+  id: 'greeter',
+  source: localFiles('dist'),
+  manifest: {
+    version: '1.0.0',
+    license: 'MIT',
+    notices: ['LICENSE'],
+    files: ['index.mjs', 'LICENSE'],
+    entry: 'index.mjs',
+  },
+});
+```
+
+`export default` one component or an object of components (`export default { greeter, mailer }`); named exports and arrays are not supported. In a project without `"type": "module"`, name the file `.mts`. Loading the file runs it, so load only code you trust.
+
+- **Declare** the version, license, notices and files. `entry` is a self-contained ESM module: it imports only Node built-ins and declared files.
+- **Lock** (`components.lock`) records the size and SHA-256 of every input.
+- **Build** (`components.build`) fails when an input differs from the lock, and **verify** (`components.verify`) checks the built files without running them.
+- **Pack** (`components.pack`) writes `<id>-<version>.tgz` and its descriptor `<id>-<version>.json`.
+- **Conformance:** `runComponentConformance({ descriptor })` returns checks that load the entry on Node and Bun in an empty directory and fail on an import outside the component or a connection outside loopback. It runs the component's code. `runComponentSourceConformance` does the same job for your own `ComponentSource`.
+
+```ts
+const loaded = await loadComponents({ file: 'components.ts' });
+await components.lock({ components: loaded });
+await components.build({ components: loaded });
+const [packed] = await components.pack({ components: loaded });
+for (const check of runComponentConformance({ descriptor: packed.descriptor })) await check.run();
+```
+
+Or from a terminal: `tinfra component lock components.ts`, then `build`, `verify` and `pack`.
+
+Commit the declaration and `components.lock`; do not commit `.tinfra/components`. Integrity is not a sandbox: the digests show that files did not change, not that they are safe, and the conformance guard only catches accidents (on Bun it cannot check `Bun.fetch`). Archives are reproducible per runtime version. Today only local files are supported, so compile beforehand; there is no cache and no download yet.
 
 ## Probe
 
