@@ -1,4 +1,4 @@
-export { closure } from './closure';
+export { answerSelection, closure, selectedResources } from './closure';
 export type { Closure } from './closure';
 export { check, declareValue, fromDefinition, invoke, withSource } from './declare';
 export { environment, isResource, repoint, sourceBindings, webBinding } from './environment';

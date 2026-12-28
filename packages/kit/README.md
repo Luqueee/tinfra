@@ -83,6 +83,7 @@ Every `tinfra` command is a function, exported by both `tinfra` and `@tinfra/kit
 | `clean`                                                               | `cleanProjects()`                                                              |
 | `component <lock\|build\|verify\|pack> <file> [--output]`             | `loadComponents({ file })`, then `components.<verb>({ components, output })`   |
 | `cache pull <file> [--offline]`                                       | `loadComponents({ file })`, then `cache.pull({ components, offline })`         |
+| `cache pull [--only] [--offline]`                                     | `projectComponents({ bindings })`, then `cache.pull({ components, offline })`  |
 | `cache list\|verify\|remove <entry>\|prune --older-than <days>`       | `cache.<verb>({ component, olderThanDays })`                                   |
 
 `--verbose` and `--help` only change what the terminal shows.
@@ -200,6 +201,55 @@ A packed component needs no lock: pass the `<id>-<version>.json` that `pack` wro
 - **Cleaning:** `tinfra cache list`, `verify` (exits 1 on an invalid entry), `remove <digest|id@version>` and `prune --older-than <days>`. Entries in use are kept and reported.
 
 The cache holds component files only, never credentials or running state. Verification does not make third-party code safe.
+
+## Component services
+
+A component with an entry can run as a service of your project: a local process, started from the cache, with no container. **Component code is trusted code that runs with your user's privileges; it is not sandboxed, and verification only proves the files match the declaration.**
+
+The entry is an ES module that starts the service on a loopback port and reports its outputs. It imports only Node built-ins and files of the component.
+
+```js
+// dist/index.mjs
+import { createServer } from 'node:http';
+
+export const protocol = 1;
+
+export async function start({ directory, inputs, signal }) {
+  const server = createServer((_, response) => response.end(inputs.greeting));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return {
+    outputs: { url: `http://127.0.0.1:${server.address().port}` },
+    stop: () => new Promise((done) => server.close(done)), // optional
+  };
+}
+```
+
+`directory` is a private writable directory, removed on release; `inputs` are the values of the declaration (refs included); `signal` aborts when Tinfra asks the service to stop, which has about one second before it is killed. `ComponentEntryContext` and `ComponentEntryResult` type these. The process gets no environment variables of yours.
+
+```ts
+// tinfra.config.ts
+import { defineComponentResource, tinfra } from 'tinfra';
+import component from './components';
+
+const greeter = defineComponentResource({
+  name: 'greeter',
+  component,
+  outputs: ['url'],
+  inputs: { greeting: 'hello' },
+});
+
+export default tinfra.bind('greeter', greeter, { fresh: 'test' });
+```
+
+- `outputs` is exactly what the entry reports. `url` must be a loopback address.
+- `ready` is `{ type: 'tcp' }` (the default), `{ type: 'http', path }` or `{ type: 'probe', probe }`.
+- `entry` picks another file of the component. `cwd` is the directory of `components.lock`.
+- `relationalDriver`, `keyValueDriver`, `documentDriver`, `isolation` and `migrate` work as in `defineContainerResource`.
+- `fresh: 'test'` or `'suite'` gives each test or file its own process and data.
+- **In CI:** run `tinfra cache pull` (or `--only=greeter`) while online, then `TINFRA_OFFLINE=1`. It loads `tinfra.config.ts`, pulls what the selected bindings and their dependencies run, and starts nothing.
+- **Conformance:** `runComponentResourceConformance({ resource: () => greeter })` returns checks for your own test runner. They run the component's code.
+
+`tinfra clean` also removes the temporary directories of services whose run was killed.
 
 ## Probe
 

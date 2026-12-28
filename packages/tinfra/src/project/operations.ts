@@ -1,7 +1,7 @@
 import type { Component } from '../infrastructure/components';
 import type { WebContract } from '../protocols/contracts/web';
 import type { WebDiscoveryResult } from '../sources/core';
-import type { LoadComponentsOptions } from './config';
+import type { LoadComponentsOptions, ProjectComponentsOptions } from './config';
 import type {
   CheckedProject,
   CommandOptions,
@@ -44,7 +44,8 @@ export interface ComposeOptions {
   readonly signal?: AbortSignal;
 }
 
-export type { LoadComponentsOptions } from './config';
+export type { LoadComponentsOptions, ProjectComponentsOptions } from './config';
+
 // Operations load on demand so importing the project API does not require optional feature packages.
 
 export async function loadComponents(
@@ -53,6 +54,17 @@ export async function loadComponents(
   return (await import('./config')).loadComponents(options);
 }
 
+/**
+ * The components that the bindings of the project run, each once, to preload them with
+ * `cache.pull({ components })`. Loads `tinfra.config.ts`; starts and fetches nothing.
+ *
+ * @throws For an unknown binding, or components that one `cache.pull` could not tell apart.
+ */
+export async function projectComponents(
+  options: ProjectComponentsOptions = {},
+): Promise<readonly Component[]> {
+  return (await import('./maintenance')).projectComponents(options);
+}
 export async function generateProjects(
   options: GenerationOptions = {},
 ): Promise<readonly GeneratedProject[]> {

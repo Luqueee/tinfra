@@ -2,7 +2,8 @@ export { buildFailure, imageTag } from './build';
 export type { BuildOptions, BuildSpec } from './build';
 export { runContainerConformance } from './conformance';
 export { currentOwner, formatOwner, ownerLabel } from './owner';
-export { reapOrphans } from './sweep';
+export { createStateDirectory, reapOrphans, removeStateDirectory } from './sweep';
+export { reapStateDirectories } from './sweep';
 export { validateHostPorts } from './model';
 export type {
   ContainerConformanceCheck,

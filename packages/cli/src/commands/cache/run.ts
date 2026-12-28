@@ -1,7 +1,7 @@
-import { cache, loadComponents } from 'tinfra';
+import { cache, loadComponents, projectComponents } from 'tinfra';
 import type { CacheCleanup, CacheEntry, ComponentEvent } from 'tinfra';
 import { log } from '../../report';
-import { usage, valueFlag } from '../options';
+import { onlyFlag, onlyOf, usage, valueFlag } from '../options';
 
 type Run = (rest: readonly string[], signal: AbortSignal) => Promise<void>;
 
@@ -28,14 +28,26 @@ function cleanup({ removed, skipped }: CacheCleanup): void {
   if (removed.length === 0 && skipped.length === 0) log.info('Nothing to remove');
 }
 
+/** The components a file exports, or else those of the project's bindings. */
+async function declared(rest: readonly string[], signal: AbortSignal) {
+  const bindings = onlyOf(rest);
+  const files = rest.filter((argument) => !argument.startsWith(onlyFlag));
+  only(files, Math.min(files.length, 1));
+  const [file] = files;
+  if (file === undefined)
+    return projectComponents({ signal, ...(bindings === undefined ? {} : { bindings }) });
+  if (bindings !== undefined) throw new Error(usage);
+  return loadComponents({ file, signal });
+}
+
 const actions: Readonly<Record<string, Run>> = {
   pull: async (rest, signal) => {
     const offline = rest.includes('--offline');
-    const [file = ''] = only(
+    const components = await declared(
       rest.filter((argument) => argument !== '--offline'),
-      1,
+      signal,
     );
-    const components = await loadComponents({ file, signal });
+    if (components.length === 0) log.info('No components to pull');
     const options = { components, offline, signal, onEvent: progress };
     for (const pulled of await cache.pull(options)) {
       const state = pulled.cached ? 'Cached' : 'Installed';

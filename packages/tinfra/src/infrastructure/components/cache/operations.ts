@@ -1,5 +1,5 @@
-import { resolve } from 'node:path';
-import { Effect } from 'effect';
+import { join, resolve } from 'node:path';
+import { Effect, Exit, Scope } from 'effect';
 import { isOffline } from '../format/fetch';
 import { limits as defaults } from '../format/paths';
 import type { Limits } from '../format/paths';
@@ -14,6 +14,8 @@ import type {
   CachePruneOptions,
   CachePullOptions,
   CacheRemoveOptions,
+  Component,
+  ComponentRuntime,
   ComponentSourceContext,
 } from '../model';
 import { listEntries, pruneEntries, removeEntry, verifyEntries } from './inventory';
@@ -94,6 +96,39 @@ export function pull(
 ): Promise<readonly CachedComponent[]> {
   const program = Effect.flatMap(open(options, bounds), (all) => Effect.forEach(all, pullOne));
   return interruptible(program, signalOf(options));
+}
+
+/** A verified component of the store that stays as it is until `release`. */
+export interface HeldComponent {
+  /** Read-only; holds the component's files. */
+  readonly directory: string;
+  readonly runtimes?: readonly ComponentRuntime[];
+  readonly release: () => Promise<void>;
+}
+
+/** Fetches and verifies one component as `cache.pull` does, keeping its shared lock. */
+export async function holdComponent(
+  component: Component,
+  options: Omit<CachePullOptions, 'components'>,
+  bounds: Tuning = tuning,
+): Promise<HeldComponent> {
+  const scope = Effect.runSync(Scope.make());
+  const release = () => Effect.runPromise(Scope.close(scope, Exit.void));
+  const program = open({ ...options, components: [component] }, bounds).pipe(
+    Effect.flatMap(([resolution]) =>
+      resolution ? acquire(resolution) : Effect.die(new Error('No component to resolve')),
+    ),
+    Scope.provide(scope),
+  );
+  try {
+    const { directory, manifest } = await interruptible(program, signalOf(options));
+    const { runtimes } = manifest;
+    const files = join(directory, 'files');
+    return { directory: files, release, ...(runtimes === undefined ? {} : { runtimes }) };
+  } catch (error) {
+    await release();
+    throw error;
+  }
 }
 
 /** Runs a store-wide operation; nothing is resolved or fetched. */

@@ -1,3 +1,7 @@
+export { spawnPrivate, succeedsSync } from './channel';
+export type { PrivateChild } from './channel';
+export { stopService } from './child';
+export { settle } from './provider';
 export { job, service, serviceWith } from './service';
 export type { JobOptions, ServiceDefaults, ServiceOptions } from './service';
 export { port } from './port';

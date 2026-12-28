@@ -1,4 +1,4 @@
-export { defineContainerResource } from './define';
+export { defineContainerResource, withCapabilities } from './define';
 export type {
   ContainerBuild,
   ContainerOverrides,

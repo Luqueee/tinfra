@@ -1,12 +1,13 @@
 import { Effect } from 'effect';
-import { reapOrphans } from '../containers';
+import { reapOrphans, reapStateDirectories } from '../containers';
 import type { Capabilities } from '../resources';
 
-/** Containers a dead run left behind; whatever goes wrong here never fails the session. */
+/** Containers and directories a dead run left behind; whatever goes wrong never fails the session. */
 export function sweepOrphans({ containers }: Capabilities) {
-  return containers
-    ? Effect.ignore(
-        Effect.tryPromise(() => reapOrphans(containers, { signal: AbortSignal.timeout(10_000) })),
-      )
-    : Effect.void;
+  const directories = Effect.ignore(Effect.tryPromise(() => reapStateDirectories()));
+  if (!containers) return directories;
+  const orphans = Effect.ignore(
+    Effect.tryPromise(() => reapOrphans(containers, { signal: AbortSignal.timeout(10_000) })),
+  );
+  return Effect.andThen(directories, orphans);
 }

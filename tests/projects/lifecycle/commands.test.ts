@@ -17,6 +17,7 @@ interface Options {
   introspectProject: kit.IntrospectionOptions;
   composeInfra: kit.ComposeOptions;
   cleanProjects: kit.CleanupOptions;
+  projectComponents: kit.ProjectComponentsOptions;
   loadComponents: kit.LoadComponentsOptions;
   'components.lock': kit.ComponentOptions;
   'components.build': kit.ComponentOptions;
@@ -62,6 +63,7 @@ const matrix = {
   cache: {
     operations: [
       'loadComponents',
+      'projectComponents',
       'cache.pull',
       'cache.list',
       'cache.verify',
@@ -69,7 +71,11 @@ const matrix = {
       'cache.prune',
     ],
     args: ['loadComponents.file', 'cache.remove.component'],
-    flags: { '--offline': 'cache.pull.offline', '--older-than': 'cache.prune.olderThanDays' },
+    flags: {
+      '--only': 'projectComponents.bindings',
+      '--offline': 'cache.pull.offline',
+      '--older-than': 'cache.prune.olderThanDays',
+    },
   },
   generate: {
     operations: ['generateProjects', 'checkProjects'],

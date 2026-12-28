@@ -98,6 +98,7 @@
         "tinfra/infrastructure/engines/testcontainers",
         "tinfra/infrastructure/engines/testcontainers/api",
         "tinfra/infrastructure/resources",
+        "tinfra/infrastructure/service-resources",
         "tinfra/infrastructure/components",
         "tinfra/infrastructure/embedded",
         "tinfra/infrastructure/drivers/redis",
@@ -747,7 +748,8 @@
         "tinfra/runtime/environment/config",
         "tinfra/runtime/environment/types",
         "tinfra/sources/core",
-        "tinfra/sources/core/adapter"
+        "tinfra/sources/core/adapter",
+        "tinfra/infrastructure/service-resources"
       ]
     },
     {
@@ -1204,6 +1206,21 @@
       "effectExecution": true
     },
     {
+      "id": "tinfra/infrastructure/service-resources",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/infrastructure/service-resources",
+      "entryPoints": ["packages/tinfra/src/infrastructure/service-resources/index.ts"],
+      "allowedModules": [
+        "tinfra/infrastructure/components",
+        "tinfra/infrastructure/resources",
+        "tinfra/runtime/containers",
+        "tinfra/runtime/providers",
+        "tinfra/runtime/providers/processes",
+        "tinfra/runtime/resources"
+      ],
+      "pure": true
+    },
+    {
       "id": "tinfra/infrastructure/resources",
       "package": "tinfra",
       "path": "packages/tinfra/src/infrastructure/resources",
@@ -1378,7 +1395,8 @@
         "tinfra/infrastructure/components",
         "tinfra/infrastructure/drivers",
         "tinfra/infrastructure/engines",
-        "tinfra/infrastructure/resources"
+        "tinfra/infrastructure/resources",
+        "tinfra/infrastructure/service-resources"
       ]
     },
     {

@@ -21,6 +21,9 @@ import {
   generateProjects as kitGenerateProjects,
   introspectProject as kitIntrospectProject,
   testProjects as kitTestProjects,
+  defineComponentResource as KitDefineComponentResource,
+  projectComponents as kitProjectComponents,
+  runComponentResourceConformance as KitRunComponentResourceConformance,
 } from '@tinfra/kit';
 import {
   ComponentError,
@@ -52,6 +55,9 @@ import {
   validate,
   workspace,
   write,
+  defineComponentResource,
+  projectComponents,
+  runComponentResourceConformance,
 } from 'tinfra';
 import * as kit from '@tinfra/kit';
 
@@ -72,6 +78,9 @@ for (const [facade, direct] of [
   [KitLocalFiles, localFiles],
   [KitRunComponentConformance, runComponentConformance],
   [KitRunComponentSourceConformance, runComponentSourceConformance],
+  [KitDefineComponentResource, defineComponentResource],
+  [kitProjectComponents, projectComponents],
+  [KitRunComponentResourceConformance, runComponentResourceConformance],
   [KitHttpArtifacts, httpArtifacts],
   [KitJsdelivr, jsdelivr],
   [KitNpmRegistry, npmRegistry],

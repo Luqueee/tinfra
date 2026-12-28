@@ -4,7 +4,11 @@ export type {
   ComponentConformanceOptions,
   ComponentSourceConformanceOptions,
 } from './conformance';
-export { defineComponent } from './define';
+export { defineComponent, outline } from './define';
+export type { ComponentOutline } from './define';
+export type { HeldComponent } from './cache/operations';
+export { residentLaunch } from './conformance';
+export type { ResidentLaunch } from './conformance';
 export { ComponentError } from './errors';
 export type { ComponentErrorCode } from './errors';
 export type {
@@ -34,7 +38,7 @@ export type {
   LockedComponent,
   PackedComponent,
 } from './model';
-export { cache, components } from './operations';
+export { cache, components, holdComponent } from './operations';
 export { localFiles } from './sources/local';
 export { httpArtifacts } from './sources/http';
 export type { HttpArtifactsOptions } from './sources/http';

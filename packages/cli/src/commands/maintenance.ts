@@ -14,7 +14,7 @@ export async function cleanProjects(options: CleanupOptions = {}): Promise<reado
   const removed = await clean(options);
   log.success(
     removed.length === 0
-      ? 'Nothing to remove'
+      ? 'No leftover containers to remove'
       : `Removed ${removed.length} container(s) left by runs that ended without cleaning up`,
   );
   return removed;

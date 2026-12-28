@@ -28,6 +28,17 @@ export {
   postgresIsolation,
   redisDriver,
 } from './drivers';
+export { defineComponentResource, runComponentResourceConformance } from './service-resources';
+export type {
+  ComponentResourceConformanceCheck,
+  ComponentResourceConformanceOptions,
+  ComponentEntryContext,
+  ComponentEntryResult,
+  ComponentReady,
+  ComponentResource,
+  ComponentResourceConfig,
+  ComponentResourceOptions,
+} from './service-resources';
 export {
   cache,
   ComponentError,

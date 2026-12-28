@@ -3,4 +3,4 @@ export type { Address, ContainerOptions, ContainerOutputs } from './container-op
 export { lacking } from './executables';
 export { external } from './external';
 export { httpReady, tcpOpen, waitUntil } from './readiness';
-export type { Ready } from './readiness';
+export type { Attempt, Ready } from './readiness';

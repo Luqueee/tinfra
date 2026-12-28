@@ -65,6 +65,10 @@ export type { ComponentDeclaration } from 'tinfra';
 
 export type { ComponentDescriptor } from 'tinfra';
 
+export type { ComponentEntryContext } from 'tinfra';
+
+export type { ComponentEntryResult } from 'tinfra';
+
 export { ComponentError } from 'tinfra';
 
 export type { ComponentErrorCode } from 'tinfra';
@@ -80,6 +84,18 @@ export type { ComponentManifestFile } from 'tinfra';
 export type { ComponentOptions } from 'tinfra';
 
 export type { ComponentPackage } from 'tinfra';
+
+export type { ComponentReady } from 'tinfra';
+
+export type { ComponentResource } from 'tinfra';
+
+export type { ComponentResourceConfig } from 'tinfra';
+
+export type { ComponentResourceConformanceCheck } from 'tinfra';
+
+export type { ComponentResourceConformanceOptions } from 'tinfra';
+
+export type { ComponentResourceOptions } from 'tinfra';
 
 export type { ComponentRuntime } from 'tinfra';
 
@@ -104,6 +120,8 @@ export { createDemo } from 'tinfra';
 export type { DatabaseSpec } from 'tinfra';
 
 export { defineComponent } from 'tinfra';
+
+export { defineComponentResource } from 'tinfra';
 
 export type { DemoManager } from 'tinfra';
 
@@ -171,6 +189,10 @@ export type { PortSetting } from 'tinfra';
 
 export type { Problem } from 'tinfra';
 
+export { projectComponents } from 'tinfra';
+
+export type { ProjectComponentsOptions } from 'tinfra';
+
 export type { ProjectLimits } from 'tinfra';
 
 export type { ProjectReady as Ready } from 'tinfra';
@@ -180,6 +202,8 @@ export { projectRef as ref } from 'tinfra';
 export type { ProjectRef as Ref } from 'tinfra';
 
 export { runComponentConformance } from 'tinfra';
+
+export { runComponentResourceConformance } from 'tinfra';
 
 export { runComponentSourceConformance } from 'tinfra';
 

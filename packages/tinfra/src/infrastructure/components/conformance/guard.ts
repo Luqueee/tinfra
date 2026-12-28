@@ -42,6 +42,33 @@ if (globalThis.Bun) {
 `;
 
 /**
+ * A `.js` file with no `package.json` of the component above it is ESM, whatever a `package.json`
+ * above the component says. Files run in place, so none can be added to stop that search.
+ */
+const esm = `
+import { existsSync } from 'node:fs';
+function unscoped(path) {
+  for (let dir = dirname(path); inside(dir + sep); dir = dirname(dir))
+    if (existsSync(dir + sep + 'package.json')) return false;
+  return true;
+}
+if (!globalThis.Bun) {
+  nodeModule.registerHooks({
+    resolve(specifier, context, next) {
+      const result = next(specifier, context);
+      if (result.url.startsWith('file:') && result.url.endsWith('.js') && unscoped(fileURLToPath(result.url)))
+        return { ...result, format: 'module' };
+      return result;
+    },
+  });
+}
+`;
+
+/** The preload of a process that runs a component in place: it imports only the component's files. */
+export const closureScript = (files: string) =>
+  `const files = ${JSON.stringify(files)};\n${resolution}${esm}`;
+
+/**
  * Network: loopback and local sockets only. It finds accidents; it is not a sandbox.
  *
  * shortcut: \`Bun.fetch\` is read-only in Bun 1.5.0 and goes unchecked; guard it when Bun allows it.
