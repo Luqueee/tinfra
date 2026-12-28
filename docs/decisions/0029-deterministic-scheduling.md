@@ -20,6 +20,17 @@ Tools exist. [tear](https://github.com/anomalyco/tear) 0.4.0 (MIT) found the sub
 - **One internal module, `tinfra/runtime/simulation`,** with no dependency on other modules. Nothing is exported from the package until a later change proposes a public API.
 - **`runtime/containers` moves to `runtime/resources/containers`** to make room, because `src/` and `src/runtime/` already hold the six directories the policy allows. `runtime/resources` already depends on it. No public symbol changes.
 
+## Trial on a real service
+
+On 2026-12-28 the kernel ordered the Postgres statements of two unmodified replicas of a private Go service, through a throwaway proxy that turned each statement into a `step`.
+
+- It found four lost-update and limit bugs within 3 to 6 runs. Each one failed again 20 times out of 20, in the same order.
+- It was not needed to find them. Sending both requests at once with a random delay of 0 to 4 ms hit all four within two tries.
+- Two of the three correct controls stalled on row locks, so today it cannot confirm that code protected by locks is right.
+- The proxy took about 150 lines and covers only Postgres. Declaring `step` inside TypeScript application code remains untested.
+
+The kernel therefore stays internal and unused. Extend it only for a bug that cannot be reproduced otherwise, or to check a fix against every order, and solve locks first. Remove it if neither need appears.
+
 ## Alternatives rejected
 
 - **Adopting tear.** It would add a native binary, and its TypeScript command needs Bun. It would still leave the resource work to us. Worth revisiting if the later phases stop adding anything over it.
