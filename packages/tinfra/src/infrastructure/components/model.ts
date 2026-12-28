@@ -9,6 +9,8 @@ export interface ComponentSourceContext {
 }
 
 export interface ComponentSource {
+  /** Set when the source never uses the network, so it also works offline. */
+  readonly local?: boolean;
   fetch(
     artifact: ComponentArtifact,
     context: ComponentSourceContext,
@@ -47,12 +49,25 @@ export interface ComponentDeclaration {
 export interface Component {
   readonly id: string;
   readonly source: ComponentSource;
-  readonly manifest: ComponentDeclaration;
+  /** A declaration to lock and build, or the descriptor `components.pack` wrote. */
+  readonly manifest: ComponentDeclaration | ComponentDescriptor;
 }
 
 export interface ComponentEvent {
-  readonly type: 'reading' | 'locked' | 'built' | 'verified' | 'packed';
+  readonly type:
+    | 'reading'
+    | 'locked'
+    | 'built'
+    | 'verified'
+    | 'packed'
+    | 'fetching'
+    | 'waiting'
+    | 'installed'
+    | 'cached';
   readonly id: string;
+  /** With `fetching`: the artifact and its expected size. */
+  readonly file?: string;
+  readonly bytes?: number;
 }
 
 export interface ComponentOptions {
@@ -108,4 +123,72 @@ export interface ComponentManifest {
   readonly notices: readonly string[];
   readonly packages: readonly ComponentPackage[];
   readonly files: readonly ComponentManifestFile[];
+}
+
+/**
+ * The `<id>-<version>.json` that `components.pack` writes, trusted and self-contained; validated
+ * when used. Typed loosely so that a JSON import of it fits.
+ */
+export interface ComponentDescriptor {
+  readonly version: number;
+  readonly manifest: object;
+  readonly archive: { readonly file: string; readonly size: number; readonly sha256: string };
+}
+
+export interface CachePullOptions {
+  readonly cwd?: string;
+  readonly components: readonly Component[];
+  readonly offline?: boolean;
+  readonly signal?: AbortSignal;
+  readonly onEvent?: (event: ComponentEvent) => void;
+}
+
+export interface CachedComponent {
+  readonly id: string;
+  readonly version: string;
+  readonly identity: string;
+  /** Holds the component's files. Read-only for callers. */
+  readonly directory: string;
+  readonly files: number;
+  readonly bytes: number;
+  /** False when this call installed it. */
+  readonly cached: boolean;
+}
+
+export interface CacheOptions {
+  readonly signal?: AbortSignal;
+}
+
+export interface CacheEntry {
+  readonly identity: string;
+  readonly id?: string;
+  readonly version?: string;
+  readonly directory: string;
+  readonly files: number;
+  readonly bytes: number;
+  readonly lastUsed?: Date;
+}
+
+export interface CacheCheck extends CacheEntry {
+  readonly valid: boolean;
+  readonly reason?: string;
+}
+
+export interface CacheRemoveOptions extends CacheOptions {
+  /** Digest, unique digest prefix of 8+ characters, or `id@version`. */
+  readonly component: string;
+}
+
+export interface CachePruneOptions extends CacheOptions {
+  readonly olderThanDays: number;
+}
+
+export interface CacheSkipped {
+  readonly identity: string;
+  readonly reason: 'in-use' | 'unknown-use';
+}
+
+export interface CacheCleanup {
+  readonly removed: readonly string[];
+  readonly skipped: readonly CacheSkipped[];
 }

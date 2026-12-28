@@ -1,14 +1,14 @@
 import { join } from 'node:path';
 import { Effect, Schema } from 'effect';
 import { componentError } from '../errors';
+import { checkNetwork, fetchArtifact } from '../format/fetch';
 import { atomicWrite, readRegular } from '../format/files';
 import { compare } from '../format/identity';
 import { attempt, fail } from '../format/run';
 import { serialize, sha256, size } from '../format/schemas';
 import type { LockedComponent } from '../model';
 import type { Declared } from './declaration';
-import { fetchArtifact } from './inputs';
-import type { Session } from './inputs';
+import type { Session } from './session';
 
 const entry = Schema.Struct({
   declaration: sha256,
@@ -56,6 +56,7 @@ export function lockedEntry(lock: LockEntries | undefined, component: Declared) 
 
 /** Fetches every input of one component, within the per-file and total limits. */
 async function measure(session: Session, component: Declared): Promise<LockEntry> {
+  checkNetwork(session.offline, component);
   const { fileBytes, totalBytes } = session.limits;
   const uses = new Map<string, number>();
   for (const { from } of component.files) uses.set(from, (uses.get(from) ?? 0) + 1);
@@ -66,7 +67,11 @@ async function measure(session: Session, component: Declared): Promise<LockEntry
     const details = { component: component.id, file: from };
     const exceeded = () =>
       componentError('limit-exceeded', 'Input exceeds the size limits', details);
-    const input = await fetchArtifact(session, { component, from, bound: { bytes, exceeded } });
+    const input = await fetchArtifact(session.context, {
+      component,
+      from,
+      bound: { bytes, exceeded },
+    });
     total += input.size * count;
     inputs.push({ from, ...input });
   }

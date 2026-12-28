@@ -22,6 +22,11 @@ interface Options {
   'components.build': kit.ComponentOptions;
   'components.verify': kit.ComponentOptions;
   'components.pack': kit.ComponentOptions;
+  'cache.pull': kit.CachePullOptions;
+  'cache.list': kit.CacheOptions;
+  'cache.verify': kit.CacheOptions;
+  'cache.remove': kit.CacheRemoveOptions;
+  'cache.prune': kit.CachePruneOptions;
 }
 type Operation = keyof Options | 'discoverWeb';
 /** An operation, or one of its options; the compiler rejects a name that does not exist. */
@@ -53,6 +58,18 @@ const matrix = {
     ],
     args: ['loadComponents.file'],
     flags: { '--output': 'components.build.output' },
+  },
+  cache: {
+    operations: [
+      'loadComponents',
+      'cache.pull',
+      'cache.list',
+      'cache.verify',
+      'cache.remove',
+      'cache.prune',
+    ],
+    args: ['loadComponents.file', 'cache.remove.component'],
+    flags: { '--offline': 'cache.pull.offline', '--older-than': 'cache.prune.olderThanDays' },
   },
   generate: {
     operations: ['generateProjects', 'checkProjects'],
@@ -133,6 +150,14 @@ it('exposes each listed operation as the same function in tinfra and @tinfra/kit
     const operation: unknown = method ? Reflect.get(Object(value), method) : value;
     expect(typeof operation, name).toBe('function');
   }
+});
+
+it('offers every cache operation as a verb of `tinfra cache`', () => {
+  const usage = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }).stdout;
+  const cache = usage.slice(usage.indexOf('cache <'), usage.indexOf('|doctor'));
+  // A verb ends at its first argument, which for `prune` is a required flag.
+  const verbs = Object.keys(commandsOf(cache)).map((verb) => verb.replace(/ .*/, ''));
+  expect(verbs.toSorted()).toEqual(Object.keys(kit.cache).toSorted());
 });
 
 it('offers every components operation as a verb of `tinfra component`', () => {

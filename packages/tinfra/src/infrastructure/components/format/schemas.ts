@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { componentError } from '../errors';
-import type { ComponentManifest } from '../model';
+import type { ComponentDescriptor, ComponentManifest } from '../model';
 import { identity } from './identity';
 import { conflictingPath, isId, isLogicalPath } from './paths';
 import type { Limits } from './paths';
@@ -51,10 +51,10 @@ const decodeEnvelope = Schema.decodeUnknownSync(
   strict,
 );
 
-export interface ComponentDescriptor {
+/** A descriptor after validation. */
+export interface PackedDescriptor extends ComponentDescriptor {
   readonly version: 1;
   readonly manifest: ComponentManifest;
-  readonly archive: { readonly file: string; readonly size: number; readonly sha256: string };
 }
 
 export function serialize(value: unknown): string {
@@ -99,7 +99,7 @@ export function parseManifest(text: string, bounds: Limits, component?: string):
   return checkManifest(parse(text, decodeStructure, component), bounds);
 }
 
-export function parseDescriptor(text: string, bounds: Limits): ComponentDescriptor {
+export function parseDescriptor(text: string, bounds: Limits): PackedDescriptor {
   const envelope = parse(text, decodeEnvelope);
   const decoded = parse(JSON.stringify(envelope.manifest), decodeStructure);
   return { ...envelope, manifest: checkManifest(decoded, bounds) };

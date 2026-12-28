@@ -125,6 +125,7 @@ export declare class ComponentError extends Error {
     readonly hint: string;
     readonly component?: string;
     readonly file?: string;
+    readonly matches?: readonly string[];
     constructor(code: ComponentErrorCode, message: string, details?: ComponentErrorDetails);
 }
 
@@ -139,6 +140,8 @@ export interface ComponentSourceContext {
 }
 
 export interface ComponentSource {
+    /** Set when the source never uses the network, so it also works offline. */
+    readonly local?: boolean;
     fetch(artifact: ComponentArtifact, context: ComponentSourceContext): Promise<ReadableStream<Uint8Array>>;
 }
 
@@ -174,12 +177,16 @@ export interface ComponentDeclaration {
 export interface Component {
     readonly id: string;
     readonly source: ComponentSource;
-    readonly manifest: ComponentDeclaration;
+    /** A declaration to lock and build, or the descriptor `components.pack` wrote. */
+    readonly manifest: ComponentDeclaration | ComponentDescriptor;
 }
 
 export interface ComponentEvent {
-    readonly type: 'reading' | 'locked' | 'built' | 'verified' | 'packed';
+    readonly type: 'reading' | 'locked' | 'built' | 'verified' | 'packed' | 'fetching' | 'waiting' | 'installed' | 'cached';
     readonly id: string;
+    /** With `fetching`: the artifact and its expected size. */
+    readonly file?: string;
+    readonly bytes?: number;
 }
 
 export interface ComponentOptions {
@@ -237,6 +244,78 @@ export interface ComponentManifest {
     readonly files: readonly ComponentManifestFile[];
 }
 
+/**
+ * The `<id>-<version>.json` that `components.pack` writes, trusted and self-contained; validated
+ * when used. Typed loosely so that a JSON import of it fits.
+ */
+export interface ComponentDescriptor {
+    readonly version: number;
+    readonly manifest: object;
+    readonly archive: {
+        readonly file: string;
+        readonly size: number;
+        readonly sha256: string;
+    };
+}
+
+export interface CachePullOptions {
+    readonly cwd?: string;
+    readonly components: readonly Component[];
+    readonly offline?: boolean;
+    readonly signal?: AbortSignal;
+    readonly onEvent?: (event: ComponentEvent) => void;
+}
+
+export interface CachedComponent {
+    readonly id: string;
+    readonly version: string;
+    readonly identity: string;
+    /** Holds the component's files. Read-only for callers. */
+    readonly directory: string;
+    readonly files: number;
+    readonly bytes: number;
+    /** False when this call installed it. */
+    readonly cached: boolean;
+}
+
+export interface CacheOptions {
+    readonly signal?: AbortSignal;
+}
+
+export interface CacheEntry {
+    readonly identity: string;
+    readonly id?: string;
+    readonly version?: string;
+    readonly directory: string;
+    readonly files: number;
+    readonly bytes: number;
+    readonly lastUsed?: Date;
+}
+
+export interface CacheCheck extends CacheEntry {
+    readonly valid: boolean;
+    readonly reason?: string;
+}
+
+export interface CacheRemoveOptions extends CacheOptions {
+    /** Digest, unique digest prefix of 8+ characters, or `id@version`. */
+    readonly component: string;
+}
+
+export interface CachePruneOptions extends CacheOptions {
+    readonly olderThanDays: number;
+}
+
+export interface CacheSkipped {
+    readonly identity: string;
+    readonly reason: 'in-use' | 'unknown-use';
+}
+
+export interface CacheCleanup {
+    readonly removed: readonly string[];
+    readonly skipped: readonly CacheSkipped[];
+}
+
 /** Local authoring operations. The implementation loads on first use. */
 export declare const components: {
     lock(options: ComponentOptions): Promise<readonly LockedComponent[]>;
@@ -245,8 +324,39 @@ export declare const components: {
     pack(options: ComponentOptions): Promise<readonly PackedComponent[]>;
 };
 
+/** The store shared by the projects of one user. The implementation loads on first use. */
+export declare const cache: {
+    pull(options: CachePullOptions): Promise<readonly CachedComponent[]>;
+    list(options?: CacheOptions): Promise<readonly CacheEntry[]>;
+    verify(options?: CacheOptions): Promise<readonly CacheCheck[]>;
+    remove(options: CacheRemoveOptions): Promise<CacheCleanup>;
+    prune(options: CachePruneOptions): Promise<CacheCleanup>;
+};
+
+export interface HttpArtifactsOptions {
+    readonly headers?: Readonly<Record<string, string>>;
+    /** Other origins a redirect may lead to; they never receive `headers`. */
+    readonly redirects?: readonly string[];
+}
+
+/** Files below `base`, named by their relative path. */
+export declare function httpArtifacts(base: string | URL, options?: HttpArtifactsOptions): ComponentSource;
+
+/** Published npm files from jsDelivr, named `pkg@1.2.3/path` or `@scope/pkg@1.2.3/path`. */
+export declare function jsdelivr(): ComponentSource;
+
 /** Files below `root` (default `.`); relative roots resolve against the operation's `cwd`. */
 export declare function localFiles(root?: string | URL): ComponentSource;
+
+export interface NpmRegistryOptions {
+    /** Pinned `dist.integrity` per exact version: `{ 'pkg@1.2.3': 'sha512-…' }`. */
+    readonly integrity: Readonly<Record<string, string>>;
+    readonly registry?: string | URL;
+    readonly headers?: Readonly<Record<string, string>>;
+}
+
+/** Files of exact npm packages, read from tarballs that match their pinned integrity. */
+export declare function npmRegistry(options: NpmRegistryOptions): ComponentSource;
 
 /**
  * The document driver of MongoDB. Loads the `mongodb` library on use.
@@ -5123,14 +5233,21 @@ declare const hints: {
     readonly 'import-undeclared': "Bundle the dependency into the component or declare the imported file.";
     readonly 'limit-exceeded': "Reduce the number or size of the component files.";
     readonly 'manifest-invalid': "Build the component again with a compatible Tinfra version.";
-    readonly 'file-mismatch': "Delete the component output and build it again.";
+    readonly 'file-mismatch': "Build the component again, or pull it again online if it came from the cache.";
     readonly 'output-missing': "Run `components.build` and check that the output is writable.";
     readonly 'archive-invalid': "Pack the component again.";
+    readonly 'offline-missing': "Run `cache.pull` online first, or use a source that is local.";
+    readonly 'store-unavailable': "Set TINFRA_CACHE_DIR to an absolute, writable directory.";
+    readonly 'store-busy': "Another process is using the entry; retry when it finishes.";
+    readonly 'entry-missing': "List the store to find the digest or `id@version`.";
+    readonly 'entry-ambiguous': "Name one entry by its digest.";
 };
 
 export interface ComponentErrorDetails {
     readonly component?: string;
     readonly file?: string;
+    /** Digests, with `entry-ambiguous`. */
+    readonly matches?: readonly string[];
     /** May hold a source's raw error; never copied into the message. */
     readonly cause?: unknown;
 }

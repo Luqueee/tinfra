@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { readPacked } from '../../../src/infrastructure/components/archive';
+import { readPacked } from '../../../src/infrastructure/components/format/archive';
 import { components } from '../../../src/infrastructure/components';
 import { component, output, project, sources, text, write } from './fixture';
 

@@ -1,55 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Effect } from 'effect';
 import { componentError } from '../errors';
+import { checkNetwork, stageInput } from '../format/fetch';
 import { readRegular } from '../format/files';
+import { checkScripts } from '../format/imports';
 import { attempt, fail } from '../format/run';
 import { parseManifest, serialize } from '../format/schemas';
 import type { BuiltComponent, ComponentManifest } from '../model';
 import type { Declared } from './declaration';
-import { fetchArtifact } from './inputs';
-import type { Session } from './inputs';
+import type { Session } from './session';
 import { lockedEntry, readLock } from './lockfile';
 import type { LockEntry, LockEntries } from './lockfile';
-import { built, checkScripts, expectedManifest } from './verify';
-
-/** Fetches one locked input into every path that uses it. */
-async function stage(
-  session: Session,
-  component: Declared,
-  input: LockEntry['inputs'][number],
-  staging: string,
-) {
-  const { from } = input;
-  const targets = component.files
-    .filter((file) => file.from === from)
-    .map((file) => join(staging, 'files', file.path));
-  const [first, ...copies] = targets;
-  if (first === undefined) return;
-  const drift = () =>
-    componentError('lock-drift', 'Input differs from components.lock', {
-      component: component.id,
-      file: from,
-    });
-  await mkdir(dirname(first), { recursive: true });
-  const handle = await open(first, 'wx');
-  try {
-    const actual = await fetchArtifact(session, {
-      component,
-      from,
-      bound: { bytes: input.size, exceeded: drift },
-      sink: (chunk) => handle.writeFile(chunk),
-    });
-    if (actual.size !== input.size || actual.sha256 !== input.sha256) throw drift();
-  } finally {
-    await handle.close();
-  }
-  for (const copy of copies) {
-    await mkdir(dirname(copy), { recursive: true });
-    await copyFile(first, copy);
-  }
-}
+import { built, expectedManifest } from './verify';
 
 async function exists(path: string) {
   return lstat(path).then(
@@ -102,9 +66,11 @@ async function fill(
   locked: LockEntry,
   staging: string,
 ): Promise<ComponentManifest> {
-  const manifest = expectedManifest(component, locked, session);
+  const manifest = expectedManifest(component, locked, session.limits);
+  checkNetwork(session.offline, component, manifest.identity);
   await mkdir(join(staging, 'files'), { recursive: true });
-  for (const input of locked.inputs) await stage(session, component, input, staging);
+  for (const input of locked.inputs)
+    await stageInput(session.context, { component, input, directory: staging });
   await writeFile(join(staging, 'manifest.json'), serialize(manifest), { flag: 'wx' });
   return manifest;
 }

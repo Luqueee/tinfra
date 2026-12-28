@@ -7,6 +7,10 @@ import {
   localFiles as KitLocalFiles,
   runComponentConformance as KitRunComponentConformance,
   runComponentSourceConformance as KitRunComponentSourceConformance,
+  cache as KitCache,
+  httpArtifacts as KitHttpArtifacts,
+  jsdelivr as KitJsdelivr,
+  npmRegistry as KitNpmRegistry,
   addProject as kitAddProject,
   checkProjects as kitCheckProjects,
   cleanProjects as kitCleanProjects,
@@ -22,6 +26,7 @@ import {
   ComponentError,
   KitError,
   addProject,
+  cache,
   createDemo,
   checkProjects,
   cleanProjects,
@@ -31,10 +36,13 @@ import {
   discoverWeb,
   doctorProjects,
   generateProjects,
+  httpArtifacts,
   inspect,
   introspectProject,
+  jsdelivr,
   loadComponents,
   localFiles,
+  npmRegistry,
   projectPlan as plan,
   projectRef as ref,
   runComponentConformance,
@@ -64,6 +72,9 @@ for (const [facade, direct] of [
   [KitLocalFiles, localFiles],
   [KitRunComponentConformance, runComponentConformance],
   [KitRunComponentSourceConformance, runComponentSourceConformance],
+  [KitHttpArtifacts, httpArtifacts],
+  [KitJsdelivr, jsdelivr],
+  [KitNpmRegistry, npmRegistry],
 ]) {
   assert.equal(typeof direct, 'function');
   assert.equal(facade, direct);
@@ -82,6 +93,7 @@ assert.deepEqual(
   },
 );
 assert.equal(KitComponents, components);
+assert.equal(KitCache, cache);
 await assert.rejects(
   components.build({
     components: [

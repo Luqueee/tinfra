@@ -1,8 +1,9 @@
 import { join, resolve } from 'node:path';
 import { Effect } from 'effect';
-import { encode } from '../archive';
+import { encode } from '../format/archive';
 import { componentError } from '../errors';
 import type { ComponentError } from '../errors';
+import { isOffline } from '../format/fetch';
 import { atomicWrite, readRegular } from '../format/files';
 import { compare, digest } from '../format/identity';
 import { limits as defaults } from '../format/paths';
@@ -13,7 +14,7 @@ import type { ComponentManifest, ComponentOptions, PackedComponent } from '../mo
 import { buildComponents } from './build';
 import { declare } from './declaration';
 import type { Declared } from './declaration';
-import type { Session } from './inputs';
+import type { Session } from './session';
 import { lockComponents, readLock } from './lockfile';
 import { built, verifyComponent, verifyComponents } from './verify';
 
@@ -92,6 +93,8 @@ function operation<A>(work: Operation<A>) {
     const session: Session = {
       cwd,
       signal,
+      context: { cwd, signal },
+      offline: isOffline(),
       limits,
       root: resolve(cwd, options.output ?? '.tinfra/components'),
       defaultRoot: options.output === undefined,

@@ -1,4 +1,37 @@
 import { components, defineComponent, loadComponents, localFiles } from 'tinfra';
+import { cache, httpArtifacts, jsdelivr, npmRegistry } from 'tinfra';
+import type {
+  CacheCheck,
+  CacheCleanup,
+  CachedComponent,
+  CacheEntry,
+  CacheOptions,
+  CachePruneOptions,
+  CachePullOptions,
+  CacheRemoveOptions,
+  CacheSkipped,
+  ComponentDescriptor,
+  HttpArtifactsOptions,
+  NpmRegistryOptions,
+} from 'tinfra';
+import type {
+  cache as KitCache,
+  httpArtifacts as KitHttpArtifacts,
+  jsdelivr as KitJsdelivr,
+  npmRegistry as KitNpmRegistry,
+  CacheCheck as KitCacheCheck,
+  CacheCleanup as KitCacheCleanup,
+  CachedComponent as KitCachedComponent,
+  CacheEntry as KitCacheEntry,
+  CacheOptions as KitCacheOptions,
+  CachePruneOptions as KitCachePruneOptions,
+  CachePullOptions as KitCachePullOptions,
+  CacheRemoveOptions as KitCacheRemoveOptions,
+  CacheSkipped as KitCacheSkipped,
+  ComponentDescriptor as KitComponentDescriptor,
+  HttpArtifactsOptions as KitHttpArtifactsOptions,
+  NpmRegistryOptions as KitNpmRegistryOptions,
+} from '@tinfra/kit';
 import { runComponentConformance, runComponentSourceConformance } from 'tinfra';
 import type {
   ComponentError,
@@ -126,6 +159,53 @@ export const checks: readonly ComponentConformanceCheck[] = [
 ];
 
 export const identity = (manifest: ComponentManifest): string => manifest.identity;
+
+export type CacheExports = [
+  CacheCheck,
+  CacheCleanup,
+  CacheEntry,
+  CacheOptions,
+  CacheSkipped,
+  ComponentDescriptor,
+];
+
+export type KitCacheExports = [
+  typeof KitCache,
+  typeof KitHttpArtifacts,
+  typeof KitJsdelivr,
+  typeof KitNpmRegistry,
+  KitCacheCheck,
+  KitCacheCleanup,
+  KitCachedComponent,
+  KitCacheEntry,
+  KitCacheOptions,
+  KitCachePruneOptions,
+  KitCachePullOptions,
+  KitCacheRemoveOptions,
+  KitCacheSkipped,
+  KitComponentDescriptor,
+  KitHttpArtifactsOptions,
+  KitNpmRegistryOptions,
+];
+
+const http: HttpArtifactsOptions = { headers: {}, redirects: [] };
+const npm: NpmRegistryOptions = { integrity: {} };
+export const sources: readonly ComponentSource[] = [
+  httpArtifacts('https://artifacts.example', http),
+  jsdelivr(),
+  npmRegistry(npm),
+];
+
+export async function pull(options: CachePullOptions): Promise<readonly CachedComponent[]> {
+  const remove: CacheRemoveOptions = { component: 'external@1.0.0' };
+  const prune: CachePruneOptions = { olderThanDays: 30 };
+  await cache.remove(remove);
+  await cache.prune(prune);
+  return cache.pull(options);
+}
+
+export const packedComponent = (manifest: ComponentDescriptor): Component =>
+  defineComponent({ id: 'external', source, manifest });
 
 // @ts-expect-error a component needs a source
 defineComponent({ id: 'x', manifest: component.manifest });

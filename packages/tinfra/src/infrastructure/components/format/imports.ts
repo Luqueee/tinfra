@@ -1,8 +1,10 @@
+import { readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
-import { posix } from 'node:path';
+import { join, posix } from 'node:path';
 import ts from 'typescript';
 import { componentError } from '../errors';
 import type { ComponentManifest } from '../model';
+import { attempt } from './run';
 
 /** Packages that Bun reports as built in although Node needs them installed. */
 const bunShims = new Set(['ws', 'undici']);
@@ -60,7 +62,7 @@ function allowed(
 }
 
 /** Rejects every static import that the component's own files and the runtime cannot satisfy. */
-export async function checkImports(
+async function checkImports(
   manifest: ComponentManifest,
   read: (path: string) => Promise<string>,
 ): Promise<void> {
@@ -83,4 +85,12 @@ export async function checkImports(
         );
     }
   }
+}
+
+/** Checks the imports of the files below `directory`. */
+export function checkScripts(directory: string, manifest: ComponentManifest) {
+  return attempt(
+    { code: 'file-mismatch', reason: 'Cannot check the imports', component: manifest.id },
+    () => checkImports(manifest, (path) => readFile(join(directory, 'files', path), 'utf8')),
+  );
 }

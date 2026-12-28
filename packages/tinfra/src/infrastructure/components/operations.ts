@@ -1,4 +1,17 @@
-import type { BuiltComponent, ComponentOptions, LockedComponent, PackedComponent } from './model';
+import type {
+  BuiltComponent,
+  CacheCheck,
+  CacheCleanup,
+  CachedComponent,
+  CacheEntry,
+  CacheOptions,
+  CachePruneOptions,
+  CachePullOptions,
+  CacheRemoveOptions,
+  ComponentOptions,
+  LockedComponent,
+  PackedComponent,
+} from './model';
 
 /** Local authoring operations. The implementation loads on first use. */
 export const components = {
@@ -13,5 +26,24 @@ export const components = {
   },
   async pack(options: ComponentOptions): Promise<readonly PackedComponent[]> {
     return (await import('./author')).pack(options);
+  },
+};
+
+/** The store shared by the projects of one user. The implementation loads on first use. */
+export const cache = {
+  async pull(options: CachePullOptions): Promise<readonly CachedComponent[]> {
+    return (await import('./cache')).pull(options);
+  },
+  async list(options?: CacheOptions): Promise<readonly CacheEntry[]> {
+    return (await import('./cache')).list(options);
+  },
+  async verify(options?: CacheOptions): Promise<readonly CacheCheck[]> {
+    return (await import('./cache')).verify(options);
+  },
+  async remove(options: CacheRemoveOptions): Promise<CacheCleanup> {
+    return (await import('./cache')).remove(options);
+  },
+  async prune(options: CachePruneOptions): Promise<CacheCleanup> {
+    return (await import('./cache')).prune(options);
   },
 };

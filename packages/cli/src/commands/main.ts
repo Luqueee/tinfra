@@ -1,5 +1,6 @@
 import { parseAdd, runAdd } from '../add';
 import { log } from '../report';
+import { cacheCommand } from './cache';
 import { componentCommand } from './component';
 import { composeInfra } from './compose';
 import { discoverWeb } from 'tinfra';
@@ -239,6 +240,7 @@ export async function main(args: readonly string[], signal: AbortSignal): Promis
   }
   if (args[0] === 'add') return add(args.slice(1), signal);
   if (args[0] === 'component') return componentCommand(args.slice(1), signal);
+  if (args[0] === 'cache') return cacheCommand(args.slice(1), signal);
   if (args[0] === 'discover-web') {
     if (args.length !== 1) throw new Error(usage);
     const result = await discoverWeb(process.cwd(), signal);

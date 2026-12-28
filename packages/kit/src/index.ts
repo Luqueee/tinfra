@@ -38,6 +38,11 @@ export type {
   WebClientSpec,
 } from 'tinfra';
 export { ComponentError, components, defineComponent, loadComponents, localFiles } from 'tinfra';
+export { cache, httpArtifacts, jsdelivr, npmRegistry } from 'tinfra';
+export type { HttpArtifactsOptions, NpmRegistryOptions } from 'tinfra';
+export type { CacheCheck, CacheCleanup, CachedComponent, CacheEntry } from 'tinfra';
+export type { CacheOptions, CachePruneOptions, CachePullOptions } from 'tinfra';
+export type { CacheRemoveOptions, CacheSkipped, ComponentDescriptor } from 'tinfra';
 export type { LoadComponentsOptions } from 'tinfra';
 export { runComponentConformance, runComponentSourceConformance } from 'tinfra';
 export type { Component, ComponentArtifact, ComponentDeclaration, ComponentFile } from 'tinfra';

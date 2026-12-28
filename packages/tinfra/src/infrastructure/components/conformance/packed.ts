@@ -1,7 +1,7 @@
 import { ok } from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { Effect } from 'effect';
-import { readPacked } from '../archive';
+import { readPacked } from '../format/archive';
 import type { ComponentManifest, ComponentRuntime } from '../model';
 import { loadFailure } from './launch';
 import type { ComponentConformanceCheck, ComponentConformanceOptions } from './model';

@@ -4,10 +4,10 @@ import { dirname, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { Schema } from 'effect';
 import { describe, expect, it } from 'vitest';
-import { components } from '../../../src/infrastructure/components';
-import { encode, readPacked } from '../../../src/infrastructure/components/archive';
-import { limits } from '../../../src/infrastructure/components/format/paths';
-import { component, project, text } from './fixture';
+import { components } from '../../../../src/infrastructure/components';
+import { encode, readPacked } from '../../../../src/infrastructure/components/format/archive';
+import { limits } from '../../../../src/infrastructure/components/format/paths';
+import { component, project, text } from '../fixture';
 
 async function packed() {
   const cwd = await project();

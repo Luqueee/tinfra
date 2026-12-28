@@ -54,8 +54,8 @@ Stop for review after each phase. Include user documentation, examples, compatib
 
 **Tests:** Cold and warm multi-project consumers, eight competing processes, dead writer and abandoned staging, abort one or all waiters, byte corruption, read-only hit, offline miss, archive bombs, link attacks, redirects, stale locks and cleanup during use.
 
-- [ ] 3.1 Implement bounded streaming fetch and safe extraction with independent transport and tree checks. Prove matching content reuses a digest across sources, and different variants coexist.
-- [ ] 3.2 Implement atomic resolution, safe repair, use protection, explicit maintenance and structured progress. Measure warm verification, downloaded bytes and cache contention. Document offline CI preload and apply the phase verification rule.
+- [x] 3.1 Implement bounded streaming fetch and safe extraction with independent transport and tree checks. Prove matching content reuses a digest across sources, and different variants coexist.
+- [x] 3.2 Implement atomic resolution, safe repair, use protection, explicit maintenance and structured progress. Measure warm verification, downloaded bytes and cache contention. Document offline CI preload and apply the phase verification rule.
 
 ## Phase 4: Run an external service from the cache
 
