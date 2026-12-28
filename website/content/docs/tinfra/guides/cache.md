@@ -71,4 +71,4 @@ The first test checks that the server stores, returns, counts and deletes a key.
 
 With `fresh: 'test'`, tests in parallel files cannot read each other's keys, at the cost of one container start per test. `fresh: 'suite'` reduces that to one per file, but tests in a file then share keys, so give each test its own key prefix.
 
-The [cache client reference](/reference/cache-client) lists every method, including expiry, logical databases and publish/subscribe. The [cache example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/cache) runs one test against all three engines.
+The [cache client reference](/reference/cache-client) lists every method, including expiry, logical databases and publish/subscribe. The [cache example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/cache) runs one test against all three engines.

@@ -49,7 +49,7 @@ behavioral deltas use `skip_specs: true` in their `.openspec.yaml`. Run
 are installed in `.agents/skills/`; optional workflows such as verification can
 be installed through OpenSpec's profile configuration.
 
-For bug reports, include the smallest reproduction, runtime versions and expected and actual results in a [GitHub issue](https://github.com/Luqueee/tinfra/issues). Remove credentials and sensitive application data from logs.
+For bug reports, include the smallest reproduction, runtime versions and expected and actual results in a [GitHub issue](https://github.com/tinfra-dev/tinfra/issues). Remove credentials and sensitive application data from logs.
 
 Keep pull requests focused. Describe behavioral and API changes, the checks you ran and any limitations. Write commit messages in English. The suggested format is [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
 

@@ -15,7 +15,7 @@ You need Node.js 24 and Git. No Docker. In an empty directory, install the two p
 npm init -y
 npm pkg set type=module
 npm install --save-dev tinfra @tinfra/kit
-git clone --branch "v$(npm view tinfra version)" --depth 1 https://github.com/Luqueee/tinfra.git checkout
+git clone --branch "v$(npm view tinfra version)" --depth 1 https://github.com/tinfra-dev/tinfra.git checkout
 cp checkout/examples/kit/setup.ts .
 cp -r checkout/examples/kit/sample sample
 ```
@@ -96,4 +96,4 @@ A successful probe shows that the planned services became ready once with these 
 
 For a supported fixed-port plan, `serviceFromStartPlan(start, projectRoot)` builds the service spec, and `compareStartPlan(start, spec, projectRoot)` lists differences and the fields it cannot verify. The comparison does not evaluate existing configuration or prove that the service starts. Before you probe, resolve any package manager conflict, ambiguous port or working directory outside the project yourself.
 
-For signatures, see the [Kit API report](https://github.com/Luqueee/tinfra/blob/v{{tinfraVersion}}/packages/kit/etc/index.api.md). For pages in a web application, see [web discovery](/guides/browser#static-routes-and-observed-pages).
+For signatures, see the [Kit API report](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/packages/kit/etc/index.api.md). For pages in a web application, see [web discovery](/guides/browser#static-routes-and-observed-pages).

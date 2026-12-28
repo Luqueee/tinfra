@@ -109,7 +109,7 @@ export default tinfra.use(docker()).bind(
 
 A test that destructures `web` reads `web.url`, `web.host`, `web.port` and `web.address`. The host port is random, so sessions can run side by side. For a program that runs once and exits, use `job()` rather than `container`.
 
-[Container options](/reference/container-options) covers Dockerfile builds, host networking, mounts, capabilities and the Docker connection. The [containers example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/containers) shares one Postgres between a service and its tests.
+[Container options](/reference/container-options) covers Dockerfile builds, host networking, mounts, capabilities and the Docker connection. The [containers example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/containers) shares one Postgres between a service and its tests.
 
 ## Borrow what already runs
 
@@ -133,7 +133,7 @@ export default tinfra
   .value('settings', () => ({ mode: 'test' }), { scope: 'session' });
 ```
 
-The scope sets the lifetime: a `test` value is created for each test, while a `session` value is built once per worker and shared by the tests in that worker. A value declares what it depends on with `needs`. Don't log URLs that carry credentials. Because nothing resets a borrowed system, point tests that write to it at a disposable environment. The [object example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/object) combines `external`, a service and values.
+The scope sets the lifetime: a `test` value is created for each test, while a `session` value is built once per worker and shared by the tests in that worker. A value declares what it depends on with `needs`. Don't log URLs that carry credentials. Because nothing resets a borrowed system, point tests that write to it at a disposable environment. The [object example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/object) combines `external`, a service and values.
 
 ## Use a Compose file
 

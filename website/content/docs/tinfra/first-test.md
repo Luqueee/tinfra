@@ -131,7 +131,7 @@ npx tinfra test --runner=node:test api.test.ts
 The [example projects](/examples/catalog) use the code in the repository. You'll need Git and Bun 1.5.0 in addition to Node.js. A fresh clone follows `main`, which may differ from the release installed from npm.
 
 ```sh title="Terminal"
-git clone https://github.com/Luqueee/tinfra.git
+git clone https://github.com/tinfra-dev/tinfra.git
 cd tinfra
 bun install --frozen-lockfile
 bun run example:http

@@ -4,12 +4,12 @@
   "description": "Structured setup and probe workflows for Tinfra projects.",
   "homepage": "https://tinfra.dev/guides/kit/",
   "bugs": {
-    "url": "https://github.com/Luqueee/tinfra/issues"
+    "url": "https://github.com/tinfra-dev/tinfra/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Luqueee/tinfra.git",
+    "url": "git+https://github.com/tinfra-dev/tinfra.git",
     "directory": "packages/kit"
   },
   "files": [
