@@ -103,7 +103,7 @@ function leaseOf<Outputs extends Record<string, string>>(
         signal.throwIfAborted();
         // Stopping reads the rest of the log; the failure to report is the first one.
         await starting.stop().catch(() => {});
-        throw startError(config.name, error, starting.redact(child.output()));
+        throw startError(config.name, error, starting.redact(child.output().trimEnd()));
       }
       held?.();
     },
