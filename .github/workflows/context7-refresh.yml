@@ -46,7 +46,7 @@ jobs:
           status=$(curl --silent --show-error --max-time 30 \
             --output response.json --write-out '%{http_code}' \
             -H "Authorization: Bearer $CONTEXT7_API_KEY" \
-            --json '{"libraryName":"/luqueee/tinfra"}' \
+            --json '{"libraryName":"/tinfra-dev/tinfra"}' \
             https://context7.com/api/v1/refresh)
           if [[ "$status" == 200 ]]; then
             echo "$version" > context7-version.txt
