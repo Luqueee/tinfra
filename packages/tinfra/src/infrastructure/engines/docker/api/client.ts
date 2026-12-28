@@ -1,4 +1,8 @@
-import type { BuildOptions, BuildSpec, ContainerSpec } from '../../../../runtime/containers';
+import type {
+  BuildOptions,
+  BuildSpec,
+  ContainerSpec,
+} from '../../../../runtime/resources/containers';
 
 export interface DockerClient {
   imageExists(image: string): Promise<boolean>;

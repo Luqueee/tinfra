@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ContainerPlugin, ContainerRuntime } from '../../../runtime/containers';
+import type { ContainerPlugin, ContainerRuntime } from '../../../runtime/resources/containers';
 import { createApiRuntime } from './api';
 import { createCliRuntime } from './cli';
 import type { DockerOptions } from './model';

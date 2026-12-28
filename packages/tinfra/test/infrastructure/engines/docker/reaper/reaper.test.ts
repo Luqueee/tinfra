@@ -1,7 +1,10 @@
 import { createServer } from 'node:net';
 import type { Server, Socket } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ContainerRuntime, ContainerSpec } from '../../../../../src/runtime/containers';
+import type {
+  ContainerRuntime,
+  ContainerSpec,
+} from '../../../../../src/runtime/resources/containers';
 import { dockerSocket, startReaper } from '../../../../../src/infrastructure/engines/docker/reaper';
 
 const servers: Server[] = [];

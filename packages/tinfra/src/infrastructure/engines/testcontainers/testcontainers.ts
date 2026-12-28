@@ -1,4 +1,4 @@
-import type { ContainerPlugin } from '../../../runtime/containers';
+import type { ContainerPlugin } from '../../../runtime/resources/containers';
 import { createApiRuntime } from './api';
 
 /**

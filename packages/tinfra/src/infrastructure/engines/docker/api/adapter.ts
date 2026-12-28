@@ -1,5 +1,5 @@
 import type Dockerode from 'dockerode';
-import type { ContainerSpec } from '../../../../runtime/containers';
+import type { ContainerSpec } from '../../../../runtime/resources/containers';
 import { buildWithClient } from '../../build';
 import type { DockerClient } from './client';
 import { collect, demux } from './streams';

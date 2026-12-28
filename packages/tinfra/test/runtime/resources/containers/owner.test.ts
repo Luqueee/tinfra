@@ -6,7 +6,7 @@ import {
   formatOwner,
   isGone,
   parseOwner,
-} from '../../../src/runtime/containers/owner';
+} from '../../../../src/runtime/resources/containers/owner';
 
 describe('owner label', () => {
   it('round-trips, including a start time with spaces and colons', () => {

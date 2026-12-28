@@ -61,7 +61,7 @@
         "tinfra/protocols/network",
         "tinfra/runtime/execution/graph",
         "tinfra/runtime/execution",
-        "tinfra/runtime/containers",
+        "tinfra/runtime/resources/containers",
         "tinfra/project",
         "tinfra/project/launcher",
         "tinfra/project/setup",
@@ -597,7 +597,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime/resources",
       "entryPoints": ["packages/tinfra/src/runtime/resources/index.ts"],
-      "allowedModules": ["tinfra/runtime/containers", "tinfra/runtime/databases"],
+      "allowedModules": ["tinfra/runtime/resources/containers", "tinfra/runtime/databases"],
       "pure": true
     },
     {
@@ -622,17 +622,17 @@
       "path": "packages/tinfra/src/runtime/execution",
       "entryPoints": ["packages/tinfra/src/runtime/execution/index.ts"],
       "allowedModules": [
-        "tinfra/runtime/containers",
+        "tinfra/runtime/resources/containers",
         "tinfra/runtime/execution/graph",
         "tinfra/runtime/resources"
       ],
       "effectExecution": true
     },
     {
-      "id": "tinfra/runtime/containers",
+      "id": "tinfra/runtime/resources/containers",
       "package": "tinfra",
-      "path": "packages/tinfra/src/runtime/containers",
-      "entryPoints": ["packages/tinfra/src/runtime/containers/index.ts"],
+      "path": "packages/tinfra/src/runtime/resources/containers",
+      "entryPoints": ["packages/tinfra/src/runtime/resources/containers/index.ts"],
       "allowedModules": [],
       "effectExecution": true
     },
@@ -1132,14 +1132,14 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/infrastructure/engines/build",
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/build/index.ts"],
-      "allowedModules": ["tinfra/runtime/containers"]
+      "allowedModules": ["tinfra/runtime/resources/containers"]
     },
     {
       "id": "tinfra/infrastructure/engines/docker/reaper",
       "package": "tinfra",
       "path": "packages/tinfra/src/infrastructure/engines/docker/reaper",
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/docker/reaper/index.ts"],
-      "allowedModules": ["tinfra/runtime/containers"]
+      "allowedModules": ["tinfra/runtime/resources/containers"]
     },
     {
       "id": "tinfra/infrastructure/engines",
@@ -1160,7 +1160,7 @@
         "tinfra/infrastructure/engines/docker/api",
         "tinfra/infrastructure/engines/docker/cli",
         "tinfra/infrastructure/engines/docker/reaper",
-        "tinfra/runtime/containers"
+        "tinfra/runtime/resources/containers"
       ]
     },
     {
@@ -1168,7 +1168,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/infrastructure/engines/docker/cli",
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/docker/cli/index.ts"],
-      "allowedModules": ["tinfra/runtime/containers"],
+      "allowedModules": ["tinfra/runtime/resources/containers"],
       "effectExecution": true
     },
     {
@@ -1176,7 +1176,10 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/infrastructure/engines/docker/api",
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/docker/api/index.ts"],
-      "allowedModules": ["tinfra/infrastructure/engines/build", "tinfra/runtime/containers"],
+      "allowedModules": [
+        "tinfra/infrastructure/engines/build",
+        "tinfra/runtime/resources/containers"
+      ],
       "effectExecution": true
     },
     {
@@ -1184,7 +1187,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime/providers",
       "entryPoints": ["packages/tinfra/src/runtime/providers/index.ts"],
-      "allowedModules": ["tinfra/runtime/containers", "tinfra/runtime/resources"],
+      "allowedModules": ["tinfra/runtime/resources/containers", "tinfra/runtime/resources"],
       "effectExecution": true
     },
     {
@@ -1194,7 +1197,7 @@
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/testcontainers/index.ts"],
       "allowedModules": [
         "tinfra/infrastructure/engines/testcontainers/api",
-        "tinfra/runtime/containers"
+        "tinfra/runtime/resources/containers"
       ]
     },
     {
@@ -1202,7 +1205,10 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/infrastructure/engines/testcontainers/api",
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/testcontainers/api/index.ts"],
-      "allowedModules": ["tinfra/infrastructure/engines/build", "tinfra/runtime/containers"],
+      "allowedModules": [
+        "tinfra/infrastructure/engines/build",
+        "tinfra/runtime/resources/containers"
+      ],
       "effectExecution": true
     },
     {
@@ -1229,7 +1235,7 @@
       "allowedModules": [
         "tinfra/infrastructure/components",
         "tinfra/infrastructure/resources",
-        "tinfra/runtime/containers",
+        "tinfra/runtime/resources/containers",
         "tinfra/runtime/providers",
         "tinfra/runtime/providers/processes",
         "tinfra/runtime/resources"
@@ -1299,7 +1305,7 @@
         "tinfra/protocols/contracts/http",
         "tinfra/protocols/clients/http",
         "tinfra/protocols/clients/http/client",
-        "tinfra/runtime/containers",
+        "tinfra/runtime/resources/containers",
         "tinfra/runtime/databases",
         "tinfra/runtime/environment/clients",
         "tinfra/runtime/environment/config",
@@ -1440,7 +1446,7 @@
       "path": "packages/tinfra/src/runtime",
       "entryPoints": ["packages/tinfra/src/runtime/index.ts"],
       "allowedModules": [
-        "tinfra/runtime/containers",
+        "tinfra/runtime/resources/containers",
         "tinfra/runtime/databases",
         "tinfra/runtime/environment",
         "tinfra/runtime/environment/clients",

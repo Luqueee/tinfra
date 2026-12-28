@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { Effect, Result } from 'effect';
-import { currentOwner, formatOwner, ownerLabel } from '../containers';
-import type { ContainerRuntime, ContainerSpec, RunningContainer } from '../containers';
+import { currentOwner, formatOwner, ownerLabel } from '../resources/containers';
+import type { ContainerRuntime, ContainerSpec, RunningContainer } from '../resources/containers';
 import type { AcquireContext, Lease, Provider } from '../resources';
 import type { Address, ContainerOptions } from './container-options';
 import { resolveBinds } from './container-host-options';

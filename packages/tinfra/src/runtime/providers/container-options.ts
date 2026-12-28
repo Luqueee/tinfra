@@ -1,4 +1,4 @@
-import type { BuildSpec, ContainerSpec } from '../containers';
+import type { BuildSpec, ContainerSpec } from '../resources/containers';
 import type { Input } from '../resources';
 import type { Ready } from './readiness';
 

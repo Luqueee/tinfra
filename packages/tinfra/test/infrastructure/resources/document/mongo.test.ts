@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { mongo } from '../../../../src/infrastructure/resources';
 import { withSession } from '../../../../src/runtime/execution';
-import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/containers';
+import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/resources/containers';
 
 async function start(options?: Parameters<typeof mongo>[0]) {
   const specs: ContainerSpec[] = [];

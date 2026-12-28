@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFailure, imageTag } from '../../../src/runtime/containers';
+import { buildFailure, imageTag } from '../../../../src/runtime/resources/containers';
 
 describe('imageTag', () => {
   const base = {

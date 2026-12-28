@@ -1,4 +1,4 @@
-import type { ContainerRuntime } from '../../../../runtime/containers';
+import type { ContainerRuntime } from '../../../../runtime/resources/containers';
 import type { TestcontainersLibrary } from './model';
 import { createRuntime } from './runtime';
 

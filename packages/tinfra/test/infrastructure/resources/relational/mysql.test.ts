@@ -1,5 +1,5 @@
 import { withSession } from '../../../../src/runtime/execution';
-import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/containers';
+import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/resources/containers';
 import { expect, it } from 'vitest';
 import { mysql } from '../../../../src/infrastructure/resources';
 

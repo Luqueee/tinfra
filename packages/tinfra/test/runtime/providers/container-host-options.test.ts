@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ContainerRuntime, ContainerSpec } from '../../../src/runtime/containers';
+import type { ContainerRuntime, ContainerSpec } from '../../../src/runtime/resources/containers';
 import { withSession } from '../../../src/runtime/execution';
 import { container } from '../../../src/runtime/providers';
 

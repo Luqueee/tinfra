@@ -4,8 +4,8 @@ import type {
   ContainerRuntime,
   ContainerSpec,
   RunningContainer,
-} from '../../../../runtime/containers';
-import { imageTag, validateHostPorts } from '../../../../runtime/containers';
+} from '../../../../runtime/resources/containers';
+import { imageTag, validateHostPorts } from '../../../../runtime/resources/containers';
 import type { DockerClient } from './client';
 
 function running(

@@ -2,8 +2,8 @@ import { createServer, type Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { runContainerConformance } from '../../../src/runtime/containers';
-import type { ContainerRuntime, ContainerSpec } from '../../../src/runtime/containers';
+import { runContainerConformance } from '../../../../src/runtime/resources/containers';
+import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/resources/containers';
 
 /** Which of the host options the fake runtime pretends not to know. */
 type Ignored = 'binds' | 'readOnly' | 'volumes' | 'capabilities' | 'network' | 'hostPorts';

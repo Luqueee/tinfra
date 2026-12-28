@@ -3,7 +3,7 @@ import type {
   ContainerRuntime,
   ContainerSpec,
   RunningContainer,
-} from '../../../src/runtime/containers';
+} from '../../../src/runtime/resources/containers';
 import { ResourceError, withSession } from '../../../src/runtime/execution';
 import { container, external } from '../../../src/runtime/providers';
 import { ref } from '../../../src/runtime/resources';
