@@ -1,6 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { loadConfigFromFile } from 'vite';
+import { loadDefaultExport } from './file';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
 import type { SourceAdapter } from '../../sources/core';
 import type { ArtifactInputs } from '../../artifacts';
@@ -240,18 +240,17 @@ export async function projects(
   defaults: readonly Adapter[],
 ) {
   const file = resolve(cwd, 'tinfra.config.ts');
-  const loaded = await loadConfigFromFile({ command: 'serve', mode: 'test' }, file, cwd, 'silent');
-  if (!loaded) throw new Error(`Cannot load ${file}`);
-  if (!isTinfra(loaded.config))
+  const config = await loadDefaultExport(file, cwd);
+  if (!isTinfra(config))
     throw new Error(
       'Legacy config was removed; migrate to the tinfra object described in ADR 0012.',
     );
-  const { adapters, output } = configuredAdapters(loaded.config);
+  const { adapters, output } = configuredAdapters(config);
   if (
     selected !== undefined &&
-    !Object.hasOwn(loaded.config.sources(), selected) &&
-    !loaded.config.generators().some(({ id, name }) => id === selected || name === selected)
+    !Object.hasOwn(config.sources(), selected) &&
+    !config.generators().some(({ id, name }) => id === selected || name === selected)
   )
     throw new Error(`Unknown source binding or generator: ${selected}`);
-  return { registry: adapterRegistry(defaults, adapters), tinfra: loaded.config, output };
+  return { registry: adapterRegistry(defaults, adapters), tinfra: config, output };
 }

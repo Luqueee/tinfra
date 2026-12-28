@@ -49,6 +49,8 @@ Use these import paths from the same package:
 browser, database and container adapters, but loads them only when used. It does not
 install Docker, browser binaries or operating-system libraries during package installation.
 
+External components: `defineComponent`, `loadComponents` and `components.lock/build/verify/pack` turn local files into a verified archive without publishing a package. See [the guide](../kit/README.md#external-components).
+
 `tinfra` provides protocol contract types and declaration functions. HTTP
 contracts support GET, POST, PUT, PATCH and DELETE, including structured inputs
 for paths, queries, headers and bodies and status-specific responses. Portable HTTP

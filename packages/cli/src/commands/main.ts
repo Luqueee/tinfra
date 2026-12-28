@@ -1,5 +1,6 @@
 import { parseAdd, runAdd } from '../add';
 import { log } from '../report';
+import { componentCommand } from './component';
 import { composeInfra } from './compose';
 import { discoverWeb } from 'tinfra';
 import { checkProjects, generateProjects } from './generate';
@@ -237,6 +238,7 @@ export async function main(args: readonly string[], signal: AbortSignal): Promis
     return runDemo(signal);
   }
   if (args[0] === 'add') return add(args.slice(1), signal);
+  if (args[0] === 'component') return componentCommand(args.slice(1), signal);
   if (args[0] === 'discover-web') {
     if (args.length !== 1) throw new Error(usage);
     const result = await discoverWeb(process.cwd(), signal);

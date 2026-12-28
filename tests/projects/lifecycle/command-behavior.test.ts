@@ -40,13 +40,47 @@ const cli = (cwd: string, ...args: string[]) => {
 };
 
 /** Every file under `root` with its content. */
-const snapshot = (root: string) =>
+const snapshot = (root: string, encoding: 'utf8' | 'base64' = 'utf8') =>
   Object.fromEntries(
     readdirSync(root, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => join(entry.parentPath, entry.name))
-      .map((path) => [relative(root, path), readFileSync(path, 'utf8')]),
+      .map((path) => [relative(root, path), readFileSync(path, encoding)]),
   );
+
+it('component lock, build and pack write the same bytes and report the same drift', async () => {
+  const [library, command] = twins({
+    'components.ts': `import { defineComponent, localFiles } from 'tinfra';
+export default defineComponent({
+  id: 'sample',
+  source: localFiles(),
+  manifest: { version: '1.0.0', license: 'MIT', notices: ['NOTICE'], files: ['index.mjs', 'NOTICE'], entry: 'index.mjs' },
+});
+`,
+    'index.mjs': 'export default 1;\n',
+    NOTICE: 'notice\n',
+  });
+  const exitCode = process.exitCode;
+  const options = {
+    cwd: library,
+    components: await kit.loadComponents({ cwd: library, file: 'components.ts' }),
+  };
+  await kit.components.lock(options);
+  await kit.components.build(options);
+  await kit.components.pack(options);
+  for (const verb of ['lock', 'build', 'pack'])
+    expect(cli(command, 'component', verb, 'components.ts').status, verb).toBe(0);
+  expect(snapshot(library, 'base64')).toEqual(snapshot(command, 'base64'));
+  for (const root of [library, command]) put(root, { 'index.mjs': 'export default 2;\n' });
+  const failure: unknown = await kit.components.build(options).catch((error: unknown) => error);
+  if (!(failure instanceof kit.ComponentError)) throw new Error('build accepted changed input');
+  expect(failure.code).toBe('lock-drift');
+  const built = cli(command, 'component', 'build', 'components.ts');
+  expect(built.status).toBe(1);
+  expect(built.output).toContain(failure.message);
+  expect(built.output).toContain(failure.hint);
+  expect(process.exitCode).toBe(exitCode);
+}, 60_000);
 
 it('compose writes the same files and reports the same stale output', async () => {
   const [library, command] = twins({ 'compose.yaml': 'services:\n  db:\n    image: redis:7\n' });

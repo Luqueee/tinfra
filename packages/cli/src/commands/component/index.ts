@@ -1,0 +1,1 @@
+export { componentCommand } from './run';

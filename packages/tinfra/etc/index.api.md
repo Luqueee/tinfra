@@ -80,6 +80,174 @@ export declare const bundleSchemas: (schemas: readonly PortableSchema[]) => Sche
 
 export declare const listKeys: Readonly<Record<string, true>>, mapKeys: Readonly<Record<string, true>>, scalarKeys: Readonly<Record<string, true>>, schemaKeys: Readonly<Record<string, true>>;
 
+/** One check of a component conformance suite. */
+export interface ComponentConformanceCheck {
+    readonly name: string;
+    /** Rejects when the source or the packed component breaks the contract. */
+    run(): Promise<void>;
+}
+
+/** What the source under test must serve. */
+export interface ComponentSourceConformanceOptions {
+    readonly artifact: ComponentArtifact;
+    /** The exact content of `artifact`. */
+    readonly bytes: Uint8Array;
+    /** An artifact the source does not have. */
+    readonly missing: ComponentArtifact;
+    /** Handed to the source; default: the working directory. */
+    readonly cwd?: string;
+}
+
+/** The packed component under test and how to run it. */
+export interface ComponentConformanceOptions {
+    /** The descriptor written by `components.pack`; the archive is read from beside it. */
+    readonly descriptor: string;
+    /** Executable of each runtime; default: the one named so in `PATH`. */
+    readonly runtimes?: Partial<Record<ComponentRuntime, string>>;
+    /** Bound of one load; default 30000. */
+    readonly timeoutMs?: number;
+}
+
+/** The checks every packed component passes; each load runs the component's code. */
+export declare const runComponentConformance: (options: ComponentConformanceOptions) => readonly ComponentConformanceCheck[];
+
+/** The checks every `ComponentSource` passes. */
+export declare const runComponentSourceConformance: (source: ComponentSource, options: ComponentSourceConformanceOptions) => readonly ComponentConformanceCheck[];
+
+/** Describes a component. Pure: nothing is read, fetched or validated until an operation runs. */
+export declare function defineComponent(component: Component): Component;
+
+export type ComponentErrorCode = keyof typeof hints;
+
+export declare class ComponentError extends Error {
+    readonly name = "ComponentError";
+    readonly code: ComponentErrorCode;
+    readonly hint: string;
+    readonly component?: string;
+    readonly file?: string;
+    constructor(code: ComponentErrorCode, message: string, details?: ComponentErrorDetails);
+}
+
+/** Exact content inside a source; for `localFiles` a relative file path. */
+export interface ComponentArtifact {
+    readonly name: string;
+}
+
+export interface ComponentSourceContext {
+    readonly cwd: string;
+    readonly signal: AbortSignal;
+}
+
+export interface ComponentSource {
+    fetch(artifact: ComponentArtifact, context: ComponentSourceContext): Promise<ReadableStream<Uint8Array>>;
+}
+
+export type ComponentRuntime = 'node' | 'bun';
+
+export interface ComponentFile {
+    readonly path: string;
+    /** Artifact name in the source; defaults to `path`. */
+    readonly from?: string;
+}
+
+export interface ComponentPackage {
+    readonly name: string;
+    readonly version: string;
+    readonly license: string;
+    /** Logical paths of the bundled third-party notices. */
+    readonly notices: readonly string[];
+}
+
+export interface ComponentDeclaration {
+    readonly version: string;
+    readonly license: string;
+    readonly notices: readonly string[];
+    readonly files: readonly (string | ComponentFile)[];
+    /** Logical path of a self-contained ESM module. */
+    readonly entry?: string;
+    readonly runtimes?: readonly ComponentRuntime[];
+    /** Set when the content depends on a platform, such as `linux-x64`. */
+    readonly target?: string;
+    readonly packages?: readonly ComponentPackage[];
+}
+
+export interface Component {
+    readonly id: string;
+    readonly source: ComponentSource;
+    readonly manifest: ComponentDeclaration;
+}
+
+export interface ComponentEvent {
+    readonly type: 'reading' | 'locked' | 'built' | 'verified' | 'packed';
+    readonly id: string;
+}
+
+export interface ComponentOptions {
+    readonly cwd?: string;
+    readonly components: readonly Component[];
+    readonly output?: string;
+    readonly signal?: AbortSignal;
+    readonly onEvent?: (event: ComponentEvent) => void;
+}
+
+export interface LockedComponent {
+    readonly id: string;
+    readonly version: string;
+    readonly changed: boolean;
+    readonly inputs: number;
+    readonly bytes: number;
+}
+
+export interface BuiltComponent {
+    readonly id: string;
+    readonly version: string;
+    readonly identity: string;
+    readonly directory: string;
+    readonly files: number;
+    readonly bytes: number;
+}
+
+export interface PackedComponent extends BuiltComponent {
+    readonly archive: string;
+    readonly descriptor: string;
+    /** Size of the archive. */
+    readonly size: number;
+    /** Digest of the archive. */
+    readonly sha256: string;
+}
+
+export interface ComponentManifestFile {
+    readonly path: string;
+    readonly size: number;
+    readonly sha256: string;
+}
+
+/** Generated manifest, version 1. */
+export interface ComponentManifest {
+    readonly version: 1;
+    readonly id: string;
+    readonly componentVersion: string;
+    readonly identity: string;
+    readonly entry?: string;
+    readonly runtimes?: readonly ComponentRuntime[];
+    readonly target?: string;
+    readonly license: string;
+    readonly notices: readonly string[];
+    readonly packages: readonly ComponentPackage[];
+    readonly files: readonly ComponentManifestFile[];
+}
+
+/** Local authoring operations. The implementation loads on first use. */
+export declare const components: {
+    lock(options: ComponentOptions): Promise<readonly LockedComponent[]>;
+    build(options: ComponentOptions): Promise<readonly BuiltComponent[]>;
+    verify(options: ComponentOptions): Promise<readonly BuiltComponent[]>;
+    pack(options: ComponentOptions): Promise<readonly PackedComponent[]>;
+};
+
+/** Files below `root` (default `.`); relative roots resolve against the operation's `cwd`. */
+export declare function localFiles(root?: string | URL): ComponentSource;
+
 /**
  * The document driver of MongoDB. Loads the `mongodb` library on use.
  *
@@ -477,6 +645,14 @@ export interface RedisOptions {
     readonly args?: readonly string[];
 }
 
+export interface LoadComponentsOptions {
+    /** Directory `file` is relative to; defaults to the working directory. */
+    readonly cwd?: string;
+    /** File whose default export is one component or an object of components. It is executed. */
+    readonly file: string;
+    readonly signal?: AbortSignal;
+}
+
 export interface ConsentNotice {
     readonly target: string;
     readonly limits: {
@@ -556,6 +732,8 @@ export interface ComposeOptions {
     readonly output?: string;
     readonly signal?: AbortSignal;
 }
+
+export declare function loadComponents(options: LoadComponentsOptions): Promise<readonly Component[]>;
 
 export declare function generateProjects(options?: GenerationOptions): Promise<readonly GeneratedProject[]>;
 
@@ -4934,6 +5112,28 @@ type InfraOutputs = {
 };
 
 export declare function generateClients(contract: PortableRpcContract, descriptorBytes: Uint8Array): Promise<ArtifactInputs>;
+
+declare const hints: {
+    readonly 'declaration-invalid': "Fix the component declaration.";
+    readonly 'lock-missing': "Run `components.lock` and commit components.lock.";
+    readonly 'lock-invalid': "Restore components.lock, or delete it and lock again.";
+    readonly 'lock-drift': "Review the change, then run `components.lock` again.";
+    readonly 'input-failed': "Check that the source can deliver this artifact.";
+    readonly 'license-missing': "Declare the license and include every notice file.";
+    readonly 'import-undeclared': "Bundle the dependency into the component or declare the imported file.";
+    readonly 'limit-exceeded': "Reduce the number or size of the component files.";
+    readonly 'manifest-invalid': "Build the component again with a compatible Tinfra version.";
+    readonly 'file-mismatch': "Delete the component output and build it again.";
+    readonly 'output-missing': "Run `components.build` and check that the output is writable.";
+    readonly 'archive-invalid': "Pack the component again.";
+};
+
+export interface ComponentErrorDetails {
+    readonly component?: string;
+    readonly file?: string;
+    /** May hold a source's raw error; never copied into the message. */
+    readonly cause?: unknown;
+}
 
 /** Default: runs the `docker` binary, no dependencies. */
 interface CliOptions {

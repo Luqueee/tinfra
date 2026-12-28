@@ -17,6 +17,11 @@ interface Options {
   introspectProject: kit.IntrospectionOptions;
   composeInfra: kit.ComposeOptions;
   cleanProjects: kit.CleanupOptions;
+  loadComponents: kit.LoadComponentsOptions;
+  'components.lock': kit.ComponentOptions;
+  'components.build': kit.ComponentOptions;
+  'components.verify': kit.ComponentOptions;
+  'components.pack': kit.ComponentOptions;
 }
 type Operation = keyof Options | 'discoverWeb';
 /** An operation, or one of its options; the compiler rejects a name that does not exist. */
@@ -38,6 +43,17 @@ const matrix = {
     flags: { '--yes': 'addProject.yes', '--run': 'addProject.run' },
   },
   'discover-web': { operations: ['discoverWeb'], flags: {} },
+  component: {
+    operations: [
+      'loadComponents',
+      'components.lock',
+      'components.build',
+      'components.verify',
+      'components.pack',
+    ],
+    args: ['loadComponents.file'],
+    flags: { '--output': 'components.build.output' },
+  },
   generate: {
     operations: ['generateProjects', 'checkProjects'],
     args: ['generateProjects.project'],
@@ -110,7 +126,17 @@ it('exposes each listed operation as the same function in tinfra and @tinfra/kit
   const fromSdk = new Map<string, unknown>(Object.entries(sdk));
   const fromKit = new Map<string, unknown>(Object.entries(kit));
   for (const name of new Set(Object.values(matrix).flatMap((row) => row.operations))) {
-    expect(typeof fromSdk.get(name), name).toBe('function');
-    expect(fromKit.get(name), name).toBe(fromSdk.get(name));
+    // `components.lock` is a method of the exported `components` object.
+    const [owner = '', method] = name.split('.');
+    const value = fromSdk.get(owner);
+    expect(fromKit.get(owner), name).toBe(value);
+    const operation: unknown = method ? Reflect.get(Object(value), method) : value;
+    expect(typeof operation, name).toBe('function');
   }
+});
+
+it('offers every components operation as a verb of `tinfra component`', () => {
+  const usage = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }).stdout;
+  const verbs = /component <([^>]+)>/.exec(usage)?.[1]?.split('|');
+  expect(verbs).toEqual(Object.keys(kit.components));
 });
