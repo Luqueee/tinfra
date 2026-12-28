@@ -22,7 +22,7 @@ test('a team keeps one member', async ({ signal }) => {
 });
 ```
 
-There is no rule to write: "one after the other" is the rule. It adds one capability, `concurrent-operations`, and does not change `network-survival`. [ADR 0029](../../../docs/decisions/0029-deterministic-scheduling.md) keeps the deterministic scheduler out of this: random delays found the same bugs without instrumenting anything.
+There is no rule to write: "one after the other" is the rule. It adds one capability, `concurrent-operations`, and does not change `network-survival`. [ADR 0029](../../../../docs/decisions/0029-deterministic-scheduling.md) keeps the deterministic scheduler out of this: random delays found the same bugs without instrumenting anything.
 
 ### Decisions
 
