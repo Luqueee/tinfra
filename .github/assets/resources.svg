@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="490" height="270" viewBox="0 0 490 270" role="img" aria-labelledby="title desc">
+  <title id="title">How a test uses Tinfra</title>
+  <desc id="desc">Tests request resources by name. Tinfra manages local services and database containers, but only supplies the address of an external service.</desc>
+  <style>
+    rect{fill:#fcfbf7;stroke:#aec2aa}text{fill:#113f40}path{stroke:#22685d}
+    @media(prefers-color-scheme:dark){rect{fill:#1a1b1d;stroke:#39423b}text{fill:#f1f3ed}path{stroke:#8ff0c4}}
+  </style>
+  <rect x="1" y="1" width="488" height="268" rx="18"/>
+  <g fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M115 62q0 11 0 33m-6-7 6 7 6-7M42 102q75-3 146 0l-1 39q-74 2-145 0z"/>
+    <path d="M115 143v33m-6-7 6 7 6-7M53 182q62-3 124 0l-1 39q-59 2-123 0z"/>
+    <path d="M375 69q-116-2-116 26v106M259 122h-61m7-6-7 6 7 6M259 201h-71m7-6-7 6 7 6" stroke-dasharray="5 4"/>
+  </g>
+  <g font-family="system-ui, sans-serif" font-size="19" text-anchor="middle">
+    <text x="115" y="38" font-weight="700">TypeScript test</text>
+    <text x="115" y="59" font-size="16">Vitest · node:test · bun:test</text>
+    <text x="115" y="128" font-weight="700">Local API</text>
+    <text x="115" y="208" font-weight="700">PostgreSQL</text>
+    <text x="375" y="38" font-weight="700">Tinfra</text>
+    <text x="375" y="59" font-size="16">Resource lifecycle</text>
+    <text x="375" y="116">Starts the process</text>
+    <text x="375" y="139">on a free port</text>
+    <text x="375" y="195">Runs the database</text>
+    <text x="375" y="218">in a container</text>
+    <text x="245" y="253" font-size="17">External services keep their own lifecycle.</text>
+  </g>
+</svg>

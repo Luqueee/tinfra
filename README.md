@@ -1,109 +1,40 @@
-# Tinfra
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/tinfra-dark.svg">
+    <img src=".github/assets/tinfra-light.svg" width="228" alt="Tinfra">
+  </picture>
+</h1>
 
-Tinfra is a TypeScript integration testing toolkit for real services, isolated databases and HTTP failures. Start a Go backend from a TypeScript test, give each test a fresh PostgreSQL database or check that retrying an order does not create a second invoice. Keep your runner: Vitest, `node:test` or `bun:test`.
+<p align="center">Integration testing with real infrastructure.</p>
 
-[Documentation](https://luqueee.dev/docs/tinfra/) · [Runnable examples](examples/README.md) · [API](packages/tinfra/README.md) · [CLI](https://luqueee.dev/docs/tinfra/reference/cli/) · [Agent guide](https://luqueee.dev/docs/tinfra/ai-agents/) · [Markdown index](https://luqueee.dev/docs/tinfra/llms.txt)
+<p align="center">
+  <a href="https://luqueee.dev/docs/tinfra/">Docs</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#examples">Examples</a> ·
+  <a href="https://www.npmjs.com/package/tinfra">npm</a>
+</p>
 
-> **Experimental.** Check [npm](https://www.npmjs.com/package/tinfra) for the latest release. This branch can include unreleased changes. APIs and platform support may change before 1.0.
+<p align="center">
+  <a href="https://www.npmjs.com/package/tinfra"><img src="https://img.shields.io/npm/v/tinfra?color=22685d" alt="Tinfra version on npm"></a>
+  <a href="https://github.com/Luqueee/tinfra/actions/workflows/ci.yml"><img src="https://github.com/Luqueee/tinfra/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/npm/l/tinfra?color=22685d" alt="MIT license"></a>
+</p>
 
-## Try the demo
+Tinfra is an open-source integration testing toolkit for TypeScript. It starts the services, databases and containers your tests need and releases them when the tests finish.
 
-With Node.js 24 and your chosen package manager, run one of these:
+Use Vitest, `node:test` or `bun:test` to test applications written in any language. A single test can send an HTTP request to a Go service and check the row it wrote to PostgreSQL.
+
+> **Experimental.** APIs and platform support may change before 1.0. The demo uses the published npm release. This repository may contain unreleased changes.
+
+## Getting started
+
+With Node.js 24, npm and access to the npm registry, run this in a directory that doesn't contain `tinfra-demo`:
 
 ```sh
 npx tinfra create demo
-# or
-pnpm dlx tinfra create demo
-# or
-bunx tinfra create demo
 ```
 
-Tinfra creates `./tinfra-demo`, installs its dependencies and runs an HTTP test with `node:test`. It does not overwrite an existing directory. Docker and a separate CLI installation are not required.
-
-Run the test again with the same package manager:
-
-```sh
-cd tinfra-demo
-npm test              # npx / npm
-# pnpm test           # pnpm dlx
-# bun run test        # bunx
-```
-
-To try the current source instead of the published release, clone this repository and run:
-
-```sh
-bun install --frozen-lockfile
-bun run example:node-test
-# or: bun run example:http
-```
-
-See the [examples catalog](examples/README.md) for the other runnable projects and their requirements.
-
-## Add Tinfra to a project
-
-Install Tinfra as a development dependency:
-
-```sh
-npm install --save-dev tinfra
-# or: pnpm add --save-dev tinfra
-# or: bun add --dev tinfra
-```
-
-`tinfra` provides the public command. It fetches the matching `@tinfra/cli` on demand using the package manager that launched it. The first download needs registry access. For Vitest, install the matching CLI locally too (see below). Linked from a checkout of this repository, it runs the CLI built beside it (`packages/cli/dist`) instead, so unreleased changes of both packages run together.
-
-From the directory where you want the configuration, inspect an existing project:
-
-```sh
-npx tinfra add .
-```
-
-`add` previews its findings and asks before writing `tinfra.config.ts`. It does not run the inspected project's code. Review the generated configuration and write tests for your project; discovery does not create those tests.
-
-Add scripts to your existing `package.json`:
-
-```json
-{
-  "scripts": {
-    "test:integration": "tinfra test --runner=node:test",
-    "tinfra:generate": "tinfra generate",
-    "tinfra:check": "tinfra generate --check"
-  }
-}
-```
-
-Then run `npm run test:integration`, `npm run tinfra:generate` or `npm run tinfra:check` (or the equivalent `pnpm` / `bun run` commands). `generate --check` checks configured generated artifacts without writing them or starting services. Use `tinfra test --generate` to generate before running tests.
-
-Vitest is the default for `tinfra test`. For a new Vitest project, run `npm install --save-dev tinfra @tinfra/cli vitest@5` and use `"test:integration": "tinfra test"`. In an existing project match the CLI version to `tinfra`: a [cached CLI may not resolve Vitest](https://luqueee.dev/docs/tinfra/guides/troubleshooting/#cannot-find-package-vitest). `node:test` needs no Vitest installation. See the [runner adapters](https://luqueee.dev/docs/tinfra/guides/runners/) and [CLI guide](packages/cli/README.md).
-
-### Declare a service and test it
-
-In a Node.js 24 project, save this as `server.js` (or use your own service that listens on `PORT` and returns 200 at `/`):
-
-```js
-import { createServer } from 'node:http';
-
-createServer((_, response) => response.end('Hello, Tinfra!')).listen(
-  Number(process.env.PORT),
-  '127.0.0.1',
-);
-```
-
-Declare the process in `tinfra.config.ts`:
-
-```ts
-import { service, tinfra } from 'tinfra';
-
-export default tinfra.bind(
-  'api',
-  service({
-    command: ['node', 'server.js'],
-    env: { PORT: '{port}' },
-    ready: { type: 'tcp' },
-  }),
-);
-```
-
-Tinfra chooses a port, starts the service and releases it after the test session. In this checkout, `tinfra test` infers the bindings from the callback by default. Save the test as `api.test.ts`:
+The command creates `./tinfra-demo`, installs Tinfra as a development dependency and runs `greeting.test.ts` with `node:test`. You don't need Docker or a separate CLI installation.
 
 ```ts
 import assert from 'node:assert/strict';
@@ -112,117 +43,133 @@ import t from './tinfra.config.ts';
 
 const test = t.test(nodeTest);
 
-test('the API responds', async ({ api }) => {
-  const response = await fetch(api.url);
+test('greets over HTTP', async ({ service }) => {
+  const response = await fetch(service.url);
   assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'Hello, Tinfra!');
 });
 ```
 
-Declare `const test = t.test(nodeTest)` in each test file, not in an imported helper. The runner reads inline callbacks before it starts resources. For dynamic registrations or shared wrappers that already select their bindings explicitly, set `.testing({ inferNeeds: false })` to keep the previous behavior.
+A successful run reports `✔ greets over HTTP`. Run the test again from the generated directory:
 
-Run `npm run test:integration`. This example expects the service to return HTTP 200 at `/`; it does not generate a contract. For a typed HTTP client, see the [manual contract example](examples/http/README.md).
-
-### Start PostgreSQL and Redis for a test
-
-For a project that needs both services, use this `tinfra.config.ts` with Docker running:
-
-```ts
-import { docker, postgres, redis, tinfra } from 'tinfra';
-
-export default tinfra.use(docker()).bind('db', postgres()).bind('cache', redis());
+```sh
+cd tinfra-demo
+npm test
 ```
 
-A callback that destructures `{ db, cache }` gets `db.url` and `cache.url`. Tinfra starts the containers and removes them after the session. If a service already exists, bind `external({ url })` instead: you supply its address and Tinfra does not start or stop it.
+To see what the test catches, change the expected greeting in `greeting.test.ts` and rerun `npm test`. The server still returns `200`, but the body assertion fails. Restore the greeting afterward.
 
-You only need [`.pipe()`](https://luqueee.dev/docs/tinfra/guides/projects/) if you want to reuse a configuration helper: `project.pipe(withCache)` means `withCache(project)`.
+<details>
+<summary>Use pnpm or Bun</summary>
 
-### Fail the run when a simulator was not used
+Run `pnpm dlx tinfra create demo` or `bunx tinfra create demo`. Inside `tinfra-demo`, use `pnpm test` or `bun run test` respectively. Both paths still require Node.js. The command never overwrites an existing directory.
 
-When a project replaces a dependency with a simulator and redirects a service to it, a redirect that silently stops working lets the run pass against the real dependency or against nothing. Declare with `expect` that the binding must have been used:
+</details>
+
+For an existing project, [install Tinfra for your runner](packages/tinfra/README.md#installation). `npx tinfra add .` inspects the project without running its code and asks before writing a configuration. You supply the tests.
+
+## How it works
+
+The demo's `tinfra.config.ts` gives the local HTTP server the name `service`. When a test requests that binding, Tinfra starts `service/server.js` on an available port and waits for it to accept connections. The test receives the address as `service.url`.
 
 ```ts
-import { service, tinfra } from 'tinfra';
+import { fileURLToPath } from 'node:url';
+import { tinfra, service } from 'tinfra';
 
 export default tinfra.bind(
-  'discord',
-  service({ command: ['node', 'simulator.js'], ready: { type: 'http', path: '/health' } }),
-  {
-    expect: {
-      // The simulator counts what it receives; any resource can be asked in its own way.
-      used: async ({ url }) => (await (await fetch(`${url}/requests`)).json()).length > 0,
-      reason: 'the Core never reached the simulator',
-    },
-  },
+  'service',
+  service({
+    command: ['node', 'server.js'],
+    cwd: fileURLToPath(new URL('./service', import.meta.url)),
+    env: { PORT: '{port}' },
+    ready: { type: 'tcp' },
+  }),
 );
 ```
 
-`used` receives the outputs of the resource and returns whether it was used. Tinfra calls it once, after the tests and before releasing the resource, and only if that binding was started in the run. If it returns `false` or throws, `tinfra test` exits with a non-zero code and prints `Binding "discord" was expected to be used during the session, but it was not: the Core never reached the simulator`; a thrown error is shown as its cause. When a test already failed, only that failure is reported and the check is skipped. Outputs are never printed. `expect` cannot be combined with `isolate`, `fresh` or a dependency on one of them. With `start()` or `session()` the check runs when the scope closes; `session.close({ failed: true })` skips it. A check that has not settled within `expect.timeoutMs` (a positive integer in milliseconds, 30 000 by default) counts as not verified, so a hung probe cannot block the release.
+A service can depend on other resources. For example, passing `ref(db, 'url')` as an API's `DATABASE_URL` tells Tinfra to start the database first. A test can request just the API or also request `db` to check what the API stored.
 
-## What you can use
+<p align="center">
+  <img src=".github/assets/resources.svg" width="490" alt="TypeScript tests request bindings through Tinfra. Tinfra starts and stops local services and containers, including database servers. External services keep their own lifecycle.">
+</p>
 
-- **Projects and resources:** declare local processes, containers, Compose services, databases and caches; Tinfra manages their configured lifecycles.
-- **Clients and contracts:** send raw HTTP requests, define contracts manually, or generate supported contracts and typed clients from sources. Unary and streaming gRPC clients and browser clients are also available.
-- **Tests:** destructure the resources you use, run with Vitest, `node:test` or `bun:test`, and use the same project operations programmatically.
-- **Isolation:** [run PostgreSQL tests in parallel](https://luqueee.dev/docs/tinfra/recipes/parallel-postgres-vitest/) with separate databases. The container examples require Docker.
-- **Resilience:** [test lost HTTP responses](https://luqueee.dev/docs/tinfra/guides/network-failures/) with the preview `network()` and `net.survives()` APIs. The separate [Go checkout example](examples/go-checkout/) uses its own proxy and checks persisted orders and invoices in PostgreSQL.
-- **Web discovery:** inspect supported routes statically or opt in to consent-based browser observation. Observation is not a substitute for reviewing the resulting evidence.
+By default, tests share managed services until the run ends. Tinfra releases them in reverse dependency order, even after a test fails. For an existing server, `external({ url })` exposes the address without starting, stopping or resetting the server.
 
-For an existing service, use the HTTP client without configuring a project. Replace the illustrative URL with your own:
+## Isolated databases with Vitest
 
-```typescript
-import { http } from 'tinfra';
+A test that inserts a user can change the result of another test that counts users. With `isolate: 'test'`, Tinfra migrates a template once and gives each test a private copy on the same PostgreSQL server. Each copy includes the schema and any rows created by the migrations.
 
-const client = http.client({ baseUrl: 'https://api.example.test' });
-const response = await client.get('/health');
+The [database example](examples/database/) uses this `tinfra.config.ts` with [its migration](examples/database/migrate.ts) and [typed schema](examples/database/schema.ts):
 
-console.log(response.status);
+```ts
+import { fileURLToPath } from 'node:url';
+import { docker, postgres, tinfra } from 'tinfra';
+import { schema } from './schema';
+
+const migration = fileURLToPath(new URL('./migrate.ts', import.meta.url));
+
+export default tinfra
+  .use(docker())
+  .bind('db', postgres({ migrate: [process.execPath, migration] }), {
+    schema,
+    isolate: 'test',
+    keep: 'on-failure',
+  });
 ```
 
-Built-in browser, database and container adapter SDKs come with Tinfra. Docker, browser binaries and operating-system libraries are not installed with the package. Chromium can be downloaded on first use; see the [Tinfra guide](packages/tinfra/README.md) for prerequisites and supported options.
+The migration creates an empty `users` table. These two tests from [isolation.test.ts](examples/database/isolation.test.ts) request the same binding, `db`, but only the first sees the row it inserts.
 
-## Explore
+```ts
+import { expect } from 'vitest';
+import { vitest } from 'tinfra/vitest';
+import t from './tinfra.config';
 
-- [Examples](examples/README.md) — runnable HTTP, browser, process, container and database projects.
-- [Behavior specifications](openspec/specs/) — implemented capability requirements and scenarios.
-- [Product and engineering baseline](docs/specification/TINFRA-SPECIFICATION.md) — product direction, engineering requirements and future work.
-- [Architecture decisions](docs/decisions/) — accepted decisions and implementation boundaries.
-- [Contributor instructions](AGENTS.md) — module boundaries, naming and verification.
+const test = t.test(vitest);
+
+test('writes to its own database', async ({ db }) => {
+  const ana = await db.client.insert('users', { id: 1, name: 'Ana' });
+  expect(ana.created_at).toBeInstanceOf(Date);
+  expect(await db.client.count('users')).toBe(1);
+});
+
+test('does not see the rows of another test', async ({ db }) => {
+  expect(await db.client.count('users')).toBe(0);
+});
+```
+
+With `keep: 'on-failure'`, Tinfra prints the failed test's database URL and waits in an interactive terminal so you can inspect it before the session ends.
+
+To run the full example, clone the repository and use Node.js 24, Bun 1.5.0 and a running Docker daemon. The script removes `examples/database/.tinfra` when it finishes.
+
+```sh
+git clone https://github.com/Luqueee/tinfra.git
+cd tinfra
+bun install --frozen-lockfile
+bun run example:database
+```
+
+For an existing project, see [PostgreSQL isolation with Vitest](https://luqueee.dev/docs/tinfra/recipes/parallel-postgres-vitest/). A managed service that depends on the isolated database also gets a separate instance for each test.
+
+## Examples
+
+- **REST APIs.** [Call an existing service](https://luqueee.dev/docs/tinfra/recipes/existing-rest-api/) or [validate responses against an HTTP contract](examples/http/).
+- **HTTP retries.** In [Go checkout](examples/go-checkout/), a proxy drops the reply after Billing saves an invoice. The test retries the request and checks that PostgreSQL contains exactly one invoice and one order. To inject faults without a custom proxy, try the [preview `network()` API](https://luqueee.dev/docs/tinfra/guides/network-failures/).
+- **Microservices.** [Start a Go pricing service and a Node.js shop](https://luqueee.dev/docs/tinfra/recipes/polyglot-services/) and check the total returned by the shop.
+- **Containers.** [Give each test a private Redis server](examples/cache/) or [start a Docker Compose stack](examples/compose/) for the run.
+
+The [example catalog](examples/README.md) lists commands and prerequisites. From a checkout with the dependencies installed, `bun run example:node-test` and `bun run example:http` both work without Docker.
+
+## Documentation
+
+- Check [requirements](https://luqueee.dev/docs/tinfra/requirements/), [run your first test](https://luqueee.dev/docs/tinfra/first-test/) and learn [how Tinfra manages dependencies](https://luqueee.dev/docs/tinfra/concepts/).
+- [Manage resources](https://luqueee.dev/docs/tinfra/guides/resources/), [generate typed clients from OpenAPI](https://luqueee.dev/docs/tinfra/guides/generation/) or [test a site in a browser](https://luqueee.dev/docs/tinfra/guides/browser/).
+- Look up the [TypeScript API](https://luqueee.dev/docs/tinfra/reference/api/), [CLI options](https://luqueee.dev/docs/tinfra/reference/cli/) or [troubleshooting guide](https://luqueee.dev/docs/tinfra/guides/troubleshooting/).
+- For coding agents, use the [setup guide](https://luqueee.dev/docs/tinfra/ai-agents/) and [Markdown index](https://luqueee.dev/docs/tinfra/llms.txt).
 
 ## Contributing
 
-Use Bun **1.5.0** and install the pinned dependencies:
+The [contributor guide](CONTRIBUTING.md) covers local setup, verification, engineering policies and the review process.
 
-```sh
-bun install --frozen-lockfile
-bun run verify:fast
-```
+## License
 
-Before the first `verify:fast` on a machine, prepare what CI prepares in its own steps; without them the checks fail for reasons unrelated to your change:
-
-- **Go 1.27.4**, as in CI. `bun run build` compiles the Go analyzer with `GOTOOLCHAIN=local`; with an older Go or none it warns and builds `tinfra` without it, and the Go discovery tests and `bun run test:distribution` then fail.
-- **The React Router example's `node_modules`**: `bun tooling/distribution/src/consumer/prepare-example.ts "$NODE" "$(dirname "$NODE")/../lib/node_modules/npm/bin/npm-cli.js"`, where `NODE` is the absolute path of the real `node` binary. With a version manager, `command -v node` returns its shim; use the manager's own lookup, such as `mise which node`.
-- **The documentation site**: `cd website && bun install --frozen-lockfile && bun run build`. The lint of generated files reads its TypeScript configuration and built types.
-
-`bun run typecheck` generates the examples' models before type checking them; a bare `bun check` before that reports errors under `examples/` because those generated files do not exist yet.
-
-`verify:fast` runs the repository's build, formatting, architecture, OpenSpec, API, lint, type and test checks. Public API changes require maintainer review; the check fails until approved baselines are updated. See the [foundation decision](docs/decisions/0001-engineering-foundation.md) and [Phase 0 plan](docs/decisions/0002-phase-zero-plan.md) for the accepted foundation and repository protection deviation.
-
-While iterating on documentation only, run `bun run verify:docs` from the repository
-root, after `bun install --frozen-lockfile` both there and in `website/`. It checks the
-formatting of `website/` and `.agents/skills/tinfra-docs/`, runs advisory style checks
-on `website/content/docs/tinfra/**/*.md` and builds the website (TypeScript, static
-prerender and site checks, including links and anchors). It does not replace
-`verify:fast` or CI for final change verification.
-
-For behavior changes, use the project-local OpenSpec skills: explore the change,
-propose its capability deltas and `plan.md`, then apply one verified phase at a
-time. Review the result before syncing and archiving; approved ADRs and
-engineering policies remain authoritative in their own scope. Changes without
-behavioral deltas use `skip_specs: true` in their change metadata. Run
-`bun run check:specs` to validate the schema and specifications. Agent skills
-are installed in `.agents/skills/`; optional workflows such as verification can
-be installed through OpenSpec's profile configuration.
-
-For the sandboxed external project runner, see the [external tooling README](tooling/external/README.md).
-
-Pull requests use **squash and merge**. GitHub deletes eligible source branches automatically; delete them manually when it cannot. CI skips dependency installation and code checks only for allowlisted documentation-only changes. Package READMEs, policies, specifications, code and mixed changes run the full checks, as does the weekly run.
+[MIT](LICENSE) © 2026 Adrià Cabrera

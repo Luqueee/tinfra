@@ -1,12 +1,16 @@
 # Tinfra
 
-Tinfra is a TypeScript integration testing toolkit for real services, isolated databases and HTTP failures. Use Vitest, `node:test` or `bun:test` to run your tests. Tinfra manages the resources they request. The API is experimental.
+Integration testing with real infrastructure.
 
-[Documentation](https://luqueee.dev/docs/tinfra/) · [Examples and requirements](https://github.com/Luqueee/tinfra/tree/main/examples) · [CLI](https://luqueee.dev/docs/tinfra/reference/cli/) · [Coding agents](https://luqueee.dev/docs/tinfra/ai-agents/) · [Markdown index](https://luqueee.dev/docs/tinfra/llms.txt)
+Tinfra manages services, databases and containers for TypeScript integration tests. Use Vitest, `node:test` or `bun:test` to test an application in any language, from a local HTTP server to a group of services that share a database.
+
+[Documentation](https://luqueee.dev/docs/tinfra/) · [Runnable examples](https://luqueee.dev/docs/tinfra/examples/catalog/) · [CLI reference](https://luqueee.dev/docs/tinfra/reference/cli/) · [Coding agents](https://luqueee.dev/docs/tinfra/ai-agents/) · [Markdown index](https://luqueee.dev/docs/tinfra/llms.txt)
+
+**Experimental.** The API and supported platforms may change before 1.0. Examples in the repository's default branch may be ahead of the published package.
 
 ## Run a first test
 
-With Node.js 24, npm and registry access, run this in a directory without a `tinfra-demo` entry:
+With Node.js 24, npm and registry access, run this in a directory with no existing `tinfra-demo` entry. You don't need a project, Docker or a global install.
 
 ```sh
 npx tinfra create demo
@@ -14,25 +18,142 @@ cd tinfra-demo
 npm test
 ```
 
-The command creates a local HTTP service and runs a test. `npm test` runs it again. No Docker is needed for this demo. Try this test in place of `greeting.test.ts` in that project:
+The first command creates a project, installs its dependencies and runs `greeting.test.ts` with `node:test`. Expect `✔ greets over HTTP`. `npm test` repeats the run. See [Run your first test](https://luqueee.dev/docs/tinfra/first-test/) for the generated files.
+
+## Installation
+
+Use Node.js 24 and an ES module project (`"type": "module"` in `package.json`). For Vitest, install the runner and CLI locally alongside Tinfra:
+
+```sh
+npm install --save-dev tinfra @tinfra/cli vitest@5
+```
+
+Vitest is the default runner. Keep `tinfra` and `@tinfra/cli` on the same release. A CLI downloaded into a package manager cache [may not find the project's Vitest installation](https://luqueee.dev/docs/tinfra/guides/troubleshooting/#cannot-find-package-vitest).
+
+For `node:test` or `bun:test`, install only Tinfra. The `tinfra` command uses the invoking package manager to fetch a matching CLI on demand. The first download needs registry access.
+
+```sh
+npm install --save-dev tinfra
+# Or: pnpm add --save-dev tinfra
+# Or: bun add --dev tinfra
+```
+
+## Write a Vitest test
+
+In the directory where you want `tinfra.config.ts`, run `npx tinfra add .` to inspect a project without running its code. The command asks before writing a configuration. Review the result before loading it: the configuration runs as code. You still write the test.
+
+To try the example from scratch, create an empty directory, run `npm init -y` and `npm pkg set type=module`, then install the Vitest dependencies above. Save these three files in that directory. If you already have an HTTP service that listens on `PORT`, replace the command and adjust the assertions to match its response.
+
+`server.js`
+
+```js
+import { createServer } from 'node:http';
+
+createServer((_, response) => response.end('Hello, Tinfra!')).listen(
+  Number(process.env.PORT),
+  '127.0.0.1',
+);
+```
+
+`tinfra.config.ts`
 
 ```ts
-import assert from 'node:assert/strict';
-import { nodeTest } from 'tinfra/node-test';
-import t from './tinfra.config.ts';
+import { service, tinfra } from 'tinfra';
 
-const test = t.test(nodeTest);
+export default tinfra.bind(
+  'api',
+  service({
+    command: ['node', 'server.js'],
+    env: { PORT: '{port}' },
+    ready: { type: 'tcp' },
+  }),
+);
+```
 
-test('greets over HTTP', async ({ service }) => {
-  const response = await fetch(service.url);
-  assert.equal(response.status, 200);
-  assert.equal(await response.text(), 'Hello, Tinfra!');
+`api.test.ts`
+
+```ts
+import { expect } from 'vitest';
+import { vitest } from 'tinfra/vitest';
+import t from './tinfra.config';
+
+const test = t.test(vitest);
+
+test('greets over HTTP', async ({ api }) => {
+  const response = await fetch(api.url);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe('Hello, Tinfra!');
 });
 ```
 
-For an existing project, run `npm install --save-dev tinfra` and `npx tinfra add .` to preview a configuration. See the [first test guide](https://luqueee.dev/docs/tinfra/first-test/) for the service and configuration files. [Isolated PostgreSQL](https://luqueee.dev/docs/tinfra/examples/isolated-postgres/) requires Docker; the [HTTP fault guide](https://luqueee.dev/docs/tinfra/guides/network-failures/) covers the preview proxy separately.
+```sh
+npx tinfra test
+```
 
-For Vitest, install `vitest@5` and `@tinfra/cli` locally alongside `tinfra`, keeping both Tinfra packages at the same version. Otherwise the [cached CLI can fail to resolve Vitest](https://luqueee.dev/docs/tinfra/guides/troubleshooting/#cannot-find-package-vitest).
+Vitest should report one passing test. Tinfra infers the `api` binding from the callback, starts the server on an available port and waits for a TCP connection before the test runs. The assertions check the HTTP response. Tinfra stops the server when the run ends, including after a failed assertion.
+
+For a server you already manage, [use `http.client` with its base URL](https://luqueee.dev/docs/tinfra/guides/http-contracts/#send-a-raw-request). Tinfra doesn't reset that server's data. For tests that need a private database, see [PostgreSQL isolation with Vitest](https://luqueee.dev/docs/tinfra/recipes/parallel-postgres-vitest/). Containerized resources need Docker.
+
+### Project scripts
+
+Add `test:integration` to `package.json` to run the Vitest example. The two generation scripts are optional and only needed for projects with configured sources.
+
+```json
+{
+  "scripts": {
+    "test:integration": "tinfra test",
+    "tinfra:generate": "tinfra generate",
+    "tinfra:check": "tinfra generate --check"
+  }
+}
+```
+
+Run `npm run test:integration` to start the tests. For `node:test`, change the script to `tinfra test --runner=node:test`. For Bun, import `bunTest` from `tinfra/bun-test` and use `--runner=bun:test` with Bun on your `PATH`.
+
+`npm run tinfra:generate` writes the configured artifacts. `npm run tinfra:check` checks local artifacts without writing them or starting services. Use the equivalent pnpm or Bun commands if needed. `tinfra test --generate` generates before testing.
+
+### PostgreSQL and Redis
+
+With Docker running, a `tinfra.config.ts` can declare both servers:
+
+```ts
+import { docker, postgres, redis, tinfra } from 'tinfra';
+
+export default tinfra.use(docker()).bind('db', postgres()).bind('cache', redis());
+```
+
+A test that requests `{ db, cache }` receives `db.url` and `cache.url`. These servers are shared for the session by default and removed when it ends. To reuse a configuration helper, `project.pipe(withCache)` is equivalent to `withCache(project)`. See [Share services between tests](https://luqueee.dev/docs/tinfra/guides/projects/).
+
+## Integration details
+
+See the [API reference](https://luqueee.dev/docs/tinfra/reference/api/) for released signatures and the [repository](https://github.com/Luqueee/tinfra) for implementation and development instructions. Tinfra is [MIT licensed](https://github.com/Luqueee/tinfra/blob/main/LICENSE).
+
+<details>
+<summary>Check simulator usage, including failure and cleanup behavior</summary>
+
+### Fail the run when a simulator was not used
+
+If a test redirects requests to a simulator, the test may still pass when the application never calls it. The following `tinfra.config.ts` assumes your `simulator.js` reports its address with `TINFRA_READY`, serves `/health` and returns a JSON array of recorded application requests from `/requests`. Exclude probe requests from that array.
+
+```ts
+import { service, tinfra } from 'tinfra';
+
+export default tinfra.bind(
+  'discord',
+  service({ command: ['node', 'simulator.js'], ready: { type: 'http', path: '/health' } }),
+  {
+    expect: {
+      // The simulator counts what it receives; any resource can be asked in its own way.
+      used: async ({ url }) => (await (await fetch(`${url}/requests`)).json()).length > 0,
+      reason: 'the application never reached the simulator',
+    },
+  },
+);
+```
+
+`used` receives the outputs of the resource and returns whether it was used. Tinfra calls it once, after the tests and before releasing the resource, and only if that binding was started in the run. If it returns `false` or throws, `tinfra test` exits with a non-zero code and prints `Binding "discord" was expected to be used during the session, but it was not: the application never reached the simulator`; a thrown error is shown as its cause. When a test already failed, only that failure is reported and the check is skipped. Outputs are never printed. `expect` cannot be combined with `isolate`, `fresh` or a dependency on one of them. With `start()` or `session()` the check runs when the scope closes; `session.close({ failed: true })` skips it. A check that has not settled within `expect.timeoutMs` (a positive integer in milliseconds, 30 000 by default) counts as not verified, so a hung probe cannot block the release.
+
+</details>
 
 ## Public imports
 
@@ -43,11 +164,12 @@ Use these import paths from the same package:
 | `tinfra`                                               | Projects, resources, typed clients, contracts, sources and artifact generation |
 | `tinfra/bun-test`, `tinfra/node-test`, `tinfra/vitest` | Integrate the test runner you use                                              |
 
-`@tinfra/cli` is executable-only. `@tinfra/kit` adds structured setup and probe workflows;
-`@tinfra/workspaces` runs HTTP services in the workspaces of a pluggable runtime;
-`tinfra` contains portable contracts. Tinfra installs the SDKs for its built-in
-browser, database and container adapters, but loads them only when used. It does not
-install Docker, browser binaries or operating-system libraries during package installation.
+`@tinfra/cli` provides the executable. `@tinfra/kit` supports scripted setup and readiness checks. `@tinfra/workspaces` runs HTTP services in a workspace managed by a runtime you choose.
+
+Tinfra installs the SDKs for its built-in browser, database and container adapters, but loads them only when used. Installing the package doesn't install Docker, browser binaries or system libraries. The Chromium driver can download a compatible browser on first use.
+
+<details>
+<summary>HTTP contracts, browser prerequisites, OpenAPI and TypeSpec</summary>
 
 External components: `defineComponent`, `loadComponents` and `components.lock/build/verify/pack` turn local files into a verified archive without publishing a package. `httpArtifacts`, `jsdelivr` and `npmRegistry` download components on demand, and `cache.pull/list/verify/remove/prune` keep them verified in one cache for all your projects. See [the guide](../kit/README.md#external-components). `defineComponentResource` runs such a component as a service of your project, without a container; component code is trusted code with your user's privileges, not sandboxed. See [Component services](../kit/README.md#component-services).
 
@@ -70,8 +192,10 @@ first download needs network access; warm launches can run offline. Puppeteer
 also honors `PUPPETEER_EXECUTABLE_PATH`. Firefox and WebKit remain explicit
 Playwright installations. Tinfra does not install missing system libraries.
 
+### Source discovery and generation
+
 Export a `tinfra` project from `tinfra.config.ts`. Bind services with `service()` and
-declare a source to discover their HTTP contracts:
+declare a source to discover their HTTP contracts. This configuration assumes an Express application in `server.ts` compiled to `server.js`. The server must report its address, serve `/health` and expose `POST /items`:
 
 ```ts
 import { tinfra, service } from 'tinfra';
@@ -87,16 +211,14 @@ export default tinfra.bind(
       kind: 'express',
       root: '.',
       entry: 'server.ts',
-      operation: { id: 'list', path: '/items' },
+      operation: { id: 'create', method: 'POST', path: '/items' },
     },
     openapi: 'docs/api.json',
   },
 );
 ```
 
-The `tinfra` package provides the `tinfra` command. It fetches the matching
-`@tinfra/cli` on demand using npm, pnpm or Bun, depending on how the command
-was launched. Node.js 24 and the selected package manager are required.
+The `openapi` option requests a copy of the contract in OpenAPI format at `docs/api.json`.
 Run `tinfra generate` to write `.tinfra/api/contract.ts`; import its `contract` and
 pass it to `bind` alongside `source` to give tests a typed client. `tinfra generate
 --check` reports missing or stale contracts and OpenAPI documents without writing.
@@ -135,53 +257,24 @@ rejected by the importer's strict schema check.
 A response may declare one JSON media type, `application/json` or `application/*+json` such as
 `application/problem+json`. Request bodies are `application/json`.
 
+</details>
+
+<details>
+<summary>Runner options and HTTP fault injection</summary>
+
+### CLI and Vitest options
+
 `tinfra --help` (or `-h` after any command) prints the usage without starting anything, and an unknown option is an error, not a file filter.
 
 Use `t.test(vitest)` from `tinfra/vitest` to declare tests, then run `tinfra test`; pass file paths or name filters (`tinfra test checkout.test.ts`) to run only those. A `vitest.config.*` in the project directory is loaded (its `include`, `testTimeout` and plugins apply); a `vite.config.*` is not. `tinfra test --only=api` hosts only `api` and what it depends on; a test that needs another resource fails with `missing_resource`.
 
 When one expensive scenario serves many independent checks, `sweep()` from `tinfra/vitest` runs them all and reports every finding in one run: `const s = sweep(); await s.run('health', async () => { … }); s.finish();`. A step that throws is recorded and the next one still runs; `finish()` prints a summary and throws one `AggregateError` (`2 of 5 steps failed: a; b`). Lines go to `console.log`; pass `{ log }` to send them elsewhere.
 
-`network()` (preview: its API may change in a minor version) checks that an application survives a bad network. It gives each service that your application calls a local address, and `survives` repeats what the client does with two clients at once and breaking one call at a time: the service is not reached, its reply is lost, or it answers 503. Then, with nothing broken, it tries small changes to the example. When the client of a broken attempt sees an error it tries again once. After each attempt `check` must hold. It needs no Tinfra project and works in any test runner:
+### Simulate HTTP failures
 
-```ts
-import { network } from 'tinfra';
+`network()` (preview: its API may change in a minor version) checks that an application survives a bad network. It gives each service that your application calls a local address, and `survives` repeats what the client does with two clients at once and breaking one call at a time: the service is not reached, its reply is lost, or it answers 503. Then, with nothing broken, it tries small changes to the example. When the client of a broken attempt sees an error it tries again once. After each attempt `check` must hold. The [runnable HTTP retry example](https://luqueee.dev/docs/tinfra/guides/network-failures/) uses `node:test` and requires no Tinfra project. For a payment service, point the application at the address in `net.url`, reuse the attempt ID as the idempotency key and check that the stored charges contain exactly one entry for the requested amount. The report distinguishes duplicate charges after a lost response from concurrent writes and input changes.
 
-test('charges once', { timeout: 120_000 }, async ({ signal }) => {
-  await using net = await network({ services: { bank: 'http://localhost:4001' } });
-  await startShop({ BANK_URL: net.url.bank }); // your application, in any language
-
-  await net.survives({
-    example: { total: 4200 },
-    run: (id, order) => buy(id, order),
-    check: async (id, order) => expect(await chargesOf(id)).toEqual([order.total]),
-    signal,
-  });
-});
-```
-
-```text
-Breaks in 3 of 5 tries  7.5s
-
-                         twice at once   unreachable   reply lost   error 503
-example                  ✗
-  POST /charges → bank                   ✓             ✗            ✓
-
-1 small change   ✓ 0   ✗ 1   refused 0   seed 482913
-
-✗ example: two clients at once
-    The clients saw 201 and 201
-    expected [ 4200, 4200 ] to deeply equal [ 4200 ]
-
-✗ example: bank did POST /charges, but its reply was lost
-    The client saw 502, tried again and got 201
-    expected [ 4200, 4200 ] to deeply equal [ 4200 ]
-
-✗ total: 0 instead of 4200
-    The client saw 201
-    expected [] to deeply equal [ 0 ]
-```
-
-- Raise the timeout of the test: every attempt waits until the application is quiet, and runners stop at 5 seconds by default. `signal` stops the attempts when the test times out; `bun:test` does not have one, so leave it out there.
+- Raise the timeout of the test: every attempt waits until the application is quiet, which can exceed a five-second timeout. `signal` stops the attempts when the test times out; `bun:test` does not have one, so leave it out there.
 - `id` is new in every attempt, and the same when its client tries again. Send it to your application to find later what belongs to the attempt. Attempts leave their data behind.
 - `run` fails when it throws or returns a `Response` that is not `ok`. A scenario that fails before anything is broken, or an application that never calls the addresses in `url`, rejects with `scenario_failed`; what breaks afterwards rejects with `Fragile`, which has the `report`.
 - Small changes replace one number, text, boolean or list of `example` at a time: 0, -1, an empty text, one unit more, and then random values. Refusing them is right: a status below 500 or an error thrown by `run`. A status of 500 or more, a closed connection (any `TypeError`) or a `check` that does not hold is a failure, and the rest of that field is left out. There are 100, which take about 15 seconds in a fast application: choose with `changes`, `0` for none. `seed` repeats those of a report.
@@ -189,6 +282,13 @@ example                  ✗
 - `patience` (5000 ms) is how long the application may take to recover. Lower it for a fast application without background work.
 - A service can be a function, `(request) => Response.json({ paid: true })`. Addresses must be on this machine; to break calls to another one, write `(request) => fetch(…)` yourself. For an application that already has its addresses, fix `ports: { bank: 4101 }`; for one in a container, listen with `host: '0.0.0.0'`, which opens the services to your network while the test runs.
 - It breaks one HTTP/1.1 call at a time, with complete bodies: no streaming, WebSocket, gRPC or database connections. Passing does not prove that there are no defects.
+
+</details>
+
+<details>
+<summary>Binding inference, resource lifetimes and service startup</summary>
+
+### Binding inference and client scope
 
 `tinfra test` infers bindings by default. Declare `const test = t.test(vitest)` (or use `nodeTest` or `bunTest`) in the test file and destructure the bindings in the inline callback: `test('creates an order', async ({ checkout, sql }) => { … })`. Tinfra hosts those bindings and their dependencies unless `--only` overrides the selection. For dynamic registrations or projects that rely on starting every resource, set `.testing({ inferNeeds: false })` in `tinfra.config.ts` and use explicit selection.
 
@@ -204,6 +304,8 @@ acquired resources when cancelled. Returned clients can implement
 Client factories also receive `outputRoot`: the effective generated-artifact directory, relative to
 the project root for a project setting or default, and absolute when supplied by `tinfra test`. In
 the latter case `outputProject` identifies the project directory that owns the output.
+
+### Process output and startup order
 
 Every service and job records its output in a file of the session and exposes it as the `log` output.
 In a test, `logs(binding).waitFor(/Listening on/)` resolves with the first matching line (already printed
@@ -223,6 +325,13 @@ and, for PostgreSQL, `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`
 `port()` picks a free loopback port before anything that needs it starts, as its `port` output. Pass `ref(reserved,
 'port')` to the `env` of every resource that must know it and as the `port` of the service that listens on it, so
 a resource that starts earlier can be configured with a port the service has not bound yet.
+
+</details>
+
+<details>
+<summary>gRPC, Redis and MongoDB clients</summary>
+
+### gRPC clients
 
 For a trusted local unary gRPC service on POSIX, import `grpc` from `tinfra`
 and pass an absolute Unix socket path:
@@ -246,6 +355,8 @@ gives an async iterable for a server stream, `send()` and `finish()` (the single
 `send()`, iteration and `end()` for a bidirectional one. `cancel()`, an aborted `signal` or `await using` end the
 call quietly with status `CANCELLED` in `done`; a status other than OK throws `StreamCallError` when the call is read.
 
+Given a bound client, the generated `workChannel` descriptor, `botId` and a request handler named `answer`, the streaming loop is:
+
 ```ts
 const channel = client.bind(workChannel).open({ metadata: { 'x-bot-id': [botId] } });
 await channel.send({ requestId, ok: true });
@@ -256,6 +367,8 @@ A method found in a descriptor registry at runtime has no field types. `grpc.una
 (and `serverStream`, `clientStream`, `bidiStream`) finds it by its wire name, checks its kind and types it with the request
 and reply you declare, for `bind` and `grpc.handle`. The shapes are your statement, not derived from the descriptor. A field
 that carries JSON in a string stays a `string`: parse it where you read it.
+
+### Redis and MongoDB clients
 
 A Redis binding with `store: true` also publishes and subscribes: `client.publish(channel, message)` returns how many
 subscribers received it, `client.channels('EVENT:*')` lists the channels somebody listens to, and
@@ -268,9 +381,13 @@ list checked before the driver (equality filters on top-level fields; no operato
 `collections: { bots: botSchema }` (any Standard Schema) to validate inserts and type reads of that collection; the
 other collections are plain documents. A generated `_id` comes back as a string.
 
+### gRPC test servers
+
 `grpc.serve` plays the other side inside a test: a server on `127.0.0.1` (no TLS, free port unless `port` is given) that
 answers the methods you hand it with `grpc.handle`. It records every call with its metadata and final status, answers
 `UNIMPLEMENTED` to the other methods of the same services, and `await using` closes it.
+
+With `grpc` imported from `tinfra` and your generated unary `register` descriptor, a test can call its own server:
 
 ```ts
 await using peer = await grpc.serve([grpc.handle(register, () => ({ accepted: true }))]);
@@ -281,12 +398,21 @@ const call = await peer.waitFor((item) => item.method.endsWith('/Register')); //
 
 Throw `GrpcStatusError(code, message)` from a handler to fail the call with that status.
 
+</details>
+
+<details>
+<summary>CLI diagnostics, source adapters and Go analysis</summary>
+
+### CLI diagnostics and process cleanup
+
 The command reports with levels (`Starting resources`, `Ready: db, api`, `Wrote ...`), as plain text without a terminal or with `NO_COLOR`; an error prints its message only, and `tinfra --verbose <command>` adds the stack and causes.
 Services start once per session. The server prints `TINFRA_READY http://127.0.0.1:<port>` on
 stdout, or the command or `env` holds `{port}` and Tinfra hands over a free port, in any language
 (`service({ command: ['uvicorn', 'app:app', '--port', '{port}'], ready: ... })`). A worker with no
 port uses `ready: { type: 'started' }`. Each service runs in its own process group and release
 stops the whole group; Tinfra does not own processes that left it.
+
+### Custom sources and Go analysis
 
 Third-party frameworks can attach an `adapters` array to the default export with
 `Object.assign`. Use `defineSourceAdapter` from `tinfra` to validate,
@@ -313,3 +439,5 @@ no return value; ignored), request-body reader (`Body()` decoded by `json.Unmars
 constant status and a Fiber Map literal; analyzed as the handler's own response). Helpers that
 read, store or capture the context, generic helpers, methods, other modules, and responses with a
 dynamic status or a body taken from a parameter are rejected.
+
+</details>
