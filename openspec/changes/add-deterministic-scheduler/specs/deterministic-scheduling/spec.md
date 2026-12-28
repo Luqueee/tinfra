@@ -67,7 +67,7 @@ An operation SHALL be identified by three separate fields: the actor name, the o
 
 ### Requirement: Decide only when every actor is waiting
 
-The kernel SHALL take a decision only when every unfinished actor is waiting on an operation. It MUST NOT infer this from elapsed time or a number of microtasks. Before each decision and before a run completes it SHALL let one event-loop turn pass, so that pending microtasks can reveal invalid use. That turn MUST NOT stand in for the condition. Outside cleanup, at most one actor or operation SHALL be active at a time.
+The kernel SHALL take a decision only when every unfinished actor is waiting on an operation. It MUST NOT infer this from elapsed time or a number of microtasks. Before each decision and before a run completes it SHALL let one event-loop turn pass, so that pending microtasks can reveal invalid use. That turn MUST NOT stand in for the condition. Code that an actor runs between requesting an operation and awaiting it is not controlled.
 
 #### Scenario: Actors start one by one
 
@@ -157,7 +157,7 @@ An actor SHALL have at most one operation requested at a time. The run SHALL end
 
 ### Requirement: End each run with one outcome
 
-A run SHALL return, not throw, exactly one typed status, the first that applies in time: `completed`, `setup_failed`, `actor_failed`, `check_failed`, `invalid_step`, `diverged`, `step_limit`, `stalled` or `cancelled`. The result SHALL include the journal and the names of the actors that did not finish.
+A run SHALL return, not throw, exactly one typed status, the first that applies in time: `completed`, `setup_failed`, `actor_failed`, `check_failed`, `invalid_step`, `diverged`, `step_limit`, `stalled` or `cancelled`. The result SHALL include the journal and the names of the actors that started and did not finish.
 
 #### Scenario: Completed run
 
@@ -166,7 +166,7 @@ A run SHALL return, not throw, exactly one typed status, the first that applies 
 
 ### Requirement: Report failures of the scenario
 
-When `setup`, an actor or `check` throws, the run SHALL end as `setup_failed`, `actor_failed` or `check_failed` and include the original error. An actor that fails SHALL end the run without waiting for the others. `check` SHALL run only after every actor finished without error, and MAY be asynchronous.
+When `setup`, an actor or `check` throws, the run SHALL end as `setup_failed`, `actor_failed` or `check_failed` and include the original error. An actor that fails SHALL end the run without waiting for the others, also while it has an operation requested. `check` SHALL run only after every actor finished without error, and MAY be asynchronous.
 
 #### Scenario: Actor fails before its first operation
 
