@@ -1,6 +1,6 @@
 {
   "name": "@tinfra/workspaces",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Run HTTP services in the workspaces of a pluggable runtime for Tinfra.",
   "homepage": "https://tinfra.dev/guides/workspaces/",
   "bugs": {

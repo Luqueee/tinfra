@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0
+
+### Minor Changes
+
+- A component can now run as a service of your project, as a local process and without a container. `tinfra` and `@tinfra/kit` add `defineComponentResource`, `projectComponents` and `runComponentResourceConformance`, and `tinfra cache pull` without a file preloads the components of your bindings (`--only=<binding>,...`). Component code is trusted code that runs with your user's privileges; it is not sandboxed.
+- A local component can now be locked, built, verified and packed without publishing a package. `tinfra` and `@tinfra/kit` add `defineComponent`, `localFiles`, `loadComponents`, `components`, `ComponentError`, `runComponentSourceConformance` and `runComponentConformance`, and the CLI adds `tinfra component <lock|build|verify|pack> <file>`.
+- Components can now be downloaded on demand and shared, verified, between the projects of one user. `tinfra` and `@tinfra/kit` add `httpArtifacts`, `jsdelivr`, `npmRegistry` and `cache.pull/list/verify/remove/prune`, `defineComponent` also takes a packed descriptor, and the CLI adds `tinfra cache`. `TINFRA_OFFLINE=1` forbids component downloads and `TINFRA_CACHE_DIR` moves the cache.
+- Every `tinfra` command can now be run from code, without installing the CLI or parsing its output. `tinfra` adds `addProject` and `createDemo`, and `composeInfra` accepts a `signal`. `@tinfra/kit` exports the same operations as `tinfra`: `addProject`, `createDemo`, `generateProjects`, `checkProjects`, `testProjects`, `introspectProject`, `composeInfra`, `doctorProjects`, `cleanProjects` and `discoverWeb`. These functions never print, prompt or exit: they ask through `ask`, report through callbacks and fail with a `KitError` code such as `answer-required`.
+
+### Patch Changes
+
+- The npm package homepages and README now link to the documentation at [tinfra.dev](https://tinfra.dev/).
+
 ## 0.8.1
 
 ### Patch Changes

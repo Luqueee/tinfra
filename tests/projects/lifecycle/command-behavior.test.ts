@@ -209,12 +209,17 @@ it('add gives the same reason for writing nothing', async () => {
 
 it('the built createDemo pins its own version and stops the installer when cancelled', async () => {
   const [library, cancelled] = twins({
+    // Not `bun --version`: Bun ignores the flag before `install` and asks npm for this version.
+    'done.cjs': '',
     'wait.cjs': "require('node:net').createServer().listen(0, () => process.stdout.write('up'));",
   });
   const manifest = new URL('../../../packages/tinfra/package.json', import.meta.url);
   const version = /"version": "([^"]+)"/.exec(readFileSync(manifest, 'utf8'))?.[1];
   expect(version).toBeTruthy();
-  const { cwd } = await kit.createDemo({ cwd: library, command: [process.execPath, '--version'] });
+  const { cwd } = await kit.createDemo({
+    cwd: library,
+    command: [process.execPath, join(library, 'done.cjs')],
+  });
   const demo: unknown = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'));
   expect(demo).toHaveProperty('devDependencies.tinfra', version);
   const controller = new AbortController();
