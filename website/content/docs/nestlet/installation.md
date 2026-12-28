@@ -72,8 +72,10 @@ version=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/tinfra-
 version=${version##*/v}
 f="nestlet-${version}-x86_64-linux-musl.tar.gz"
 curl -fsSLO "https://github.com/tinfra-dev/nestlet/releases/download/v${version}/$f"
-gh attestation verify "$f" --repo tinfra-dev/nestlet
+gh attestation verify "$f" --repo Luqueee/nestlet
 ```
+
+Releases up to 0.7.9 are signed under the repository's previous owner. For later ones, use `--repo tinfra-dev/nestlet`.
 
 ## Set up the host on Linux
 
