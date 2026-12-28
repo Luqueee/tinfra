@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { createApiRuntime } from '../../../../src/infrastructure/engines/docker/api';
 import { createCliRuntime } from '../../../../src/infrastructure/engines/docker/cli';
 import { testcontainers } from '../../../../src/infrastructure/engines/testcontainers';
-import { runContainerConformance } from '../../../../src/runtime/containers';
-import type { ContainerRuntime } from '../../../../src/runtime/containers';
+import { runContainerConformance } from '../../../../src/runtime/resources/containers';
+import type { ContainerRuntime } from '../../../../src/runtime/resources/containers';
 import { withSession } from '../../../../src/runtime/execution';
 import { container } from '../../../../src/runtime/providers';
 

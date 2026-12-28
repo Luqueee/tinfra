@@ -141,7 +141,7 @@ export {
   reapOrphans,
   runContainerConformance,
   validateHostPorts,
-} from './containers';
+} from './resources/containers';
 export type {
   BuildOptions,
   BuildSpec,
@@ -151,7 +151,7 @@ export type {
   ContainerRuntime,
   ContainerSpec,
   RunningContainer,
-} from './containers';
+} from './resources/containers';
 
 // providers
 export { container, external } from './providers';

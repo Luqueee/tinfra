@@ -2515,209 +2515,6 @@ export declare class Fragile extends TinfraError {
  */
 export declare function network<const Name extends string = never>(options?: NetworkOptions<Name>): Promise<Network<Name>>;
 
-/** Where an image comes from when the project builds it instead of pulling it. */
-export interface BuildSpec {
-    /** Directory sent to the builder; the Dockerfile and what it copies are inside it. */
-    readonly context: string;
-    /** Dockerfile path, relative to `context`; defaults to `Dockerfile`. */
-    readonly dockerfile?: string;
-    /** Stage of a multi-stage Dockerfile to build; defaults to the last one. */
-    readonly target?: string;
-    /** Build arguments (`ARG`). */
-    readonly args?: Readonly<Record<string, string>>;
-}
-
-/** How a build runs. */
-export interface BuildOptions {
-    /** Cancels the build. */
-    readonly signal: AbortSignal;
-    /** Called with each line the builder prints while it works (steps, output of commands). */
-    readonly onProgress?: (line: string) => void;
-}
-
-/**
- * The image reference for a build: the same options give the same reference, so the builder's
- * layer cache applies from one session to the next.
- *
- * @param spec - The build; `context` should be an absolute path, so the reference does not depend on where Tinfra runs.
- * @returns A local reference such as `tinfra-build:3f2a9c0e1b7d4a58`.
- */
-export declare function imageTag(spec: BuildSpec): string;
-
-/**
- * The error of a failed build, with the end of the builder's output, which is where the failing
- * step is.
- *
- * @param tag - The reference that was being built.
- * @param output - What the builder printed.
- * @param cause - The underlying error, if there is one.
- */
-export declare function buildFailure(tag: string, output: string, cause?: unknown): Error;
-
-/**
- * The checks every {@link ContainerRuntime} must pass: labels, random and pinned ports, exec,
- * idempotent removal, leaving nothing behind when a run is aborted, binds, anonymous volumes,
- * capabilities and the host network. `stopTimeout` is not checked: removal kills at once.
- *
- * @param runtime - The runtime under test.
- * @param options - The image to run.
- * @returns Checks to run one by one from your test runner; they need a real platform.
- * @remarks Pinned ports can collide across sessions; the default random port avoids this.
- * @example
- * ```ts
- * for (const check of runContainerConformance(docker())) it(check.name, () => check.run());
- * ```
- */
-export declare function runContainerConformance(runtime: ContainerRuntime, options?: ContainerConformanceOptions): readonly ContainerConformanceCheck[];
-
-/** What to run: one container, described independently of the platform that runs it. */
-export interface ContainerSpec {
-    readonly image: string;
-    /** Pull only when missing (default), always, or never. */
-    readonly pull?: 'missing' | 'always' | 'never';
-    /** Environment variables. They often hold secrets: adapters never put them in errors. */
-    readonly env?: Readonly<Record<string, string>>;
-    /** Container ports to publish on 127.0.0.1, randomly unless specified in `hostPorts`. */
-    readonly ports: readonly number[];
-    /**
-     * Host ports keyed by container port.
-     *
-     * @remarks Pinned ports collide when sessions run together; random ports avoid this.
-     */
-    readonly hostPorts?: Readonly<Record<number, number>>;
-    /** Overrides the image command. */
-    readonly command?: readonly string[];
-    /**
-     * Paths of the host to mount, keyed by absolute host path, with the absolute path each gets inside
-     * the container; a path ending in `:ro` is mounted read-only. A host path that does not exist is
-     * the caller's to reject: engines differ on whether they create it.
-     */
-    readonly binds?: Readonly<Record<string, string>>;
-    /**
-     * Container paths backed by an anonymous volume, created with the container and deleted with it.
-     * They give a path writable storage that is neither the image layer nor a host path.
-     */
-    readonly volumes?: readonly string[];
-    /**
-     * `host` shares the network namespace of the host: nothing is published, `ports` must be empty
-     * and the container listens on the host's own ports. Absent, the container has its own network.
-     */
-    readonly network?: 'host';
-    /** Linux capabilities to add, by name without the `CAP_` prefix, such as `SYS_ADMIN`. */
-    readonly capAdd?: readonly string[];
-    /** Linux capabilities to drop, such as `ALL`; applied before `capAdd`. */
-    readonly capDrop?: readonly string[];
-    /** Seconds the container gets to stop after SIGTERM before it is killed. */
-    readonly stopTimeout?: number;
-    /** Removes the container as soon as it exits, which is what lets a short-lived helper leave nothing behind. */
-    readonly autoRemove?: boolean;
-    /** Labels set on the container; they let leftovers be found and removed later. */
-    readonly labels: Readonly<Record<string, string>>;
-}
-
-/**
- * Validates requested host port mappings.
- *
- * @param spec - Container ports and requested host ports.
- * @returns Nothing when the mappings are valid.
- * @throws If a host port is invalid or its container port is not published, or ports are published
- * on the host network, which publishes nothing.
- */
-export declare function validateHostPorts(spec: ContainerSpec): void;
-
-/** A started container. */
-export interface RunningContainer {
-    readonly id: string;
-    /** Where published ports are reachable from the test process. */
-    readonly host: string;
-    /** Container port to the host port it was published on. */
-    readonly ports: Readonly<Record<number, number>>;
-    /** Runs a command inside the container and waits for it. */
-    exec(command: readonly string[], options: {
-        readonly signal: AbortSignal;
-    }): Promise<{
-        exitCode: number;
-        stdout: string;
-    }>;
-    /** Everything the container wrote to stdout and stderr so far. */
-    logs(): Promise<string>;
-    /** Stops and removes the container. Removing a container that is already gone succeeds. */
-    remove(options: {
-        readonly signal: AbortSignal;
-    }): Promise<void>;
-}
-
-/** The port every container platform implements; resources only ever see this. */
-export interface ContainerRuntime {
-    /**
-     * Pulls the image if needed, then creates and starts a container.
-     *
-     * @param spec - What to run.
-     * @param options - `signal`: aborting it cancels the start and removes whatever was created.
-     * @returns The running container.
-     * @throws If the container cannot be started; the container is removed first.
-     */
-    run(spec: ContainerSpec, options: {
-        readonly signal: AbortSignal;
-    }): Promise<RunningContainer>;
-    /**
-     * Builds the image of a Dockerfile and returns the reference to run. The reference is the same
-     * for the same options (see `imageTag`), so a build whose context did not change is cached.
-     *
-     * @throws With the end of the builder's output when the build fails.
-     */
-    build(spec: BuildSpec, options: BuildOptions): Promise<string>;
-    /** Lists container IDs matching the exact label, including stopped containers. */
-    listByLabel(label: {
-        readonly key: string;
-        readonly value: string;
-    }): Promise<readonly string[]>;
-    /** Lists the containers that carry the label `key`, stopped ones included, with its value on each. */
-    list(key: string): Promise<readonly {
-        readonly id: string;
-        readonly value: string;
-    }[]>;
-    /** Removes the containers by id; one that is already gone is not an error. */
-    removeAll(ids: readonly string[], options: {
-        readonly signal: AbortSignal;
-    }): Promise<void>;
-}
-
-export interface ContainerConformanceOptions {
-    /** An image that provides `httpd` and `sleep`, such as busybox; default `busybox:1.36`. */
-    readonly image?: string;
-}
-
-/** One check of the conformance suite. */
-export interface ContainerConformanceCheck {
-    readonly name: string;
-    /** Rejects when the runtime breaks the contract. */
-    run(): Promise<void>;
-}
-
-/**
- * A container runtime that a project registers as the `containers` capability.
- *
- * It is still a {@link ContainerRuntime}, so it can also be used directly.
- */
-export type ContainerPlugin = ContainerRuntime & {
-    readonly capability: 'containers';
-};
-
-/**
- * Removes the containers that a session of a process that no longer exists left behind.
- *
- * Only containers whose `tinfra.owner` label names this host and a process that is provably gone are
- * removed: never one with a live owner, another host, no label, or an owner that cannot be read.
- *
- * @param runtime - The platform to list and remove from.
- * @param options - `signal`: cancels the sweep.
- * @returns The ids of the containers it removed.
- */
-export declare function reapOrphans(runtime: ContainerRuntime, options: {
-    readonly signal: AbortSignal;
-}): Promise<readonly string[]>;
-
 /**
  * Opens typed access to a document database through its driver.
  *
@@ -4563,6 +4360,209 @@ export type Ready = {
     readonly status?: number;
     readonly timeoutMs?: number;
 };
+
+/** Where an image comes from when the project builds it instead of pulling it. */
+export interface BuildSpec {
+    /** Directory sent to the builder; the Dockerfile and what it copies are inside it. */
+    readonly context: string;
+    /** Dockerfile path, relative to `context`; defaults to `Dockerfile`. */
+    readonly dockerfile?: string;
+    /** Stage of a multi-stage Dockerfile to build; defaults to the last one. */
+    readonly target?: string;
+    /** Build arguments (`ARG`). */
+    readonly args?: Readonly<Record<string, string>>;
+}
+
+/** How a build runs. */
+export interface BuildOptions {
+    /** Cancels the build. */
+    readonly signal: AbortSignal;
+    /** Called with each line the builder prints while it works (steps, output of commands). */
+    readonly onProgress?: (line: string) => void;
+}
+
+/**
+ * The image reference for a build: the same options give the same reference, so the builder's
+ * layer cache applies from one session to the next.
+ *
+ * @param spec - The build; `context` should be an absolute path, so the reference does not depend on where Tinfra runs.
+ * @returns A local reference such as `tinfra-build:3f2a9c0e1b7d4a58`.
+ */
+export declare function imageTag(spec: BuildSpec): string;
+
+/**
+ * The error of a failed build, with the end of the builder's output, which is where the failing
+ * step is.
+ *
+ * @param tag - The reference that was being built.
+ * @param output - What the builder printed.
+ * @param cause - The underlying error, if there is one.
+ */
+export declare function buildFailure(tag: string, output: string, cause?: unknown): Error;
+
+/**
+ * The checks every {@link ContainerRuntime} must pass: labels, random and pinned ports, exec,
+ * idempotent removal, leaving nothing behind when a run is aborted, binds, anonymous volumes,
+ * capabilities and the host network. `stopTimeout` is not checked: removal kills at once.
+ *
+ * @param runtime - The runtime under test.
+ * @param options - The image to run.
+ * @returns Checks to run one by one from your test runner; they need a real platform.
+ * @remarks Pinned ports can collide across sessions; the default random port avoids this.
+ * @example
+ * ```ts
+ * for (const check of runContainerConformance(docker())) it(check.name, () => check.run());
+ * ```
+ */
+export declare function runContainerConformance(runtime: ContainerRuntime, options?: ContainerConformanceOptions): readonly ContainerConformanceCheck[];
+
+/** What to run: one container, described independently of the platform that runs it. */
+export interface ContainerSpec {
+    readonly image: string;
+    /** Pull only when missing (default), always, or never. */
+    readonly pull?: 'missing' | 'always' | 'never';
+    /** Environment variables. They often hold secrets: adapters never put them in errors. */
+    readonly env?: Readonly<Record<string, string>>;
+    /** Container ports to publish on 127.0.0.1, randomly unless specified in `hostPorts`. */
+    readonly ports: readonly number[];
+    /**
+     * Host ports keyed by container port.
+     *
+     * @remarks Pinned ports collide when sessions run together; random ports avoid this.
+     */
+    readonly hostPorts?: Readonly<Record<number, number>>;
+    /** Overrides the image command. */
+    readonly command?: readonly string[];
+    /**
+     * Paths of the host to mount, keyed by absolute host path, with the absolute path each gets inside
+     * the container; a path ending in `:ro` is mounted read-only. A host path that does not exist is
+     * the caller's to reject: engines differ on whether they create it.
+     */
+    readonly binds?: Readonly<Record<string, string>>;
+    /**
+     * Container paths backed by an anonymous volume, created with the container and deleted with it.
+     * They give a path writable storage that is neither the image layer nor a host path.
+     */
+    readonly volumes?: readonly string[];
+    /**
+     * `host` shares the network namespace of the host: nothing is published, `ports` must be empty
+     * and the container listens on the host's own ports. Absent, the container has its own network.
+     */
+    readonly network?: 'host';
+    /** Linux capabilities to add, by name without the `CAP_` prefix, such as `SYS_ADMIN`. */
+    readonly capAdd?: readonly string[];
+    /** Linux capabilities to drop, such as `ALL`; applied before `capAdd`. */
+    readonly capDrop?: readonly string[];
+    /** Seconds the container gets to stop after SIGTERM before it is killed. */
+    readonly stopTimeout?: number;
+    /** Removes the container as soon as it exits, which is what lets a short-lived helper leave nothing behind. */
+    readonly autoRemove?: boolean;
+    /** Labels set on the container; they let leftovers be found and removed later. */
+    readonly labels: Readonly<Record<string, string>>;
+}
+
+/**
+ * Validates requested host port mappings.
+ *
+ * @param spec - Container ports and requested host ports.
+ * @returns Nothing when the mappings are valid.
+ * @throws If a host port is invalid or its container port is not published, or ports are published
+ * on the host network, which publishes nothing.
+ */
+export declare function validateHostPorts(spec: ContainerSpec): void;
+
+/** A started container. */
+export interface RunningContainer {
+    readonly id: string;
+    /** Where published ports are reachable from the test process. */
+    readonly host: string;
+    /** Container port to the host port it was published on. */
+    readonly ports: Readonly<Record<number, number>>;
+    /** Runs a command inside the container and waits for it. */
+    exec(command: readonly string[], options: {
+        readonly signal: AbortSignal;
+    }): Promise<{
+        exitCode: number;
+        stdout: string;
+    }>;
+    /** Everything the container wrote to stdout and stderr so far. */
+    logs(): Promise<string>;
+    /** Stops and removes the container. Removing a container that is already gone succeeds. */
+    remove(options: {
+        readonly signal: AbortSignal;
+    }): Promise<void>;
+}
+
+/** The port every container platform implements; resources only ever see this. */
+export interface ContainerRuntime {
+    /**
+     * Pulls the image if needed, then creates and starts a container.
+     *
+     * @param spec - What to run.
+     * @param options - `signal`: aborting it cancels the start and removes whatever was created.
+     * @returns The running container.
+     * @throws If the container cannot be started; the container is removed first.
+     */
+    run(spec: ContainerSpec, options: {
+        readonly signal: AbortSignal;
+    }): Promise<RunningContainer>;
+    /**
+     * Builds the image of a Dockerfile and returns the reference to run. The reference is the same
+     * for the same options (see `imageTag`), so a build whose context did not change is cached.
+     *
+     * @throws With the end of the builder's output when the build fails.
+     */
+    build(spec: BuildSpec, options: BuildOptions): Promise<string>;
+    /** Lists container IDs matching the exact label, including stopped containers. */
+    listByLabel(label: {
+        readonly key: string;
+        readonly value: string;
+    }): Promise<readonly string[]>;
+    /** Lists the containers that carry the label `key`, stopped ones included, with its value on each. */
+    list(key: string): Promise<readonly {
+        readonly id: string;
+        readonly value: string;
+    }[]>;
+    /** Removes the containers by id; one that is already gone is not an error. */
+    removeAll(ids: readonly string[], options: {
+        readonly signal: AbortSignal;
+    }): Promise<void>;
+}
+
+export interface ContainerConformanceOptions {
+    /** An image that provides `httpd` and `sleep`, such as busybox; default `busybox:1.36`. */
+    readonly image?: string;
+}
+
+/** One check of the conformance suite. */
+export interface ContainerConformanceCheck {
+    readonly name: string;
+    /** Rejects when the runtime breaks the contract. */
+    run(): Promise<void>;
+}
+
+/**
+ * A container runtime that a project registers as the `containers` capability.
+ *
+ * It is still a {@link ContainerRuntime}, so it can also be used directly.
+ */
+export type ContainerPlugin = ContainerRuntime & {
+    readonly capability: 'containers';
+};
+
+/**
+ * Removes the containers that a session of a process that no longer exists left behind.
+ *
+ * Only containers whose `tinfra.owner` label names this host and a process that is provably gone are
+ * removed: never one with a live owner, another host, no label, or an owner that cannot be read.
+ *
+ * @param runtime - The platform to list and remove from.
+ * @param options - `signal`: cancels the sweep.
+ * @returns The ids of the containers it removed.
+ */
+export declare function reapOrphans(runtime: ContainerRuntime, options: {
+    readonly signal: AbortSignal;
+}): Promise<readonly string[]>;
 
 /**
  * A Tinfra failure with a stable machine-readable code and an optional original cause.

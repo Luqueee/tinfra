@@ -1,5 +1,5 @@
 import { withSession } from '../../../../src/runtime/execution';
-import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/containers';
+import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/resources/containers';
 import type { redis } from '../../../../src/infrastructure/resources';
 
 /** Starts a resource of the Redis protocol against a fake container runtime and returns what it asked for. */

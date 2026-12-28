@@ -6,8 +6,12 @@ import type {
   ContainerRuntime,
   ContainerSpec,
   RunningContainer,
-} from '../../../../runtime/containers';
-import { buildFailure, imageTag, validateHostPorts } from '../../../../runtime/containers';
+} from '../../../../runtime/resources/containers';
+import {
+  buildFailure,
+  imageTag,
+  validateHostPorts,
+} from '../../../../runtime/resources/containers';
 import { checked, command } from './adapter';
 
 export interface CliRuntimeOptions {

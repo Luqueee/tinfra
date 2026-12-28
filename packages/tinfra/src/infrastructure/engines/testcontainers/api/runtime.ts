@@ -6,8 +6,8 @@ import type {
   ContainerRuntime,
   ContainerSpec,
   RunningContainer,
-} from '../../../../runtime/containers';
-import { imageTag, validateHostPorts } from '../../../../runtime/containers';
+} from '../../../../runtime/resources/containers';
+import { imageTag, validateHostPorts } from '../../../../runtime/resources/containers';
 import { buildWithClient } from '../../build';
 import type { GenericContainer, StartedTestContainer } from 'testcontainers';
 import type { TestcontainersLibrary } from './model';

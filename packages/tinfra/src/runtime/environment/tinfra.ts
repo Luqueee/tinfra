@@ -1,7 +1,7 @@
 import type { HttpClient } from '../../protocols/clients/http';
 import type { HttpContract } from '../../protocols/contracts/http';
 import { TinfraError } from '../resources';
-import { reapOrphans, reapStateDirectories } from '../containers';
+import { reapOrphans, reapStateDirectories } from '../resources/containers';
 import type { RelationalClient, DatabaseSchema } from '../databases';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';
 import { hostState, missingFor, onDemand, openSession, sessionState, startScopes } from './core';

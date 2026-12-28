@@ -1,5 +1,5 @@
 import type { GenericContainer, WaitStrategy } from 'testcontainers';
-import type { ContainerSpec } from '../../../../runtime/containers';
+import type { ContainerSpec } from '../../../../runtime/resources/containers';
 import type { TestcontainersLibrary } from './model';
 
 /** Tinfra waits for readiness itself, so the library must not wait for ports that may never listen. */

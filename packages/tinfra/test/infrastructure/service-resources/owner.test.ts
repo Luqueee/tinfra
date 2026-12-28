@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { reapStateDirectories } from '../../../src/runtime/containers';
+import { reapStateDirectories } from '../../../src/runtime/resources/containers';
 import { cwd, prepare, root, stateDirectories, useCache } from './fixture';
 
 useCache();

@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { reapOrphans, reapStateDirectories } from '../containers';
+import { reapOrphans, reapStateDirectories } from '../resources/containers';
 import type { Capabilities } from '../resources';
 
 /** Containers and directories a dead run left behind; whatever goes wrong never fails the session. */

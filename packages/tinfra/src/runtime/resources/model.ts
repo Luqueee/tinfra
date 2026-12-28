@@ -1,4 +1,4 @@
-import type { ContainerRuntime } from '../containers';
+import type { ContainerRuntime } from './containers';
 import type { DocumentSource, KeyValueSource, SchemaSource } from '../databases';
 import type { Handle, Input } from './input';
 

@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
 import { stat } from 'node:fs/promises';
-import type { ContainerSpec } from '../containers';
+import type { ContainerSpec } from '../resources/containers';
 import type { ContainerOptions } from './container-options';
 
 type HostOptions = Pick<

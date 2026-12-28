@@ -1,8 +1,8 @@
 import { hostname } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { currentOwner, formatOwner } from '../../../src/runtime/containers';
-import { reapOrphans } from '../../../src/runtime/containers/sweep';
-import type { ContainerRuntime } from '../../../src/runtime/containers';
+import { currentOwner, formatOwner } from '../../../../src/runtime/resources/containers';
+import { reapOrphans } from '../../../../src/runtime/resources/containers/sweep';
+import type { ContainerRuntime } from '../../../../src/runtime/resources/containers';
 
 function runtimeWith(labelled: readonly { id: string; value: string }[], removed: string[]) {
   const runtime: ContainerRuntime = {

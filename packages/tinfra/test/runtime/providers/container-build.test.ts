@@ -5,7 +5,7 @@ import type {
   BuildSpec,
   ContainerRuntime,
   ContainerSpec,
-} from '../../../src/runtime/containers';
+} from '../../../src/runtime/resources/containers';
 import { withSession } from '../../../src/runtime/execution';
 import { container } from '../../../src/runtime/providers';
 import type { ProgressEvent } from '../../../src/runtime/resources';

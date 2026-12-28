@@ -1,6 +1,6 @@
 import { relative, resolve } from 'node:path';
-import type { BuildOptions, BuildSpec } from '../../../runtime/containers';
-import { buildFailure } from '../../../runtime/containers';
+import type { BuildOptions, BuildSpec } from '../../../runtime/resources/containers';
+import { buildFailure } from '../../../runtime/resources/containers';
 import { contextFiles } from './context';
 
 /** The part of a Docker client that builds an image; Dockerode and Testcontainers' client have it. */

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ResourceError, withSession } from '../../../../src/runtime/execution';
-import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/containers';
+import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/resources/containers';
 import { expect, it } from 'vitest';
 import { postgres } from '../../../../src/infrastructure/resources';
 

@@ -1,6 +1,6 @@
 import { connect } from 'node:net';
 import type { Socket } from 'node:net';
-import type { ContainerRuntime } from '../../../../runtime/containers';
+import type { ContainerRuntime } from '../../../../runtime/resources/containers';
 
 /** The container label the engine puts on everything it starts, and the reaper watches. */
 export const processLabel = 'tinfra.process';
