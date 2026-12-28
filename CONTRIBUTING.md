@@ -31,12 +31,12 @@ bun run verify:fast
 
 ## Documentation
 
-While iterating on documentation only, run `bun run verify:docs` from the repository
-root, after `bun install --frozen-lockfile` both there and in `website/`. It checks the
+When a change only touches `website/` or `.agents/skills/tinfra-docs/`, run
+`bun run verify:docs` instead of `verify:fast`. Run it from the repository root, after `bun install --frozen-lockfile` both there and in `website/`. It checks the
 formatting of `website/` and `.agents/skills/tinfra-docs/`, runs advisory style checks
 on `website/content/docs/tinfra/**/*.md` and builds the website (TypeScript, static
-prerender and site checks, including links and anchors). It does not replace
-`verify:fast` or CI for final change verification.
+prerender and site checks, including links and anchors). CI runs the remaining checks on
+the pull request.
 
 ## Proposing a change
 

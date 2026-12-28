@@ -55,7 +55,7 @@ Behavior changes follow OpenSpec, using the project-local skills in `.agents/ski
 1. **Explore** (optional) the problem with `openspec-explore`; read the relevant behavior specs, engineering policy, owning README, applicable ADRs and local instructions first.
 2. **Propose** with `openspec-propose`: one delta spec per affected capability under `openspec/changes/<name>/specs/` and a `plan.md` split into verified phases. Resolve decisions that need maintainer approval before implementing; a proposal approves no new API, package or module boundary, or policy exception.
 3. **Apply** one phase at a time with `openspec-apply-change`: smallest cohesive change in the permitted module, with the behavior/type/conformance tests it needs and updated docs and approved API reports. Stop after each phase.
-4. **Verify**: run focused checks, `bun run verify:fast` and the other applicable checks from §21; report what changed, actual commands and results, untested paths and blockers.
+4. **Verify**: run focused checks, `bun run verify:fast` and the other applicable checks from §21; report what changed, actual commands and results, untested paths and blockers. When a change only touches `website/` or `.agents/skills/tinfra-docs/`, run `bun run verify:docs` (seconds) instead of `verify:fast`; CI runs the remaining checks on the pull request.
 5. **Sync and archive** (`openspec-sync-specs`, `openspec-archive-change`) only after review, so `openspec/specs/` keeps describing implemented behavior.
 6. Merge pull requests with squash and merge. Delete the source branch after merging; GitHub does this automatically for eligible branches in this repository.
 

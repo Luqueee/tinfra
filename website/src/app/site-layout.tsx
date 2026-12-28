@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/react';
 import type { ReactNode } from 'react';
 import { Outlet } from 'react-router';
 import { Footer } from '../components/layout/footer';
@@ -17,6 +18,7 @@ export function SiteLayout({ children }: { children?: ReactNode }) {
         {children ?? <Outlet />}
         <Footer />
       </div>
+      <Analytics />
     </>
   );
 }
