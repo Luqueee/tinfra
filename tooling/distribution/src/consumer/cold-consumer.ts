@@ -185,6 +185,16 @@ function verifyCompanions(
   );
 }
 
+/** A third party's component service, used with public exports only. */
+async function verifyComponentService(root: string, isolated: string): Promise<void> {
+  const service = 'consumer-service.mjs';
+  await Bun.write(
+    join(isolated, service),
+    Bun.file(resolve(root, 'tests/distribution/components', service)),
+  );
+  exec('node', [service], { cwd: isolated, stdio: 'inherit' });
+}
+
 export async function verifyColdConsumers(
   root: string,
   packages: DistributionPackage[],
@@ -226,6 +236,7 @@ export async function verifyColdConsumers(
       { cwd: isolated, stdio: 'inherit' },
     );
     verifyCompanions(isolated, packages, archives);
+    await verifyComponentService(root, isolated);
   } finally {
     await $`rm -rf ${isolated}`.quiet();
   }

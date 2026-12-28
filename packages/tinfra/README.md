@@ -49,7 +49,7 @@ Use these import paths from the same package:
 browser, database and container adapters, but loads them only when used. It does not
 install Docker, browser binaries or operating-system libraries during package installation.
 
-External components: `defineComponent`, `loadComponents` and `components.lock/build/verify/pack` turn local files into a verified archive without publishing a package. `httpArtifacts`, `jsdelivr` and `npmRegistry` download components on demand, and `cache.pull/list/verify/remove/prune` keep them verified in one cache for all your projects. See [the guide](../kit/README.md#external-components).
+External components: `defineComponent`, `loadComponents` and `components.lock/build/verify/pack` turn local files into a verified archive without publishing a package. `httpArtifacts`, `jsdelivr` and `npmRegistry` download components on demand, and `cache.pull/list/verify/remove/prune` keep them verified in one cache for all your projects. See [the guide](../kit/README.md#external-components). `defineComponentResource` runs such a component as a service of your project, without a container; component code is trusted code with your user's privileges, not sandboxed. See [Component services](../kit/README.md#component-services).
 
 `tinfra` provides protocol contract types and declaration functions. HTTP
 contracts support GET, POST, PUT, PATCH and DELETE, including structured inputs

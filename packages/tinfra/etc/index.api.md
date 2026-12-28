@@ -755,6 +755,137 @@ export interface RedisOptions {
     readonly args?: readonly string[];
 }
 
+/** One check of the component resource conformance suite. */
+export interface ComponentResourceConformanceCheck {
+    readonly name: string;
+    /** Rejects when the resource breaks the contract. */
+    run(): Promise<void>;
+}
+
+/** The component resource under test. */
+export interface ComponentResourceConformanceOptions {
+    /** A declaration of the resource, as a project would bind it. */
+    readonly resource: () => ComponentResource;
+    /** Values of the `inputs` that are references; literal inputs are used as declared. */
+    readonly inputs?: Readonly<Record<string, string>>;
+    /**
+     * A command that exits 0 only when the instance with these outputs answers; by default the
+     * suite connects to the `url` output. Required without one.
+     */
+    readonly command?: (outputs: Readonly<Record<string, string>>) => readonly [string, ...string[]];
+    /** Bound of one start, command and release; default 30000. */
+    readonly timeoutMs?: number;
+}
+
+/**
+ * The checks every component resource must pass. They fetch the component unless it is cached and
+ * run its code.
+ *
+ * @param options - The resource under test and how to reach an instance of it.
+ * @returns Checks to run one by one from your test runner.
+ * @example
+ * ```ts
+ * for (const check of runComponentResourceConformance({ resource: () => queue }))
+ *   it(check.name, () => check.run());
+ * ```
+ */
+export declare function runComponentResourceConformance(options: ComponentResourceConformanceOptions): readonly ComponentResourceConformanceCheck[];
+
+/**
+ * Declares a resource that runs a service from a component of the shared cache, as a local process.
+ * Nothing is fetched, imported or started until a session acquires it.
+ *
+ * Component code is trusted code that runs with your user's privileges; it is not sandboxed, and
+ * verification only proves the files match the declaration.
+ *
+ * @typeParam Output - Names of the outputs.
+ * @param options - The component, its entry and outputs, readiness and database drivers.
+ * @returns The resource; bind it like any other.
+ * @throws When the declaration is invalid: the message names the resource and the field.
+ * @example
+ * ```ts
+ * const queue = defineComponentResource({ name: 'queue', component, outputs: ['url'] });
+ * tinfra.bind('queue', queue, { fresh: 'test' });
+ * ```
+ */
+export declare function defineComponentResource<const Output extends string>(options: ComponentResourceOptions<Output>): ComponentResource<Output>;
+
+/** When a component resource counts as ready; `tcp` (the default) and `http` use its `url` output. */
+export type ComponentReady = {
+    readonly type: 'tcp';
+    readonly timeoutMs?: number;
+} | Extract<Ready, {
+    type: 'http';
+}> | {
+    readonly type: 'probe';
+    /** Retried until it resolves `true`; `signal` aborts at the deadline or on cancellation. */
+    probe(outputs: Readonly<Record<string, string>>, options: {
+        readonly signal: AbortSignal;
+    }): Promise<boolean>;
+    readonly timeoutMs?: number;
+};
+
+/** What `start` of a component entry receives. */
+export interface ComponentEntryContext {
+    /** Private writable directory of this instance, removed on release. */
+    readonly directory: string;
+    /** The resolved `inputs` of the declaration. */
+    readonly inputs: Readonly<Record<string, string>>;
+    /** Aborts when Tinfra asks the process to stop. */
+    readonly signal: AbortSignal;
+}
+
+/** What `start` of a component entry returns. */
+export interface ComponentEntryResult {
+    /** Exactly the declared outputs. */
+    readonly outputs: Readonly<Record<string, string>>;
+    /** Runs on a graceful stop, after `signal` aborted. */
+    stop?(): void | Promise<void>;
+}
+
+/** The options of {@link defineComponentResource}. */
+export interface ComponentResourceOptions<Output extends string> extends Pick<ContainerResourceSpec<never, string>, 'relationalDriver' | 'keyValueDriver' | 'documentDriver' | 'isolation'> {
+    /** Technology name, used in errors and as progress text. */
+    readonly name: string;
+    /** What `defineComponent` returned, with a declaration or a pack descriptor. */
+    readonly component: Component;
+    /** Logical path in the manifest; defaults to the component's entry. */
+    readonly entry?: string;
+    /** Exactly what the entry must report. */
+    readonly outputs: readonly Output[];
+    /** Values delivered to the entry, never in its arguments or environment; refs are allowed. */
+    readonly inputs?: Readonly<Record<string, Input>>;
+    /** Defaults to `{ type: 'tcp' }`. */
+    readonly ready?: ComponentReady;
+    /** Directory of `components.lock`; defaults to the current directory. */
+    readonly cwd?: string;
+    /** Maximum time for acquisition and readiness, in milliseconds. */
+    readonly timeoutMs?: number;
+    /** Command run on the host with DATABASE_URL (and its parts) before schema introspection. */
+    readonly migrate?: readonly string[];
+}
+
+/** What a component resource says about itself, without fetching or importing anything. */
+export interface ComponentResourceConfig {
+    readonly name: string;
+    readonly component: Component;
+    readonly entry: string;
+    readonly ready: ComponentReady;
+    readonly cwd: string;
+}
+
+/** A resource that runs a service from the component cache. */
+export interface ComponentResource<Output extends string = string> extends Resource<Record<Output, string>, ComponentResourceConfig> {
+}
+
+export interface ProjectComponentsOptions {
+    /** Project directory; defaults to the working directory. */
+    readonly cwd?: string;
+    /** Bindings whose components, with those of their dependencies, are wanted; all by default. */
+    readonly bindings?: readonly string[];
+    readonly signal?: AbortSignal;
+}
+
 export interface LoadComponentsOptions {
     /** Directory `file` is relative to; defaults to the working directory. */
     readonly cwd?: string;
@@ -844,6 +975,14 @@ export interface ComposeOptions {
 }
 
 export declare function loadComponents(options: LoadComponentsOptions): Promise<readonly Component[]>;
+
+/**
+ * The components that the bindings of the project run, each once, to preload them with
+ * `cache.pull({ components })`. Loads `tinfra.config.ts`; starts and fetches nothing.
+ *
+ * @throws For an unknown binding, or components that one `cache.pull` could not tell apart.
+ */
+export declare function projectComponents(options?: ProjectComponentsOptions): Promise<readonly Component[]>;
 
 export declare function generateProjects(options?: GenerationOptions): Promise<readonly GeneratedProject[]>;
 
@@ -3490,7 +3629,7 @@ export interface IntrospectResult {
 
 /**
  * The immutable root of a Tinfra project. Start from it, add capabilities with `use`, resources with
- * `bind`, values with `value`, and run them with `start` or `scope`.
+ * `bind`, values with `value`, and run them with `start` or `session`.
  *
  * @example
  * ```ts
@@ -3685,7 +3824,7 @@ export interface SuiteScope<B extends Bindings, N extends string> extends Scope<
 /**
  * An immutable project description: capabilities, resources and values, composed by name.
  *
- * Methods return new descriptions; importing starts nothing. Resources start through `start` or `scope`.
+ * Methods return new descriptions; importing starts nothing. Resources start through `start` or `session`.
  *
  * @typeParam B - The bindings declared so far. It grows with every `bind`, which is what types
  * `start(['api'])` and the handles of the next factory.

@@ -123,6 +123,37 @@ export function compose<Options, const Extra extends string>(
   };
 }
 
+/** The optional database ports of a resource, as `ContainerResourceSpec` describes them. */
+export type ResourceCapabilities = Pick<
+  ContainerResourceSpec<never, string>,
+  'relationalDriver' | 'keyValueDriver' | 'documentDriver' | 'isolation'
+>;
+
+/**
+ * Adds to a resource what its drivers offer; the single rule of every resource factory.
+ *
+ * @param base - The resource without them.
+ * @param capabilities - The drivers and isolation of the technology.
+ * @param migrate - The migration command, run before introspection and on isolation templates.
+ */
+export function withCapabilities<R extends Resource>(
+  base: R,
+  capabilities: ResourceCapabilities,
+  migrate: readonly string[] | undefined,
+): R {
+  const { relationalDriver, keyValueDriver, documentDriver } = capabilities;
+  const isolated = capabilities.isolation
+    ? { ...base, isolation: capabilities.isolation(migrate) }
+    : base;
+  const keyed = keyValueDriver ? { ...isolated, store: keyValueSource(keyValueDriver) } : isolated;
+  const resource = documentDriver ? { ...keyed, documents: documentSource(documentDriver) } : keyed;
+  if (!relationalDriver) return resource;
+  return {
+    ...resource,
+    schema: relationalSchemaSource(relationalDriver, migrate === undefined ? {} : { migrate }),
+  };
+}
+
 /** Runs the migration command on the host against the server that just became ready. */
 function migrateOnReady(command: readonly string[]): NonNullable<ContainerOptions['afterReady']> {
   return async (outputs, { signal }) => {
@@ -166,21 +197,7 @@ export function defineContainerResource<Options, const Extra extends string>(
       ...compose(spec, options ?? {}, own),
       ...(own.migrate && own.migrateOnStart ? { afterReady: migrateOnReady(own.migrate) } : {}),
     });
-    const isolated = spec.isolation ? { ...base, isolation: spec.isolation(own.migrate) } : base;
-    const keyed = spec.keyValueDriver
-      ? { ...isolated, store: keyValueSource(spec.keyValueDriver) }
-      : isolated;
-    const resource = spec.documentDriver
-      ? { ...keyed, documents: documentSource(spec.documentDriver) }
-      : keyed;
-    if (!spec.relationalDriver) return resource;
-    return {
-      ...resource,
-      schema: relationalSchemaSource(
-        spec.relationalDriver,
-        own.migrate === undefined ? {} : { migrate: own.migrate },
-      ),
-    };
+    return withCapabilities(base, spec, own.migrate);
   };
   return Object.assign(make, { spec });
 }

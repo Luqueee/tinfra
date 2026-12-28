@@ -1,7 +1,7 @@
 import type { HttpClient } from '../../protocols/clients/http';
 import type { HttpContract } from '../../protocols/contracts/http';
 import { TinfraError } from '../resources';
-import { reapOrphans } from '../containers';
+import { reapOrphans, reapStateDirectories } from '../containers';
 import type { RelationalClient, DatabaseSchema } from '../databases';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';
 import { hostState, missingFor, onDemand, openSession, sessionState, startScopes } from './core';
@@ -9,6 +9,8 @@ import { nested, plain } from './scope-object';
 import type { ClientOptions, Generated, KeyedClient, KeyedClientOf } from './clients';
 import {
   check,
+  select,
+  closure,
   declareValue,
   fromDefinition,
   inheritOutput,
@@ -16,6 +18,7 @@ import {
   include,
   environment,
   generationCapabilities,
+  answerSelection,
   sourceBindings,
   webBinding,
   withSource,
@@ -46,10 +49,22 @@ import { introspectWithHost, type IntrospectOptions, type IntrospectResult } fro
 import { createTest, runStack, upStack } from './runner';
 import type { TinfraTest, Runner } from './types';
 
+/**
+ * The only implementation of `Tinfra`: a typed face over one immutable `State`, whose rules live in
+ * `core`. Methods that describe (`use`, `bind`, `include`, `value`, `with`, `testing`) derive a new
+ * `Root` through `inheritOutput`, because `output` is assigned to the object and is not in `State`.
+ * Methods that run (`start`, `session`, `test`, `run`, `up`) begin with `sessionState`, which settles
+ * that output. `B` exists only for the compiler; the untyped implementations follow the overloads.
+ */
 class Root<B extends Bindings> implements Tinfra<B> {
   readonly #state: State;
 
   constructor(state: State) {
+    // `#state` is unreadable from another copy of tinfra, such as the one a config file loads.
+    answerSelection(this, (names) => {
+      const all = environment(state);
+      return names ? select(all, closure(state, names).resources) : all;
+    });
     this.#state = state;
   }
 
@@ -61,6 +76,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return inheritOutput(this, new Root(withSource(this.#state, source)));
   }
 
+  // Each overload is one kind of client that `options` declares; at run time they are all one entry.
   bind<const Name extends string, R extends Resource>(
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
@@ -216,18 +232,23 @@ class Root<B extends Bindings> implements Tinfra<B> {
 
   async clean(options: Pick<StartOptions, 'signal'> = {}): Promise<readonly string[]> {
     const { containers } = this.#state.capabilities;
-    if (!containers)
-      throw new TinfraError(
-        'missing_capability',
-        'No container platform is registered: tinfra.use(docker())',
-      );
-    return reapOrphans(containers, { signal: options.signal ?? AbortSignal.timeout(30_000) });
+    await reapStateDirectories();
+    if (containers)
+      return reapOrphans(containers, { signal: options.signal ?? AbortSignal.timeout(30_000) });
+    // A project of component resources alone has nothing left to do without a platform.
+    const resources = Object.values(environment(this.#state));
+    if (resources.some(({ provider }) => provider.kind === 'component')) return [];
+    throw new TinfraError(
+      'missing_capability',
+      'No container platform is registered: tinfra.use(docker())',
+    );
   }
 
   async introspect(name: Names<B>, options: IntrospectOptions): Promise<IntrospectResult> {
     const source = environment(this.#state)[name]?.schema;
     if (!source)
       throw new TinfraError('missing_schema', `"${name}" is not a resource that offers a schema`);
+    // Reads the shared resource: an isolated copy and its migration would be wasted work.
     const shared = new Root(withoutIsolation(this.#state));
     return introspectWithHost(source, { name, ...options }, () =>
       shared.host([name], options.signal ? { signal: options.signal } : {}),
@@ -237,7 +258,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
 
 /**
  * The immutable root of a Tinfra project. Start from it, add capabilities with `use`, resources with
- * `bind`, values with `value`, and run them with `start` or `scope`.
+ * `bind`, values with `value`, and run them with `start` or `session`.
  *
  * @example
  * ```ts

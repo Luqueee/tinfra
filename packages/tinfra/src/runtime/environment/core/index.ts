@@ -1,4 +1,4 @@
-export { acquire, openScopes, startScopes } from './hosting';
+export { acquire, openScopes, select, startScopes } from './hosting';
 export { hostState, missingFor, onDemand, openChild, openSession } from './scopes';
 export type { Open } from './scopes';
 export {
@@ -13,6 +13,8 @@ export {
   isResource,
   keepClient,
   override,
+  answerSelection,
+  selectedResources,
   sourceBindings,
   sessionState,
   generationCapabilities,

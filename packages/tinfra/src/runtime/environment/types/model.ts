@@ -23,7 +23,7 @@ import type { TinfraTesting, Running } from './runner';
 /**
  * An immutable project description: capabilities, resources and values, composed by name.
  *
- * Methods return new descriptions; importing starts nothing. Resources start through `start` or `scope`.
+ * Methods return new descriptions; importing starts nothing. Resources start through `start` or `session`.
  *
  * @typeParam B - The bindings declared so far. It grows with every `bind`, which is what types
  * `start(['api'])` and the handles of the next factory.

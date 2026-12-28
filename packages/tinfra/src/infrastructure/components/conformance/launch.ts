@@ -5,7 +5,7 @@ import { basename, delimiter, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Effect, Option } from 'effect';
 import type { ComponentRuntime } from '../model';
-import { guardScript } from './guard';
+import { closureScript, guardScript } from './guard';
 
 const tailBytes = 64 * 1024;
 
@@ -36,6 +36,24 @@ function onPath(name: string): string | undefined {
   return undefined;
 }
 
+/** Writes the guard and an empty bunfig into `root`, and returns the arguments that run `script`. */
+async function guarded(
+  root: string,
+  runtime: ComponentRuntime,
+  guard: string,
+  script: string,
+): Promise<string[]> {
+  const preload = join(root, 'guard.mjs');
+  const config = join(root, 'bunfig.toml');
+  // Ends the search for a `package.json` in the parents without choosing a module type.
+  await writeFile(join(root, 'package.json'), '{}');
+  await writeFile(preload, guard);
+  await writeFile(config, '');
+  return runtime === 'bun'
+    ? ['--no-install', '--no-env-file', `--config=${config}`, '--preload', preload, '-e', script]
+    : ['--import', pathToFileURL(preload).href, '--input-type=module', '-e', script];
+}
+
 /** Writes the component under `root/files` with the guard beside it, and returns the arguments. */
 async function prepare(root: string, load: Load): Promise<string[]> {
   const files = join(root, 'files');
@@ -43,16 +61,42 @@ async function prepare(root: string, load: Load): Promise<string[]> {
     await mkdir(dirname(join(files, path)), { recursive: true });
     await writeFile(join(files, path), bytes);
   }
-  const guard = join(root, 'guard.mjs');
-  const config = join(root, 'bunfig.toml');
-  // Ends the search for a `package.json` in the parents without choosing a module type.
-  await writeFile(join(root, 'package.json'), '{}');
-  await writeFile(guard, guardScript(files));
-  await writeFile(config, '');
   const script = `await import(${JSON.stringify(pathToFileURL(join(files, load.entry)).href)}); process.exit(0);`;
-  return load.runtime === 'bun'
-    ? ['--no-install', '--no-env-file', `--config=${config}`, '--preload', guard, '-e', script]
-    : ['--import', pathToFileURL(guard).href, '--input-type=module', '-e', script];
+  return guarded(root, load.runtime, guardScript(files), script);
+}
+
+/** The runtime of this process when the component allows it, else the other one from PATH. */
+function runtimeFor(allowed: readonly ComponentRuntime[] | undefined) {
+  const own: ComponentRuntime = 'bun' in process.versions ? 'bun' : 'node';
+  if (!allowed || allowed.includes(own)) return { runtime: own, executable: process.execPath };
+  const runtime: ComponentRuntime = own === 'bun' ? 'node' : 'bun';
+  const executable = onPath(runtime);
+  if (executable === undefined)
+    throw new Error(`The component needs "${runtime}", and there is none in PATH`);
+  return { runtime, executable };
+}
+
+/** How to run a script of the owner beside the files of a component, which stay where they are. */
+export interface ResidentLaunch {
+  /** Where the component's files are, without symbolic links. */
+  readonly files: string;
+  /** Executable and arguments. */
+  readonly command: readonly [string, ...string[]];
+}
+
+/**
+ * Prepares running `script` under the closure guard of the component in `directory`. Everything
+ * generated goes into `root`; nothing is written beside the component.
+ */
+export async function residentLaunch(
+  root: string,
+  component: { readonly directory: string; readonly runtimes?: readonly ComponentRuntime[] },
+  script: string,
+): Promise<ResidentLaunch> {
+  const { runtime, executable } = runtimeFor(component.runtimes);
+  const files = await realpath(component.directory);
+  const args = await guarded(root, runtime, closureScript(files), script);
+  return { files, command: [executable, ...args] };
 }
 
 /** Starts the runtime in its own process group, so that stopping it also stops what it started. */

@@ -59,12 +59,12 @@ Stop for review after each phase. Include user documentation, examples, compatib
 
 ## Phase 4: Run an external service from the cache
 
-**Contracts:** `defineComponentResource({ name, component, entry, outputs, ...drivers })`, project-aware `cache.pull({ project, bindings })` and corresponding CLI selection. No changes to container defaults.
+**Contracts:** `defineComponentResource({ name, component, entry, outputs, ...drivers })`, `projectComponents({ bindings })` + `cache.pull({ components })` and corresponding CLI selection. No changes to container defaults.
 
 **Tests:** A third-party service outside the repo using only public exports; preload without startup, mixed container graph, cancellation during each stage, malformed IPC, endpoint ownership, fresh state, synchronous migration, busy child after owner death and no state in cache.
 
-- [ ] 4.1 Add inspectable component metadata and dependency selection. Reuse `runtime/providers/processes` and session supervision with bounded versioned messages, protocol probes, scoped cleanup and orphan protection. Do not rely on an idle child's disconnect handler.
-- [ ] 4.2 Ship provider conformance for local and first-party authors. Verify types for outputs, drivers and unsupported options, document trust and launch limits and apply the phase verification rule.
+- [x] 4.1 Add inspectable component metadata and dependency selection. Reuse `runtime/providers/processes` and session supervision with bounded versioned messages, protocol probes, scoped cleanup and orphan protection. Do not rely on an idle child's disconnect handler.
+- [x] 4.2 Ship provider conformance for local and first-party authors. Verify types for outputs, drivers and unsupported options, document trust and launch limits and apply the phase verification rule.
 
 ## Phase 5: Distribute a first-party implementation outside npm
 

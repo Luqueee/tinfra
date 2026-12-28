@@ -56,5 +56,17 @@ export type {
   ComponentConformanceOptions,
   ComponentSourceConformanceOptions,
 } from 'tinfra';
+export {
+  defineComponentResource,
+  projectComponents,
+  runComponentResourceConformance,
+} from 'tinfra';
+export type { ComponentEntryContext, ComponentEntryResult, ComponentReady } from 'tinfra';
+export type { ComponentResource, ComponentResourceConfig, ComponentResourceOptions } from 'tinfra';
+export type {
+  ComponentResourceConformanceCheck,
+  ComponentResourceConformanceOptions,
+  ProjectComponentsOptions,
+} from 'tinfra';
 export { workspace, write } from 'tinfra';
 export type { WorkspaceProject, WriteOptions, WriteResult } from 'tinfra';

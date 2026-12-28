@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { appendFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import type { Readable } from 'node:stream';
 import { Effect } from 'effect';
 import type { ProcessConfig } from './model';
 
@@ -19,6 +20,8 @@ export interface OwnedChild {
   /** Resolves with the exit status of the command (not of its guard) when it ends. */
   readonly exit: Promise<ExitStatus>;
   readonly closed: Promise<void>;
+  /** Streams of a private channel: read to their end after the group is stopped, then destroyed. */
+  readonly pipes?: readonly Readable[];
 }
 
 const grouped = process.platform !== 'win32';
@@ -33,9 +36,9 @@ process.on('SIGTERM', () => {
   stopping = true;
   if (!running) process.exit(0);
 });
-process.once('message', ({ command, args, env }) => {
+process.once('message', ({ command, args, env, stdio }) => {
   running = true;
-  const child = spawn(command, args, { env, stdio: ['ignore', 'inherit', 'inherit'] });
+  const child = spawn(command, args, { env, stdio });
   const done = (message) => {
     running = false;
     if (stopping) process.exit(0);
@@ -50,12 +53,12 @@ process.once('message', ({ command, args, env }) => {
 // The guard owns a kill-on-close Windows Job so descendants cannot outlive it.
 const windowsGuard = `
 process.once('disconnect', () => process.exit(1));
-process.once('message', async ({ command, args, env, jobModule, spawnModule }) => {
+process.once('message', async ({ command, args, env, stdio, jobModule, spawnModule }) => {
   try {
     const { WindowsJob, retainCurrentProcessJobUntilExit } = await import(jobModule);
     const { spawn } = require(require('node:url').fileURLToPath(spawnModule));
     retainCurrentProcessJobUntilExit(WindowsJob.create());
-    const child = spawn(command, args, { env, stdio: ['ignore', 'inherit', 'inherit'] });
+    const child = spawn(command, args, { env, stdio });
     const report = (message) => { if (process.connected) process.send(message); };
     child.once('error', (error) => report({ message: error.message, code: error.code }));
     child.once('exit', (code, signal) =>
@@ -66,8 +69,18 @@ process.once('message', async ({ command, args, env, jobModule, spawnModule }) =
 });
 `;
 
-function launch(command: string, args: readonly string[], service: ProcessConfig) {
-  const env = { ...process.env, ...service.env };
+/**
+ * Starts the guard that owns the command. With `channel`, the command gets exactly `service.env`,
+ * reads the guard's standard input and writes its replies to file descriptor 3 (`stdio[4]` here).
+ */
+export function launch(
+  command: string,
+  args: readonly string[],
+  service: Pick<ProcessConfig, 'cwd' | 'env'>,
+  channel = false,
+) {
+  const env = channel ? service.env : { ...process.env, ...service.env };
+  const stdio = channel ? ['inherit', 'inherit', 'inherit', 4] : ['ignore', 'inherit', 'inherit'];
   const modules = grouped
     ? {}
     : {
@@ -78,9 +91,9 @@ function launch(command: string, args: readonly string[], service: ProcessConfig
     cwd: service.cwd,
     env: { ...process.env, NODE_OPTIONS: undefined },
     detached: grouped,
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    stdio: channel ? ['pipe', 'pipe', 'pipe', 'ipc', 'pipe'] : ['ignore', 'pipe', 'pipe', 'ipc'],
   });
-  owner.send({ command, args, env, ...modules }, (error) => {
+  owner.send({ command, args, env, stdio, ...modules }, (error) => {
     if (error) owner.emit('error', error);
   });
   return owner;
@@ -121,13 +134,8 @@ function commandExit(guard: ChildProcess): Promise<ExitStatus> {
   });
 }
 
-export function spawnService(service: ProcessConfig): OwnedChild {
-  const [command, ...args] = service.command;
-  if (!command) throw new Error('Service command must contain an executable');
-  // Node reports a missing cwd as `spawn <node> ENOENT`, which points at the wrong path.
-  if (service.cwd !== undefined && !existsSync(service.cwd))
-    throw new Error(`Service working directory does not exist: ${service.cwd}`);
-  const child = launch(command, args, service);
+/** When the guard stops, and how the command and the guard's streams end. */
+export function supervise(child: ChildProcess) {
   const stopped = new Promise<Error>((resolve) => {
     // `on`, not `once`: a failed start also fails the launch message (EPIPE), and a second
     // 'error' without a listener would crash the whole process.
@@ -142,6 +150,17 @@ export function spawnService(service: ProcessConfig): OwnedChild {
   });
   const exit = commandExit(child);
   const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+  return { process: child, stopped, exit, closed };
+}
+
+export function spawnService(service: ProcessConfig): OwnedChild {
+  const [command, ...args] = service.command;
+  if (!command) throw new Error('Service command must contain an executable');
+  // Node reports a missing cwd as `spawn <node> ENOENT`, which points at the wrong path.
+  if (service.cwd !== undefined && !existsSync(service.cwd))
+    throw new Error(`Service working directory does not exist: ${service.cwd}`);
+  const child = launch(command, args, service);
+  const supervised = supervise(child);
   // The lines go to the log file and to the observer; without an observer, error output reaches
   // this process's own, as it did when the child inherited it.
   const record = (line: string, stream: 'stdout' | 'stderr') => {
@@ -159,7 +178,7 @@ export function spawnService(service: ProcessConfig): OwnedChild {
   });
   const { stderr } = child;
   if (stderr) createInterface({ input: stderr }).on('line', (line) => record(line, 'stderr'));
-  return { process: child, marker, stopped, exit, closed };
+  return { ...supervised, marker };
 }
 
 function missing(error: unknown): boolean {
@@ -222,6 +241,11 @@ export function stopService(child: OwnedChild) {
           yield* Effect.fail(new Error(`Service ${child.process.pid} did not exit after SIGKILL`));
       }
       if (!grouped) yield* Effect.promise(() => child.closed);
+    }
+    if (child.pipes) {
+      // What the command wrote last is still in the pipes; a descendant outside the group may keep them open.
+      yield* Effect.promise(() => child.closed).pipe(Effect.timeoutOption(500));
+      for (const pipe of child.pipes) pipe.destroy();
     }
     child.process.stdout?.destroy();
   });

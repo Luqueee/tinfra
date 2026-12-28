@@ -1,3 +1,4 @@
+import type { HeldComponent } from './cache/operations';
 import type {
   BuiltComponent,
   CacheCheck,
@@ -8,6 +9,7 @@ import type {
   CachePruneOptions,
   CachePullOptions,
   CacheRemoveOptions,
+  Component,
   ComponentOptions,
   LockedComponent,
   PackedComponent,
@@ -47,3 +49,11 @@ export const cache = {
     return (await import('./cache')).prune(options);
   },
 };
+
+/** `cache.pull` of one component that stays locked. The implementation loads on first use. */
+export async function holdComponent(
+  component: Component,
+  options: Omit<CachePullOptions, 'components'>,
+): Promise<HeldComponent> {
+  return (await import('./cache')).holdComponent(component, options);
+}

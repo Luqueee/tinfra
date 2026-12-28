@@ -16,6 +16,7 @@ const consumerTypes = [
   'project/types.ts',
   'project/api.ts',
   'components/consumer-components.ts',
+  'components/consumer-services.ts',
   'protocols/consumer-gin.ts',
   'consumer-resources.ts',
   'project/consumer-bun.ts',

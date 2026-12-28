@@ -7,11 +7,10 @@ import { discoverWeb } from 'tinfra';
 import { checkProjects, generateProjects } from './generate';
 import { cleanProjects, doctorProjects, introspectProject } from './maintenance';
 import { runDemo, testProjects } from './test';
-import { logsOf, usage, valueFlag, wantsHelp } from './options';
+import { logsOf, onlyFlag, onlyOf, usage, valueFlag, wantsHelp } from './options';
 
 const runners = ['vitest', 'node:test', 'bun:test'] as const;
 const runnerFlag = '--runner=';
-const onlyFlag = '--only=';
 
 const accepts = {
   generate: {
@@ -85,13 +84,6 @@ function runnerOf(rest: readonly string[]) {
   const runner = runners.find((candidate) => candidate === flag);
   if (flag !== undefined && !runner) throw new Error(usage);
   return runner;
-}
-
-function onlyOf(rest: readonly string[]) {
-  const flag = rest.find((argument) => argument.startsWith(onlyFlag));
-  const only = flag?.slice(onlyFlag.length).split(',');
-  if (only?.some((name) => name === '')) throw new Error(usage);
-  return only;
 }
 
 function allowed(

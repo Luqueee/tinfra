@@ -1,6 +1,18 @@
 import { resolve } from 'node:path';
+import type { Component } from '../infrastructure/components';
+import { boundComponents } from './config';
+import type { ProjectComponentsOptions } from './config';
 import { context } from './generation';
 import type { CommandOptions, MissingBinary } from './config/options';
+
+export async function projectComponents(
+  options: ProjectComponentsOptions,
+): Promise<readonly Component[]> {
+  const { bindings, ...load } = options;
+  const { cwd, tinfra, signal } = await context(load);
+  signal.throwIfAborted();
+  return boundComponents(tinfra, bindings, cwd);
+}
 
 /**
  * Reads the schema of a database binding of a `tinfra` project and writes `.tinfra/<name>/schema.ts`
@@ -21,8 +33,8 @@ export async function introspectProject(
 }
 
 /**
- * Removes the containers that runs that ended without cleaning up left behind (`tinfra clean`) and
- * says how many.
+ * Removes the containers that runs that ended without cleaning up left behind (`tinfra clean`), and
+ * the temporary state of their component services.
  *
  * @returns The ids of the containers it removed.
  */
