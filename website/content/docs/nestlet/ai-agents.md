@@ -116,7 +116,7 @@ More in [errors](/nestlet/reference/errors) and [troubleshooting](/nestlet/troub
 For CLI-based agents, the repository ships a skill (host 0.7.6 or later):
 
 ```sh title="Terminal"
-npx skills add Luqueee/nestlet --skill nestlet
+npx skills add tinfra-dev/nestlet --skill nestlet
 ```
 
 ## Related

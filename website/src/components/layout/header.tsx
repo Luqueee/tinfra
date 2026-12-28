@@ -36,7 +36,7 @@ export function Header() {
         </Link>
         <span aria-hidden="true" className="ml-[2px] h-[17px] w-px bg-line max-[641px]:hidden" />
         <ExternalLink
-          href="https://github.com/Luqueee"
+          href="https://github.com/tinfra-dev"
           aria-label="GitHub"
           className="inline-flex items-center justify-center transition-colors duration-180 ease-[ease] hover:text-heading motion-reduce:transition-none"
         >

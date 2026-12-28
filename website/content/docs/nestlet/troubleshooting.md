@@ -72,7 +72,7 @@ The CLI never starts a host. Run `nestlet daemon install --user`, or start `nest
 
 ## Still stuck
 
-The embedded engine prints `nestletd:` lines on standard error. A host logs to journald (`nestlet daemon logs`), or to `~/.local/state/nestlet/nestletd.log` on macOS. Open an issue on [GitHub](https://github.com/Luqueee/nestlet/issues) with those lines.
+The embedded engine prints `nestletd:` lines on standard error. A host logs to journald (`nestlet daemon logs`), or to `~/.local/state/nestlet/nestletd.log` on macOS. Open an issue on [GitHub](https://github.com/tinfra-dev/nestlet/issues) with those lines.
 
 ## Related
 

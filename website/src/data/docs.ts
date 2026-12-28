@@ -27,7 +27,7 @@ export const nestletSoftware = {
   description:
     'Experimental runtime for disposable Linux microVMs, written in Rust and used from TypeScript, Python, Go and a command-line tool.',
   url: 'https://tinfra.dev/projects/nestlet/',
-  codeRepository: 'https://github.com/Luqueee/nestlet',
+  codeRepository: 'https://github.com/tinfra-dev/nestlet',
   subjectOf: { '@id': 'https://tinfra.dev/nestlet/#article' },
   keywords: ['Linux microVM', 'Disposable virtual machine', 'KVM', 'OCI images'],
   programmingLanguage: 'Rust',
@@ -37,7 +37,7 @@ export const nestletSoftware = {
   sameAs: [
     'https://www.npmjs.com/package/nestlet',
     'https://pypi.org/project/nestlet/',
-    'https://github.com/Luqueee/nestlet',
+    'https://github.com/tinfra-dev/nestlet',
   ],
 };
 
@@ -64,7 +64,7 @@ export const docsLibraries: Record<
   },
   nestlet: {
     name: 'Nestlet',
-    repository: 'https://github.com/Luqueee/nestlet',
+    repository: 'https://github.com/tinfra-dev/nestlet',
     software: nestletSoftware,
     languages: { typescript: 'TypeScript', python: 'Python', go: 'Go' },
   },

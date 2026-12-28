@@ -4,7 +4,7 @@ Run one typed HTTP test against the same executable either as a local process or
 
 ## Prepare the inputs
 
-Use [Nestlet `c6be347`](https://github.com/Luqueee/nestlet/tree/c6be3476f60900385165c168dabf807990f3e334). Build `cargo build --locked -p nestlet-runtime --bin nestlet-host` and follow [the runtime fixture instructions](https://github.com/Luqueee/nestlet/blob/c6be3476f60900385165c168dabf807990f3e334/docs/runtime/README.md#host-grpc-wire-contract) for the kernel, boot disk and initramfs with the matching static `nestlet-oci-prepare` helper. Supply a blank ext4 QCOW2 disk and a writable cache directory. KVM requires Linux x86-64, usable `/dev/kvm`, QEMU, `qemu-img` and `mkfs.ext4`.
+Use [Nestlet `c6be347`](https://github.com/tinfra-dev/nestlet/tree/c6be3476f60900385165c168dabf807990f3e334). Build `cargo build --locked -p nestlet-runtime --bin nestlet-host` and follow [the runtime fixture instructions](https://github.com/tinfra-dev/nestlet/blob/c6be3476f60900385165c168dabf807990f3e334/docs/runtime/README.md#host-grpc-wire-contract) for the kernel, boot disk and initramfs with the matching static `nestlet-oci-prepare` helper. Supply a blank ext4 QCOW2 disk and a writable cache directory. KVM requires Linux x86-64, usable `/dev/kvm`, QEMU, `qemu-img` and `mkfs.ext4`.
 
 Run `bash crates/nestlet-runtime/tests/fixtures/oci/build.sh "$fixture/oci"` from Nestlet, with `fixture` an existing absolute output directory and `oci` a new subdirectory. Verify `SHA256SUMS` from `oci/layout`. For the local run, extract `workload` from the first layer blob into `$fixture` (`tar -xf "$fixture/oci/layout/blobs/sha256/<layer-digest>" -C "$fixture" workload`; the manifest referenced by `index.json` lists that digest). Port 8080 must be free on Linux for this run.
 

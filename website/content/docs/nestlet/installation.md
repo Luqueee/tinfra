@@ -51,15 +51,15 @@ Before 1.0, a minor release can break compatibility, so pin the version you inst
 The installer downloads `nestlet` and `nestletd` from the latest release.
 
 ```sh title="Terminal" tab="Linux"
-curl -fsSL https://github.com/Luqueee/nestlet/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/tinfra-dev/nestlet/releases/latest/download/install.sh | sh
 ```
 
 ```sh title="Terminal" tab="macOS"
-curl -fsSL https://github.com/Luqueee/nestlet/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/tinfra-dev/nestlet/releases/latest/download/install.sh | sh
 ```
 
 ```powershell title="PowerShell" tab="Windows"
-powershell -c "irm https://github.com/Luqueee/nestlet/releases/latest/download/install.ps1 | iex"
+powershell -c "irm https://github.com/tinfra-dev/nestlet/releases/latest/download/install.ps1 | iex"
 ```
 
 The script checks each archive against the release's SHA-256 and installs nothing if it does not match. On Linux and macOS the programs end up in `~/.local/bin`; if that is not on your `PATH`, the installer prints the `export` line to add. It also sets up shell completion for Bash, Zsh and Fish. To build from source instead, run `cargo build --locked -p nestlet-runtime --bins` in the repository.
@@ -68,12 +68,14 @@ To confirm that GitHub Actions built a release from the Nestlet repository, down
 
 ```sh title="Terminal"
 # The latest release. To verify another one, set version=X.Y.Z instead.
-version=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/Luqueee/nestlet/releases/latest)
+version=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/tinfra-dev/nestlet/releases/latest)
 version=${version##*/v}
 f="nestlet-${version}-x86_64-linux-musl.tar.gz"
-curl -fsSLO "https://github.com/Luqueee/nestlet/releases/download/v${version}/$f"
+curl -fsSLO "https://github.com/tinfra-dev/nestlet/releases/download/v${version}/$f"
 gh attestation verify "$f" --repo Luqueee/nestlet
 ```
+
+Releases up to 0.7.9 are signed under the repository's previous owner. For later ones, use `--repo tinfra-dev/nestlet`.
 
 ## Set up the host on Linux
 

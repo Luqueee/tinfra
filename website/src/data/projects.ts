@@ -11,7 +11,7 @@ export const projects = [
       'Why I built Nestlet, and how one protobuf contract serves both gRPC and an embedded Rust runtime that TypeScript, Python and Go reach through FFI.',
     website: '/nestlet/',
     websiteLabel: 'Documentation',
-    repository: 'https://github.com/Luqueee/nestlet',
+    repository: 'https://github.com/tinfra-dev/nestlet',
   },
 ] as const;
 

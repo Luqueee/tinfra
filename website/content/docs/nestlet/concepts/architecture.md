@@ -29,7 +29,7 @@ TypeScript / Python / Go SDK          nestlet CLI
 
 ## The layers
 
-- **Contract**: the service is defined in protobuf under [api/nestlet](https://github.com/Luqueee/nestlet/tree/main/api/nestlet). Every SDK and the CLI use it, which is why they behave alike.
+- **Contract**: the service is defined in protobuf under [api/nestlet](https://github.com/tinfra-dev/nestlet/tree/main/api/nestlet). Every SDK and the CLI use it, which is why they behave alike.
 - **Embedded path**: the SDK loads the runtime as a native library and calls it through FFI. There is no daemon and no socket to another process.
 - **Host path**: the SDK or CLI connects with gRPC to `nestletd`. A local socket checks the user ID of the caller.
 - **Backend**: on Linux and Windows the runtime runs QEMU, with KVM or the Windows Hypervisor Platform. QEMU is a part Nestlet uses, not an alternative to it. On Macs it uses Apple's Virtualization.framework.

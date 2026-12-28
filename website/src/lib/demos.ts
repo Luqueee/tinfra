@@ -21,10 +21,10 @@ export const demoLanguage = (name: string) =>
 /** Source of a demo's directory or file: the Tinfra release, or this site's Nestlet examples. */
 export function sourceUrl(demo: Demo, path: string, lines?: string) {
   const anchor = lines ? `#L${lines.replace('-', '-L')}` : '';
-  const repository = demo.library === 'nestlet' ? 'portfolio' : 'tinfra';
+  const repository = demo.library === 'nestlet' ? 'Luqueee/portfolio' : 'tinfra-dev/tinfra';
   // Nestlet examples are pinned to the portfolio commit that published them.
   const ref = demo.library === 'nestlet' ? '7400137fbaca191f6533640184f45336707a9bdd' : release.ref;
-  return `https://github.com/Luqueee/${repository}/${path.includes('.') ? 'blob' : 'tree'}/${ref}/${path}${anchor}`;
+  return `https://github.com/${repository}/${path.includes('.') ? 'blob' : 'tree'}/${ref}/${path}${anchor}`;
 }
 
 export const fileUrl = (demo: Demo, file: DemoFile) =>

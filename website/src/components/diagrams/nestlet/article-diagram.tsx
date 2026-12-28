@@ -64,7 +64,7 @@ export function NestletArticleDiagram({ kind }: { kind: NestletDiagramKind }) {
           {nestletDiagramSources[kind].map((source) => (
             <ExternalLink
               key={`${source.path}:${source.line}`}
-              href={`https://github.com/Luqueee/nestlet/blob/${nestletRevision}/${source.path}#L${source.line}-L${source.endLine}`}
+              href={`https://github.com/tinfra-dev/nestlet/blob/${nestletRevision}/${source.path}#L${source.line}-L${source.endLine}`}
             >
               {source.label} ↗
             </ExternalLink>

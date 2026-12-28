@@ -47,7 +47,7 @@ Each machine has a fixed CPU count and memory size, a 16 GiB sparse disk, comman
 4. Keep Nestlet, QEMU and your kernel up to date.
 5. For hostile code, add your own layers: a dedicated computer or cloud VM.
 
-The [repository](https://github.com/Luqueee/nestlet) has no security policy file yet, so do not post exploit details in a public issue.
+The [repository](https://github.com/tinfra-dev/nestlet) has no security policy file yet, so do not post exploit details in a public issue.
 
 ## Related
 
