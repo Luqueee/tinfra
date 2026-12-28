@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "Tinfra",
-  "description": "TypeScript integration testing toolkit for real services, isolated databases and HTTP failures. Guides and Markdown: https://luqueee.dev/docs/tinfra/llms.txt",
+  "description": "TypeScript integration testing toolkit for real services, isolated databases and HTTP failures. Guides and Markdown: https://tinfra.dev/tinfra/llms.txt",
   "folders": ["packages/tinfra", "packages/cli", "packages/kit", "packages/workspaces", "examples"],
   "excludeFolders": [
     "src",

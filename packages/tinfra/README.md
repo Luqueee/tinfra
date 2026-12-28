@@ -4,7 +4,7 @@ Integration testing with real infrastructure.
 
 Tinfra manages services, databases and containers for TypeScript integration tests. Use Vitest, `node:test` or `bun:test` to test an application in any language, from a local HTTP server to a group of services that share a database.
 
-[Documentation](https://luqueee.dev/docs/tinfra/) · [Runnable examples](https://luqueee.dev/docs/tinfra/examples/catalog/) · [CLI reference](https://luqueee.dev/docs/tinfra/reference/cli/) · [Coding agents](https://luqueee.dev/docs/tinfra/ai-agents/) · [Markdown index](https://luqueee.dev/docs/tinfra/llms.txt)
+[Documentation](https://tinfra.dev/) · [Runnable examples](https://tinfra.dev/examples/catalog/) · [CLI reference](https://tinfra.dev/reference/cli/) · [Coding agents](https://tinfra.dev/ai-agents/) · [Markdown index](https://tinfra.dev/tinfra/llms.txt)
 
 **Experimental.** The API and supported platforms may change before 1.0. Examples in the repository's default branch may be ahead of the published package.
 
@@ -18,7 +18,7 @@ cd tinfra-demo
 npm test
 ```
 
-The first command creates a project, installs its dependencies and runs `greeting.test.ts` with `node:test`. Expect `✔ greets over HTTP`. `npm test` repeats the run. See [Run your first test](https://luqueee.dev/docs/tinfra/first-test/) for the generated files.
+The first command creates a project, installs its dependencies and runs `greeting.test.ts` with `node:test`. Expect `✔ greets over HTTP`. `npm test` repeats the run. See [Run your first test](https://tinfra.dev/first-test/) for the generated files.
 
 ## Installation
 
@@ -28,7 +28,7 @@ Use Node.js 24 and an ES module project (`"type": "module"` in `package.json`). 
 npm install --save-dev tinfra @tinfra/cli vitest@5
 ```
 
-Vitest is the default runner. Keep `tinfra` and `@tinfra/cli` on the same release. A CLI downloaded into a package manager cache [may not find the project's Vitest installation](https://luqueee.dev/docs/tinfra/guides/troubleshooting/#cannot-find-package-vitest).
+Vitest is the default runner. Keep `tinfra` and `@tinfra/cli` on the same release. A CLI downloaded into a package manager cache [may not find the project's Vitest installation](https://tinfra.dev/guides/troubleshooting/#cannot-find-package-vitest).
 
 For `node:test` or `bun:test`, install only Tinfra. The `tinfra` command uses the invoking package manager to fetch a matching CLI on demand. The first download needs registry access.
 
@@ -92,7 +92,7 @@ npx tinfra test
 
 Vitest should report one passing test. Tinfra infers the `api` binding from the callback, starts the server on an available port and waits for a TCP connection before the test runs. The assertions check the HTTP response. Tinfra stops the server when the run ends, including after a failed assertion.
 
-For a server you already manage, [use `http.client` with its base URL](https://luqueee.dev/docs/tinfra/guides/http-contracts/#send-a-raw-request). Tinfra doesn't reset that server's data. For tests that need a private database, see [PostgreSQL isolation with Vitest](https://luqueee.dev/docs/tinfra/recipes/parallel-postgres-vitest/). Containerized resources need Docker.
+For a server you already manage, [use `http.client` with its base URL](https://tinfra.dev/guides/http-contracts/#send-a-raw-request). Tinfra doesn't reset that server's data. For tests that need a private database, see [PostgreSQL isolation with Vitest](https://tinfra.dev/recipes/parallel-postgres-vitest/). Containerized resources need Docker.
 
 ### Project scripts
 
@@ -122,11 +122,11 @@ import { docker, postgres, redis, tinfra } from 'tinfra';
 export default tinfra.use(docker()).bind('db', postgres()).bind('cache', redis());
 ```
 
-A test that requests `{ db, cache }` receives `db.url` and `cache.url`. These servers are shared for the session by default and removed when it ends. To reuse a configuration helper, `project.pipe(withCache)` is equivalent to `withCache(project)`. See [Share services between tests](https://luqueee.dev/docs/tinfra/guides/projects/).
+A test that requests `{ db, cache }` receives `db.url` and `cache.url`. These servers are shared for the session by default and removed when it ends. To reuse a configuration helper, `project.pipe(withCache)` is equivalent to `withCache(project)`. See [Share services between tests](https://tinfra.dev/guides/projects/).
 
 ## Integration details
 
-See the [API reference](https://luqueee.dev/docs/tinfra/reference/api/) for released signatures and the [repository](https://github.com/Luqueee/tinfra) for implementation and development instructions. Tinfra is [MIT licensed](https://github.com/Luqueee/tinfra/blob/main/LICENSE).
+See the [API reference](https://tinfra.dev/reference/api/) for released signatures and the [repository](https://github.com/Luqueee/tinfra) for implementation and development instructions. Tinfra is [MIT licensed](https://github.com/Luqueee/tinfra/blob/main/LICENSE).
 
 <details>
 <summary>Check simulator usage, including failure and cleanup behavior</summary>
@@ -272,7 +272,7 @@ When one expensive scenario serves many independent checks, `sweep()` from `tinf
 
 ### Simulate HTTP failures
 
-`network()` (preview: its API may change in a minor version) checks that an application survives a bad network. It gives each service that your application calls a local address, and `survives` repeats what the client does with two clients at once and breaking one call at a time: the service is not reached, its reply is lost, or it answers 503. Then, with nothing broken, it tries small changes to the example. When the client of a broken attempt sees an error it tries again once. After each attempt `check` must hold. The [runnable HTTP retry example](https://luqueee.dev/docs/tinfra/guides/network-failures/) uses `node:test` and requires no Tinfra project. For a payment service, point the application at the address in `net.url`, reuse the attempt ID as the idempotency key and check that the stored charges contain exactly one entry for the requested amount. The report distinguishes duplicate charges after a lost response from concurrent writes and input changes.
+`network()` (preview: its API may change in a minor version) checks that an application survives a bad network. It gives each service that your application calls a local address, and `survives` repeats what the client does with two clients at once and breaking one call at a time: the service is not reached, its reply is lost, or it answers 503. Then, with nothing broken, it tries small changes to the example. When the client of a broken attempt sees an error it tries again once. After each attempt `check` must hold. The [runnable HTTP retry example](https://tinfra.dev/guides/network-failures/) uses `node:test` and requires no Tinfra project. For a payment service, point the application at the address in `net.url`, reuse the attempt ID as the idempotency key and check that the stored charges contain exactly one entry for the requested amount. The report distinguishes duplicate charges after a lost response from concurrent writes and input changes.
 
 - Raise the timeout of the test: every attempt waits until the application is quiet, which can exceed a five-second timeout. `signal` stops the attempts when the test times out; `bun:test` does not have one, so leave it out there.
 - `id` is new in every attempt, and the same when its client tries again. Send it to your application to find later what belongs to the attempt. Attempts leave their data behind.

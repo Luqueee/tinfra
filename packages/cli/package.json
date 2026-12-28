@@ -2,7 +2,7 @@
   "name": "@tinfra/cli",
   "version": "0.8.1",
   "description": "Command implementation used on demand by the tinfra package.",
-  "homepage": "https://luqueee.dev/docs/tinfra/reference/cli/",
+  "homepage": "https://tinfra.dev/reference/cli/",
   "bugs": {
     "url": "https://github.com/Luqueee/tinfra/issues"
   },
