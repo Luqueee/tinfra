@@ -5,7 +5,7 @@ group: Guides
 order: 30
 ---
 
-Use a raw request when asserting on the status and body is enough. Add a contract when you want typed operations and want each response validated while the test runs. You can write the contract by hand, import it from OpenAPI, or derive it from your service's source code as described in [Generate a contract](/docs/tinfra/guides/generation).
+Use a raw request when asserting on the status and body is enough. Add a contract when you want typed operations and want each response validated while the test runs. You can write the contract by hand, import it from OpenAPI, or derive it from your service's source code as described in [Generate a contract](/guides/generation).
 
 ## Before you start
 
@@ -17,7 +17,7 @@ npm pkg set type=module
 npm install --save-dev tinfra @tinfra/cli vitest@5 zod
 ```
 
-Install `@tinfra/cli` in the project so that [Vitest runs](/docs/tinfra/guides/troubleshooting#cannot-find-package-vitest) can find your `vitest`.
+Install `@tinfra/cli` in the project so that [Vitest runs](/guides/troubleshooting#cannot-find-package-vitest) can find your `vitest`.
 
 Save the following users service. It listens on the port in `PORT`, or on a free one, and prints `TINFRA_READY` with its address. When the service is declared without a `port` setting, that line is how Tinfra learns where it is listening:
 
@@ -251,6 +251,6 @@ test('the generated client reads a user', async ({ api }) => {
 npx tinfra test generated.test.ts
 ```
 
-Expect one passing test. The earlier `users.test.ts` calls `call` and `result`, which exist on the client of a hand-written contract but not on a generated one. In CI, `npx tinfra generate api --check` fails when the generated file no longer matches `openapi.yaml`; regenerate and review the diff. It does not check that the service follows the document, which is what running the tests does for the operations they call. For several documents, unsupported fields or generation from code, see [Generate a contract](/docs/tinfra/guides/generation#import-an-openapi-or-protobuf-file).
+Expect one passing test. The earlier `users.test.ts` calls `call` and `result`, which exist on the client of a hand-written contract but not on a generated one. In CI, `npx tinfra generate api --check` fails when the generated file no longer matches `openapi.yaml`; regenerate and review the diff. It does not check that the service follows the document, which is what running the tests does for the operations they call. For several documents, unsupported fields or generation from code, see [Generate a contract](/guides/generation#import-an-openapi-or-protobuf-file).
 
-Next: [A PostgreSQL database per test](/docs/tinfra/examples/isolated-postgres).
+Next: [A PostgreSQL database per test](/examples/isolated-postgres).

@@ -17,7 +17,7 @@ The SDKs are configured with options and two environment variables. An installed
 | `NESTLET_CONFIG`   | `nestletd`            | Path of the host's `host.json`                                            |
 | `NESTLET_ENGINE`   | `nestletd`            | Engine directory, same as `--engine`                                      |
 
-The Go SDK never reads `NESTLET_SOCKET`; call `nestlet.Dial` instead. In TypeScript, setting both `NESTLET_SOCKET` and `NESTLET_DATA_DIR` throws `MachineConfigError`, and `createNestletClient` reads neither. See [choose an SDK and runtime](/docs/nestlet/choose-sdk) for the precedence.
+The Go SDK never reads `NESTLET_SOCKET`; call `nestlet.Dial` instead. In TypeScript, setting both `NESTLET_SOCKET` and `NESTLET_DATA_DIR` throws `MachineConfigError`, and `createNestletClient` reads neither. See [choose an SDK and runtime](/nestlet/choose-sdk) for the precedence.
 
 ## SDK client options
 
@@ -65,6 +65,6 @@ A machine has 1 CPU and 512 MiB of memory unless you ask for more, and no networ
 
 ## Related
 
-- [Installation](/docs/nestlet/installation)
-- [Troubleshooting](/docs/nestlet/troubleshooting)
-- [Security](/docs/nestlet/security)
+- [Installation](/nestlet/installation)
+- [Troubleshooting](/nestlet/troubleshooting)
+- [Security](/nestlet/security)

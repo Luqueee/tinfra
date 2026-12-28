@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { docsLibraries } from '../../data/docs';
+import { docsLibraries, docsRoot } from '../../data/docs';
 import { canonicalPath } from '../../lib/seo';
 import type { DocsPage } from '../../types/docs-page';
 import { ExternalLink } from '../shared/external-link';
@@ -7,7 +7,7 @@ import { ExternalLink } from '../shared/external-link';
 export function PageActions({ page }: { page: DocsPage }) {
   const [status, setStatus] = useState('Copy as Markdown');
   const markdown = `${canonicalPath(page.path)}index.md`;
-  const slug = page.path.slice(`/docs/${page.library}/`.length) || 'index';
+  const slug = page.path.slice(docsRoot(page.library).length).replace(/^\//, '') || 'index';
 
   const { languages = {} } = docsLibraries[page.library];
 
@@ -35,11 +35,11 @@ export function PageActions({ page }: { page: DocsPage }) {
           Edit this page
         </ExternalLink>
       )}
-      <a href={`/docs/${page.library}/llms.txt`}>llms.txt</a>
+      <a href={`/${page.library}/llms.txt`}>llms.txt</a>
       {page.languages
         ?.filter((key) => languages[key])
         .map((key) => (
-          <a key={key} href={`/docs/${page.library}/${key}/llms.txt`}>
+          <a key={key} href={`/${page.library}/${key}/llms.txt`}>
             {languages[key]} llms.txt
           </a>
         ))}

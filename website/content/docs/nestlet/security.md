@@ -51,6 +51,6 @@ The [repository](https://github.com/Luqueee/nestlet) has no security policy file
 
 ## Related
 
-- [Networking](/docs/nestlet/guides/networking)
-- [Volumes](/docs/nestlet/guides/volumes)
-- [Architecture](/docs/nestlet/concepts/architecture)
+- [Networking](/nestlet/guides/networking)
+- [Volumes](/nestlet/guides/volumes)
+- [Architecture](/nestlet/concepts/architecture)

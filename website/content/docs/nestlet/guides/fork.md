@@ -13,7 +13,7 @@ Prepare one machine, then call `fork` for each worker. A fork boots a new machin
 ## Requirements
 
 - Linux x86-64 with `/dev/kvm`, a Linux host, or a Windows host. macOS hosts cannot fork
-- An [SDK](/docs/nestlet/installation#install-the-sdk) or the CLI
+- An [SDK](/nestlet/installation#install-the-sdk) or the CLI
 
 ## The program
 
@@ -59,7 +59,7 @@ sh main.sh
 
 Each fork starts from the files the base had written, then diverges: `worker-1` never sees `worker-2`'s file, and the base never sees either. A fork boots cold from the disk copy. Running processes, memory and network settings do not carry over, so start services again and ask for a network again if you need one.
 
-An installed host runs 4 machines at once by default, which is why the example uses 3 forks and one base. Change `max_machines` in [host.json](/docs/nestlet/reference/configuration), or queue the work.
+An installed host runs 4 machines at once by default, which is why the example uses 3 forks and one base. Change `max_machines` in [host.json](/nestlet/reference/configuration), or queue the work.
 
 ## Limits
 
@@ -69,10 +69,10 @@ An installed host runs 4 machines at once by default, which is why the example u
 
 ## Alternatives
 
-For repeated work from one state across program runs, take a [disk snapshot](/docs/nestlet/concepts/storage) and start machines from it.
+For repeated work from one state across program runs, take a [disk snapshot](/nestlet/concepts/storage) and start machines from it.
 
 ## Related
 
-- [Integration tests](/docs/nestlet/guides/integration-tests)
-- [Parallel machines](/docs/nestlet/guides/parallel-machines)
-- [Storage](/docs/nestlet/concepts/storage)
+- [Integration tests](/nestlet/guides/integration-tests)
+- [Parallel machines](/nestlet/guides/parallel-machines)
+- [Storage](/nestlet/concepts/storage)

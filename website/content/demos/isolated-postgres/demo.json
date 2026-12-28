@@ -13,15 +13,15 @@
   "related": [
     {
       "title": "Isolated PostgreSQL example",
-      "href": "/docs/tinfra/examples/isolated-postgres/"
+      "href": "/examples/isolated-postgres/"
     },
     {
       "title": "Parallel PostgreSQL tests with Vitest",
-      "href": "/docs/tinfra/recipes/parallel-postgres-vitest/"
+      "href": "/recipes/parallel-postgres-vitest/"
     },
     {
       "title": "Resources",
-      "href": "/docs/tinfra/guides/resources/"
+      "href": "/guides/resources/"
     }
   ],
   "files": [

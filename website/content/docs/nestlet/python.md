@@ -7,7 +7,7 @@ order: 45
 languages: [python]
 ---
 
-The `nestlet` package on PyPI starts a Linux virtual machine from an asyncio program, runs commands in it and destroys it. On Linux x86-64 with glibc 2.28 or later the wheel brings its own engine, about 63 MB to download; on an Apple Silicon Mac it connects to an [installed host](/docs/nestlet/installation).
+The `nestlet` package on PyPI starts a Linux virtual machine from an asyncio program, runs commands in it and destroys it. On Linux x86-64 with glibc 2.28 or later the wheel brings its own engine, about 63 MB to download; on an Apple Silicon Mac it connects to an [installed host](/nestlet/installation).
 
 ## Install
 
@@ -69,7 +69,7 @@ Pass `network=Network.nat()`, and `forward=8000` to publish a guest port on `127
 
 ## Files
 
-`machine.files` has `write`, `upload` and `read(path, max_bytes=)`. Guest paths are absolute and the parent directory must exist. See [copy files](/docs/nestlet/guides/files).
+`machine.files` has `write`, `upload` and `read(path, max_bytes=)`. Guest paths are absolute and the parent directory must exist. See [copy files](/nestlet/guides/files).
 
 ```python title="main.py" src="nestlet/files/main.py"
 
@@ -77,7 +77,7 @@ Pass `network=Network.nat()`, and `forward=8000` to publish a guest port on `127
 
 ## Snapshots and forks
 
-`machine.fork(name=)` boots a copy of the disk. `machine.snapshot(name)` saves it until `client.snapshots.remove(name)`. `snapshot(name, memory=True)` needs a system disk. Volumes live in `client.volumes`; see [volumes](/docs/nestlet/guides/volumes).
+`machine.fork(name=)` boots a copy of the disk. `machine.snapshot(name)` saves it until `client.snapshots.remove(name)`. `snapshot(name, memory=True)` needs a system disk. Volumes live in `client.volumes`; see [volumes](/nestlet/guides/volumes).
 
 ```python title="main.py" src="nestlet/fork-workers/main.py"
 
@@ -105,6 +105,6 @@ Durations are seconds. If the program is killed, an embedded engine ends with it
 
 ## Reference
 
-The [Python API reference](/docs/nestlet/reference/python-api) lists the full API.
+The [Python API reference](/nestlet/reference/python-api) lists the full API.
 
-Guides with this language in a tab: [run a command](/docs/nestlet/guides/run-command), [web server](/docs/nestlet/web-server), [files](/docs/nestlet/guides/files), [integration tests](/docs/nestlet/guides/integration-tests). Also see [who destroys a machine](/docs/nestlet/concepts/ownership) and [errors](/docs/nestlet/reference/errors).
+Guides with this language in a tab: [run a command](/nestlet/guides/run-command), [web server](/nestlet/web-server), [files](/nestlet/guides/files), [integration tests](/nestlet/guides/integration-tests). Also see [who destroys a machine](/nestlet/concepts/ownership) and [errors](/nestlet/reference/errors).

@@ -52,7 +52,7 @@ sh main.sh
 
 ```
 
-The volume file is on your computer, the machine disk file came back with the snapshot, and the snapshot has no volume data. [Storage](/docs/nestlet/concepts/storage) compares what survives what.
+The volume file is on your computer, the machine disk file came back with the snapshot, and the snapshot has no volume data. [Storage](/nestlet/concepts/storage) compares what survives what.
 
 ## Volume lifetime
 
@@ -74,10 +74,10 @@ Removing a volume only unregisters it and leaves its directory in place. A direc
 
 - A machine with a volume cannot be restarted.
 - A fork or snapshot of a machine with mounts must say whether each volume is `shared` or `copy`. A disk snapshot does not include volume files.
-- A volume exposes host files to the guest, including to code running as guest root. Mount only what the machine needs. See [security](/docs/nestlet/security).
+- A volume exposes host files to the guest, including to code running as guest root. Mount only what the machine needs. See [security](/nestlet/security).
 
 ## Related
 
-- [Copy files](/docs/nestlet/guides/files)
-- [Fork a machine](/docs/nestlet/guides/fork)
-- [Storage](/docs/nestlet/concepts/storage)
+- [Copy files](/nestlet/guides/files)
+- [Fork a machine](/nestlet/guides/fork)
+- [Storage](/nestlet/concepts/storage)

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && bun src/build/prerender.ts && node scripts/check-site.mjs",
+    "build": "tsc --noEmit && vite build && bun src/build/prerender.ts && bun src/build/check-site.ts",
     "preview": "vite preview"
   },
   "dependencies": {

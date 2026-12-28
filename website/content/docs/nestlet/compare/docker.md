@@ -39,10 +39,10 @@ Facts about other projects come from their official documentation, linked below 
 
 ## Using both
 
-Build an image with Docker, export it as an OCI archive and load it into Nestlet, as in [OCI images](/docs/nestlet/guides/images#load-your-own-image). Nestlet does not run Docker containers or Compose files.
+Build an image with Docker, export it as an OCI archive and load it into Nestlet, as in [OCI images](/nestlet/guides/images#load-your-own-image). Nestlet does not run Docker containers or Compose files.
 
 ## Related
 
-- [QEMU, Firecracker and Lima](/docs/nestlet/compare/qemu-firecracker-lima)
-- [Hosted sandboxes](/docs/nestlet/compare/hosted-sandboxes)
-- [Security](/docs/nestlet/security)
+- [QEMU, Firecracker and Lima](/nestlet/compare/qemu-firecracker-lima)
+- [Hosted sandboxes](/nestlet/compare/hosted-sandboxes)
+- [Security](/nestlet/security)

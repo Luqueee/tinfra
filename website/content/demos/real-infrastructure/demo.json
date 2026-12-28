@@ -17,15 +17,15 @@
   "related": [
     {
       "title": "Resources",
-      "href": "/docs/tinfra/guides/resources/"
+      "href": "/guides/resources/"
     },
     {
       "title": "Example catalog",
-      "href": "/docs/tinfra/examples/catalog/"
+      "href": "/examples/catalog/"
     },
     {
       "title": "Troubleshooting",
-      "href": "/docs/tinfra/guides/troubleshooting/"
+      "href": "/guides/troubleshooting/"
     }
   ],
   "files": [

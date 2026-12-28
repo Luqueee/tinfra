@@ -6,7 +6,7 @@ group: Reference
 order: 510
 ---
 
-Set `store: true` on a Redis, Valkey or Dragonfly binding to expose a `KeyValueClient` on its `client` property. For configuration and a complete test, see [Test a Redis-compatible cache](/docs/tinfra/guides/cache).
+Set `store: true` on a Redis, Valkey or Dragonfly binding to expose a `KeyValueClient` on its `client` property. For configuration and a complete test, see [Test a Redis-compatible cache](/guides/cache).
 
 ## Keys
 

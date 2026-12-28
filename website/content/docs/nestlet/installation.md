@@ -5,7 +5,7 @@ group: Get started
 order: 2
 ---
 
-Install the SDK package for your language. On Linux x86-64 that is all you need, because the SDK brings an embedded engine. Install the `nestlet` CLI and its host when you want shell commands, or when your program runs on an [Apple Silicon Mac](/docs/nestlet/installation#set-up-the-host-on-macos) or [Windows](/docs/nestlet/installation#set-up-the-host-on-windows). [Choose an SDK and runtime](/docs/nestlet/choose-sdk) explains the difference.
+Install the SDK package for your language. On Linux x86-64 that is all you need, because the SDK brings an embedded engine. Install the `nestlet` CLI and its host when you want shell commands, or when your program runs on an [Apple Silicon Mac](/nestlet/installation#set-up-the-host-on-macos) or [Windows](/nestlet/installation#set-up-the-host-on-windows). [Choose an SDK and runtime](/nestlet/choose-sdk) explains the difference.
 
 ## Before you start
 
@@ -25,7 +25,7 @@ $ unshare -Ur true && echo "user namespaces ok"
 user namespaces ok
 ```
 
-If `/dev/kvm` exists but is not accessible, add yourself to the `kvm` group with `sudo usermod -aG kvm $USER`, then log out and back in. The [compatibility matrix](/docs/nestlet/compatibility) lists the other hosts.
+If `/dev/kvm` exists but is not accessible, add yourself to the `kvm` group with `sudo usermod -aG kvm $USER`, then log out and back in. The [compatibility matrix](/nestlet/compatibility) lists the other hosts.
 
 ## Install the SDK
 
@@ -44,7 +44,7 @@ go mod init example
 go get github.com/Luqueee/nestlet/sdks/go/src
 ```
 
-Before 1.0, a minor release can break compatibility, so pin the version you install; the [changelog](/docs/nestlet/changelog) lists what changed.
+Before 1.0, a minor release can break compatibility, so pin the version you install; the [changelog](/nestlet/changelog) lists what changed.
 
 ## Install the binaries
 
@@ -94,7 +94,7 @@ The command checks `/dev/kvm` and the packages above, downloads the guest kernel
 
 The user service stops when you log out. `nestlet daemon install --user --linger` keeps it running. Without systemd, run `nestlet daemon install --user --no-units` and keep `nestletd` running in a terminal.
 
-`nestlet daemon install` without `--user` installs a system host instead. It runs as root, serves every user of the computer and asks for sudo. Read [the security notes on system hosts](/docs/nestlet/security) before you choose it.
+`nestlet daemon install` without `--user` installs a system host instead. It runs as root, serves every user of the computer and asks for sudo. Read [the security notes on system hosts](/nestlet/security) before you choose it.
 
 ## Set up the host on macOS
 
@@ -109,7 +109,7 @@ ok       socket, NESTLET_SOCKET for the SDKs: /Users/you/.local/state/nestlet/ru
 nestlet daemon install done: `nestlet run -it alpine /bin/sh`
 ```
 
-The host registers a launch agent that starts it now and at each login. SDKs reach it through the socket it prints. Machines run ARM64 images only, and several features are missing; see [Linux services on a Mac](/docs/nestlet/guides/macos).
+The host registers a launch agent that starts it now and at each login. SDKs reach it through the socket it prints. Machines run ARM64 images only, and several features are missing; see [Linux services on a Mac](/nestlet/guides/macos).
 
 ## Set up the host on Windows
 
@@ -129,11 +129,11 @@ Turning on the Windows Hypervisor Platform does need it. When it is off, the com
 
 `nestlet update` installs a newer signed release and updates the host you had set up. It asks before it stops running machines. `--channel stable|dev` picks the channel. On macOS and Windows, version 0.7.4 and earlier do not have the command: run the installer once more, then `nestlet daemon install`.
 
-SDK packages are updated with npm, pip or `go get`. See [versions](/docs/nestlet/compatibility).
+SDK packages are updated with npm, pip or `go get`. See [versions](/nestlet/compatibility).
 
 ## Next steps
 
-- [Your first machine](/docs/nestlet/first-machine) with the CLI.
-- [Run a command](/docs/nestlet/guides/run-command) from TypeScript, Python or Go.
-- [Network access](/docs/nestlet/guides/networking) and [copying files](/docs/nestlet/guides/files), which machines do not get or need by default.
-- [Troubleshooting](/docs/nestlet/troubleshooting) when a check fails.
+- [Your first machine](/nestlet/first-machine) with the CLI.
+- [Run a command](/nestlet/guides/run-command) from TypeScript, Python or Go.
+- [Network access](/nestlet/guides/networking) and [copying files](/nestlet/guides/files), which machines do not get or need by default.
+- [Troubleshooting](/nestlet/troubleshooting) when a check fails.

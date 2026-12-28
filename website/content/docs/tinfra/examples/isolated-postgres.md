@@ -80,4 +80,4 @@ AssertionError: expected 1 to be +0 // Object.is equality
 
 In an interactive terminal, Tinfra waits for you to inspect the database it kept after the failure. Use the URL from your run, since the port and database name vary. Press Enter to finish, restore `isolate: 'test'` and rerun the example. All four tests should pass.
 
-To set this up in your own project, follow [Test a PostgreSQL or MySQL database](/docs/tinfra/guides/storage).
+To set this up in your own project, follow [Test a PostgreSQL or MySQL database](/guides/storage).

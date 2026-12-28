@@ -13,7 +13,7 @@ With the SDK on Linux, the engine runs as part of your program: it prepares the 
 
 The CLI never starts a host by itself. With `nestlet daemon install --user`, systemd starts the host on the first connection.
 
-> Booted is not ready: a machine can run commands before a server inside it accepts connections. [Run a web server](/docs/nestlet/web-server) shows how to wait.
+> Booted is not ready: a machine can run commands before a server inside it accepts connections. [Run a web server](/nestlet/web-server) shows how to wait.
 
 ## Where the files go
 
@@ -36,7 +36,7 @@ Without `--rm`, `nestlet run` leaves the machine running when the command ends. 
 
 ## Related
 
-- [Architecture](/docs/nestlet/concepts/architecture)
-- [OCI images](/docs/nestlet/concepts/images)
-- [Storage](/docs/nestlet/concepts/storage)
-- [Who destroys a machine](/docs/nestlet/concepts/ownership)
+- [Architecture](/nestlet/concepts/architecture)
+- [OCI images](/nestlet/concepts/images)
+- [Storage](/nestlet/concepts/storage)
+- [Who destroys a machine](/nestlet/concepts/ownership)

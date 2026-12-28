@@ -6,7 +6,7 @@ group: Guides
 order: 90
 ---
 
-Generate a contract when you don't want to [write one by hand](/docs/tinfra/guides/http-contracts#declare-a-contract). A binding's `source` tells Tinfra where to read it from, and the result is a file in your project that you review and commit. This page starts from an Express handler. Generation reads the source code, so the service does not have to be running; your tests are what exercise the running service.
+Generate a contract when you don't want to [write one by hand](/guides/http-contracts#declare-a-contract). A binding's `source` tells Tinfra where to read it from, and the result is a file in your project that you review and commit. This page starts from an Express handler. Generation reads the source code, so the service does not have to be running; your tests are what exercise the running service.
 
 ## Before you start
 
@@ -150,7 +150,7 @@ Add a property such as `stock: 3` to the response in `server.ts` and it exits wi
 
 ## Optional: change where files go
 
-`Object.assign(project, { output: 'generated' })` sets an output root for the whole project. `--output` overrides it for `generate`, for checks and for clients under `tinfra test`, while sessions that you open from code use the project setting. With neither, each generator keeps its default path. `tinfra generate` also runs the generators of local resources and importers, such as [Compose](/docs/tinfra/reference/cli#compose). Database schemas are separate: [`tinfra introspect`](/docs/tinfra/reference/cli#introspect).
+`Object.assign(project, { output: 'generated' })` sets an output root for the whole project. `--output` overrides it for `generate`, for checks and for clients under `tinfra test`, while sessions that you open from code use the project setting. With neither, each generator keeps its default path. `tinfra generate` also runs the generators of local resources and importers, such as [Compose](/reference/cli#compose). Database schemas are separate: [`tinfra introspect`](/reference/cli#introspect).
 
 ## Import an OpenAPI or protobuf file
 
@@ -160,9 +160,9 @@ An existing document can also be a source, without any script of your own. For O
 source: { kind: 'openapi', files: ['api/openapi.yaml'] }
 ```
 
-`tinfra generate` writes `.tinfra/<binding>/contract.ts`. [Build a client from OpenAPI](/docs/tinfra/guides/http-contracts#build-a-client-from-openapi) shows the whole run. Several `files` are merged into one contract, and `roots` limits what `$ref` may read. The importer rejects some features; `ignore: ['security', 'headers', 'extensions']` sets them aside instead, so the generated contract does not cover them.
+`tinfra generate` writes `.tinfra/<binding>/contract.ts`. [Build a client from OpenAPI](/guides/http-contracts#build-a-client-from-openapi) shows the whole run. Several `files` are merged into one contract, and `roots` limits what `$ref` may read. The importer rejects some features; `ignore: ['security', 'headers', 'extensions']` sets them aside instead, so the generated contract does not cover them.
 
-For gRPC, the source is a compiled descriptor set, not a `.proto` file, so you rebuild the set when the `.proto` file changes. In the project from [Call a gRPC method](/docs/tinfra/guides/rpc), with its `server.js`, add the CLI and a runner, then build the set:
+For gRPC, the source is a compiled descriptor set, not a `.proto` file, so you rebuild the set when the `.proto` file changes. In the project from [Call a gRPC method](/guides/rpc), with its `server.js`, add the CLI and a runner, then build the set:
 
 ```sh title="Terminal"
 npm install -D @tinfra/cli vitest@5
@@ -246,4 +246,4 @@ Outside a project, these functions do the same work:
 - A failed import can mean a file outside `roots`, an unresolved reference or an unsupported schema. Read the importer's message and fix the cause; don't treat a partial contract as a complete one.
 - You can add a source kind with `defineSourceAdapter` and pass it in the project's `adapters` array. The adapter validates input, discovers a contract and fingerprints dependencies; returning `undefined` from the fingerprint disables caching. Built-in kinds cannot be overridden.
 - For Gin and Fiber, Tinfra runs a bundled WebAssembly analyzer locally, so you don't need a separate analyzer package. You do need Go 1.25 or newer to load the packages on a cache miss. If you set `analyzer`, Tinfra runs that executable instead.
-- For web pages, `tinfra discover-web` reports route evidence without changing a contract. Neither static nor observed evidence becomes a declared expectation on its own; see [browser testing](/docs/tinfra/guides/browser) for review and observation.
+- For web pages, `tinfra discover-web` reports route evidence without changing a contract. Neither static nor observed evidence becomes a declared expectation on its own; see [browser testing](/guides/browser) for review and observation.

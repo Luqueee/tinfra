@@ -12,8 +12,8 @@ To serve HTTP from a machine, start it with NAT networking and a forwarded port,
 
 ## Requirements
 
-- Linux x86-64 with `/dev/kvm`, or an [installed host](/docs/nestlet/installation) on macOS or Windows
-- Node.js 24, Python 3.11 or Go 1.26, with the [SDK installed](/docs/nestlet/installation#install-the-sdk)
+- Linux x86-64 with `/dev/kvm`, or an [installed host](/nestlet/installation) on macOS or Windows
+- Node.js 24, Python 3.11 or Go 1.26, with the [SDK installed](/nestlet/installation#install-the-sdk)
 - On a Linux host you installed yourself, the `passt` package. The embedded engine includes it
 
 ## The program
@@ -72,10 +72,10 @@ The CLI publishes no ports, so this version requests the server from inside the 
 
 ## Network reach
 
-The forwarded port listens on `127.0.0.1` only. The guest can open outbound connections, including to other computers on your local network, but not to services that listen only on your computer's `127.0.0.1`. Give a machine a network only when its code may reach that far. See [security](/docs/nestlet/security).
+The forwarded port listens on `127.0.0.1` only. The guest can open outbound connections, including to other computers on your local network, but not to services that listen only on your computer's `127.0.0.1`. Give a machine a network only when its code may reach that far. See [security](/nestlet/security).
 
 ## Related
 
-- [Networking](/docs/nestlet/guides/networking)
-- [Run a command](/docs/nestlet/guides/run-command)
-- [TypeScript processes](/docs/nestlet/typescript#processes-and-streaming)
+- [Networking](/nestlet/guides/networking)
+- [Run a command](/nestlet/guides/run-command)
+- [TypeScript processes](/nestlet/typescript#processes-and-streaming)

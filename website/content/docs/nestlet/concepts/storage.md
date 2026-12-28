@@ -22,9 +22,9 @@ Destroying a machine deletes its disk. To keep data, write it into a volume, sav
 
 ## Volume, disk snapshot, fork or memory snapshot
 
-- **Volume**: a host directory mounted into machines. Use it for data that must outlive them. [Guide](/docs/nestlet/guides/volumes).
+- **Volume**: a host directory mounted into machines. Use it for data that must outlive them. [Guide](/nestlet/guides/volumes).
 - **Disk snapshot**: a named copy of a machine's disk. It survives restarts of the host and stays until you remove it. Machines started from it boot cold.
-- **Fork**: a new machine booted from a copy of a running machine's disk, without keeping a named snapshot. [Guide](/docs/nestlet/guides/fork).
+- **Fork**: a new machine booted from a copy of a running machine's disk, without keeping a named snapshot. [Guide](/nestlet/guides/fork).
 - **Memory snapshot**: disk and memory of a system-disk machine, continued with `restore`. It lasts only as long as the host or engine, and restored machines share machine ID, SSH keys and entropy state.
 
 The snapshot store is not encrypted. Anything written to disk, including tokens, stays in the snapshot until you remove it.
@@ -55,6 +55,6 @@ With the embedded engine, images and disk snapshots live in `~/.local/state/nest
 
 ## Related
 
-- [Volumes](/docs/nestlet/guides/volumes)
-- [Fork a machine](/docs/nestlet/guides/fork)
-- [Who destroys a machine](/docs/nestlet/concepts/ownership)
+- [Volumes](/nestlet/guides/volumes)
+- [Fork a machine](/nestlet/guides/fork)
+- [Who destroys a machine](/nestlet/concepts/ownership)

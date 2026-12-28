@@ -42,6 +42,6 @@ Nestlet already runs on QEMU on Linux and Windows. Keep a Lima VM for daily deve
 
 ## Related
 
-- [Architecture](/docs/nestlet/concepts/architecture)
-- [Docker](/docs/nestlet/compare/docker)
-- [Linux on an Apple silicon Mac](/docs/nestlet/guides/macos)
+- [Architecture](/nestlet/concepts/architecture)
+- [Docker](/nestlet/compare/docker)
+- [Linux on an Apple silicon Mac](/nestlet/guides/macos)

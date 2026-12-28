@@ -142,6 +142,6 @@ If the connection fails, check that the service is up and that the URL scheme ma
 
 Client, server and bidirectional streaming methods bind the same way and use `open` instead of `call`; see [ADR 0019](https://github.com/Luqueee/tinfra/blob/v{{tinfraVersion}}/docs/decisions/0019-grpc-streaming-clients.md). Deadlines, cancellation, metadata and disposal work as they do for unary calls.
 
-The client above connects to a service that is already running. If you want Tinfra to start the service in a test and give you a typed client for it, use the compiled descriptor set as a [project source](/docs/tinfra/guides/generation#import-an-openapi-or-protobuf-file).
+The client above connects to a service that is already running. If you want Tinfra to start the service in a test and give you a typed client for it, use the compiled descriptor set as a [project source](/guides/generation#import-an-openapi-or-protobuf-file).
 
-Tinfra has no Kafka, MQTT or WebSocket client, and a Redis resource URL is not a generated protocol client. Use the protocol's own library for these; Tinfra can still [start and stop the server](/docs/tinfra/guides/resources).
+Tinfra has no Kafka, MQTT or WebSocket client, and a Redis resource URL is not a generated protocol client. Use the protocol's own library for these; Tinfra can still [start and stop the server](/guides/resources).

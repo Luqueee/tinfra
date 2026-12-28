@@ -66,7 +66,7 @@ A memory snapshot needs a machine started from a system disk. Machines started f
 | macOS              | No administrator rights. A per-user launch agent                                        |
 | Windows            | Administrator rights once, to turn on the Windows Hypervisor Platform. None for Nestlet |
 
-Install commands for each are in [Installation](/docs/nestlet/installation).
+Install commands for each are in [Installation](/nestlet/installation).
 
 ## SDK differences
 
@@ -78,11 +78,11 @@ Install commands for each are in [Installation](/docs/nestlet/installation).
 | Time units              | Milliseconds                     | Seconds                           | Milliseconds in options                     |
 | Windows host            | Yes                              | No                                | No                                          |
 
-See [Choose an SDK and runtime](/docs/nestlet/choose-sdk).
+See [Choose an SDK and runtime](/nestlet/choose-sdk).
 
 ## Versions
 
-SDKs and hosts are released separately, both as 0.x versions. A new minor version can be incompatible. SDKs ask the host what it can do and refuse an operation it lacks, so mixing versions fails loudly rather than silently. Keep the SDK and the host you run current together. The [changelog](/docs/nestlet/changelog) lists what each release changed.
+SDKs and hosts are released separately, both as 0.x versions. A new minor version can be incompatible. SDKs ask the host what it can do and refuse an operation it lacks, so mixing versions fails loudly rather than silently. Keep the SDK and the host you run current together. The [changelog](/nestlet/changelog) lists what each release changed.
 
 The Rust crates are not published to crates.io. The source is public on GitHub; no license file has been published yet.
 
@@ -92,6 +92,6 @@ The project records its test runs in [conformance-evidence.md](https://github.co
 
 ## Related
 
-- [Installation](/docs/nestlet/installation)
-- [Linux services on a Mac](/docs/nestlet/guides/macos)
-- [Security](/docs/nestlet/security)
+- [Installation](/nestlet/installation)
+- [Linux services on a Mac](/nestlet/guides/macos)
+- [Security](/nestlet/security)

@@ -6,7 +6,7 @@ order: 70
 languages: [cli]
 ---
 
-This page is generated from the `--help` output of the `nestlet` binary in the [0.7.7 release](https://github.com/Luqueee/nestlet/releases/tag/v0.7.7). To get the command, follow [Installation](/docs/nestlet/installation). The text comes from [help.rs](https://github.com/Luqueee/nestlet/blob/v0.7.7/crates/nestlet-runtime/src/cli/help.rs).
+This page is generated from the `--help` output of the `nestlet` binary in the [0.7.7 release](https://github.com/Luqueee/nestlet/releases/tag/v0.7.7). To get the command, follow [Installation](/nestlet/installation). The text comes from [help.rs](https://github.com/Luqueee/nestlet/blob/v0.7.7/crates/nestlet-runtime/src/cli/help.rs).
 
 ```text
 NESTLET

@@ -33,7 +33,7 @@ TypeScript and Python read `NESTLET_SOCKET`. In Go, call `nestlet.Dial(path)` in
 
 ## Run a service
 
-Start the server in the machine with NAT and a port forward, then poll the forwarded port, as in [Run a web server](/docs/nestlet/web-server). Its TypeScript and Python programs connect to the host once `NESTLET_SOCKET` is set. The Go program calls `nestlet.Start`, so change it to use a `Dial` client.
+Start the server in the machine with NAT and a port forward, then poll the forwarded port, as in [Run a web server](/nestlet/web-server). Its TypeScript and Python programs connect to the host once `NESTLET_SOCKET` is set. The Go program calls `nestlet.Start`, so change it to use a `Dial` client.
 
 ## What is missing on macOS
 
@@ -50,10 +50,10 @@ The host's log is `~/.local/state/nestlet/nestletd.log`, its settings `~/.config
 
 ## Alternatives
 
-[Lima](https://lima-vm.io/) runs a long-lived Linux VM on macOS with file sharing and port forwarding, which suits a persistent development environment better. See [Nestlet and Lima](/docs/nestlet/compare/qemu-firecracker-lima).
+[Lima](https://lima-vm.io/) runs a long-lived Linux VM on macOS with file sharing and port forwarding, which suits a persistent development environment better. See [Nestlet and Lima](/nestlet/compare/qemu-firecracker-lima).
 
 ## Related
 
-- [Installation](/docs/nestlet/installation#set-up-the-host-on-macos)
-- [Compatibility](/docs/nestlet/compatibility)
-- [Networking](/docs/nestlet/guides/networking)
+- [Installation](/nestlet/installation#set-up-the-host-on-macos)
+- [Compatibility](/nestlet/compatibility)
+- [Networking](/nestlet/guides/networking)

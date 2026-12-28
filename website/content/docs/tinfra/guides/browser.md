@@ -123,4 +123,4 @@ Observation asks for consent, so it cannot run in CI without an interactive term
 
 ## Static routes and observed pages
 
-Tinfra can also list routes from Next.js and React Router source files without starting the application; see [Discover pages from an application](/docs/tinfra/guides/web-discovery). For framework setups with a browser test, see the [Next.js SSR](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/next-ssr) and [observed React Router SSR](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/observed-ssr) examples.
+Tinfra can also list routes from Next.js and React Router source files without starting the application; see [Discover pages from an application](/guides/web-discovery). For framework setups with a browser test, see the [Next.js SSR](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/next-ssr) and [observed React Router SSR](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/observed-ssr) examples.

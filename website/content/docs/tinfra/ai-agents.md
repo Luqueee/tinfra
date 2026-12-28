@@ -6,7 +6,7 @@ order: 28
 seoTitle: 'Set up and verify integration tests from a coding agent | Tinfra'
 ---
 
-Tinfra manages the services and databases used by TypeScript integration tests. Vitest, `node:test` or `bun:test` still runs the tests and reports the assertions. Check the project's [requirements](/docs/tinfra/requirements) before installing packages or starting infrastructure.
+Tinfra manages the services and databases used by TypeScript integration tests. Vitest, `node:test` or `bun:test` still runs the tests and reports the assertions. Check the project's [requirements](/requirements) before installing packages or starting infrastructure.
 
 ## Install the matching versions
 
@@ -36,24 +36,24 @@ git diff
 git status --short
 ```
 
-For scripted setup, [`@tinfra/kit`](/docs/tinfra/guides/kit) exposes `inspect`, `plan`, `validate`, `write` and `probe`. `probe` runs project commands, so allow them by name.
+For scripted setup, [`@tinfra/kit`](/guides/kit) exposes `inspect`, `plan`, `validate`, `write` and `probe`. `probe` runs project commands, so allow them by name.
 
 ## 2. Configure
 
 Loading `tinfra.config.ts` executes code. Review the file and its imports before running commands that load the project.
 
-Declare only the bindings the tests use. Use `{port}` to allocate a service port and `ref` to pass an output from one binding to another. Check option names and types in the reports linked from the [public API](/docs/tinfra/reference/api).
+Declare only the bindings the tests use. Use `{port}` to allocate a service port and `ref` to pass an output from one binding to another. Check option names and types in the reports linked from the [public API](/reference/api).
 
 ## 3. Generate
 
 Choose the command that matches the project's input. Use the generated schema or contract rather than guessing operation names or writing files under `.tinfra/` by hand.
 
-| Input                                     | Command                                 | What to check                                                                                                             |
-| ----------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Supported HTTP source or OpenAPI document | `npx tinfra generate api`               | [Import the generated contract](/docs/tinfra/guides/generation) and use its operation names.                              |
-| Database with migrations                  | `npx tinfra introspect db`              | Run against a disposable database. Use the generated schema to type the client.                                           |
-| Existing Compose stack                    | `npx tinfra compose stack compose.yaml` | Match the stack name to the config.                                                                                       |
-| Live browser binding                      | `npx tinfra test --generate`            | [Review the command and target](/docs/tinfra/guides/browser) with the operator. Observation requires interactive consent. |
+| Input                                     | Command                                 | What to check                                                                                                 |
+| ----------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Supported HTTP source or OpenAPI document | `npx tinfra generate api`               | [Import the generated contract](/guides/generation) and use its operation names.                              |
+| Database with migrations                  | `npx tinfra introspect db`              | Run against a disposable database. Use the generated schema to type the client.                               |
+| Existing Compose stack                    | `npx tinfra compose stack compose.yaml` | Match the stack name to the config.                                                                           |
+| Live browser binding                      | `npx tinfra test --generate`            | [Review the command and target](/guides/browser) with the operator. Observation requires interactive consent. |
 
 Review generated changes before committing. An offline `--check` can detect drift in generated files, but it cannot confirm what a live browser would observe. Database introspection still needs a database to read.
 
@@ -75,7 +75,7 @@ A passing assertion on an HTTP status can miss a duplicate write. Before reporti
 
 - Change one expected value and confirm that the test fails, then restore it.
 - Assert on persisted state (rows, keys) as well as status codes.
-- For writes that can be retried, check for exactly one record. See [network failures](/docs/tinfra/guides/network-failures).
+- For writes that can be retried, check for exactly one record. See [network failures](/guides/network-failures).
 - Run the generation commands with `--check`.
 
 ## 6. Diagnose
@@ -90,7 +90,7 @@ npx tinfra test --logs test-logs
 
 `--logs` copies service logs and runner output to a directory. Pair `--redact DATABASE_URL` with `--logs` to mask the variable's literal value in those files. Redaction excludes values shorter than eight characters, encoded values and console output. Review logs before sharing them.
 
-See [Diagnose a failed run](/docs/tinfra/guides/troubleshooting) to narrow down the cause. With `docker()` registered, `npx tinfra clean` removes managed containers left by interrupted runs. It leaves borrowed resources alone.
+See [Diagnose a failed run](/guides/troubleshooting) to narrow down the cause. With `docker()` registered, `npx tinfra clean` removes managed containers left by interrupted runs. It leaves borrowed resources alone.
 
 ## Common mistakes
 
@@ -109,4 +109,4 @@ Source-based contract generation covers only supported frameworks and patterns. 
 
 ## Runnable examples
 
-[HTTP](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/http), [PostgreSQL isolation](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/database), [containers](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/containers), [Compose](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/compose), [Go checkout](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) and [Kit](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/kit). See [Example projects](/docs/tinfra/examples/catalog) for requirements.
+[HTTP](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/http), [PostgreSQL isolation](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/database), [containers](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/containers), [Compose](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/compose), [Go checkout](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) and [Kit](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/kit). See [Example projects](/examples/catalog) for requirements.

@@ -33,5 +33,5 @@ ${fence('sh', 'CLI', '', 'curl -fsSL https://github.com/Luqueee/nestlet/releases
 - **macOS on Apple silicon:** needs the Nestlet host. No snapshots, forks or shared directories; tested on one Mac.
 - **Windows x86-64:** needs the Nestlet host, with the TypeScript SDK or the CLI. Tested on Windows Server in a virtual machine only.
 
-[Check your computer](/docs/nestlet/compatibility) before you install.
+[Check your computer](/nestlet/compatibility) before you install.
 `;

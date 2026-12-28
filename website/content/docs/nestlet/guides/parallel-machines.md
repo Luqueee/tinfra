@@ -60,6 +60,6 @@ sh main.sh
 
 ## Related
 
-- [Fork a machine](/docs/nestlet/guides/fork)
-- [Errors](/docs/nestlet/reference/errors)
-- [Configuration](/docs/nestlet/reference/configuration)
+- [Fork a machine](/nestlet/guides/fork)
+- [Errors](/nestlet/reference/errors)
+- [Configuration](/nestlet/reference/configuration)

@@ -167,7 +167,7 @@ export default tinfra.bind(
 );
 ```
 
-In the test, `await api.client.call('health')` returns the response body, typed and validated against the schema. Assert on that value to check its content. See [HTTP contracts](/docs/tinfra/guides/http-contracts).
+In the test, `await api.client.call('health')` returns the response body, typed and validated against the schema. Assert on that value to check its content. See [HTTP contracts](/guides/http-contracts).
 
 For Nestlet, use a short local `TMPDIR` if Unix socket paths exceed platform limits. If release cannot be confirmed, the client reports the workspace ID and control socket and retains the private host; inspect the workspaces before you remove its directory or stop the host.
 

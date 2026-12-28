@@ -6,7 +6,7 @@ order: 42
 languages: [typescript]
 ---
 
-This page is generated from the type declarations published in `nestlet@0.9.1`. For a walkthrough, start with the [TypeScript SDK guide](/docs/nestlet/typescript).
+This page is generated from the type declarations published in `nestlet@0.9.1`. For a walkthrough, start with the [TypeScript SDK guide](/nestlet/typescript).
 
 The package has three entry points. `nestlet` is the main one. `nestlet/machines` exports 52 of the same names for code that only drives machines on a running host. `nestlet/grpc` is the raw protocol client.
 

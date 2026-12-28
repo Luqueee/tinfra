@@ -10,7 +10,7 @@ The shop exposes a single HTTP endpoint for the order total. To calculate it, th
 
 ## Requirements
 
-Use Node.js 24 and Go 1.25 or newer. Both services run locally without Docker. Copy the `api/` directory, including `go.mod`, from [Test a Go backend](/docs/tinfra/recipes/go-backend#the-server) into an empty project and install the test dependencies in the project root:
+Use Node.js 24 and Go 1.25 or newer. Both services run locally without Docker. Copy the `api/` directory, including `go.mod`, from [Test a Go backend](/recipes/go-backend#the-server) into an empty project and install the test dependencies in the project root:
 
 ```sh title="Terminal"
 npm init -y
@@ -95,4 +95,4 @@ In this separate project, a TypeScript test drives two Go services, Checkout and
 
 [tinfra-demo:polyglot]
 
-The [Go checkout example](/docs/tinfra/recipes/retry-after-lost-response) also covers a retry after Billing's response is lost. If the services live in different packages, use `cwd` to set each process's working directory as described in [Use Tinfra in a monorepo](/docs/tinfra/guides/projects#use-tinfra-in-a-monorepo).
+The [Go checkout example](/recipes/retry-after-lost-response) also covers a retry after Billing's response is lost. If the services live in different packages, use `cwd` to set each process's working directory as described in [Use Tinfra in a monorepo](/guides/projects#use-tinfra-in-a-monorepo).

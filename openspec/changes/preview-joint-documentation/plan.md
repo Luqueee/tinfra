@@ -4,7 +4,7 @@
 
 Replace the obsolete independent Astro site (§22) with a static preview for Tinfra
 and Nestlet, using the current portfolio documentation and examples. Keep both
-URL trees and machine-readable formats. Use tinfra.dev as the future canonical
+libraries and machine-readable formats. Use tinfra.dev as the future canonical
 host. Keep the portfolio, public metadata, live workflows and DNS unchanged until
 cutover is approved. Refresh source content before cutover to avoid divergent edits.
 The maintainer asked for the portfolio's own React components, so the site is the
@@ -25,6 +25,14 @@ documentation, use `bun run verify:docs`; `verify:fast` and CI still gate the fi
 - [x] 1.2 Provide shared navigation, discovery files and a safe cutover path.
 - [x] 1.3 Build the site, inspect the preview and run repository checks.
 
+## Public paths
+
+Serve the Tinfra introduction at `/`, its guides and references directly under the
+root, and Nestlet under `/nestlet/`. Keep `/projects/nestlet/` for the project story.
+The root agent files cover the whole site; `/tinfra/` and `/nestlet/` contain
+library-specific agent files. Redirect old HTML and Markdown URLs permanently.
+Verify both URL trees, agent files, redirects and fragment targets before cutover.
+
 ## Cutover constraints
 
 The portfolio remains authoritative until the switch. Reconcile content against
@@ -34,6 +42,7 @@ and Nestlet reference and changelog jobs to `website/` before retiring those job
 After the website branch lands, check the GitHub edit links, deploy `website/dist` behind
 HTTPS and verify both library paths before changing any links or DNS. Redirect only
 `/docs/tinfra`, `/docs/nestlet` and their descendants, including Markdown and agent files,
-on the portfolio to their matching paths. Send legacy Tinfra aliases directly to the new
+on the portfolio to `/` and `/nestlet/` respectively, preserving the remaining path
+and using `/tinfra/` for Tinfra's library-specific agent files. Send legacy Tinfra aliases directly to the new
 canonical paths. Keep the portfolio home, blog and project pages live. Repoint package
 metadata, Context7 and webmaster sitemaps after HTTPS and redirects pass.

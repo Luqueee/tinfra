@@ -1,5 +1,5 @@
-import { projects, type Project } from '../data/projects';
-import { docsLibraries } from '../data/docs';
+import { projects } from '../data/projects';
+import { docsLibraries, docsRoot } from '../data/docs';
 import type { DocsPage } from '../types/docs-page';
 
 export const siteUrl = 'https://tinfra.dev';
@@ -13,8 +13,11 @@ const author = {
   url: 'https://luqueee.dev',
 };
 
-export type PagePath = `/docs/${string}` | Project['path'];
+export type PagePath = `/${string}`;
 export type PageMetadata = { title: string; description: string };
+
+/** The page path of a URL pathname: no trailing slash, except the root. */
+export const internalPath = (pathname: string) => pathname.replace(/(.)\/$/, '$1');
 
 export const pages: Record<string, PageMetadata> = Object.fromEntries(
   projects.map((project) => [
@@ -76,7 +79,7 @@ const website = {
 };
 
 function docData(doc: DocsPage, { description }: PageMetadata) {
-  const library = `/docs/${doc.library}` as const;
+  const library = docsRoot(doc.library);
   const { name, software } = docsLibraries[doc.library];
   const url = pageUrl(doc.path);
   return [
@@ -117,7 +120,7 @@ export function structuredData(path: PagePath, docs: readonly DocsPage[] = []) {
   if (!project) return [];
   return [
     { '@context': 'https://schema.org', ...docsLibraries[project.slug].software, author },
-    breadcrumbs([`${project.name} docs`, `/docs/${project.slug}`], [project.name, path]),
+    breadcrumbs([`${project.name} docs`, docsRoot(project.slug)], [project.name, project.path]),
   ];
 }
 

@@ -35,10 +35,10 @@ TypeScript / Python / Go SDK          nestlet CLI
 - **Backend**: on Linux and Windows the runtime runs QEMU, with KVM or the Windows Hypervisor Platform. QEMU is a part Nestlet uses, not an alternative to it. On Macs it uses Apple's Virtualization.framework.
 - **Guest**: each machine has its own kernel. Nestlet supplies the kernel and the boot files.
 - **Agent**: a small program in the guest that runs commands, moves files and reports results to the runtime.
-- **Workload**: the files come from your [image](/docs/nestlet/concepts/images).
+- **Workload**: the files come from your [image](/nestlet/concepts/images).
 
 ## Related
 
-- [How Nestlet works](/docs/nestlet/how-it-works)
-- [Security](/docs/nestlet/security)
-- [Nestlet and QEMU, Firecracker and Lima](/docs/nestlet/compare/qemu-firecracker-lima)
+- [How Nestlet works](/nestlet/how-it-works)
+- [Security](/nestlet/security)
+- [Nestlet and QEMU, Firecracker and Lima](/nestlet/compare/qemu-firecracker-lima)

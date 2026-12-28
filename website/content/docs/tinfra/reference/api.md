@@ -34,4 +34,4 @@ The tables list the main exports by package and area. Each API report is generat
 
 If you're implementing an adapter, use the package report to look up driver types and conformance functions. The source links above identify the implementation directories, not additional import paths.
 
-For usage examples, see the guides to [resources](/docs/tinfra/guides/resources), [HTTP](/docs/tinfra/guides/http-contracts) and [network failures](/docs/tinfra/guides/network-failures). The [CLI reference](/docs/tinfra/reference/cli) lists the commands for running project operations from a terminal.
+For usage examples, see the guides to [resources](/guides/resources), [HTTP](/guides/http-contracts) and [network failures](/guides/network-failures). The [CLI reference](/reference/cli) lists the commands for running project operations from a terminal.

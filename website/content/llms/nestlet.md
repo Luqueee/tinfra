@@ -19,7 +19,7 @@ Use it when your program should create and destroy Linux VMs itself on hardware 
 - Go: `go get github.com/Luqueee/nestlet/sdks/go/src`
 - Host and CLI on Linux or macOS: `curl -fsSL https://github.com/Luqueee/nestlet/releases/latest/download/install.sh | sh`, then `nestlet daemon install --user` on Linux or `nestlet daemon install` on macOS
 
-See [installation](/docs/nestlet/installation).
+See [installation](/nestlet/installation).
 
 ## Requirements
 
@@ -131,17 +131,17 @@ The whole project. The macOS host has been tried on one Mac and the Windows host
 
 ## Security
 
-See [security](/docs/nestlet/security). Do not give a network, volumes or credentials to code you do not trust.
+See [security](/nestlet/security). Do not give a network, volumes or credentials to code you do not trust.
 
 ## Links
 
-- [Documentation](/docs/nestlet)
-- [For AI agents](/docs/nestlet/ai-agents)
-- [Compatibility](/docs/nestlet/compatibility)
-- [Choose an SDK and runtime](/docs/nestlet/choose-sdk)
-- [TypeScript](/docs/nestlet/typescript), [Python](/docs/nestlet/python), [Go](/docs/nestlet/go)
-- [Troubleshooting](/docs/nestlet/troubleshooting)
-- [Changelog](/docs/nestlet/changelog)
+- [Documentation](/nestlet)
+- [For AI agents](/nestlet/ai-agents)
+- [Compatibility](/nestlet/compatibility)
+- [Choose an SDK and runtime](/nestlet/choose-sdk)
+- [TypeScript](/nestlet/typescript), [Python](/nestlet/python), [Go](/nestlet/go)
+- [Troubleshooting](/nestlet/troubleshooting)
+- [Changelog](/nestlet/changelog)
 - [npm](https://www.npmjs.com/package/nestlet), [PyPI](https://pypi.org/project/nestlet/), [Go module](https://pkg.go.dev/github.com/Luqueee/nestlet/sdks/go/src)
 - [Source on GitHub](https://github.com/Luqueee/nestlet) (no license file published)
 - Agent skill: `npx skills add Luqueee/nestlet --skill nestlet` (host 0.7.6 or later)

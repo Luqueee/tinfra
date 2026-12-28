@@ -5,7 +5,7 @@ group: Guides
 order: 52
 ---
 
-Discovery collects evidence about an application: the routes its source files describe, or what a browser saw while it was running. That evidence does not declare pages and does not prove that a route is reachable; you decide what goes into your web contract. To write a test, see [Test a site in a browser](/docs/tinfra/guides/browser).
+Discovery collects evidence about an application: the routes its source files describe, or what a browser saw while it was running. That evidence does not declare pages and does not prove that a route is reachable; you decide what goes into your web contract. To write a test, see [Test a site in a browser](/guides/browser).
 
 ## List routes without starting the app
 
@@ -49,7 +49,7 @@ Copy the entries you want into `routeEvidence` in your contract, and use `routeA
 
 ## Observe the running application
 
-To record what the running application shows, give the binding a driver instead of a contract path: `source: { kind: 'web', driver: 'playwright' }`, or `'puppeteer'`. The binding must be a `service` with an explicit command, `cwd`, fixed port and HTTP readiness check; [Test a site in a browser](/docs/tinfra/guides/browser) has a complete config and test. Then run:
+To record what the running application shows, give the binding a driver instead of a contract path: `source: { kind: 'web', driver: 'playwright' }`, or `'puppeteer'`. The binding must be a `service` with an explicit command, `cwd`, fixed port and HTTP readiness check; [Test a site in a browser](/guides/browser) has a complete config and test. Then run:
 
 ```sh title="Terminal"
 npx tinfra test --generate
@@ -67,7 +67,7 @@ Examples: [React Router SSR](https://github.com/Luqueee/tinfra/tree/v{{tinfraVer
 
 ## Observe an application that already runs
 
-If you start the application yourself, call `observeWebAdapter` from code with a target URL and a consent callback. It leaves the application running and does not click, fill or submit anything. With the [browser guide's server](/docs/tinfra/guides/browser#start-from-a-page) running, this script prints what it observes:
+If you start the application yourself, call `observeWebAdapter` from code with a target URL and a consent callback. It leaves the application running and does not click, fill or submit anything. With the [browser guide's server](/guides/browser#start-from-a-page) running, this script prints what it observes:
 
 ```ts title="observe.ts"
 import { observeWebAdapter, playwright, resolveWebDiscovery } from 'tinfra';

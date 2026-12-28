@@ -8,11 +8,11 @@
   "related": [
     {
       "title": "Run your first test",
-      "href": "/docs/tinfra/first-test/"
+      "href": "/first-test/"
     },
     {
       "title": "Projects and tests",
-      "href": "/docs/tinfra/guides/projects/"
+      "href": "/guides/projects/"
     }
   ],
   "files": [

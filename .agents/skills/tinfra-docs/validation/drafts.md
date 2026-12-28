@@ -8,7 +8,7 @@ Tinfra manages the services, databases and containers your integration tests dep
 
 For example, a test can send an HTTP request to a Go service and check the row it writes to PostgreSQL. The project configuration describes how to start the service and where it gets its database URL. Tinfra waits for the configured readiness check before the test makes its request.
 
-[Run a local HTTP test](/docs/tinfra/first-test/) without Docker, or [test a Go backend](/docs/tinfra/recipes/go-backend/) with its dependencies.
+[Run a local HTTP test](/first-test/) without Docker, or [test a Go backend](/recipes/go-backend/) with its dependencies.
 
 ## Getting started: Run an HTTP test
 
@@ -51,7 +51,7 @@ Two tests can use the same PostgreSQL server without reading each other's writes
 
 If the migration creates an empty `users` table, one test can insert a row with ID `1` and another can insert the same ID. Each insert satisfies the primary key constraint in its own database. A second insert of that ID in the same copy would still violate the constraint.
 
-Use `isolate: 'suite'` when tests in a file should share their changes. Separate files still get separate copies. [Run the two-file example](/docs/tinfra/recipes/parallel-postgres-vitest/) to compare isolated and shared databases.
+Use `isolate: 'suite'` when tests in a file should share their changes. Separate files still get separate copies. [Run the two-file example](/recipes/parallel-postgres-vitest/) to compare isolated and shared databases.
 
 ## Recipe: Retry checkout after a lost response
 
@@ -63,7 +63,7 @@ The test reads the invoice before retrying with the same idempotency key and amo
 
 The response includes the original invoice ID, but that alone would not reveal an extra write. The test queries both tables to confirm that the purchase produced exactly one invoice and one order.
 
-[Run the checkout example](/docs/tinfra/recipes/retry-after-lost-response/) to inspect the proxy and the database assertions.
+[Run the checkout example](/recipes/retry-after-lost-response/) to inspect the proxy and the database assertions.
 
 ## API reference: `external(outputs)`
 

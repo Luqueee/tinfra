@@ -29,6 +29,6 @@ The files, the default environment, user and working directory, and the default 
 
 ## Related
 
-- [OCI images guide](/docs/nestlet/guides/images)
-- [Storage](/docs/nestlet/concepts/storage)
-- [Architecture](/docs/nestlet/concepts/architecture)
+- [OCI images guide](/nestlet/guides/images)
+- [Storage](/nestlet/concepts/storage)
+- [Architecture](/nestlet/concepts/architecture)

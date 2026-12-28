@@ -24,11 +24,11 @@
   "related": [
     {
       "title": "Retry after a lost response",
-      "href": "/docs/tinfra/recipes/retry-after-lost-response/"
+      "href": "/recipes/retry-after-lost-response/"
     },
     {
       "title": "Example catalog",
-      "href": "/docs/tinfra/examples/catalog/"
+      "href": "/examples/catalog/"
     }
   ],
   "files": [

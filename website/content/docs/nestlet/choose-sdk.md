@@ -52,6 +52,6 @@ Use the CLI for shell scripts and one-off machines. It does not publish ports an
 
 ## Next steps
 
-- [TypeScript](/docs/nestlet/typescript), [Python](/docs/nestlet/python), [Go](/docs/nestlet/go)
-- [Compatibility](/docs/nestlet/compatibility)
-- [Who destroys a machine](/docs/nestlet/concepts/ownership)
+- [TypeScript](/nestlet/typescript), [Python](/nestlet/python), [Go](/nestlet/go)
+- [Compatibility](/nestlet/compatibility)
+- [Who destroys a machine](/nestlet/concepts/ownership)

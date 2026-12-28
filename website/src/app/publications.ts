@@ -3,7 +3,7 @@ import { articles } from '../data/articles';
 import { demoKey, demoMarkdown, demoMarker } from '../lib/demos';
 import { plainTabs } from '../lib/fences';
 import { withRelease } from '../lib/release';
-import { docsLibraries, libraryKeys, type DocsLibrary } from '../data/docs';
+import { docsLibraries, docsRoot, libraryKeys, type DocsLibrary } from '../data/docs';
 import { projects } from '../data/projects';
 import { nestletIntro } from '../data/nestlet-intro';
 import { siteName, siteUrl } from '../lib/seo';
@@ -131,14 +131,14 @@ const full = (items: Publication[]) => items.map((item) => item.markdown).join('
 const link = ({ path, title, description }: Publication) =>
   `- [${title}](${markdownUrl(path)}): ${description}`;
 
-/** `llms.txt` of a library, or of one of its languages under `docs/<library>/<language>/`. */
+/** Library-specific indexes stay separate from the combined index at the site root. */
 function libraryIndex({ library, name, items }: (typeof docs)[number], key?: string) {
   const { name: title, languages = {}, repository } = docsLibraries[library];
   const language = key && languages[key];
-  const base = `${siteUrl}/docs/${library}/${key ? `${key}/` : ''}`;
+  const base = `${siteUrl}/${library}/${key ? `${key}/` : ''}`;
   const written = preambles[`../../content/llms/${library}.md`];
   let preamble = written
-    ? absolute(withRelease(written.trim()), `/docs/${library}`)
+    ? absolute(withRelease(written.trim()), docsRoot(library))
     : `# ${title}\n\n> Documentation of ${title}. Each link is a Markdown copy of a page.`;
   if (language) preamble = preamble.replace(/^# .*/, `# ${title} for ${language}`);
   const groups = [...new Set(items.map((item) => item.group))];
@@ -148,10 +148,10 @@ function libraryIndex({ library, name, items }: (typeof docs)[number], key?: str
       .filter(([other]) => other !== key)
       .map(
         ([other, label]) =>
-          `- [${label} index](${siteUrl}/docs/${library}/${other}/llms.txt): only the pages and code for ${label}`,
+          `- [${label} index](${siteUrl}/${library}/${other}/llms.txt): only the pages and code for ${label}`,
       ),
     ...(key
-      ? [`- [All languages](${siteUrl}/docs/${library}/llms.txt): every page of the ${name}`]
+      ? [`- [All languages](${siteUrl}/${library}/llms.txt): every page of the ${name}`]
       : []),
     `- [Source repository](${repository}): code, examples and issues`,
   ];
@@ -175,8 +175,8 @@ function languageFiles(section: (typeof docs)[number]) {
     (key) => {
       const items = libraryItems(section.library, key);
       return [
-        [`docs/${section.library}/${key}/llms.txt`, libraryIndex({ ...section, items }, key)],
-        [`docs/${section.library}/${key}/llms-full.txt`, full(items)],
+        [`${section.library}/${key}/llms.txt`, libraryIndex({ ...section, items }, key)],
+        [`${section.library}/${key}/llms-full.txt`, full(items)],
       ];
     },
   );
@@ -194,8 +194,8 @@ function llmsIndex() {
         '## Optional\n',
         `- [Full text](${siteUrl}/llms-full.txt): every page above in one file`,
         ...docs.flatMap(({ library, name }) => [
-          `- [${name}, index](${siteUrl}/docs/${library}/llms.txt): introduction and page list of only the ${name}`,
-          `- [${name}, full text](${siteUrl}/docs/${library}/llms-full.txt): only the ${name}`,
+          `- [${name}, index](${siteUrl}/${library}/llms.txt): introduction and page list of only the ${name}`,
+          `- [${name}, full text](${siteUrl}/${library}/llms-full.txt): only the ${name}`,
         ]),
       ].join('\n'),
     ].join('\n\n') + '\n'
@@ -215,8 +215,8 @@ export function publicationFiles(paths: PagePath[]): Record<string, string> {
     ['llms.txt', llmsIndex()],
     ['llms-full.txt', full(sections.flatMap(({ items }) => items))],
     ...docs.flatMap<[string, string]>((section) => [
-      [`docs/${section.library}/llms.txt`, libraryIndex(section)],
-      [`docs/${section.library}/llms-full.txt`, full(section.items)],
+      [`${section.library}/llms.txt`, libraryIndex(section)],
+      [`${section.library}/llms-full.txt`, full(section.items)],
       ...languageFiles(section),
     ]),
     ...sections

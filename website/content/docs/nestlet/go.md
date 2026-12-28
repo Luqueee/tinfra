@@ -7,7 +7,7 @@ order: 50
 languages: [go]
 ---
 
-The Go module `github.com/Luqueee/nestlet/sdks/go` starts a Linux virtual machine from your program, runs commands in it and destroys it. An embedded build on Linux x86-64 links the engine into your binary; other systems connect to an [installed host](/docs/nestlet/installation).
+The Go module `github.com/Luqueee/nestlet/sdks/go` starts a Linux virtual machine from your program, runs commands in it and destroys it. An embedded build on Linux x86-64 links the engine into your binary; other systems connect to an [installed host](/nestlet/installation).
 
 ## Install
 
@@ -70,7 +70,7 @@ Call `b.Network(nestlet.NAT())` and `b.Forward(8000)`. `machine.Forward().Port` 
 
 ## Files
 
-`machine.Files()` has `Write`, `Upload` and `Read`. Guest paths are absolute and the parent directory must exist. See [copy files](/docs/nestlet/guides/files).
+`machine.Files()` has `Write`, `Upload` and `Read`. Guest paths are absolute and the parent directory must exist. See [copy files](/nestlet/guides/files).
 
 ```go title="main.go" src="nestlet/files/main.go"
 
@@ -78,7 +78,7 @@ Call `b.Network(nestlet.NAT())` and `b.Forward(8000)`. `machine.Forward().Port` 
 
 ## Snapshots and forks
 
-`machine.Fork(ctx, options)` boots a copy of the disk. `machine.Snapshot(ctx, name, nil)` saves it; `Remove` deletes it and `nestlet.StartSnapshot` starts from it. Memory snapshots need a system disk. Volumes come from a client; see [volumes](/docs/nestlet/guides/volumes).
+`machine.Fork(ctx, options)` boots a copy of the disk. `machine.Snapshot(ctx, name, nil)` saves it; `Remove` deletes it and `nestlet.StartSnapshot` starts from it. Memory snapshots need a system disk. Volumes come from a client; see [volumes](/nestlet/guides/volumes).
 
 ```go title="main.go" src="nestlet/fork-workers/main.go"
 
@@ -106,6 +106,6 @@ Go is explicit about the runtime: `Start` and `Connect` are always embedded and 
 
 ## Reference
 
-The [Go API reference](/docs/nestlet/reference/go-api) lists the full API.
+The [Go API reference](/nestlet/reference/go-api) lists the full API.
 
-Guides with this language in a tab: [run a command](/docs/nestlet/guides/run-command), [web server](/docs/nestlet/web-server), [files](/docs/nestlet/guides/files), [integration tests](/docs/nestlet/guides/integration-tests). Also see [who destroys a machine](/docs/nestlet/concepts/ownership) and [errors](/docs/nestlet/reference/errors).
+Guides with this language in a tab: [run a command](/nestlet/guides/run-command), [web server](/nestlet/web-server), [files](/nestlet/guides/files), [integration tests](/nestlet/guides/integration-tests). Also see [who destroys a machine](/nestlet/concepts/ownership) and [errors](/nestlet/reference/errors).

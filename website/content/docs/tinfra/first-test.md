@@ -124,11 +124,11 @@ npx tinfra test --runner=node:test api.test.ts
 ℹ fail 0
 ```
 
-> For Vitest, install `@tinfra/cli` and `vitest@5` as development dependencies. Import `vitest` from `tinfra/vitest`, pass it to `t.test` instead of `nodeTest` and omit `--runner`. Without a local `@tinfra/cli`, the command can fail with [`Cannot find package 'vitest'`](/docs/tinfra/guides/troubleshooting#cannot-find-package-vitest).
+> For Vitest, install `@tinfra/cli` and `vitest@5` as development dependencies. Import `vitest` from `tinfra/vitest`, pass it to `t.test` instead of `nodeTest` and omit `--runner`. Without a local `@tinfra/cli`, the command can fail with [`Cannot find package 'vitest'`](/guides/troubleshooting#cannot-find-package-vitest).
 
 ## Optional: run the repository examples
 
-The [example projects](/docs/tinfra/examples/catalog) use the code in the repository. You'll need Git and Bun 1.5.0 in addition to Node.js. A fresh clone follows `main`, which may differ from the release installed from npm.
+The [example projects](/examples/catalog) use the code in the repository. You'll need Git and Bun 1.5.0 in addition to Node.js. A fresh clone follows `main`, which may differ from the release installed from npm.
 
 ```sh title="Terminal"
 git clone https://github.com/Luqueee/tinfra.git
@@ -147,4 +147,4 @@ The last command builds the checkout, then runs two tests against a users servic
       Tests  2 passed (2)
 ```
 
-To check more than the status code, [validate responses against a contract](/docs/tinfra/guides/http-contracts#declare-a-contract). For services that depend on a database, see [how Tinfra manages resources](/docs/tinfra/concepts) and [how to isolate PostgreSQL tests](/docs/tinfra/recipes/parallel-postgres-vitest).
+To check more than the status code, [validate responses against a contract](/guides/http-contracts#declare-a-contract). For services that depend on a database, see [how Tinfra manages resources](/concepts) and [how to isolate PostgreSQL tests](/recipes/parallel-postgres-vitest).

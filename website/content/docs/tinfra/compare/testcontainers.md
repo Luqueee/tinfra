@@ -55,7 +55,7 @@ npx vitest run testcontainers.test.ts
 
 Here the container belongs to one test. The client closes in `finally`, and `await using` disposes of the container when the test finishes.
 
-The [Tinfra PostgreSQL recipe](/docs/tinfra/recipes/parallel-postgres-vitest) uses a different boundary. It takes more configuration up front, but tests share one server and receive separate copies of the migrated database without writing setup code in each test.
+The [Tinfra PostgreSQL recipe](/recipes/parallel-postgres-vitest) uses a different boundary. It takes more configuration up front, but tests share one server and receive separate copies of the migrated database without writing setup code in each test.
 
 ## When to choose Testcontainers
 

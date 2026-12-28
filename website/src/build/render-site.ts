@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { StaticRouter } from 'react-router';
 import { publicationFiles } from '../app/publications';
 import { pageRoutes } from '../app/routes';
-import { canonicalPath, getMetadataMarkup, notFoundMarkup, pageUrl } from '../app/seo';
+import { canonicalPath, getMetadataMarkup, notFoundMarkup } from '../app/seo';
 import { SiteLayout } from '../app/site-layout';
 import { NotFound } from '../pages/not-found';
 
@@ -21,9 +21,6 @@ function renderPage(template: string, { location, head, element }: Page) {
   return html;
 }
 
-// For static hosts; Vercel answers `/` with the redirect in vercel.json.
-const rootRedirect = `<!doctype html><title>Tinfra docs</title><link rel="canonical" href="${pageUrl('/docs/tinfra')}"><meta http-equiv="refresh" content="0; url=/docs/tinfra/"><a href="/docs/tinfra/">Tinfra docs</a>`;
-
 /** Every generated file of the site, keyed by its path under `dist/`. */
 export function renderSite(template: string): [string, string][] {
   const pages: Page[] = pageRoutes.map(({ path, element }) => ({
@@ -40,7 +37,6 @@ export function renderSite(template: string): [string, string][] {
     element: createElement(NotFound),
   });
   return [
-    ['index.html', rootRedirect],
     ...pages.map((page): [string, string] => [page.file, renderPage(template, page)]),
     ...Object.entries(publicationFiles(pageRoutes.map(({ path }) => path))),
   ];

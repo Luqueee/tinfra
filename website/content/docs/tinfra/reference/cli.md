@@ -70,7 +70,7 @@ For a supported service, `add` creates or extends `tinfra.config.ts` with one bi
 
 For required environment variables it cannot supply, `add` can write the names to `.env.example`. Tinfra doesn't load that file, so you still need to provide the values at runtime.
 
-Without a terminal and without `--yes`, it fails with `tinfra add has a question to ask: run it in a terminal or pass --yes`. See [the walkthrough](/docs/tinfra/first-test#test-a-service-of-your-own).
+Without a terminal and without `--yes`, it fails with `tinfra add has a question to ask: run it in a terminal or pass --yes`. See [the walkthrough](/first-test#test-a-service-of-your-own).
 
 ## test
 
@@ -85,7 +85,7 @@ tinfra test [--runner=vitest|node:test|bun:test] [--only=<binding>,...] [--gener
 | `--runner=…`       | `vitest`           | The runner. The test file must import the matching adapter. Only the `=` form is accepted                        |
 | `--only=a,b`       | all                | Starts only these bindings and what they depend on                                                               |
 | `--generate`       | off                | Generates before running                                                                                         |
-| `--type web`       |                    | Selects web generation; see [browser testing](/docs/tinfra/guides/browser)                                       |
+| `--type web`       |                    | Selects web generation; see [browser testing](/guides/browser)                                                   |
 | `--output <path>`  | project setting    | Output root for generated files                                                                                  |
 | `--logs <dir>`     | off                | Copies each service log to `<dir>/<run id>/<service>.log` and the runner's output, without colors, to `test.log` |
 | `--keep-logs <n>`  | 10                 | Runs to keep in `<dir>`                                                                                          |
@@ -133,7 +133,7 @@ tinfra generate [name] [--type web] [--output <path>] [--check]
 [success] Up to date: api
 ```
 
-With no sources it prints `Nothing to generate: this config has no sources`. An unknown name fails with `Unknown source binding or generator: <name>`. See [Generate a contract](/docs/tinfra/guides/generation).
+With no sources it prints `Nothing to generate: this config has no sources`. An unknown name fails with `Unknown source binding or generator: <name>`. See [Generate a contract](/guides/generation).
 
 ## introspect
 
@@ -175,7 +175,7 @@ npx tinfra compose stack compose.yaml --check
 tinfra discover-web
 ```
 
-The command prints static route evidence for the current directory as JSON and accepts no options. Review `diagnostics` and `conflicts` before choosing routes for [browser tests](/docs/tinfra/guides/browser). Source files alone cannot confirm which pages a running application serves.
+The command prints static route evidence for the current directory as JSON and accepts no options. Review `diagnostics` and `conflicts` before choosing routes for [browser tests](/guides/browser). Source files alone cannot confirm which pages a running application serves.
 
 ```json title="Output"
 {
