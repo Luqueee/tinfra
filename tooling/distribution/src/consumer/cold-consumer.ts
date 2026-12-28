@@ -185,14 +185,15 @@ function verifyCompanions(
   );
 }
 
-/** A third party's component service, used with public exports only. */
+/** A third party's component service, released, upgraded and rolled back with public exports only. */
 async function verifyComponentService(root: string, isolated: string): Promise<void> {
   const service = 'consumer-service.mjs';
   await Bun.write(
     join(isolated, service),
     Bun.file(resolve(root, 'tests/distribution/components', service)),
   );
-  exec('node', [service], { cwd: isolated, stdio: 'inherit' });
+  for (const runtime of ['node', 'bun'])
+    exec(runtime, [service], { cwd: isolated, stdio: 'inherit' });
 }
 
 export async function verifyColdConsumers(

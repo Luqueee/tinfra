@@ -72,8 +72,8 @@ Stop for review after each phase. Include user documentation, examples, compatib
 
 **Tests:** Rebuild a representative source artifact with pinned tools, compare bytes, verify notices and simulate interrupted uploads, duplicate tags, changed payloads and an SDK referencing an unpublished artifact.
 
-- [ ] 5.1 Register the approved build boundary, let a recipe run a compiler inside it, and integrate component selection and verification with `tooling/distribution`. Keep privileged publication separate from untrusted builds. Exercise a local release fixture without publishing.
-- [ ] 5.2 Gate SDK packaging on verified immutable references, test rollback and offline reuse, and check the four installed packages for payload growth, import side effects and bundled Go compatibility. Apply the phase verification rule.
+- [x] 5.1 Register the approved build boundary, let a recipe run a compiler inside it, and integrate component selection and verification with `tooling/distribution`. Keep privileged publication separate from untrusted builds. Exercise a local release fixture without publishing.
+- [x] 5.2 Gate SDK packaging on verified immutable references, test rollback and offline reuse, and check the four installed packages for payload growth, import side effects and bundled Go compatibility. Apply the phase verification rule.
 
 ## Phase 6: Qualify Valkey as an opt-in store
 

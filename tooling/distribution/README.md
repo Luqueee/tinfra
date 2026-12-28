@@ -33,3 +33,26 @@ The `distribution` CI job also lints every packed archive with [publint](https:/
 **Preview packages** publishes the packages of every pull request from this repository, and of every commit on `main` that touches them, to [pkg.pr.new](https://github.com/stackblitz-labs/pkg.pr.new); nothing goes to npm. Install a preview by URL, for example `npm install -D https://pkg.pr.new/Luqueee/tinfra/tinfra@<sha> https://pkg.pr.new/@tinfra/cli@<sha>`: use that long form for `tinfra`, which is the one the `@tinfra/cli` preview depends on, or the project gets two copies. pnpm refuses a dependency's own URL dependencies by default (`ERR_PNPM_EXOTIC_SUBDEP`, the `blockExoticSubdeps` setting), so install a preview with `pnpm install --config.block-exotic-subdeps=false` instead of turning the protection off in the project. It needs the pkg.pr.new GitHub App installed on the repository, and skips pull requests from forks.
 
 For local verifier checks, run `bash tooling/distribution/test/consumer/verify-release.sh`. To verify retained archives directly, run `bash tooling/distribution/src/consumer/verify-release.sh <artifact-directory> <version> <source-sha> <dist-tag> <order-output-file>`. Neither command publishes.
+
+## Component releases
+
+First-party components are released on their own, outside npm ([ADR 0028](../../docs/decisions/0028-component-releases.md)). Each lives in `components/<id>/` with a `components.ts` (or `components.mjs`) that declares exactly that component, its `components.lock` and, when something must be compiled, a `recipe.json`:
+
+```json
+{
+  "toolchain": [{ "run": ["go", "version"], "prints": "go1.27.4" }],
+  "env": { "GOOS": "js", "GOARCH": "wasm", "CGO_ENABLED": "0" },
+  "steps": [["go", "build", "-trimpath", "-o", "build/engine.wasm", "."]],
+  "output": "build"
+}
+```
+
+Every `toolchain` command must print `prints` as a whole word. The steps run without a shell, with only `PATH`, `HOME`, `TMPDIR` and `env`, twice, in two copies of the component without `output`; both runs must produce the same files. No dependency lifecycle script runs. Without a `recipe.json` the files are used as they are.
+
+`bun tooling/distribution/src/components/cli.ts build components/<id> <empty-directory>` (after `bun run build`) compiles, builds, verifies, packs and runs the component conformance checks, and writes `<id>-<version>.tgz` and `<id>-<version>.json`. For a new or changed component, run it once, then `tinfra component lock components.ts` in the component's directory, and commit the lock: a build fails while the output differs from it.
+
+The **Component release** workflow builds the changed components of a pull request and never publishes them. To release one, run it by hand from `main` with the component's id. Its `publish` job waits for a reviewer of the `component-release` environment and creates the release `components-<id>-v<version>` without making it "latest". Before the first release, a maintainer must create that environment with a required reviewer and enable immutable releases in the repository. Running it again for the same bytes does nothing, an interrupted upload is started again, and a published version is never replaced: release a new version.
+
+To have the SDK reference a release, commit its `<id>-<version>.json` to `packages/tinfra/components/`. Packing the SDK for release then downloads and verifies every referenced component, and fails for one that is not published or does not match.
+
+`bun run test:distribution:components` rehearses a release with the Go analyzer as the component, against a host in the same process; it publishes nothing. It needs Go 1.27.4 and a finished `bun run build`.

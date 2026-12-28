@@ -102,6 +102,31 @@ it('allows a native Go analyzer only when registered with a module manifest', as
   expect(await profileDiagnostics(root, policy, registry)).toEqual([]);
 });
 
+it('allows only component descriptors beside a native analyzer', async () => {
+  const { root, registry } = await fixture();
+  const owner = registry.packages[0];
+  if (!owner) throw new Error('missing fixture');
+  const components = join(root, owner.path, 'components');
+  await makeDirectory(components);
+  await Bun.write(join(components, 'engine-wasm-1.2.0-rc.1.json'), '{}');
+  expect((await profileDiagnostics(root, policy, registry)).map(({ path }) => path)).toEqual([
+    'packages/example/components',
+  ]);
+  owner.nativeGoAnalyzer = true;
+  await makeDirectory(join(root, owner.path, 'analyzer'));
+  await Bun.write(join(root, owner.path, 'analyzer/go.mod'), 'module example.test/analyzer\n');
+  expect(await profileDiagnostics(root, policy, registry)).toEqual([]);
+  await Bun.write(join(components, 'engine.json'), '{}');
+  await Bun.write(join(components, 'engine-1.0.0.tgz'), '');
+  await makeDirectory(join(components, 'nested-1.0.0.json'));
+  const paths = (await profileDiagnostics(root, policy, registry)).map(({ path }) => path);
+  expect(paths.toSorted()).toEqual([
+    'packages/example/components/engine-1.0.0.tgz',
+    'packages/example/components/engine.json',
+    'packages/example/components/nested-1.0.0.json',
+  ]);
+});
+
 it('rejects flat source files and unregistered modules', async () => {
   const { root, registry } = await fixture();
   await Bun.write(join(root, 'packages/example/src/flat.ts'), 'export {};');
