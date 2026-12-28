@@ -9,14 +9,14 @@ export const tinfraSoftware = {
   description:
     'Open-source TypeScript toolkit for integration tests against real services, isolated databases and containers.',
   url: 'https://tinfra.dev/',
-  codeRepository: 'https://github.com/Luqueee/tinfra',
+  codeRepository: 'https://github.com/tinfra-dev/tinfra',
   subjectOf: { '@id': 'https://tinfra.dev/#article' },
   keywords: ['Integration testing', 'Database isolation', 'HTTP fault injection'],
   programmingLanguage: 'TypeScript',
   runtimePlatform: `Node.js ${release.node}`,
   version: release.version,
   license: `https://spdx.org/licenses/${release.license}.html`,
-  sameAs: ['https://www.npmjs.com/package/tinfra', 'https://github.com/Luqueee/tinfra'],
+  sameAs: ['https://www.npmjs.com/package/tinfra', 'https://github.com/tinfra-dev/tinfra'],
 };
 
 /** The same for Nestlet. No license field: the repository has not published one. */
@@ -59,7 +59,7 @@ export const docsLibraries: Record<
 > = {
   tinfra: {
     name: 'Tinfra',
-    repository: 'https://github.com/Luqueee/tinfra',
+    repository: 'https://github.com/tinfra-dev/tinfra',
     software: tinfraSoftware,
   },
   nestlet: {

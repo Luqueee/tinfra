@@ -15,7 +15,7 @@ Use Node.js 24 or Node.js 26 and later, Bun 1.5.0 and a running Docker daemon. T
 Use a disposable clone because the script deletes the example's `.tinfra` directory when it finishes. The clone follows `main`, which can differ from the release on npm:
 
 ```sh title="Terminal"
-git clone https://github.com/Luqueee/tinfra
+git clone https://github.com/tinfra-dev/tinfra
 cd tinfra
 bun install --frozen-lockfile
 ```

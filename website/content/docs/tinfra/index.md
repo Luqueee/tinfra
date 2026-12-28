@@ -114,7 +114,7 @@ A request can succeed on the server even when the caller receives an error. In t
 
 The test retries the purchase with the same idempotency key and checks that Billing returns the original invoice. It also queries PostgreSQL to confirm that the retry left exactly one invoice and one order.
 
-Check [requirements and compatibility](/requirements) before adding Tinfra to a project, or browse [more runnable examples](/examples/catalog). Source and releases are on [GitHub](https://github.com/Luqueee/tinfra) and [npm](https://www.npmjs.com/package/tinfra). Coding agents can start at [Use Tinfra from a coding agent](/ai-agents) or the [Markdown index](/llms.txt).
+Check [requirements and compatibility](/requirements) before adding Tinfra to a project, or browse [more runnable examples](/examples/catalog). Source and releases are on [GitHub](https://github.com/tinfra-dev/tinfra) and [npm](https://www.npmjs.com/package/tinfra). Coding agents can start at [Use Tinfra from a coding agent](/ai-agents) or the [Markdown index](/llms.txt).
 
 ## Find your guide
 

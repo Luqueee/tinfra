@@ -20,11 +20,11 @@ npm install -D tinfra @tinfra/cli @tinfra/workspaces vitest@5
 
 Loading the project starts nothing. A session opens one runtime connection, shares it between its workspaces and closes it at the end. Tinfra publishes a workspace's `url` only after it receives an HTTP 2xx response.
 
-The examples below use placeholder images, hosts and paths, not public ones. Replace them with your own. The test expects the [example workload](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/oci-workspace-http), which returns the JSON string `"hello from Tinfra"` at `/health`.
+The examples below use placeholder images, hosts and paths, not public ones. Replace them with your own. The test expects the [example workload](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/oci-workspace-http), which returns the JSON string `"hello from Tinfra"` at `/health`.
 
 ## Nestlet
 
-Install the optional peer `nestlet@0.3.0`. Each workspace runs as a Nestlet machine with NAT and a forwarded guest TCP port, so the host must serve machines (`system` configuration with `nat` enabled) and offer the `tcp_forward` capability; otherwise starting a workspace fails with `NestletCapabilityError`. The host file or options take `executable`, `assets`, `backend`, `images` and `system`. Preparing these is your job: a compatible Nestlet host, kernel, initramfs, boot image, blank disk, writable cache directory and OCI image layout. The [complete Nestlet example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/oci-workspace-http) describes the matching fixture build and KVM prerequisites. KVM mode requires Linux x86-64, usable `/dev/kvm`, QEMU, `qemu-img` and `mkfs.ext4`.
+Install the optional peer `nestlet@0.3.0`. Each workspace runs as a Nestlet machine with NAT and a forwarded guest TCP port, so the host must serve machines (`system` configuration with `nat` enabled) and offer the `tcp_forward` capability; otherwise starting a workspace fails with `NestletCapabilityError`. The host file or options take `executable`, `assets`, `backend`, `images` and `system`. Preparing these is your job: a compatible Nestlet host, kernel, initramfs, boot image, blank disk, writable cache directory and OCI image layout. The [complete Nestlet example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/oci-workspace-http) describes the matching fixture build and KVM prerequisites. KVM mode requires Linux x86-64, usable `/dev/kvm`, QEMU, `qemu-img` and `mkfs.ext4`.
 
 Create a trusted JSON input with absolute paths:
 

@@ -190,4 +190,4 @@ If introspection fails, check that Docker is reachable and that the database dri
 
 For parallel files, follow [Isolate PostgreSQL databases in Vitest](/recipes/parallel-postgres-vitest); options are listed in the [public API](/reference/api) and Docker needs in [requirements](/requirements).
 
-Complete projects: [PostgreSQL](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/database) and [MySQL](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/mysql). To run one, follow [A PostgreSQL database per test](/examples/isolated-postgres).
+Complete projects: [PostgreSQL](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/database) and [MySQL](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/mysql). To run one, follow [A PostgreSQL database per test](/examples/isolated-postgres).

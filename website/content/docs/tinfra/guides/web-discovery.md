@@ -15,7 +15,7 @@ In the project directory, run:
 npx tinfra discover-web
 ```
 
-For the [Next.js example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/next-ssr) it prints:
+For the [Next.js example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/next-ssr) it prints:
 
 ```json title="Output"
 {
@@ -63,7 +63,7 @@ Observation does not see requests that the server makes while rendering, and wha
 
 `tinfra test` reuses a saved observation only with complete static route coverage and matching files, hashes and manifest. Even then, it warns that it did not verify the live application. `tinfra generate --check` stays offline and cannot certify live evidence. The plain Node server in the browser guide has no supported static route tree, so both commands report stale files for it. Run `tinfra test --generate` each time, or declare a contract for CI.
 
-Examples: [React Router SSR](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/react-router-ssr) and [observed SSR](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/observed-ssr).
+Examples: [React Router SSR](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/react-router-ssr) and [observed SSR](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/observed-ssr).
 
 ## Observe an application that already runs
 

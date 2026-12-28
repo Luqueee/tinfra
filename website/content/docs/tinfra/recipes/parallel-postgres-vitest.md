@@ -126,4 +126,4 @@ Creating a database copy costs more than rolling back a transaction. If the test
 
 Use `isolate: 'suite'` to share a copy within a test file. Tests in that file can see each other's changes. Neither setting isolates a shared cache, bucket or external API.
 
-Compare [isolation strategies](/concepts#database-isolation-strategies) and see the [PostgreSQL and MySQL reference](/guides/storage) for configuration details. The [database example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/database) contains the complete project. For isolation errors, see [Diagnose a failed run](/guides/troubleshooting).
+Compare [isolation strategies](/concepts#database-isolation-strategies) and see the [PostgreSQL and MySQL reference](/guides/storage) for configuration details. The [database example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/database) contains the complete project. For isolation errors, see [Diagnose a failed run](/guides/troubleshooting).

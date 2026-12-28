@@ -28,13 +28,13 @@ The first `502` tells the caller that Checkout could not complete the order. The
 Use Bun 1.5.0, Node.js 24, Go 1.25 or newer and a running Docker daemon. The clone follows `main`, which may differ from the release on npm:
 
 ```sh title="Terminal"
-git clone https://github.com/Luqueee/tinfra.git
+git clone https://github.com/tinfra-dev/tinfra.git
 cd tinfra
 bun install --frozen-lockfile
 bun run example:go-checkout
 ```
 
-The script runs the normal checkout, typed fixtures, the lost-response scenario in [`retry.test.ts`](https://github.com/Luqueee/tinfra/blob/v{{tinfraVersion}}/examples/go-checkout/retry.test.ts) and a Go test. In the lost-response scenario, Tinfra starts the example's Go proxy and configures Checkout to call Billing through it.
+The script runs the normal checkout, typed fixtures, the lost-response scenario in [`retry.test.ts`](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/examples/go-checkout/retry.test.ts) and a Go test. In the lost-response scenario, Tinfra starts the example's Go proxy and configures Checkout to call Billing through it.
 
 [tinfra-demo:lost-retry]
 

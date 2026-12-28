@@ -30,7 +30,7 @@ export function PageActions({ page }: { page: DocsPage }) {
       </button>
       {!page.content.includes('This page is generated from') && (
         <ExternalLink
-          href={`https://github.com/Luqueee/tinfra/edit/main/website/content/docs/${page.library}/${slug}.md`}
+          href={`https://github.com/tinfra-dev/tinfra/edit/main/website/content/docs/${page.library}/${slug}.md`}
         >
           Edit this page
         </ExternalLink>

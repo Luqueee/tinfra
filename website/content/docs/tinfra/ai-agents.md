@@ -94,14 +94,14 @@ See [Diagnose a failed run](/guides/troubleshooting) to narrow down the cause. W
 
 ## Common mistakes
 
-| Mistake                                                     | Correct                                                                                                             |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Importing `vitest` from `tinfra`                            | Import from `tinfra/vitest`                                                                                         |
-| Running `vitest` directly for a test that receives bindings | `npx tinfra test`                                                                                                   |
-| Options that do not exist                                   | Check the [API reports](https://github.com/Luqueee/tinfra/blob/v{{tinfraVersion}}/packages/tinfra/etc/index.api.md) |
-| Assuming no Docker is needed                                | Container, database, cache and Compose resources need it                                                            |
-| Different `tinfra` and `@tinfra/cli` versions               | Install the same version                                                                                            |
-| Treating `network()` as stable                              | It is a preview whose API can change in a minor version                                                             |
+| Mistake                                                     | Correct                                                                                                                |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Importing `vitest` from `tinfra`                            | Import from `tinfra/vitest`                                                                                            |
+| Running `vitest` directly for a test that receives bindings | `npx tinfra test`                                                                                                      |
+| Options that do not exist                                   | Check the [API reports](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/packages/tinfra/etc/index.api.md) |
+| Assuming no Docker is needed                                | Container, database, cache and Compose resources need it                                                               |
+| Different `tinfra` and `@tinfra/cli` versions               | Install the same version                                                                                               |
+| Treating `network()` as stable                              | It is a preview whose API can change in a minor version                                                                |
 
 ## Limits
 
@@ -109,4 +109,4 @@ Source-based contract generation covers only supported frameworks and patterns. 
 
 ## Runnable examples
 
-[HTTP](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/http), [PostgreSQL isolation](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/database), [containers](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/containers), [Compose](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/compose), [Go checkout](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) and [Kit](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/kit). See [Example projects](/examples/catalog) for requirements.
+[HTTP](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/http), [PostgreSQL isolation](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/database), [containers](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/containers), [Compose](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/compose), [Go checkout](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) and [Kit](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/kit). See [Example projects](/examples/catalog) for requirements.
