@@ -4,37 +4,36 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { run } from '../../../src/runtime/simulation';
-import {
-  bothReadFirst,
-  jittered,
-  limits,
-  racingOrder,
-  replay,
-  show,
-  subscription,
-  withdrawals,
-} from './fixtures/scenarios';
+import { explore, run } from '../../../src/runtime/simulation';
+import type { Scenario } from '../../../src/runtime/simulation';
+import { jittered, limits, replay, show, subscription, withdrawals } from './fixtures/scenarios';
 
 const execute = promisify(execFile);
+const bounded = { ...limits, maxRuns: 100 };
+
+async function failureOf<State>(scenario: Scenario<State>) {
+  const exploration = await explore(scenario, bounded);
+  if (exploration.status !== 'failed') throw new Error(`explored to ${exploration.status}`);
+  return exploration;
+}
 
 describe('known concurrency bugs', () => {
-  it('expires a subscription renewed after it was read', async () => {
-    const result = await run(subscription(false), racingOrder, limits);
-    expect(result.status).toBe('check_failed');
-    expect(show(result.journal)).toEqual(['expiry.read:1', 'renewal.write:1', 'expiry.write:1']);
+  it('finds the subscription expired after it was renewed', async () => {
+    const { runs, failure } = await failureOf(subscription(false));
+    expect(runs).toBe(2);
+    expect(failure.status).toBe('check_failed');
+    expect(show(failure.journal)).toEqual(['expiry.read:1', 'renewal.write:1', 'expiry.write:1']);
   });
 
-  it('keeps the renewal when the write checks the version, in the same order', async () => {
-    const result = await run(subscription(true), racingOrder, limits);
-    expect(result.status).toBe('completed');
-    expect(show(result.journal)).toEqual(['expiry.read:1', 'renewal.write:1', 'expiry.write:1']);
+  it('exhausts the orders when the write checks the version', async () => {
+    const exploration = await explore(subscription(true), bounded);
+    expect(exploration).toEqual({ status: 'exhausted', runs: 3 });
   });
 
-  it('withdraws twice when both read first', async () => {
-    const result = await run(withdrawals(), bothReadFirst, limits);
-    expect(result.status).toBe('check_failed');
-    expect(show(result.journal)).toEqual([
+  it('finds two withdrawals that both read first', async () => {
+    const { failure } = await failureOf(withdrawals());
+    expect(failure.status).toBe('check_failed');
+    expect(show(failure.journal)).toEqual([
       'alice.read:1',
       'bob.read:1',
       'alice.withdraw:1',
@@ -42,8 +41,8 @@ describe('known concurrency bugs', () => {
     ]);
   });
 
-  it('repeats a failure from its journal however the actors arrive', async () => {
-    const failure = await run(withdrawals(), bothReadFirst, limits);
+  it('repeats a found failure from its journal however the actors arrive', async () => {
+    const { failure } = await failureOf(withdrawals());
     const expected = replay(failure.journal);
     const runs = await Promise.all(
       Array.from({ length: 1000 }, () => run(jittered(withdrawals()), expected, limits)),
@@ -62,12 +61,16 @@ const entry = (journal: readonly string[], rest: object) => ({
   ...rest,
 });
 const race = ['expiry.read:1', 'renewal.write:1', 'expiry.write:1'];
+const bothRead = ['alice.read:1', 'bob.read:1', 'alice.withdraw:1', 'bob.withdraw:1'];
+const secondRun = { status: 'failed', runs: 2 };
 const expected = {
   buggy: entry(race, { status: 'check_failed' }),
   fixed: entry(race, { status: 'completed' }),
-  withdrawals: entry(['alice.read:1', 'bob.read:1', 'alice.withdraw:1', 'bob.withdraw:1'], {
-    status: 'check_failed',
-  }),
+  withdrawals: entry(bothRead, { status: 'check_failed' }),
+  exploredBuggy: { ...secondRun, failure: entry(race, { status: 'check_failed' }) },
+  exploredFixed: { status: 'exhausted', runs: 3 },
+  exploredWithdrawals: { ...secondRun, failure: entry(bothRead, { status: 'check_failed' }) },
+  limited: { status: 'run_limit', runs: 2 },
   names: entry(
     ['B', '__x', 'a', 'a:b', 'b', 'ä'].map((actor) => `${actor}.x:1`),
     { status: 'completed' },
@@ -84,7 +87,7 @@ const expected = {
 };
 
 describe('Node.js and Bun', () => {
-  it('give the same statuses and journals', async () => {
+  it('give the same statuses, run counts and journals', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'simulation-parity-'));
     try {
       const bundle = join(directory, 'entry.mjs');
