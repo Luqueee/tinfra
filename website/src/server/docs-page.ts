@@ -1,11 +1,13 @@
 import matter from 'gray-matter';
-import { libraryKeys } from '../data/docs';
+import { docsRoot, libraryKeys } from '../data/docs';
 import { tabKinds } from '../lib/fences';
 import type { DocsPage } from '../types/docs-page';
 
 const allowedFields = new Set(['title', 'seoTitle', 'description', 'group', 'order', 'languages']);
 const languageNames = tabKinds.language.map((name) => name.toLowerCase());
 const validSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Tinfra pages live at the site root, next to these other routes and redirects.
+const reservedRootSlugs = ['docs', 'nestlet', 'projects', 'tinfra'];
 
 type Frontmatter = Record<string, unknown>;
 
@@ -20,8 +22,12 @@ function parsePath(file: string) {
   if (segments.some((segment) => !validSlug.test(segment))) {
     fail(file, 'path must use lowercase slugs with numbers and single hyphens only');
   }
+  if (library === 'tinfra' && reservedRootSlugs.includes(segments[0])) {
+    fail(file, `"${segments[0]}" is reserved at the site root`);
+  }
   const slug = segments.join('/');
-  const path: DocsPage['path'] = slug === 'index' ? `/docs/${library}` : `/docs/${library}/${slug}`;
+  const root = docsRoot(library);
+  const path: DocsPage['path'] = slug === 'index' ? root : `${root === '/' ? '' : root}/${slug}`;
   return { library, path };
 }
 

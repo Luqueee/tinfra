@@ -5,7 +5,7 @@ group: Guides
 order: 110
 ---
 
-Use `@tinfra/kit` when a script or a coding assistant has to set up a project and check the result. Kit reads the project, writes the configuration you describe and probes it; choosing how the application starts remains your job. If you are working in a terminal, [`tinfra add`](/docs/tinfra/reference/cli#add) does the inspect and write steps for you.
+Use `@tinfra/kit` when a script or a coding assistant has to set up a project and check the result. Kit reads the project, writes the configuration you describe and probes it; choosing how the application starts remains your job. If you are working in a terminal, [`tinfra add`](/reference/cli#add) does the inspect and write steps for you.
 
 ## Before you start
 
@@ -96,4 +96,4 @@ A successful probe shows that the planned services became ready once with these 
 
 For a supported fixed-port plan, `serviceFromStartPlan(start, projectRoot)` builds the service spec, and `compareStartPlan(start, spec, projectRoot)` lists differences and the fields it cannot verify. The comparison does not evaluate existing configuration or prove that the service starts. Before you probe, resolve any package manager conflict, ambiguous port or working directory outside the project yourself.
 
-For signatures, see the [Kit API report](https://github.com/Luqueee/tinfra/blob/v{{tinfraVersion}}/packages/kit/etc/index.api.md). For pages in a web application, see [web discovery](/docs/tinfra/guides/browser#static-routes-and-observed-pages).
+For signatures, see the [Kit API report](https://github.com/Luqueee/tinfra/blob/v{{tinfraVersion}}/packages/kit/etc/index.api.md). For pages in a web application, see [web discovery](/guides/browser#static-routes-and-observed-pages).

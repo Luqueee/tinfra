@@ -51,4 +51,4 @@ Even without these steps, `tinfra test` stops before it starts resources when lo
 
 The workflow above deliberately uploads no service logs, because they can contain application data. To diagnose a failure, use disposable credentials and run `npx tinfra test --logs test-logs --redact DATABASE_URL`. Redaction replaces only literal values of at least 8 characters in the files; it does not catch encoded values or cover console output. Review the files before sharing them, and if you upload them, restrict who can access them and how long they are kept.
 
-A run without a terminal does not wait when a test fails with `keep: 'on-failure'`. See [reproduce a CI failure](/docs/tinfra/guides/troubleshooting#reproduce-a-ci-failure).
+A run without a terminal does not wait when a test fails with `keep: 'on-failure'`. See [reproduce a CI failure](/guides/troubleshooting#reproduce-a-ci-failure).

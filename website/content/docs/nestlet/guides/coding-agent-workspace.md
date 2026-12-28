@@ -12,8 +12,8 @@ Give an agent its own machine for a task: start it from an image with the projec
 
 ## Requirements
 
-- Linux x86-64 with `/dev/kvm`, or an [installed host](/docs/nestlet/installation)
-- NAT, so that `npm` can download packages. See [network reach](/docs/nestlet/guides/networking#what-a-machine-can-reach)
+- Linux x86-64 with `/dev/kvm`, or an [installed host](/nestlet/installation)
+- NAT, so that `npm` can download packages. See [network reach](/nestlet/guides/networking#what-a-machine-can-reach)
 - An SDK, or the CLI with host 0.7.6 or later for `nestlet cp`
 
 ## The sample project
@@ -84,9 +84,9 @@ Each step runs with a 300 second timeout and 256 KiB of output per stream, and a
 
 ## Before you give an agent access
 
-A separate kernel limits what code in the guest can do to your computer, but a machine is not a secure sandbox for untrusted code. NAT lets the guest reach your local network. Do not put credentials in the machine unless the task needs them, and remember that a disk snapshot keeps whatever was on the disk. See [security](/docs/nestlet/security).
+A separate kernel limits what code in the guest can do to your computer, but a machine is not a secure sandbox for untrusted code. NAT lets the guest reach your local network. Do not put credentials in the machine unless the task needs them, and remember that a disk snapshot keeps whatever was on the disk. See [security](/nestlet/security).
 
-To skip `npm install` on every task, install once, take a disk snapshot and start later machines from it. [Storage](/docs/nestlet/concepts/storage) shows the difference between snapshots and forks.
+To skip `npm install` on every task, install once, take a disk snapshot and start later machines from it. [Storage](/nestlet/concepts/storage) shows the difference between snapshots and forks.
 
 ## Agent skill
 
@@ -100,6 +100,6 @@ Its source is [skills/nestlet/SKILL.md](https://github.com/Luqueee/nestlet/blob/
 
 ## Related
 
-- [AI agents](/docs/nestlet/ai-agents)
-- [Copy files](/docs/nestlet/guides/files)
-- [Security](/docs/nestlet/security)
+- [AI agents](/nestlet/ai-agents)
+- [Copy files](/nestlet/guides/files)
+- [Security](/nestlet/security)

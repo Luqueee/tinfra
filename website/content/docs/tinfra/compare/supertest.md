@@ -45,4 +45,4 @@ npx vitest run supertest.test.ts
 
 When an imported application needs a database, Tinfra can start it and provide a client to prepare the data. Supertest can still make the HTTP assertions against the application in the test process.
 
-Use Tinfra's [`service`](/docs/tinfra/recipes/existing-rest-api) when the test needs to exercise the application's production start command or when the application runs in a language other than JavaScript.
+Use Tinfra's [`service`](/recipes/existing-rest-api) when the test needs to exercise the application's production start command or when the application runs in a language other than JavaScript.

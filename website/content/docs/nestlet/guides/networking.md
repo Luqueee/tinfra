@@ -63,18 +63,18 @@ Inside the guest, DNS comes from `10.0.2.3`. Without NAT, a name lookup fails.
 
 ## Forward a port
 
-`forward` publishes one guest port on a free port of `127.0.0.1`. It needs NAT, and it tells you nothing about whether your server is ready. [Run a web server](/docs/nestlet/web-server) shows the readiness loop. The CLI has no port option.
+`forward` publishes one guest port on a free port of `127.0.0.1`. It needs NAT, and it tells you nothing about whether your server is ready. [Run a web server](/nestlet/web-server) shows the readiness loop. The CLI has no port option.
 
 ## What a machine can reach
 
 With NAT, the guest reaches the internet and your local network, including your computer's own address on that network. It cannot reach services that listen only on your computer's `127.0.0.1`. Give a network only to code that may reach that far.
 
-To forbid NAT on an installed host, set `"nat": false` in [host.json](/docs/nestlet/reference/configuration). Host bridges, which put a machine on your LAN, need a Linux host with `bridges` configured.
+To forbid NAT on an installed host, set `"nat": false` in [host.json](/nestlet/reference/configuration). Host bridges, which put a machine on your LAN, need a Linux host with `bridges` configured.
 
 A machine with NAT or a bridge cannot take a memory snapshot, and a fork gets no network unless you ask for one.
 
 ## Related
 
-- [Run a web server](/docs/nestlet/web-server)
-- [Fork a machine](/docs/nestlet/guides/fork)
-- [Security](/docs/nestlet/security)
+- [Run a web server](/nestlet/web-server)
+- [Fork a machine](/nestlet/guides/fork)
+- [Security](/nestlet/security)

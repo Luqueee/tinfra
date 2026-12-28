@@ -12,8 +12,8 @@ Start a machine from an OCI image, call `exec` with your command, read the exit 
 
 ## Requirements
 
-- Linux x86-64 with `/dev/kvm` for the embedded engine, or an [installed host](/docs/nestlet/installation) on macOS or Windows
-- The [SDK for your language](/docs/nestlet/installation#install-the-sdk), or the CLI with a running host
+- Linux x86-64 with `/dev/kvm` for the embedded engine, or an [installed host](/nestlet/installation) on macOS or Windows
+- The [SDK for your language](/nestlet/installation#install-the-sdk), or the CLI with a running host
 - Internet access for the first image pull
 
 ## The program
@@ -66,19 +66,19 @@ The machine is destroyed when the `await using` or `async with` block ends, and 
 
 ## Limits
 
-`exec` waits for the command and keeps output in memory. By default it stops a command after 60 seconds and keeps 64 KiB of each stream; the maximums are 600 seconds and 1 MiB. For servers, long jobs or large output, use `spawn`, shown in the [TypeScript](/docs/nestlet/typescript#processes-and-streaming), [Python](/docs/nestlet/python#processes-and-streaming) and [Go](/docs/nestlet/go#processes-and-streaming) guides.
+`exec` waits for the command and keeps output in memory. By default it stops a command after 60 seconds and keeps 64 KiB of each stream; the maximums are 600 seconds and 1 MiB. For servers, long jobs or large output, use `spawn`, shown in the [TypeScript](/nestlet/typescript#processes-and-streaming), [Python](/nestlet/python#processes-and-streaming) and [Go](/nestlet/go#processes-and-streaming) guides.
 
-The image's `ENTRYPOINT` and `CMD` do not run when you start a machine from the SDKs. See [OCI images](/docs/nestlet/guides/images#run-the-images-own-command).
+The image's `ENTRYPOINT` and `CMD` do not run when you start a machine from the SDKs. See [OCI images](/nestlet/guides/images#run-the-images-own-command).
 
 ## When it fails
 
-- `embedded runtime needs accessible /dev/kvm`: fix [KVM access](/docs/nestlet/troubleshooting#kvm-is-not-accessible).
-- `resource-exhausted`: too many machines or image pulls at once. See [parallel machines](/docs/nestlet/guides/parallel-machines).
-- `deadline-exceeded`: the command ran past its timeout. See [errors](/docs/nestlet/reference/errors).
+- `embedded runtime needs accessible /dev/kvm`: fix [KVM access](/nestlet/troubleshooting#kvm-is-not-accessible).
+- `resource-exhausted`: too many machines or image pulls at once. See [parallel machines](/nestlet/guides/parallel-machines).
+- `deadline-exceeded`: the command ran past its timeout. See [errors](/nestlet/reference/errors).
 
 ## Related
 
-- [Files](/docs/nestlet/guides/files)
-- [Network access](/docs/nestlet/guides/networking)
-- [machine.exec() reference](/docs/nestlet/reference/machine-exec)
-- [Who destroys a machine](/docs/nestlet/concepts/ownership)
+- [Files](/nestlet/guides/files)
+- [Network access](/nestlet/guides/networking)
+- [machine.exec() reference](/nestlet/reference/machine-exec)
+- [Who destroys a machine](/nestlet/concepts/ownership)

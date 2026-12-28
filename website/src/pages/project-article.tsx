@@ -60,13 +60,13 @@ export const articleClasses = `border-t border-line pt-[2px] text-[15px] leading
 function ProjectLinks({ project }: { project: Project }) {
   return (
     <div className={`${linkRowClasses} !mb-0 flex-wrap`}>
-      <Link to="/docs/nestlet/first-machine">
+      <Link to="/nestlet/first-machine">
         Get started <ArrowRight size={14} />
       </Link>
-      <Link to="/docs/nestlet/guides/run-command">
+      <Link to="/nestlet/guides/run-command">
         Examples <ArrowRight size={14} />
       </Link>
-      <Link to="/docs/nestlet">
+      <Link to="/nestlet">
         Docs <ArrowRight size={14} />
       </Link>
       <ExternalLink href={project.repository}>

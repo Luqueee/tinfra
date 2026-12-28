@@ -22,7 +22,7 @@ Whoever starts a machine owns it. A program that exits takes its machines with i
 ## When things die
 
 - **Your program is killed, embedded engine**: the engine ends with the process, and so do its machines.
-- **Your program is killed, installed host**: the host notices the missing owner and reclaims the machine after its lease grace period, `lease_ms` in [host.json](/docs/nestlet/reference/configuration), 3 seconds by default.
+- **Your program is killed, installed host**: the host notices the missing owner and reclaims the machine after its lease grace period, `lease_ms` in [host.json](/nestlet/reference/configuration), 3 seconds by default.
 - **The host stops**: machines made with `--rm`, a lease or an owner connection are deleted. A detached image machine without volumes, offline or on NAT, is kept, listed as stopped and not started again by itself. Its memory is lost. Machines with volumes, bridges or system disks, and forks, are deleted.
 - **The host crashes**: running machines are lost.
 
@@ -34,6 +34,6 @@ Destroy machines yourself anyway. `await using`, `async with` and a deferred `De
 
 ## Related
 
-- [Storage](/docs/nestlet/concepts/storage)
-- [Run a command](/docs/nestlet/guides/run-command)
-- [Integration tests](/docs/nestlet/guides/integration-tests)
+- [Storage](/nestlet/concepts/storage)
+- [Run a command](/nestlet/guides/run-command)
+- [Integration tests](/nestlet/guides/integration-tests)

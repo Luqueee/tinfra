@@ -6,7 +6,7 @@ order: 46
 languages: [python]
 ---
 
-This page is generated from `nestlet==0.9.1` on PyPI: the names in `nestlet.__all__`, with their signatures and docstrings. For a walkthrough, start with the [Python SDK guide](/docs/nestlet/python).
+This page is generated from `nestlet==0.9.1` on PyPI: the names in `nestlet.__all__`, with their signatures and docstrings. For a walkthrough, start with the [Python SDK guide](/nestlet/python).
 
 ## Functions
 

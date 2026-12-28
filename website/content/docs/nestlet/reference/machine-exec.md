@@ -58,6 +58,6 @@ Each `exec` has its own `/dev/shm`. SDK 0.9.0 and older with the embedded engine
 
 ## Related
 
-- [TypeScript guide](/docs/nestlet/typescript)
-- [Run a command](/docs/nestlet/guides/run-command)
-- [TypeScript API reference](/docs/nestlet/reference/typescript-api)
+- [TypeScript guide](/nestlet/typescript)
+- [Run a command](/nestlet/guides/run-command)
+- [TypeScript API reference](/nestlet/reference/typescript-api)

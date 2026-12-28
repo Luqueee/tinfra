@@ -65,6 +65,6 @@ To test the failure path, remove the `ON CONFLICT` clause in `go/main.go` but ke
 
 ## Limits
 
-The Go proxy drops one reply. For HTTP/1.1, the preview API [`network()`](/docs/tinfra/guides/network-failures) can simulate this and other faults without a custom proxy.
+The Go proxy drops one reply. For HTTP/1.1, the preview API [`network()`](/guides/network-failures) can simulate this and other faults without a custom proxy.
 
 This test covers the two services and their database. A payment provider must also support idempotency. Verify its behavior separately in the provider's sandbox.

@@ -95,6 +95,6 @@ If `api` never becomes ready, the test hasn't reached the price assertion. Run `
 
 ## Next
 
-For supported Gin and Fiber routes, you can [generate a typed contract](/docs/tinfra/guides/generation) from source. If you already have Go tests, `go-test.test.ts` in the [Go checkout example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) shows how to run `go test` against databases managed by Tinfra.
+For supported Gin and Fiber routes, you can [generate a typed contract](/guides/generation) from source. If you already have Go tests, `go-test.test.ts` in the [Go checkout example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) shows how to run `go test` against databases managed by Tinfra.
 
-The [polyglot services recipe](/docs/tinfra/recipes/polyglot-services) uses this pricing service as a dependency of a Node.js application.
+The [polyglot services recipe](/recipes/polyglot-services) uses this pricing service as a dependency of a Node.js application.

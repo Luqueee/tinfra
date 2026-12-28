@@ -23,7 +23,7 @@ The embedded engine needs unprivileged user namespaces. Check with `unshare -Ur 
 - `the embedded engine needs Linux x86-64; ...` (Python)
 - `nestlet: embedded runtime requires Linux x86-64 and cgo; use Dial or DialTCP for an external host: ...` (Go)
 
-On macOS and Windows install a [host](/docs/nestlet/installation). For Go on Linux, build with cgo enabled.
+On macOS and Windows install a [host](/nestlet/installation). For Go on Linux, build with cgo enabled.
 
 `this installation of nestlet has no embedded engine, which needs glibc 2.28 or later; ...`: your Linux is older, or the wheel was built without the engine. Use a host.
 
@@ -76,6 +76,6 @@ The embedded engine prints `nestletd:` lines on standard error. A host logs to j
 
 ## Related
 
-- [Compatibility](/docs/nestlet/compatibility)
-- [Errors](/docs/nestlet/reference/errors)
-- [Configuration](/docs/nestlet/reference/configuration)
+- [Compatibility](/nestlet/compatibility)
+- [Errors](/nestlet/reference/errors)
+- [Configuration](/nestlet/reference/configuration)

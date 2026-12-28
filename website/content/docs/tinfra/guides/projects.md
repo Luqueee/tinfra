@@ -7,7 +7,7 @@ order: 80
 
 Declare shared resources in `tinfra.config.ts`. The project defines which resources Tinfra manages and how long they live. Tests request the bindings they need by name.
 
-If a test only calls a server that's already running, you can [send a raw request](/docs/tinfra/guides/http-contracts#send-a-raw-request) without defining a project.
+If a test only calls a server that's already running, you can [send a raw request](/guides/http-contracts#send-a-raw-request) without defining a project.
 
 ## Before you start
 
@@ -155,7 +155,7 @@ A callback that destructures only `use` acquires bindings while it runs. Inferen
 
 ## Use Tinfra in a monorepo
 
-Keep one `tinfra.config.ts` at the root and give each service its package directory as `cwd`, so its command runs from that package. `npx tinfra add services/api` adds a binding for that folder, named after it. Run `tinfra` from the directory that holds the config, and use `--only=api` to start one service with its dependencies. See [polyglot services](/docs/tinfra/recipes/polyglot-services).
+Keep one `tinfra.config.ts` at the root and give each service its package directory as `cwd`, so its command runs from that package. `npx tinfra add services/api` adds a binding for that folder, named after it. Run `tinfra` from the directory that holds the config, and use `--only=api` to start one service with its dependencies. See [polyglot services](/recipes/polyglot-services).
 
 ## Add a database and a cache
 
@@ -231,4 +231,4 @@ Tinfra passes the resource's outputs to `used` and calls it once, after the test
 
 Outputs are never printed. `expect` cannot be combined with `isolate`, `fresh` or a dependency on one of them.
 
-Next: [use `node:test` or `bun:test`, or a plain script](/docs/tinfra/guides/runners).
+Next: [use `node:test` or `bun:test`, or a plain script](/guides/runners).

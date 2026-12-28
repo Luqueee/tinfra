@@ -1,5 +1,5 @@
 import { Github } from 'lucide-react';
-import { docsLibraries, libraryKeys } from '../../data/docs';
+import { docsLibraries, docsRoot, libraryKeys } from '../../data/docs';
 import type { DocsPage } from '../../types/docs-page';
 import { ExternalLink } from '../shared/external-link';
 import { Link } from '../shared/link';
@@ -36,7 +36,7 @@ export function DocsBar({ page, pages, menuOpen, onToggle }: BarProps) {
           {libraryKeys.map((library) => (
             <Link
               key={library}
-              to={`/docs/${library}`}
+              to={docsRoot(library)}
               aria-current={library === page.library ? 'true' : undefined}
             >
               {docsLibraries[library].name}

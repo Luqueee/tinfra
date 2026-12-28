@@ -1,7 +1,9 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { libraryKeys } from '../data/docs';
+import { docsRoot, libraryKeys } from '../data/docs';
+import { projects } from '../data/projects';
 import { withRelease } from '../lib/release';
+import { internalPath } from '../lib/seo';
 import type { DocsPage } from '../types/docs-page';
 import { expandFences } from './docs-examples';
 import { fail, parsePage } from './docs-page';
@@ -15,7 +17,7 @@ function internalLinks(markdown: string) {
     .replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1/gm, '')
     .replace(/`[^`\n]*`/g, '');
   return Array.from(
-    prose.matchAll(/(?:\]\(|^ {0,3}\[[^\]]+\]:)\s*<?(\/docs(?:[/#?][^\s)>]*)?)(?=[\s)>]|$)/gm),
+    prose.matchAll(/(?:\]\(|^ {0,3}\[[^\]]+\]:)\s*<?(\/(?!\/)[^\s)>]*)(?=[\s)>]|$)/gm),
     (match) => match[1],
   );
 }
@@ -34,7 +36,10 @@ async function markdownFiles(directory: string) {
 }
 
 function checkPages(pages: SourcePage[]) {
-  const paths = new Set(['/docs', ...pages.map(({ page }) => page.path)]);
+  const paths = new Set<string>([
+    ...pages.map(({ page }) => page.path),
+    ...projects.map((project) => project.path),
+  ]);
   const orders = new Map<string, string>();
   for (const { file, page } of pages) {
     const key = `${page.library} ${page.order}`;
@@ -42,11 +47,12 @@ function checkPages(pages: SourcePage[]) {
     if (previousFile) fail(file, `duplicate order ${page.order} also used by ${previousFile}`);
     orders.set(key, file);
     // The library tabs link to the introduction.
-    if (!paths.has(`/docs/${page.library}`)) fail(file, `${page.library}/index.md is missing`);
+    if (!paths.has(docsRoot(page.library))) fail(file, `${page.library}/index.md is missing`);
     for (const link of internalLinks(page.content)) {
-      // Generated files such as llms.txt are checked by scripts/check-site.mjs.
-      if (/\.[a-z]+$/.test(link)) continue;
-      if (!paths.has(link.split(/[#?]/)[0])) fail(file, `link "${link}" points to no page`);
+      // Generated files such as llms.txt are checked by src/build/check-site.ts.
+      const [target] = link.split(/[#?]/);
+      if (/\.[a-z]+$/.test(target)) continue;
+      if (!paths.has(internalPath(target))) fail(file, `link "${link}" points to no page`);
     }
   }
 }

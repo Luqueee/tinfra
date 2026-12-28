@@ -1,6 +1,7 @@
 import { docsPages } from 'virtual:docs';
 import {
   canonicalPath,
+  internalPath,
   isPagePath as isSeoPagePath,
   markdownUrl,
   metadataMarkup,
@@ -9,7 +10,7 @@ import {
 } from '../lib/seo';
 import type { PagePath } from '../lib/seo';
 
-export { canonicalPath, docsPages, markdownUrl, notFoundMarkup, pageUrl };
+export { canonicalPath, docsPages, internalPath, markdownUrl, notFoundMarkup, pageUrl };
 export type { PagePath };
 
 export function isPagePath(path: string): path is PagePath {

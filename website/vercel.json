@@ -6,40 +6,39 @@
   "outputDirectory": "dist",
   "trailingSlash": true,
   "redirects": [
-    { "source": "/", "destination": "/docs/tinfra/", "permanent": false },
     {
-      "source": "/:entry(docs|projects/tinfra){/index.html}?{/}?",
-      "destination": "/docs/tinfra/",
+      "source": "/:entry(docs|docs/tinfra|projects/tinfra){/index.html}?{/}?",
+      "destination": "/",
       "permanent": true
     },
     {
-      "source": "/{:entry(docs|projects/tinfra)/}?index.md",
-      "destination": "/docs/tinfra/index.md",
+      "source": "/:entry(docs|docs/tinfra|projects/tinfra)/index.md",
+      "destination": "/index.md",
       "permanent": true
     },
     {
-      "source": "/docs/:file(llms\\.txt|llms-full\\.txt)",
-      "destination": "/docs/tinfra/:file",
+      "source": "/docs{/tinfra}?/:file(llms\\.txt|llms-full\\.txt)",
+      "destination": "/tinfra/:file",
       "permanent": true
     },
     {
       "source": "/docs/reference/tinfra{/:adapter(vitest|node-test|bun-test|kit|workspaces)}?{/index.html}?{/}?",
-      "destination": "/docs/tinfra/reference/api/",
+      "destination": "/reference/api/",
       "permanent": true
     },
     {
       "source": "/docs/reference/tinfra{/:adapter(vitest|node-test|bun-test|kit|workspaces)}?/index.md",
-      "destination": "/docs/tinfra/reference/api/index.md",
+      "destination": "/reference/api/index.md",
       "permanent": true
     },
     {
-      "source": "/docs/:slug(first-test|concepts|ai-agents|requirements|(?:guides|reference|examples|recipes|compare)/[a-z-]+){/index.html}?{/}?",
-      "destination": "/docs/tinfra/:slug/",
+      "source": "/docs{/tinfra}?/:slug([a-z0-9-]+(?:/[a-z0-9-]+)*){/index.html}?{/}?",
+      "destination": "/:slug/",
       "permanent": true
     },
     {
-      "source": "/docs/:slug(first-test|concepts|ai-agents|requirements|(?:guides|reference|examples|recipes|compare)/[a-z-]+)/index.md",
-      "destination": "/docs/tinfra/:slug/index.md",
+      "source": "/docs{/tinfra}?/:file((?:[a-z0-9-]+/)+(?:index\\.md|llms\\.txt|llms-full\\.txt))",
+      "destination": "/:file",
       "permanent": true
     },
     {

@@ -69,10 +69,10 @@ If the destination is a directory, the copy goes inside it under the source name
 
 ## Alternatives
 
-To share a live directory instead of copying, mount a [volume](/docs/nestlet/guides/volumes). Volumes are not available on macOS or Windows hosts.
+To share a live directory instead of copying, mount a [volume](/nestlet/guides/volumes). Volumes are not available on macOS or Windows hosts.
 
 ## Related
 
-- [Volumes](/docs/nestlet/guides/volumes)
-- [Coding agent workspace](/docs/nestlet/guides/coding-agent-workspace)
-- [Errors](/docs/nestlet/reference/errors)
+- [Volumes](/nestlet/guides/volumes)
+- [Coding agent workspace](/nestlet/guides/coding-agent-workspace)
+- [Errors](/nestlet/reference/errors)

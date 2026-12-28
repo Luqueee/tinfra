@@ -60,5 +60,5 @@ A build error can include unfiltered build output in its detail, so do not log i
 
 ## Related
 
-- [Troubleshooting](/docs/nestlet/troubleshooting)
-- [AI agents](/docs/nestlet/ai-agents#recover-from-errors)
+- [Troubleshooting](/nestlet/troubleshooting)
+- [AI agents](/nestlet/ai-agents#recover-from-errors)

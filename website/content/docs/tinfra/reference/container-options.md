@@ -5,7 +5,7 @@ group: Reference
 order: 520
 ---
 
-`container(options)` from `tinfra` declares a container resource. Tinfra starts the container for the session and removes it when the session ends. See [Manage resources](/docs/tinfra/guides/resources) for an example that connects a service to a container.
+`container(options)` from `tinfra` declares a container resource. Tinfra starts the container for the session and removes it when the session ends. See [Manage resources](/guides/resources) for an example that connects a service to a container.
 
 ## Options
 

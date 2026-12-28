@@ -29,7 +29,7 @@ command -v nestlet && nestlet daemon status --user
 | Windows x86-64                        | External host, TypeScript only                                |
 | `Darwin x86_64`, `Linux aarch64`      | Unsupported. Stop                                             |
 
-The guest has the host's architecture, so do not pick an image or a binary for another one. Full table: [compatibility](/docs/nestlet/compatibility).
+The guest has the host's architecture, so do not pick an image or a binary for another one. Full table: [compatibility](/nestlet/compatibility).
 
 ## 3. Choose an SDK
 
@@ -48,11 +48,11 @@ go mod init example
 go get github.com/Luqueee/nestlet/sdks/go/src
 ```
 
-Before 1.0 a minor release can break the API, so pin the version you installed: use `npm install --save-exact nestlet` for TypeScript, or write `nestlet==X.Y.Z` with the number `pip show nestlet` prints into the Python project's requirements. Go records it in `go.mod`. The [changelog](/docs/nestlet/changelog) lists what changed.
+Before 1.0 a minor release can break the API, so pin the version you installed: use `npm install --save-exact nestlet` for TypeScript, or write `nestlet==X.Y.Z` with the number `pip show nestlet` prints into the Python project's requirements. Go records it in `go.mod`. The [changelog](/nestlet/changelog) lists what changed.
 
 ## 4. Select the runtime
 
-With Linux x86-64 and `/dev/kvm`, use the embedded engine: nothing else to install. Otherwise set `NESTLET_SOCKET` to the socket or pipe that `nestlet daemon install` printed (Go: call `nestlet.Dial(path)`). Details: [choose an SDK and runtime](/docs/nestlet/choose-sdk). Do not install a host or system packages without the user's permission.
+With Linux x86-64 and `/dev/kvm`, use the embedded engine: nothing else to install. Otherwise set `NESTLET_SOCKET` to the socket or pipe that `nestlet daemon install` printed (Go: call `nestlet.Dial(path)`). Details: [choose an SDK and runtime](/nestlet/choose-sdk). Do not install a host or system packages without the user's permission.
 
 ## 5. Prepare the machine
 
@@ -99,11 +99,11 @@ Use `await using`, `async with` or a deferred `Destroy`. With the CLI, use `--rm
 | `unsupported-capability`                     | The host cannot do that (network, snapshot, fork, build). Change the plan |
 | `no host answers at ...` (CLI)               | No host is running. Ask before running `nestlet daemon install`           |
 
-More in [errors](/docs/nestlet/reference/errors) and [troubleshooting](/docs/nestlet/troubleshooting).
+More in [errors](/nestlet/reference/errors) and [troubleshooting](/nestlet/troubleshooting).
 
 ## Common mistakes
 
-- Inventing methods. The API is in the [TypeScript](/docs/nestlet/reference/typescript-api), [Python](/docs/nestlet/reference/python-api) and [Go](/docs/nestlet/reference/go-api) references. There is no `machine.run`, no `files.download` and no directory upload.
+- Inventing methods. The API is in the [TypeScript](/nestlet/reference/typescript-api), [Python](/nestlet/reference/python-api) and [Go](/nestlet/reference/go-api) references. There is no `machine.run`, no `files.download` and no directory upload.
 - Wrong imports. TypeScript and Python import from `nestlet`; Go imports `github.com/Luqueee/nestlet/sdks/go/src`.
 - Assuming Docker behaviour. Nestlet is not a container runtime and has no Compose.
 - Expecting `ENTRYPOINT` to run. The SDKs do not run it. `nestlet run IMAGE` with no command does.
@@ -121,6 +121,6 @@ npx skills add Luqueee/nestlet --skill nestlet
 
 ## Related
 
-- [Coding agent workspace](/docs/nestlet/guides/coding-agent-workspace)
-- [Security](/docs/nestlet/security)
-- [Who destroys a machine](/docs/nestlet/concepts/ownership)
+- [Coding agent workspace](/nestlet/guides/coding-agent-workspace)
+- [Security](/nestlet/security)
+- [Who destroys a machine](/nestlet/concepts/ownership)

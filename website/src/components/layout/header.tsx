@@ -1,5 +1,6 @@
 import { Github } from 'lucide-react';
 import { useLocation } from 'react-router';
+import { docsPages, internalPath } from '../../app/seo';
 import { ExternalLink } from '../shared/external-link';
 import { Link } from '../shared/link';
 import { TinfraLogo } from '../shared/tinfra-logo';
@@ -9,10 +10,12 @@ const navigationLinkClasses =
 
 export function Header() {
   const { pathname } = useLocation();
+  const path = internalPath(pathname);
+  const inDocs = docsPages.some((page) => page.path === path);
   return (
     <header className="flex min-h-[86px] w-full items-center justify-between gap-[24px] px-[clamp(25px,4vw,72px)] motion-ready:motion-safe:animate-[rise-in_.7s_var(--ease-editorial)_both] max-[641px]:min-h-[72px] max-[641px]:px-[24px]">
       <Link
-        to="/docs/tinfra"
+        to="/"
         viewTransition
         aria-label="Tinfra docs"
         className="motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:active:scale-[.96]"
@@ -24,9 +27,9 @@ export function Header() {
         className="flex items-center gap-[29px] text-[13px] font-medium text-muted max-[641px]:gap-[17px] max-[641px]:text-[12px] max-[401px]:gap-[12px]"
       >
         <Link
-          to="/docs/tinfra"
+          to="/"
           viewTransition
-          aria-current={pathname.startsWith('/docs') ? 'page' : undefined}
+          aria-current={inDocs ? 'page' : undefined}
           className={navigationLinkClasses}
         >
           Docs

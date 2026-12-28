@@ -6,7 +6,7 @@ group: Guides
 order: 70
 ---
 
-Bind what a test needs, then destructure the names in the test callback. Tinfra starts dependencies first and releases what it started; anything you only point it at stays yours. Declaring a project starts nothing. For databases and caches, start with [Test a PostgreSQL or MySQL database](/docs/tinfra/guides/storage), [Test a MongoDB database](/docs/tinfra/guides/mongodb) or [Test a Redis-compatible cache](/docs/tinfra/guides/cache).
+Bind what a test needs, then destructure the names in the test callback. Tinfra starts dependencies first and releases what it started; anything you only point it at stays yours. Declaring a project starts nothing. For databases and caches, start with [Test a PostgreSQL or MySQL database](/guides/storage), [Test a MongoDB database](/guides/mongodb) or [Test a Redis-compatible cache](/guides/cache).
 
 ## Before you start
 
@@ -109,7 +109,7 @@ export default tinfra.use(docker()).bind(
 
 A test that destructures `web` reads `web.url`, `web.host`, `web.port` and `web.address`. The host port is random, so sessions can run side by side. For a program that runs once and exits, use `job()` rather than `container`.
 
-[Container options](/docs/tinfra/reference/container-options) covers Dockerfile builds, host networking, mounts, capabilities and the Docker connection. The [containers example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/containers) shares one Postgres between a service and its tests.
+[Container options](/reference/container-options) covers Dockerfile builds, host networking, mounts, capabilities and the Docker connection. The [containers example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/containers) shares one Postgres between a service and its tests.
 
 ## Borrow what already runs
 
@@ -169,7 +169,7 @@ npx tinfra compose stack compose.yaml
 npx tinfra compose stack compose.yaml --check
 ```
 
-Tinfra writes `.tinfra/stack/infra.ts`; `tinfra generate` writes it too. A test then asks for `cache` and reads `cache.host` and `cache.port`. A published port also appears as `port<container>`. The run uses `docker compose up --wait` with its own project name and random host ports, then `down -v`, so the stack and its volumes belong to that run. Add a health check for any service whose program needs time after its container starts. [Run Docker Compose services from tests](/docs/tinfra/guides/compose) has a complete test and the supported keys.
+Tinfra writes `.tinfra/stack/infra.ts`; `tinfra generate` writes it too. A test then asks for `cache` and reads `cache.host` and `cache.port`. A published port also appears as `port<container>`. The run uses `docker compose up --wait` with its own project name and random host ports, then `down -v`, so the stack and its volumes belong to that run. Add a health check for any service whose program needs time after its container starts. [Run Docker Compose services from tests](/guides/compose) has a complete test and the supported keys.
 
 ## Share or isolate state
 
@@ -180,4 +180,4 @@ By default, a resource lives for the whole session, so what one test writes, a l
 | `isolate: 'test'` or `'suite'` | A copy of the migrated database per test or test file |
 | `fresh: 'test'` or `'suite'`   | A new container per test or test file                 |
 
-Tinfra releases resources in reverse dependency order, including after errors and cancellation. It never cleans up borrowed systems, and binding a shared database to a project does not isolate it. A fixed port can also be taken already. What survives a killed process depends on the container engine; `docker()` removes its containers with a [reaper](/docs/tinfra/reference/container-options#docker-connection).
+Tinfra releases resources in reverse dependency order, including after errors and cancellation. It never cleans up borrowed systems, and binding a shared database to a project does not isolate it. A fixed port can also be taken already. What survives a killed process depends on the container engine; `docker()` removes its containers with a [reaper](/reference/container-options#docker-connection).

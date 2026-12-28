@@ -7,7 +7,7 @@ order: 40
 
 Use `postgres()` or `mysql()` to run a database server in a container. In this example, Tinfra uses your migrations to prepare a template and gives each test a private copy. A client typed from the database schema lets the test check the rows the application stored.
 
-For other storage models, see [Test a MongoDB database](/docs/tinfra/guides/mongodb), [Test a Redis-compatible cache](/docs/tinfra/guides/cache) or [Test object storage](/docs/tinfra/guides/object-storage).
+For other storage models, see [Test a MongoDB database](/guides/mongodb), [Test a Redis-compatible cache](/guides/cache) or [Test object storage](/guides/object-storage).
 
 ## Before you start
 
@@ -188,6 +188,6 @@ await connection.end();
 
 If introspection fails, check that Docker is reachable and that the database driver is installed, then read the error from the migration itself. If `--check` fails, run introspection again and review the difference before committing it. An isolation error can mean that the role is not allowed to create databases.
 
-For parallel files, follow [Isolate PostgreSQL databases in Vitest](/docs/tinfra/recipes/parallel-postgres-vitest); options are listed in the [public API](/docs/tinfra/reference/api) and Docker needs in [requirements](/docs/tinfra/requirements).
+For parallel files, follow [Isolate PostgreSQL databases in Vitest](/recipes/parallel-postgres-vitest); options are listed in the [public API](/reference/api) and Docker needs in [requirements](/requirements).
 
-Complete projects: [PostgreSQL](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/database) and [MySQL](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/mysql). To run one, follow [A PostgreSQL database per test](/docs/tinfra/examples/isolated-postgres).
+Complete projects: [PostgreSQL](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/database) and [MySQL](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/mysql). To run one, follow [A PostgreSQL database per test](/examples/isolated-postgres).

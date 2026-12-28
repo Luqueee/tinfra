@@ -4,13 +4,13 @@ import release from './tinfra-release.json';
 /** The one identity every page uses for the Tinfra library in structured data. */
 export const tinfraSoftware = {
   '@type': 'SoftwareSourceCode',
-  '@id': 'https://tinfra.dev/docs/tinfra/#code',
+  '@id': 'https://tinfra.dev/#code',
   name: 'Tinfra',
   description:
     'Open-source TypeScript toolkit for integration tests against real services, isolated databases and containers.',
-  url: 'https://tinfra.dev/docs/tinfra/',
+  url: 'https://tinfra.dev/',
   codeRepository: 'https://github.com/Luqueee/tinfra',
-  subjectOf: { '@id': 'https://tinfra.dev/docs/tinfra/#article' },
+  subjectOf: { '@id': 'https://tinfra.dev/#article' },
   keywords: ['Integration testing', 'Database isolation', 'HTTP fault injection'],
   programmingLanguage: 'TypeScript',
   runtimePlatform: `Node.js ${release.node}`,
@@ -28,7 +28,7 @@ export const nestletSoftware = {
     'Experimental runtime for disposable Linux microVMs, written in Rust and used from TypeScript, Python, Go and a command-line tool.',
   url: 'https://tinfra.dev/projects/nestlet/',
   codeRepository: 'https://github.com/Luqueee/nestlet',
-  subjectOf: { '@id': 'https://tinfra.dev/docs/nestlet/#article' },
+  subjectOf: { '@id': 'https://tinfra.dev/nestlet/#article' },
   keywords: ['Linux microVM', 'Disposable virtual machine', 'KVM', 'OCI images'],
   programmingLanguage: 'Rust',
   runtimePlatform:
@@ -43,6 +43,9 @@ export const nestletSoftware = {
 
 export type DocsLibrary = 'tinfra' | 'nestlet';
 export const libraryKeys: readonly DocsLibrary[] = ['tinfra', 'nestlet'];
+
+/** Path of a library's introduction: Tinfra is the site root. */
+export const docsRoot = (library: DocsLibrary) => (library === 'tinfra' ? '/' : '/nestlet');
 
 export const docsLibraries: Record<
   DocsLibrary,

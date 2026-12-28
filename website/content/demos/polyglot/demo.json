@@ -18,11 +18,11 @@
   "related": [
     {
       "title": "Test polyglot services",
-      "href": "/docs/tinfra/recipes/polyglot-services/"
+      "href": "/recipes/polyglot-services/"
     },
     {
       "title": "HTTP contracts",
-      "href": "/docs/tinfra/guides/http-contracts/"
+      "href": "/guides/http-contracts/"
     }
   ],
   "files": [

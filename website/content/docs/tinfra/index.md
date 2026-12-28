@@ -36,7 +36,7 @@ test('greets over HTTP', async ({ service }) => {
 
 The demo's `tinfra.config.ts` binds the name `service` to a command that starts the server. Tinfra chooses a free port and supplies the address as `service.url`, so the test can use `fetch` without hard-coding a port. A successful run prints `✔ greets over HTTP`.
 
-[See how the files fit together](/docs/tinfra/first-test), or explore how to [give each test its own database](#see-database-isolation) and [test a retry after a lost response](#test-a-retry-after-a-lost-response).
+[See how the files fit together](/first-test), or explore how to [give each test its own database](#see-database-isolation) and [test a retry after a lost response](#test-a-retry-after-a-lost-response).
 
 ## Check a running service
 
@@ -54,13 +54,13 @@ test('the service is healthy', async () => {
 });
 ```
 
-A `200` from `GET /health` is enough for this check. For setup instructions and an example that validates the response body against a contract, see [Test an HTTP service](/docs/tinfra/guides/http-contracts).
+A `200` from `GET /health` is enough for this check. For setup instructions and an example that validates the response body against a contract, see [Test an HTTP service](/guides/http-contracts).
 
 ## What a project and a test look like
 
 When tests write to a shared database, a row left by one test can change the result of another. This Vitest project uses a single PostgreSQL server in Docker and gives each test a private database.
 
-The following files are excerpts from a larger setup. The [PostgreSQL recipe](/docs/tinfra/recipes/parallel-postgres-vitest) covers the dependencies, the `migrate.ts` file and the `npx tinfra introspect db` command that generates the schema.
+The following files are excerpts from a larger setup. The [PostgreSQL recipe](/recipes/parallel-postgres-vitest) covers the dependencies, the `migrate.ts` file and the `npx tinfra introspect db` command that generates the schema.
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
@@ -110,30 +110,30 @@ With isolation enabled, both tests pass in either order. Neither test has to del
 
 ## Test a retry after a lost response
 
-A request can succeed on the server even when the caller receives an error. In the [Go checkout example](/docs/tinfra/recipes/retry-after-lost-response#demo-lost-retry), the test uses Tinfra to route requests from Checkout to Billing through the example's own proxy. The proxy drops the reply after Billing saves the invoice.
+A request can succeed on the server even when the caller receives an error. In the [Go checkout example](/recipes/retry-after-lost-response#demo-lost-retry), the test uses Tinfra to route requests from Checkout to Billing through the example's own proxy. The proxy drops the reply after Billing saves the invoice.
 
 The test retries the purchase with the same idempotency key and checks that Billing returns the original invoice. It also queries PostgreSQL to confirm that the retry left exactly one invoice and one order.
 
-Check [requirements and compatibility](/docs/tinfra/requirements) before adding Tinfra to a project, or browse [more runnable examples](/docs/tinfra/examples/catalog). Source and releases are on [GitHub](https://github.com/Luqueee/tinfra) and [npm](https://www.npmjs.com/package/tinfra). Coding agents can start at [Use Tinfra from a coding agent](/docs/tinfra/ai-agents) or the [Markdown index](/docs/tinfra/llms.txt).
+Check [requirements and compatibility](/requirements) before adding Tinfra to a project, or browse [more runnable examples](/examples/catalog). Source and releases are on [GitHub](https://github.com/Luqueee/tinfra) and [npm](https://www.npmjs.com/package/tinfra). Coding agents can start at [Use Tinfra from a coding agent](/ai-agents) or the [Markdown index](/llms.txt).
 
 ## Find your guide
 
-| You want to                                                | Read                                                                                                                                               |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Test an HTTP API, with or without a contract               | [Test an HTTP service](/docs/tinfra/guides/http-contracts)                                                                                         |
-| Share one service between several tests                    | [Share services between tests](/docs/tinfra/guides/projects)                                                                                       |
-| Test PostgreSQL or MySQL                                   | [Test a PostgreSQL or MySQL database](/docs/tinfra/guides/storage)                                                                                 |
-| Test MongoDB                                               | [Test a MongoDB database](/docs/tinfra/guides/mongodb)                                                                                             |
-| Test Redis or a compatible cache                           | [Test a Redis-compatible cache](/docs/tinfra/guides/cache)                                                                                         |
-| Test files in object storage                               | [Test object storage](/docs/tinfra/guides/object-storage)                                                                                          |
-| Test pages with Playwright or Puppeteer                    | [Test a site in a browser](/docs/tinfra/guides/browser)                                                                                            |
-| Call a gRPC service                                        | [Call a gRPC method](/docs/tinfra/guides/rpc)                                                                                                      |
-| Generate a client from your service or an OpenAPI document | [Generate a contract](/docs/tinfra/guides/generation)                                                                                              |
-| Look up a command or flag                                  | [CLI](/docs/tinfra/reference/cli)                                                                                                                  |
-| Isolate PostgreSQL in parallel Vitest runs                 | [Isolate PostgreSQL databases](/docs/tinfra/recipes/parallel-postgres-vitest)                                                                      |
-| Test a retry after a lost response                         | [Test retries and lost responses](/docs/tinfra/guides/network-failures)                                                                            |
-| Test a Go or mixed-language backend                        | [Test a Go backend](/docs/tinfra/recipes/go-backend), [polyglot services](/docs/tinfra/recipes/polyglot-services)                                  |
-| Run a Compose file                                         | [Run Docker Compose services](/docs/tinfra/guides/compose)                                                                                         |
-| Run in CI                                                  | [GitHub Actions](/docs/tinfra/guides/ci)                                                                                                           |
-| Compare with other tools                                   | [Testcontainers](/docs/tinfra/compare/testcontainers), [Compose](/docs/tinfra/compare/docker-compose), [Supertest](/docs/tinfra/compare/supertest) |
-| Browse runnable projects                                   | [Example projects](/docs/tinfra/examples/catalog)                                                                                                  |
+| You want to                                                | Read                                                                                                           |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Test an HTTP API, with or without a contract               | [Test an HTTP service](/guides/http-contracts)                                                                 |
+| Share one service between several tests                    | [Share services between tests](/guides/projects)                                                               |
+| Test PostgreSQL or MySQL                                   | [Test a PostgreSQL or MySQL database](/guides/storage)                                                         |
+| Test MongoDB                                               | [Test a MongoDB database](/guides/mongodb)                                                                     |
+| Test Redis or a compatible cache                           | [Test a Redis-compatible cache](/guides/cache)                                                                 |
+| Test files in object storage                               | [Test object storage](/guides/object-storage)                                                                  |
+| Test pages with Playwright or Puppeteer                    | [Test a site in a browser](/guides/browser)                                                                    |
+| Call a gRPC service                                        | [Call a gRPC method](/guides/rpc)                                                                              |
+| Generate a client from your service or an OpenAPI document | [Generate a contract](/guides/generation)                                                                      |
+| Look up a command or flag                                  | [CLI](/reference/cli)                                                                                          |
+| Isolate PostgreSQL in parallel Vitest runs                 | [Isolate PostgreSQL databases](/recipes/parallel-postgres-vitest)                                              |
+| Test a retry after a lost response                         | [Test retries and lost responses](/guides/network-failures)                                                    |
+| Test a Go or mixed-language backend                        | [Test a Go backend](/recipes/go-backend), [polyglot services](/recipes/polyglot-services)                      |
+| Run a Compose file                                         | [Run Docker Compose services](/guides/compose)                                                                 |
+| Run in CI                                                  | [GitHub Actions](/guides/ci)                                                                                   |
+| Compare with other tools                                   | [Testcontainers](/compare/testcontainers), [Compose](/compare/docker-compose), [Supertest](/compare/supertest) |
+| Browse runnable projects                                   | [Example projects](/examples/catalog)                                                                          |

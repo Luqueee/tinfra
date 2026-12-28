@@ -111,7 +111,7 @@ One command produces a working state, and the code shows the only idea the reade
 
 ### Recommended
 
-`postgres()` describes a PostgreSQL server that runs in Docker. This configuration uses the `migrate.ts` file from the [PostgreSQL recipe](/docs/tinfra/recipes/parallel-postgres-vitest/). Tinfra supplies `DATABASE_URL` when it runs the migration.
+`postgres()` describes a PostgreSQL server that runs in Docker. This configuration uses the `migrate.ts` file from the [PostgreSQL recipe](/recipes/parallel-postgres-vitest/). Tinfra supplies `DATABASE_URL` when it runs the migration.
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
@@ -300,7 +300,7 @@ The table carries the comparison, so the prose does not repeat it. "Everything a
 
 ### Recommended
 
-With Docker running, use the migration from the [PostgreSQL recipe](/docs/tinfra/recipes/parallel-postgres-vitest/). Tinfra runs it on a template database and copies that database for each test on the same server:
+With Docker running, use the migration from the [PostgreSQL recipe](/recipes/parallel-postgres-vitest/). Tinfra runs it on a template database and copies that database for each test on the same server:
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
@@ -337,7 +337,7 @@ Both values are explained by what a test can observe, not by how copying works. 
 
 Vitest runs test files in parallel by default. Files that share one database can then insert the same primary key or count each other's rows.
 
-Start with the configuration in the [parallel PostgreSQL recipe](/docs/tinfra/recipes/parallel-postgres-vitest/). It binds the generated schema to `db` and sets `isolate: 'test'`, so tests in both files can insert ID `1`:
+Start with the configuration in the [parallel PostgreSQL recipe](/recipes/parallel-postgres-vitest/). It binds the generated schema to `db` and sets `isolate: 'test'`, so tests in both files can insert ID `1`:
 
 ```ts title="ana.test.ts"
 import { expect } from 'vitest';

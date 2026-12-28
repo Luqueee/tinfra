@@ -18,7 +18,7 @@ Then find your error text below. Read the first error and any cleanup error sepa
 
 ### Cannot resolve entry module tinfra.config.ts
 
-There is no `tinfra.config.ts` in the current directory. Change to the directory that contains it, or create one with [`tinfra add`](/docs/tinfra/reference/cli#add).
+There is no `tinfra.config.ts` in the current directory. Change to the directory that contains it, or create one with [`tinfra add`](/reference/cli#add).
 
 ### Failed to resolve "tinfra"
 
@@ -48,7 +48,7 @@ No `bun` is on `PATH`. Install Bun, or switch the tests to the Vitest or `node:t
 
 ### Unknown option
 
-`Unknown option --x` or a bare `Usage: tinfra …` means the command does not accept that argument. Compare it with the [CLI reference](/docs/tinfra/reference/cli).
+`Unknown option --x` or a bare `Usage: tinfra …` means the command does not accept that argument. Compare it with the [CLI reference](/reference/cli).
 
 ## Bindings
 
@@ -68,7 +68,7 @@ The message is `The host did not acquire: <names>; add them to its names`. A tes
 
 A test receives only what its callback destructures. A service that reads a database URL does not give the database to the test; destructure the database binding too if the test needs it.
 
-`Binding "api" is inferred only by tinfra test, for a test declared in the same file` means the test was not analyzed. Declare the test in the test file itself and run it with `tinfra test`, without `inferNeeds: false` in the config, or get the binding with `await use('api')`. See [what Tinfra can analyze](/docs/tinfra/guides/projects#how-tinfra-infers-what-a-test-uses).
+`Binding "api" is inferred only by tinfra test, for a test declared in the same file` means the test was not analyzed. Declare the test in the test file itself and run it with `tinfra test`, without `inferNeeds: false` in the config, or get the binding with `await use('api')`. See [what Tinfra can analyze](/guides/projects#how-tinfra-infers-what-a-test-uses).
 
 ## Startup
 
@@ -76,7 +76,7 @@ First determine whether the process exited or is running but never became ready,
 
 ### Missing executables
 
-The lines below this message name the binding and the program. Install the program, or fix the service's `PATH`. [`tinfra doctor`](/docs/tinfra/reference/cli#doctor) runs the same check without starting anything.
+The lines below this message name the binding and the program. Install the program, or fix the service's `PATH`. [`tinfra doctor`](/reference/cli#doctor) runs the same check without starting anything.
 
 ### Service exited
 
@@ -132,7 +132,7 @@ The database catalog differs from `.tinfra/<name>/schema.ts`. Check which migrat
 
 ### Expected one mounted POST
 
-The Express source defaults to `method: 'POST'`. Set the route's actual method in `operation`. See [Generate a contract](/docs/tinfra/guides/generation#declare-the-source).
+The Express source defaults to `method: 'POST'`. Set the route's actual method in `operation`. See [Generate a contract](/guides/generation#declare-the-source).
 
 For server-rendered pages, a saved observation is evidence from a single run. A stale fixture does not prove that a page is still reachable.
 
@@ -140,7 +140,7 @@ For server-rendered pages, a saved observation is evidence from a single run. A 
 
 ### was expected to be used during the session
 
-A binding with `expect` was never used during the run, usually because the redirect to a simulator stopped working. See [Fail the run when a simulator was not used](/docs/tinfra/guides/projects#optional-fail-the-run-when-a-simulator-was-not-used).
+A binding with `expect` was never used during the run, usually because the redirect to a simulator stopped working. See [Fail the run when a simulator was not used](/guides/projects#optional-fail-the-run-when-a-simulator-was-not-used).
 
 ### No container platform is registered
 
@@ -155,5 +155,5 @@ Look for shared session values, a database without isolation and hard-coded port
 1. Pin the runtime and install from the lockfile. In a Tinfra checkout, build before you run the CLI.
 2. Provide only what the tests need, such as a browser or a Docker daemon, with isolated services and test credentials.
 3. Run `generate`, `compose` or `introspect` with `--check` and the same inputs as in development.
-4. Run `tinfra test` with the same runner as CI, and keep the diagnostics even if cleanup also fails; [`--logs`](/docs/tinfra/reference/cli#test) saves them.
-5. After an interrupted run, identify leftover resources before you run [`tinfra clean`](/docs/tinfra/reference/cli#clean).
+4. Run `tinfra test` with the same runner as CI, and keep the diagnostics even if cleanup also fails; [`--logs`](/reference/cli#test) saves them.
+5. After an interrupted run, identify leftover resources before you run [`tinfra clean`](/reference/cli#clean).

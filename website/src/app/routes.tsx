@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Navigate, type RouteObject } from 'react-router';
+import type { RouteObject } from 'react-router';
 import { SiteLayout } from './site-layout';
 import { ProjectArticle } from '../pages/project-article';
 import { projects } from '../data/projects';
@@ -22,11 +22,6 @@ export const pageRoutes: { path: PagePath; element: ReactElement }[] = [
 export const routes: RouteObject[] = [
   {
     element: <SiteLayout />,
-    children: [
-      ...pageRoutes,
-      { path: '/', element: <Navigate to="/docs/tinfra/" replace /> },
-      { path: '/docs', element: <Navigate to="/docs/tinfra/" replace /> },
-      { path: '*', element: <NotFound /> },
-    ],
+    children: [...pageRoutes, { path: '*', element: <NotFound /> }],
   },
 ];

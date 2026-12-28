@@ -1,6 +1,6 @@
 ## Why I built it
 
-Nestlet started because of another of my projects. [Tinfra](/docs/tinfra/) prepares the services and databases that integration tests need, and in practice that often means Docker containers. Containers started on the same machine share its kernel and its Docker daemon. I wanted isolated environments to run them in.
+Nestlet started because of another of my projects. [Tinfra](/) prepares the services and databases that integration tests need, and in practice that often means Docker containers. Containers started on the same machine share its kernel and its Docker daemon. I wanted isolated environments to run them in.
 
 The destination is a disposable Linux machine for each environment, with its containers inside. A test asks for it from code, uses it and throws the whole thing away.
 

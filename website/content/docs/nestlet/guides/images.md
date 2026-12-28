@@ -10,7 +10,7 @@ A machine's filesystem comes from an OCI image. Name one and the runtime pulls i
 
 ## Pick an image
 
-Short names such as `alpine`, `python:3.12-alpine` or `ubuntu:24.04` resolve on Docker Hub, anonymously. The image must have a build for your host's architecture: `linux/amd64`, or `linux/arm64` on a Mac. An installed host can use other registries through the `registries` setting in [host.json](/docs/nestlet/reference/configuration). A host pulls two images at a time, so pull before you start many machines in parallel.
+Short names such as `alpine`, `python:3.12-alpine` or `ubuntu:24.04` resolve on Docker Hub, anonymously. The image must have a build for your host's architecture: `linux/amd64`, or `linux/arm64` on a Mac. An installed host can use other registries through the `registries` setting in [host.json](/nestlet/reference/configuration). A host pulls two images at a time, so pull before you start many machines in parallel.
 
 The runtime keeps a catalog of images and caches the disk it builds from each. Deleting a machine does not delete images. The embedded engine keeps images in its data directory and removes the least recently used pulled ones above 20 GiB.
 
@@ -53,7 +53,7 @@ Python uses `client.images.load`, Go uses `client.LoadImage`. The host verifies 
 
 ## Build images
 
-Building and `commit` need an installed Linux host with a build disk configured. The embedded engine refuses both with `unsupported-capability`. See the [Python](/docs/nestlet/python) and [Go](/docs/nestlet/go) API references for the build calls.
+Building and `commit` need an installed Linux host with a build disk configured. The embedded engine refuses both with `unsupported-capability`. See the [Python](/nestlet/python) and [Go](/nestlet/go) API references for the build calls.
 
 ## Failure cases
 
@@ -62,6 +62,6 @@ Building and `commit` need an installed Linux host with a build disk configured.
 
 ## Related
 
-- [How images become machines](/docs/nestlet/concepts/images)
-- [Parallel machines](/docs/nestlet/guides/parallel-machines)
-- [Run a command](/docs/nestlet/guides/run-command)
+- [How images become machines](/nestlet/concepts/images)
+- [Parallel machines](/nestlet/guides/parallel-machines)
+- [Run a command](/nestlet/guides/run-command)

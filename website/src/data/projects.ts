@@ -9,7 +9,7 @@ export const projects = [
       'Run OCI images in disposable Linux microVMs, from the terminal or from TypeScript, Python and Go.',
     articleDescription:
       'Why I built Nestlet, and how one protobuf contract serves both gRPC and an embedded Rust runtime that TypeScript, Python and Go reach through FFI.',
-    website: '/docs/nestlet/',
+    website: '/nestlet/',
     websiteLabel: 'Documentation',
     repository: 'https://github.com/Luqueee/nestlet',
   },

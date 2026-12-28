@@ -7,7 +7,7 @@ order: 40
 languages: [typescript]
 ---
 
-The `nestlet` npm package starts a Linux virtual machine from your Node.js program, runs commands in it and destroys it. On Linux x86-64 it brings its own engine; on an Apple Silicon Mac or Windows it connects to an [installed host](/docs/nestlet/installation).
+The `nestlet` npm package starts a Linux virtual machine from your Node.js program, runs commands in it and destroys it. On Linux x86-64 it brings its own engine; on an Apple Silicon Mac or Windows it connects to an [installed host](/nestlet/installation).
 
 ## Install
 
@@ -35,11 +35,11 @@ node main.mts
 
 `Machine.start(source, options)` boots a machine from an image (`{ image }`), a disk snapshot (`{ snapshot }`), an `Image` handle or a system disk. Options include `name`, `cpus` (default 1), `memory` (bytes or a string such as `"2GB"`, default 512 MiB), `network`, `forward` and `mounts`.
 
-`await using` calls `destroy()` when the block ends. `stop()` powers a machine off and keeps its disk, and `restart()` boots it again. A machine started with `Machine.start` belongs to your program. `Machine.create` accepts lease and detached ownership on an installed host; see [ownership](/docs/nestlet/concepts/ownership).
+`await using` calls `destroy()` when the block ends. `stop()` powers a machine off and keeps its disk, and `restart()` boots it again. A machine started with `Machine.start` belongs to your program. `Machine.create` accepts lease and detached ownership on an installed host; see [ownership](/nestlet/concepts/ownership).
 
 ## Run commands
 
-`machine.exec(command, { timeoutMs, maxOutputBytes })` resolves with `stdout` and `stderr` bytes, `exitCode` or `signal`, and truncation flags. An array is passed as the argument list; a string runs through the guest's shell. The [`machine.exec()` page](/docs/nestlet/reference/machine-exec) has every field.
+`machine.exec(command, { timeoutMs, maxOutputBytes })` resolves with `stdout` and `stderr` bytes, `exitCode` or `signal`, and truncation flags. An array is passed as the argument list; a string runs through the guest's shell. The [`machine.exec()` page](/nestlet/reference/machine-exec) has every field.
 
 ## Processes and streaming
 
@@ -67,7 +67,7 @@ Pass `network: Network.nat()`, and `forward` to publish a guest port on `127.0.0
 
 ## Files
 
-`machine.files` has `write`, `upload` and `read`. Guest paths are absolute and the parent directory must exist. See [copy files](/docs/nestlet/guides/files).
+`machine.files` has `write`, `upload` and `read`. Guest paths are absolute and the parent directory must exist. See [copy files](/nestlet/guides/files).
 
 ```ts title="main.mts" src="nestlet/files/main.mts"
 
@@ -75,7 +75,7 @@ Pass `network: Network.nat()`, and `forward` to publish a guest port on `127.0.0
 
 ## Snapshots and forks
 
-`machine.fork({ name })` boots a copy of the disk. `machine.snapshot(name)` saves the disk until you remove it with `Snapshot.remove`; `Machine.start({ snapshot })` starts from it. A snapshot of memory needs a system disk. Volumes need one long-lived `createNestletClient()`; see [volumes](/docs/nestlet/guides/volumes).
+`machine.fork({ name })` boots a copy of the disk. `machine.snapshot(name)` saves the disk until you remove it with `Snapshot.remove`; `Machine.start({ snapshot })` starts from it. A snapshot of memory needs a system disk. Volumes need one long-lived `createNestletClient()`; see [volumes](/nestlet/guides/volumes).
 
 ```ts title="main.mts" src="nestlet/fork-workers/main.mts"
 
@@ -103,6 +103,6 @@ Durations are milliseconds. TypeScript is the only SDK that works with a Windows
 
 ## Reference
 
-The [TypeScript API reference](/docs/nestlet/reference/typescript-api) lists every export.
+The [TypeScript API reference](/nestlet/reference/typescript-api) lists every export.
 
-Guides with this language in a tab: [run a command](/docs/nestlet/guides/run-command), [web server](/docs/nestlet/web-server), [files](/docs/nestlet/guides/files), [integration tests](/docs/nestlet/guides/integration-tests). Also see [who destroys a machine](/docs/nestlet/concepts/ownership) and [errors](/docs/nestlet/reference/errors).
+Guides with this language in a tab: [run a command](/nestlet/guides/run-command), [web server](/nestlet/web-server), [files](/nestlet/guides/files), [integration tests](/nestlet/guides/integration-tests). Also see [who destroys a machine](/nestlet/concepts/ownership) and [errors](/nestlet/reference/errors).

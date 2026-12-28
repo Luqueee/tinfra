@@ -6,7 +6,7 @@ order: 51
 languages: [go]
 ---
 
-This page is generated from the module `github.com/Luqueee/nestlet/sdks/go@v0.9.1`. The package is `github.com/Luqueee/nestlet/sdks/go/src`, named `nestlet`. For a walkthrough, start with the [Go SDK guide](/docs/nestlet/go).
+This page is generated from the module `github.com/Luqueee/nestlet/sdks/go@v0.9.1`. The package is `github.com/Luqueee/nestlet/sdks/go/src`, named `nestlet`. For a walkthrough, start with the [Go SDK guide](/nestlet/go).
 
 Package nestlet starts disposable Linux virtual machines from Go and runs commands in them.
 

@@ -83,4 +83,4 @@ A service is ready when its healthcheck passes. Without one, Tinfra checks its p
 
 The supported service keys are `image`, `ports`, `environment`, `depends_on`, `healthcheck`, `command` and `labels`. Tinfra does not silently ignore the rest: anything else is an error that names the service and key, including `build` without an image, `profiles`, `extends`, `network_mode: host`, `privileged`, host bind mounts, `secrets` and `configs`.
 
-The [repository example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/compose) adds a worker that depends on Redis. If Redis is all you need, [bind it directly](/docs/tinfra/guides/cache) to get `cache.client` without a Compose file.
+The [repository example](https://github.com/Luqueee/tinfra/tree/v{{tinfraVersion}}/examples/compose) adds a worker that depends on Redis. If Redis is all you need, [bind it directly](/guides/cache) to get `cache.client` without a Compose file.

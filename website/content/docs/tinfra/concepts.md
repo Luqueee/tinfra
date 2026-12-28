@@ -18,23 +18,23 @@ For example, a project can bind PostgreSQL as `db` and a service as `api`. Using
 
 Independent resources start in parallel. A process can be running before it accepts requests, so Tinfra waits for the configured readiness check before starting a dependent service. If startup fails, Tinfra stops starting new resources and releases the ones it acquired in reverse dependency order. In the example above, the API stops before the database.
 
-With `tinfra test`, the CLI starts shared resources once and passes their outputs to test workers as strings. An `external` resource stays under its owner's control: Tinfra neither stops it nor resets its data. See [Share services between tests](/docs/tinfra/guides/projects).
+With `tinfra test`, the CLI starts shared resources once and passes their outputs to test workers as strings. An `external` resource stays under its owner's control: Tinfra neither stops it nor resets its data. See [Share services between tests](/guides/projects).
 
 ## Contracts and clients
 
-A contract describes the inputs and responses of each operation. A client bound to the contract validates both the request it sends and the response it receives. You can write the contract by hand or [generate it from source code or OpenAPI](/docs/tinfra/guides/generation).
+A contract describes the inputs and responses of each operation. A client bound to the contract validates both the request it sends and the response it receives. You can write the contract by hand or [generate it from source code or OpenAPI](/guides/generation).
 
 If you only need the service address, pass its `url` to `fetch` without defining a contract. Database and cache clients let you prepare data before a request and check what the service stored afterward.
 
 ## Test runners
 
-The adapter connects the project's bindings to your runner. Import it from `tinfra/vitest`, `tinfra/node-test` or `tinfra/bun-test` to match the runner selected by `--runner`. See [Use node:test or Bun](/docs/tinfra/guides/runners).
+The adapter connects the project's bindings to your runner. Import it from `tinfra/vitest`, `tinfra/node-test` or `tinfra/bun-test` to match the runner selected by `--runner`. See [Use node:test or Bun](/guides/runners).
 
 ## Integration tests and end-to-end tests
 
 An integration test can focus on the boundary between a service and PostgreSQL. Checking both the HTTP response and the stored rows helps locate a failure. If Billing saves an invoice but Checkout never receives the reply, the two tables show which part of the purchase completed.
 
-An end-to-end test follows a user's path through the product, usually in a browser against a full local or deployed stack. Tinfra can [drive a browser](/docs/tinfra/guides/browser) to exercise the UI and routing. A local run cannot verify the configuration of a separate deployment.
+An end-to-end test follows a user's path through the product, usually in a browser against a full local or deployed stack. Tinfra can [drive a browser](/guides/browser) to exercise the UI and routing. A local run cannot verify the configuration of a separate deployment.
 
 ## Database isolation strategies
 
@@ -48,4 +48,4 @@ Choose a strategy based on where the writes happen and which tests can run at th
 | A database per test from a template | You can create databases                | A copy per test; `isolate: 'test'` does this                                             |
 | A server per test                   | Tests need separate server state        | A container start per test; `fresh: 'test'` does this                                    |
 
-For a working example with two files that insert the same primary key, see [Isolate PostgreSQL databases in parallel Vitest runs](/docs/tinfra/recipes/parallel-postgres-vitest).
+For a working example with two files that insert the same primary key, see [Isolate PostgreSQL databases in parallel Vitest runs](/recipes/parallel-postgres-vitest).

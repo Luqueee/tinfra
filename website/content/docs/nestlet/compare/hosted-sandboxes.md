@@ -42,6 +42,6 @@ Develop and test against local Nestlet machines and run production workloads on 
 
 ## Related
 
-- [Docker](/docs/nestlet/compare/docker)
-- [AI agents](/docs/nestlet/ai-agents)
-- [Compatibility](/docs/nestlet/compatibility)
+- [Docker](/nestlet/compare/docker)
+- [AI agents](/nestlet/ai-agents)
+- [Compatibility](/nestlet/compatibility)

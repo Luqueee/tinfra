@@ -94,4 +94,4 @@ npx vitest run missing-product.test.ts
 
 The test expects an unknown product to return 404. Because Tinfra doesn't start, reset or stop this server, choose an ID that doesn't exist in the shared data. Stop the sample server yourself when you're finished.
 
-To type the calls, [import its OpenAPI 3.1 document](/docs/tinfra/guides/generation#import-an-openapi-or-protobuf-file). Supertest may be simpler when you can import a Node.js app object; see [Tinfra and Supertest](/docs/tinfra/compare/supertest).
+To type the calls, [import its OpenAPI 3.1 document](/guides/generation#import-an-openapi-or-protobuf-file). Supertest may be simpler when you can import a Node.js app object; see [Tinfra and Supertest](/compare/supertest).

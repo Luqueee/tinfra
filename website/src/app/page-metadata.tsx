@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { useLocation } from 'react-router';
-import { getMetadataMarkup, isPagePath, notFoundMarkup } from './seo';
+import { getMetadataMarkup, internalPath, isPagePath, notFoundMarkup } from './seo';
 
 /** Swaps the whole prerendered SEO block, so no tag of the previous page survives. */
 function replaceHead(markup: string) {
@@ -18,7 +18,7 @@ function replaceHead(markup: string) {
 export function PageMetadata() {
   const { pathname } = useLocation();
   useLayoutEffect(() => {
-    const path = pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    const path = internalPath(pathname);
     replaceHead(isPagePath(path) ? getMetadataMarkup(path) : notFoundMarkup());
   }, [pathname]);
   return null;

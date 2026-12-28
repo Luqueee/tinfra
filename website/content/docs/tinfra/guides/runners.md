@@ -15,7 +15,7 @@ The same project file works with every runner, so switching changes only your te
 
 ## Before you start
 
-Use the `server.ts` and `tinfra.config.ts` from [Share services between tests](/docs/tinfra/guides/projects#declare-the-bindings). Keep each runner's test files in their own folder: when you pass no file arguments, one runner also picks up the files meant for the others.
+Use the `server.ts` and `tinfra.config.ts` from [Share services between tests](/guides/projects#declare-the-bindings). Keep each runner's test files in their own folder: when you pass no file arguments, one runner also picks up the files meant for the others.
 
 ## Run with Node's test runner
 
@@ -53,7 +53,7 @@ The assertion is the same one you would write with Vitest: the body returned by 
 
 This needs `bun` on your `PATH`. Tinfra starts `bun test --isolate`, so every file gets its own scopes.
 
-Bun's per-test options (`timeout`, `retry`, `repeats`) can be passed only in explicit mode, where the options object also lists the test's bindings in `needs`. With [inference](/docs/tinfra/guides/projects#how-tinfra-infers-what-a-test-uses) on, a test that has options but no `needs` fails to load.
+Bun's per-test options (`timeout`, `retry`, `repeats`) can be passed only in explicit mode, where the options object also lists the test's bindings in `needs`. With [inference](/guides/projects#how-tinfra-infers-what-a-test-uses) on, a test that has options but no `needs` fails to load.
 
 ```ts title="bun/users.test.ts"
 import { expect } from 'bun:test';

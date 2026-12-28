@@ -9,7 +9,7 @@ One command boots a Linux machine from the Alpine image, gives you a shell in it
 
 ## Before you start
 
-- The CLI installed and a host set up ([Installation](/docs/nestlet/installation))
+- The CLI installed and a host set up ([Installation](/nestlet/installation))
 - Internet access the first time you use an image
 
 ## Open a shell in Alpine
@@ -41,10 +41,10 @@ NAME   STATUS   IMAGE   UPTIME   RESOURCES
 
 Only the header line is left.
 
-> No host answers? If the CLI prints `no host answers at /run/user/1000/nestlet/host.sock`, the host service is not installed or not running. [Run setup again](/docs/nestlet/installation#set-up-the-host-on-linux).
+> No host answers? If the CLI prints `no host answers at /run/user/1000/nestlet/host.sock`, the host service is not installed or not running. [Run setup again](/nestlet/installation#set-up-the-host-on-linux).
 
 ## Next steps
 
-- [Run a command](/docs/nestlet/guides/run-command) from a program.
-- [What survives a machine](/docs/nestlet/concepts/storage).
-- [CLI reference](/docs/nestlet/reference/cli).
+- [Run a command](/nestlet/guides/run-command) from a program.
+- [What survives a machine](/nestlet/concepts/storage).
+- [CLI reference](/nestlet/reference/cli).
