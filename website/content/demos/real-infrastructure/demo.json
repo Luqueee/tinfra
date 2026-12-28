@@ -1,0 +1,84 @@
+{
+  "title": "Real infrastructure without mocks: a service and PostgreSQL",
+  "problem": "Does the service receive the URL of the PostgreSQL container that the test started? This example checks the wiring, not a SQL query. The echo endpoint is for a disposable test only; never expose database credentials in an application response.",
+  "architecture": ["TypeScript test", "API service (Node.js)", "PostgreSQL"],
+  "requirements": [
+    "Node.js 24",
+    "Bun 1.5.0 (repository tooling)",
+    "A local Docker daemon; `postgres:17` is pulled on first run"
+  ],
+  "commands": [
+    "git clone --branch \"v$(npm view tinfra version)\" --depth 1 https://github.com/Luqueee/tinfra",
+    "cd tinfra",
+    "bun install --frozen-lockfile",
+    "bun run example:containers"
+  ],
+  "path": "examples/containers",
+  "related": [
+    {
+      "title": "Resources",
+      "href": "/docs/tinfra/guides/resources/"
+    },
+    {
+      "title": "Example catalog",
+      "href": "/docs/tinfra/examples/catalog/"
+    },
+    {
+      "title": "Troubleshooting",
+      "href": "/docs/tinfra/guides/troubleshooting/"
+    }
+  ],
+  "files": [
+    {
+      "name": "db.test.ts",
+      "upstream": "examples/containers/db.test.ts"
+    },
+    {
+      "name": "tinfra.config.ts",
+      "upstream": "examples/containers/tinfra.config.ts"
+    },
+    {
+      "name": "echo.ts",
+      "upstream": "examples/servers/echo.ts"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start PostgreSQL",
+      "node": "PostgreSQL",
+      "detail": "`docker()` starts a container on a random local port and waits until it is ready.",
+      "state": ["db: ready"],
+      "file": "tinfra.config.ts",
+      "lines": "4-8"
+    },
+    {
+      "title": "Start the service",
+      "node": "API service (Node.js)",
+      "detail": "`ref(db, 'url')` orders the service after the database and passes it the URL.",
+      "state": ["db: ready", "api: ready"],
+      "file": "tinfra.config.ts",
+      "lines": "9-15"
+    },
+    {
+      "title": "Assert through the service",
+      "node": "TypeScript test",
+      "detail": "The service answers with the URL it was given; the test compares it with the database URL.",
+      "state": ["api response == db.url"],
+      "file": "db.test.ts",
+      "lines": "12-14"
+    },
+    {
+      "title": "Release",
+      "node": "PostgreSQL",
+      "detail": "The session ends; the service stops before the container is removed.",
+      "state": ["api: stopped", "db: removed"]
+    }
+  ],
+  "output": [
+    "[start] Starting resources",
+    "[success] Ready: db, api",
+    " Test Files  1 passed (1)",
+    "      Tests  2 passed (2)"
+  ],
+  "assertions": ["`db.url` starts with `postgres://`", "The service response equals `db.url`"]
+}

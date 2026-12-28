@@ -1,0 +1,11 @@
+✔ adding a user (1758.542437ms)
+✔ deleting every user (938.20809ms)
+✔ the prepared machine is untouched (23.543839ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2822.254779

@@ -1,0 +1,123 @@
+{
+  "library": "nestlet",
+  "title": "An HTTP server in a machine",
+  "problem": "Start a server in a disposable machine and call it from the host once it answers.",
+  "architecture": ["Your program", "Loopback forward", "Python machine"],
+  "requirements": [
+    "A supported host: Linux x86-64 with KVM, macOS on Apple silicon or Windows x86-64",
+    "Access to the image registry on the first run"
+  ],
+  "commands": {
+    "TypeScript": ["npm install nestlet", "node main.mts"],
+    "Python": ["pip install nestlet", "python main.py"],
+    "Go": [
+      "go mod init example",
+      "go get github.com/Luqueee/nestlet/sdks/go/src",
+      "go run main.go"
+    ],
+    "CLI": ["sh main.sh"]
+  },
+  "path": "content/examples/nestlet/http-server",
+  "related": [
+    {
+      "title": "Run a web server",
+      "href": "/docs/nestlet/web-server/"
+    }
+  ],
+  "files": [
+    {
+      "name": "main.mts",
+      "language": "TypeScript"
+    },
+    {
+      "name": "main.py",
+      "language": "Python"
+    },
+    {
+      "name": "main.go",
+      "language": "Go"
+    },
+    {
+      "name": "main.sh",
+      "language": "CLI"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start with a forward",
+      "node": "Python machine",
+      "where": "host",
+      "detail": "The machine gets NAT networking and asks for guest port 8000 to be published on the host loopback. The CLI publishes no ports, so its script stays inside the machine.",
+      "state": ["machine: running", "forward: 127.0.0.1:35791 -> 8000"],
+      "lines": {
+        "TypeScript": "21-24",
+        "Python": "22",
+        "Go": "37-42",
+        "CLI": "8"
+      }
+    },
+    {
+      "title": "Write the page",
+      "node": "Python machine",
+      "where": "guest",
+      "detail": "The file the server will answer with is written into the machine.",
+      "state": ["/srv/index.html: written"],
+      "lines": {
+        "TypeScript": "25",
+        "Python": "23",
+        "Go": "45-47",
+        "CLI": "11"
+      },
+      "terminal": ["$ ls /srv && cat /srv/index.html", "index.html", "hello from the guest"],
+      "exit": 0
+    },
+    {
+      "title": "Start the server",
+      "node": "Python machine",
+      "where": "guest",
+      "detail": "`python -m http.server` runs as a process tied to this program. An open forward does not mean the server is ready yet.",
+      "state": ["server: running"],
+      "lines": {
+        "TypeScript": "28",
+        "Python": "26",
+        "Go": "48-52",
+        "CLI": "12-13"
+      }
+    },
+    {
+      "title": "Request until it answers",
+      "node": "Loopback forward",
+      "where": "host",
+      "detail": "The program retries the forwarded port until it gets a response. The port is picked by the host and differs on each run.",
+      "state": ["response: received"],
+      "lines": {
+        "TypeScript": "30-31",
+        "Python": "27-30",
+        "Go": "54-60",
+        "CLI": "14-20"
+      },
+      "terminal": ["GET http://127.0.0.1:35791/", "hello from the guest"]
+    },
+    {
+      "title": "Stop and destroy",
+      "node": "Python machine",
+      "where": "host",
+      "detail": "Leaving the scope ends the server process and then destroys the machine.",
+      "state": ["machine: destroyed"],
+      "lines": {
+        "TypeScript": "27-28",
+        "Python": "25-26",
+        "Go": "43",
+        "CLI": "21"
+      }
+    }
+  ],
+  "assertions": [
+    "The body is exactly `hello from the guest`",
+    "No machine or server is left running"
+  ],
+  "recorded": {
+    "date": "2026-12-28",
+    "with": "the TypeScript SDK nestlet 0.9.1, Node 26.15.0 on Linux x86-64"
+  }
+}

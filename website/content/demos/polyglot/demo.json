@@ -1,0 +1,96 @@
+{
+  "title": "Polyglot microservices: TypeScript tests, Go services, PostgreSQL",
+  "problem": "The services are written in Go, the tests in TypeScript, and each test needs its own data.",
+  "architecture": ["TypeScript test", "Checkout (Go)", "Billing (Go)", "PostgreSQL"],
+  "requirements": [
+    "Node.js 24",
+    "Bun 1.5.0 (repository tooling)",
+    "Go 1.25 or newer",
+    "A local Docker daemon"
+  ],
+  "commands": [
+    "git clone --branch \"v$(npm view tinfra version)\" --depth 1 https://github.com/Luqueee/tinfra",
+    "cd tinfra",
+    "bun install --frozen-lockfile",
+    "bun run example:go-checkout"
+  ],
+  "path": "examples/go-checkout",
+  "related": [
+    {
+      "title": "Test polyglot services",
+      "href": "/docs/tinfra/recipes/polyglot-services/"
+    },
+    {
+      "title": "HTTP contracts",
+      "href": "/docs/tinfra/guides/http-contracts/"
+    }
+  ],
+  "files": [
+    {
+      "name": "checkout.test.ts",
+      "upstream": "examples/go-checkout/checkout.test.ts"
+    },
+    {
+      "name": "tinfra.config.ts",
+      "upstream": "examples/go-checkout/tinfra.config.ts"
+    },
+    {
+      "name": "persisted.ts",
+      "upstream": "examples/go-checkout/persisted.ts"
+    },
+    {
+      "name": "main.go",
+      "upstream": "examples/go-checkout/go/main.go",
+      "lines": "56-145"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start in dependency order",
+      "node": "PostgreSQL",
+      "detail": "PostgreSQL, then Billing, then Checkout. The unused fault proxy is never started.",
+      "state": ["invoices: 0", "orders: 0"],
+      "file": "tinfra.config.ts",
+      "lines": "62-80"
+    },
+    {
+      "title": "Call Checkout with a typed client",
+      "node": "TypeScript test",
+      "detail": "The HTTP contract validates the request and the reply.",
+      "state": ["request: POST /orders"],
+      "file": "checkout.test.ts",
+      "lines": "12-16"
+    },
+    {
+      "title": "Checkout calls Billing",
+      "node": "Checkout (Go)",
+      "detail": "Checkout forwards the idempotency key to Billing.",
+      "state": ["invoices: 0", "orders: 0"],
+      "file": "main.go",
+      "lines": "25-50"
+    },
+    {
+      "title": "Billing persists the invoice",
+      "node": "Billing (Go)",
+      "detail": "Billing inserts one invoice and replies with its identifier.",
+      "state": ["invoices: 1", "orders: 0"],
+      "file": "main.go",
+      "lines": "8-11"
+    },
+    {
+      "title": "Verify persisted state",
+      "node": "PostgreSQL",
+      "detail": "Checkout stores the order; SQL finds exactly one invoice and one order.",
+      "state": ["invoices: 1", "orders: 1", "status: 201"],
+      "file": "checkout.test.ts",
+      "lines": "17-21"
+    }
+  ],
+  "output": [
+    "[start] Starting resources",
+    "[success] Ready: db",
+    "✔ creates a 2500-cent order in its own database",
+    "✔ creates a 4200-cent order in its own database"
+  ],
+  "assertions": ["Each request returns `201`", "Each test sees only its own invoice and order"]
+}

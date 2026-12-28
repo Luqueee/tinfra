@@ -1,0 +1,8 @@
+exit code: 1
+ls: /missing: No such file or directory
+line 1
+line 2
+line 3
+counter: 0
+TYPED ON THE HOST
+30 100

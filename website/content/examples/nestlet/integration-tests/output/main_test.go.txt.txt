@@ -1,0 +1,8 @@
+=== RUN   TestAddingAUser
+--- PASS: TestAddingAUser (0.84s)
+=== RUN   TestDeletingEveryUser
+--- PASS: TestDeletingEveryUser (0.84s)
+=== RUN   TestThePreparedMachineIsUntouched
+--- PASS: TestThePreparedMachineIsUntouched (0.02s)
+PASS
+ok  	command-line-arguments	3.523s

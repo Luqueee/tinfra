@@ -1,0 +1,110 @@
+{
+  "library": "nestlet",
+  "title": "A machine that lasts one command",
+  "problem": "Run a command in a Linux kernel of its own and leave nothing behind, also when the command fails.",
+  "architecture": ["Your program", "Nestlet runtime", "Alpine machine"],
+  "requirements": [
+    "A supported host: Linux x86-64 with KVM, macOS on Apple silicon or Windows x86-64",
+    "Access to the image registry on the first run"
+  ],
+  "commands": {
+    "TypeScript": ["npm install nestlet", "node main.mts"],
+    "Python": ["pip install nestlet", "python main.py"],
+    "Go": [
+      "go mod init example",
+      "go get github.com/Luqueee/nestlet/sdks/go/src",
+      "go run main.go"
+    ],
+    "CLI": ["sh main.sh"]
+  },
+  "path": "content/examples/nestlet/run-command",
+  "related": [
+    {
+      "title": "Run a command",
+      "href": "/docs/nestlet/guides/run-command/"
+    }
+  ],
+  "files": [
+    {
+      "name": "main.mts",
+      "language": "TypeScript"
+    },
+    {
+      "name": "main.py",
+      "language": "Python"
+    },
+    {
+      "name": "main.go",
+      "language": "Go"
+    },
+    {
+      "name": "main.sh",
+      "language": "CLI"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start a machine",
+      "node": "Nestlet runtime",
+      "where": "host",
+      "detail": "The program asks for a machine from the `alpine` image. The runtime pulls the image once and boots it.",
+      "state": ["machine: running"],
+      "lines": {
+        "TypeScript": "4",
+        "Python": "8",
+        "Go": "13-16",
+        "CLI": "8"
+      }
+    },
+    {
+      "title": "Run a command",
+      "node": "Alpine machine",
+      "where": "guest",
+      "detail": "The command runs as root inside the machine, with its own kernel.",
+      "state": ["command: finished"],
+      "lines": {
+        "TypeScript": "6",
+        "Python": "9",
+        "Go": "20-24",
+        "CLI": "9"
+      },
+      "terminal": ["$ echo \"hello from $(uname -s) $(uname -m)\"", "hello from Linux x86_64"],
+      "exit": 0
+    },
+    {
+      "title": "Read the result",
+      "node": "Your program",
+      "where": "host",
+      "detail": "The program checks the exit status and prints what the command wrote. A failed command becomes an error.",
+      "state": ["output: printed on the host"],
+      "lines": {
+        "TypeScript": "8-11",
+        "Python": "10-12",
+        "Go": "25-28",
+        "CLI": "9"
+      }
+    },
+    {
+      "title": "Destroy",
+      "node": "Nestlet runtime",
+      "where": "host",
+      "detail": "Leaving the scope destroys the machine and its disk. The CLI script does this from its `trap`.",
+      "state": ["machine: destroyed"],
+      "lines": {
+        "TypeScript": "3-4",
+        "Python": "7-8",
+        "Go": "17-18",
+        "CLI": "5-6"
+      }
+    }
+  ],
+  "assertions": [
+    "The command exits with status `0`",
+    "The output is `hello from Linux x86_64` on an x86-64 host",
+    "No machine is left when the program ends"
+  ],
+  "recorded": {
+    "date": "2026-12-28",
+    "with": "the TypeScript SDK nestlet 0.9.1, Node 26.15.0 on Linux x86-64"
+  }
+}

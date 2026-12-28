@@ -3,27 +3,29 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && bun src/build/prerender.ts && node scripts/check-site.mjs",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "@astrojs/mdx": "4.3.14",
-    "@astrojs/react": "4.4.2",
-    "@fontsource-variable/fraunces": "5.3.0",
-    "@fontsource-variable/geist-mono": "5.3.0",
-    "@fontsource-variable/space-grotesk": "5.3.0",
-    "@radix-ui/react-tabs": "1.2.2",
-    "@tailwindcss/vite": "4.3.5",
-    "astro": "5.16.6",
-    "lucide-react": "1.88.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "shiki": "3.23.0",
-    "tailwindcss": "4.3.5"
+    "highlight.js": "11.12.0",
+    "lucide-react": "0.468.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-markdown": "10.1.0",
+    "react-router": "8.4.0",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
-    "node-html-markdown": "2.0.0",
-    "node-html-parser": "6.1.13"
+    "@tailwindcss/vite": "4.3.3",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "4.7.0",
+    "gray-matter": "4.0.3",
+    "node-html-parser": "6.1.13",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.7.3",
+    "vite": "6.4.3"
   }
 }

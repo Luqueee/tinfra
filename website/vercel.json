@@ -1,0 +1,84 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "bun install --frozen-lockfile",
+  "buildCommand": "bun run build",
+  "outputDirectory": "dist",
+  "trailingSlash": true,
+  "redirects": [
+    { "source": "/", "destination": "/docs/tinfra/", "permanent": false },
+    {
+      "source": "/:entry(docs|projects/tinfra){/index.html}?{/}?",
+      "destination": "/docs/tinfra/",
+      "permanent": true
+    },
+    {
+      "source": "/{:entry(docs|projects/tinfra)/}?index.md",
+      "destination": "/docs/tinfra/index.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/:file(llms\\.txt|llms-full\\.txt)",
+      "destination": "/docs/tinfra/:file",
+      "permanent": true
+    },
+    {
+      "source": "/docs/reference/tinfra{/:adapter(vitest|node-test|bun-test|kit|workspaces)}?{/index.html}?{/}?",
+      "destination": "/docs/tinfra/reference/api/",
+      "permanent": true
+    },
+    {
+      "source": "/docs/reference/tinfra{/:adapter(vitest|node-test|bun-test|kit|workspaces)}?/index.md",
+      "destination": "/docs/tinfra/reference/api/index.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/:slug(first-test|concepts|ai-agents|requirements|(?:guides|reference|examples|recipes|compare)/[a-z-]+){/index.html}?{/}?",
+      "destination": "/docs/tinfra/:slug/",
+      "permanent": true
+    },
+    {
+      "source": "/docs/:slug(first-test|concepts|ai-agents|requirements|(?:guides|reference|examples|recipes|compare)/[a-z-]+)/index.md",
+      "destination": "/docs/tinfra/:slug/index.md",
+      "permanent": true
+    },
+    {
+      "source": "/sitemap-index.xml",
+      "destination": "/sitemap.xml",
+      "permanent": true
+    }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.md",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)llms-full\\.txt",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    }
+  ]
+}

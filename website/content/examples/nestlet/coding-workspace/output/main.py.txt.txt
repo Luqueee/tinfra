@@ -1,0 +1,4 @@
+install: ok
+build: ok
+test: ok
+{"5s":5000,"2h":7200000,"1d":86400000}

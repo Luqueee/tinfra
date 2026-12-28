@@ -1,0 +1,3 @@
+host: in the volume
+snapshot: on the machine disk
+snapshot: no volume data

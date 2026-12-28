@@ -1,0 +1,160 @@
+{
+  "library": "nestlet",
+  "title": "Build and test a project in a throwaway workspace",
+  "problem": "Code you have not reviewed needs to install dependencies, build and run tests without touching your computer’s files.",
+  "architecture": ["Your program", "Node machine", "Your directory"],
+  "requirements": [
+    "A supported host: Linux x86-64 with KVM, macOS on Apple silicon or Windows x86-64",
+    "Access to the image registry on the first run",
+    "The `sample/` project directory next to the script",
+    "Network access from the machine to the npm registry"
+  ],
+  "commands": {
+    "TypeScript": ["npm install nestlet", "node main.mts"],
+    "Python": ["pip install nestlet", "python main.py"],
+    "Go": [
+      "go mod init example",
+      "go get github.com/Luqueee/nestlet/sdks/go/src",
+      "go run main.go"
+    ],
+    "CLI": ["sh main.sh"]
+  },
+  "path": "content/examples/nestlet/coding-workspace",
+  "related": [
+    {
+      "title": "A workspace for a coding agent",
+      "href": "/docs/nestlet/guides/coding-agent-workspace/"
+    }
+  ],
+  "files": [
+    {
+      "name": "main.mts",
+      "language": "TypeScript"
+    },
+    {
+      "name": "main.py",
+      "language": "Python"
+    },
+    {
+      "name": "main.go",
+      "language": "Go"
+    },
+    {
+      "name": "main.sh",
+      "language": "CLI"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start with a network",
+      "node": "Node machine",
+      "where": "host",
+      "detail": "NAT lets npm download packages. It also lets the guest reach your local network.",
+      "state": ["machine: running"],
+      "lines": {
+        "TypeScript": "16",
+        "Python": "19",
+        "Go": "30-32",
+        "CLI": "9"
+      }
+    },
+    {
+      "title": "Upload the project",
+      "node": "Node machine",
+      "where": "host",
+      "detail": "Only the files the program names go into the machine.",
+      "state": ["/work: 4 files"],
+      "lines": {
+        "TypeScript": "19-22",
+        "Python": "21-23",
+        "Go": "39-46",
+        "CLI": "10"
+      },
+      "terminal": [
+        "$ cd /work && find . -type f | sort",
+        "./build.js",
+        "./package.json",
+        "./src/durations.js",
+        "./test/durations.test.js"
+      ],
+      "exit": 0
+    },
+    {
+      "title": "Install",
+      "node": "Node machine",
+      "where": "guest",
+      "detail": "Dependencies are installed inside the machine.",
+      "state": ["node_modules: in the guest only"],
+      "lines": {
+        "TypeScript": "24",
+        "Python": "25",
+        "Go": "49",
+        "CLI": "12-13"
+      },
+      "terminal": ["$ cd /work && npm install --no-audit --no-fund", "added 1 package in 387ms"],
+      "exit": 0
+    },
+    {
+      "title": "Build",
+      "node": "Node machine",
+      "where": "guest",
+      "detail": "The project build writes `dist/durations.json`.",
+      "state": ["/work/dist/durations.json: built"],
+      "lines": {
+        "TypeScript": "25",
+        "Python": "26",
+        "Go": "50",
+        "CLI": "14-15"
+      },
+      "terminal": [
+        "$ cd /work && npm run build",
+        "> duration-sample@1.0.0 build",
+        "> node build.js"
+      ],
+      "exit": 0
+    },
+    {
+      "title": "Test",
+      "node": "Node machine",
+      "where": "guest",
+      "detail": "The tests run in the guest. A non-zero exit status stops the program. The terminal shows an excerpt.",
+      "state": ["tests: passed"],
+      "lines": {
+        "TypeScript": "26",
+        "Python": "27",
+        "Go": "51",
+        "CLI": "16-17"
+      },
+      "terminal": [
+        "$ cd /work && npm test",
+        "ok 1 - converts durations to milliseconds",
+        "# tests 1",
+        "# pass 1",
+        "# fail 0"
+      ],
+      "exit": 0
+    },
+    {
+      "title": "Keep the artifact",
+      "node": "Your directory",
+      "where": "host",
+      "detail": "One file comes back to the host. Everything else goes with the machine.",
+      "state": ["durations.json: saved on the host", "machine: destroyed"],
+      "lines": {
+        "TypeScript": "28-30",
+        "Python": "29-31",
+        "Go": "58-63",
+        "CLI": "19-20"
+      },
+      "terminal": ["{\"5s\":5000,\"2h\":7200000,\"1d\":86400000}"]
+    }
+  ],
+  "assertions": [
+    "Install, build and test each exit with status `0`",
+    "`durations.json` on the host holds `{\"5s\":5000,\"2h\":7200000,\"1d\":86400000}`"
+  ],
+  "recorded": {
+    "date": "2026-12-28",
+    "with": "the TypeScript SDK nestlet 0.9.1, Node 26.15.0 on Linux x86-64"
+  }
+}
