@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
+      go_wasm: ${{ steps.scope.outputs.go_wasm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,6 +35,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           scope=full
+          go_wasm=true
           if [[ "$EVENT" != schedule && -n "$BASE" && "$BASE" != 0000000000000000000000000000000000000000 ]]; then
             range=("$BASE" "$HEAD")
             if [[ "$EVENT" == pull_request ]]; then range=("$BASE...$HEAD"); fi
@@ -42,10 +44,17 @@ jobs:
                 git show "$BASE:tooling/architecture/src/policies/ci-scope.sh" > "$RUNNER_TEMP/ci-scope.sh"); then
               scope=$(bash "$RUNNER_TEMP/ci-scope.sh" < "$RUNNER_TEMP/changed-paths") || scope=full
               if [[ "$scope" != docs ]]; then scope=full; fi
+              # Pushes to main always run go-wasm, in case the path list misses an indirect input.
+              if [[ "$EVENT" == pull_request ]] &&
+                 git show "$BASE:tooling/architecture/src/validation/project-rules/go-wasm-scope.sh" > "$RUNNER_TEMP/go-wasm-scope.sh"; then
+                go_wasm=$(bash "$RUNNER_TEMP/go-wasm-scope.sh" < "$RUNNER_TEMP/changed-paths") || go_wasm=true
+                if [[ "$go_wasm" != false ]]; then go_wasm=true; fi
+              fi
             fi
           fi
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
-          echo "Verification scope: $scope"
+          echo "go_wasm=$go_wasm" >> "$GITHUB_OUTPUT"
+          echo "Verification scope: $scope (go-wasm: $go_wasm)"
 
   verify:
     name: verify
@@ -284,7 +293,7 @@ jobs:
   go-wasm-package:
     name: go-wasm package
     needs: scope
-    if: needs.scope.outputs.scope == 'full'
+    if: needs.scope.outputs.scope == 'full' && needs.scope.outputs.go_wasm == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
