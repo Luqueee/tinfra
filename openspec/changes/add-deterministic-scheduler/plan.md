@@ -123,7 +123,7 @@ There is no `blocked` state: the kernel cannot tell an actor that waits for anot
 
 - Files under `runtime/simulation`: `index.ts`, `model.ts`, `errors.ts`, `state.ts` (transitions), `decide.ts` (selection and next prefix), `step.ts` (actor context), `run.ts` and `explore.ts`. `state.ts` and `decide.ts` are pure functions without Effect.
 - `run.ts` owns deadlines, cancellation and cleanup with Effect and `Scope`, and executes at a Promise boundary.
-- Effect 4.2.0 reads the global `setTimeout` and `setImmediate` when it uses them, so faked timers would freeze it. Capture both when the module loads, wait through them with `Effect.callback`, and give the kernel a `MixedScheduler` built on the captured `setImmediate`. If that does not hold, stop and propose a named exception; do not weaken the requirement.
+- Effect 4.2.0 reads the global `setTimeout` and `setImmediate` when it uses them, so faked timers would freeze it. The module captures both when it loads and waits through them with `Effect.callback`. Effect only needs its own `setImmediate` when a fiber runs 2048 operations without suspending; every decision suspends, and a test with 3000 decisions checks it.
 - The module may not import `tinfra/runtime/resources`, so no `TinfraError` code is reserved yet.
 
 ## Phase 1: Room in the runtime
@@ -142,11 +142,11 @@ There is no `blocked` state: the kernel cannot tell an actor that waits for anot
 
 **Tests:** each scenario of the spec, plus the transition table and `decide.ts` as pure functions.
 
-- [ ] 2.1 Register the module and write the model, the transitions and the selection.
-- [ ] 2.2 Write the actor context and the run, with deadlines, cancellation and cleanup.
-- [ ] 2.3 Test faked timers, listeners, unhandled rejections and simultaneous runs explicitly.
-- [ ] 2.4 Run the same scenarios on Node and Bun and compare their JSON. The module is not exported, so bundle a test entry for Node.
-- [ ] 2.5 Run `bun run verify:fast`.
+- [x] 2.1 Register the module and write the model, the transitions and the selection.
+- [x] 2.2 Write the actor context and the run, with deadlines, cancellation and cleanup.
+- [x] 2.3 Test faked timers, listeners, unhandled rejections and simultaneous runs explicitly.
+- [x] 2.4 Run the same scenarios on Node and Bun and compare their JSON. The module is not exported, so bundle a test entry for Node.
+- [x] 2.5 Run `bun run verify:fast`.
 
 ## Phase 3: Bounded exploration
 
@@ -162,8 +162,7 @@ There is no `blocked` state: the kernel cannot tell an actor that waits for anot
 
 ## Risks still to be proven
 
-- **Effect with captured timers.** The prototype did not use Effect.
-- **Older runtimes.** Only Node 26.15 and Bun 1.5 were tried. The documentation promises Node 24.
+- **Older runtimes.** The kernel gives the same results on Node 24.24, Node 26.15 and Bun 1.5. Older versions were not tried.
 - **Instrumentation effort.** Nobody has yet tested real application code this way. If declaring each operation is too much work, the later phases lose their purpose. Try it on one real case before proposing a public API.
 
 ## Later changes
