@@ -25,6 +25,26 @@ export type { Binding } from 'tinfra';
 
 export type { BuiltComponent } from 'tinfra';
 
+export { cache } from 'tinfra';
+
+export type { CacheCheck } from 'tinfra';
+
+export type { CacheCleanup } from 'tinfra';
+
+export type { CachedComponent } from 'tinfra';
+
+export type { CacheEntry } from 'tinfra';
+
+export type { CacheOptions } from 'tinfra';
+
+export type { CachePruneOptions } from 'tinfra';
+
+export type { CachePullOptions } from 'tinfra';
+
+export type { CacheRemoveOptions } from 'tinfra';
+
+export type { CacheSkipped } from 'tinfra';
+
 export type { CheckedProject } from 'tinfra';
 
 export { checkProjects } from 'tinfra';
@@ -42,6 +62,8 @@ export type { ComponentConformanceCheck } from 'tinfra';
 export type { ComponentConformanceOptions } from 'tinfra';
 
 export type { ComponentDeclaration } from 'tinfra';
+
+export type { ComponentDescriptor } from 'tinfra';
 
 export { ComponentError } from 'tinfra';
 
@@ -103,6 +125,10 @@ export { generateProjects } from 'tinfra';
 
 export type { GenerationOptions } from 'tinfra';
 
+export { httpArtifacts } from 'tinfra';
+
+export type { HttpArtifactsOptions } from 'tinfra';
+
 export type { ImageBuild } from 'tinfra';
 
 export { inspect } from 'tinfra';
@@ -112,6 +138,8 @@ export type { InspectOptions } from 'tinfra';
 export type { IntrospectionOptions } from 'tinfra';
 
 export { introspectProject } from 'tinfra';
+
+export { jsdelivr } from 'tinfra';
 
 export type { Kind } from 'tinfra';
 
@@ -130,6 +158,10 @@ export type { Manifest } from 'tinfra';
 export type { ManifestBuilder } from 'tinfra';
 
 export type { MissingBinary } from 'tinfra';
+
+export { npmRegistry } from 'tinfra';
+
+export type { NpmRegistryOptions } from 'tinfra';
 
 export type { PackedComponent } from 'tinfra';
 

@@ -29,6 +29,7 @@ export {
   redisDriver,
 } from './drivers';
 export {
+  cache,
   ComponentError,
   components,
   defineComponent,
@@ -38,6 +39,16 @@ export {
 } from './components';
 export type {
   BuiltComponent,
+  CacheCheck,
+  CacheCleanup,
+  CachedComponent,
+  CacheEntry,
+  CacheOptions,
+  CachePruneOptions,
+  CachePullOptions,
+  CacheRemoveOptions,
+  CacheSkipped,
+  ComponentDescriptor,
   Component,
   ComponentArtifact,
   ComponentConformanceCheck,
@@ -57,3 +68,5 @@ export type {
   LockedComponent,
   PackedComponent,
 } from './components';
+export { httpArtifacts, jsdelivr, npmRegistry } from './components';
+export type { HttpArtifactsOptions, NpmRegistryOptions } from './components';

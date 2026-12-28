@@ -38,12 +38,15 @@ for (const [from, api] of Object.entries({ sdk, kit })) {
 }
 `;
 
-/** An external component authored where only `tinfra` and `@tinfra/kit` are installed. */
+/** An external component authored, then pulled, where only `tinfra` and `@tinfra/kit` are installed. */
 const componentWithoutCli = `
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { basename, dirname, join } from 'node:path';
 import { components, loadComponents, runComponentConformance } from '@tinfra/kit';
+import { cache, defineComponent, httpArtifacts } from '@tinfra/kit';
 
 assert.equal(existsSync('node_modules/@tinfra/cli'), false);
 await mkdir('external-component', { recursive: true });
@@ -61,14 +64,40 @@ const cwd = process.cwd() + '/external-component';
 const options = { cwd, components: await loadComponents({ cwd, file: 'components.mjs' }) };
 await components.lock(options);
 const archives = [];
+let packed;
 for (let round = 0; round < 2; round++) {
   await components.build(options);
   await components.verify(options);
-  const [packed] = await components.pack(options);
+  [packed] = await components.pack(options);
   for (const check of runComponentConformance({ descriptor: packed.descriptor })) await check.run();
   archives.push(await readFile(packed.archive));
 }
 assert.ok(archives[0].equals(archives[1]));
+
+const requests = [];
+const server = createServer((request, response) => {
+  requests.push(request.url);
+  readFile(join(dirname(packed.archive), basename(request.url))).then(
+    (bytes) => response.end(bytes),
+    () => response.writeHead(404).end(),
+  );
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+process.env.TINFRA_CACHE_DIR = cwd + '/cache';
+const remote = defineComponent({
+  id: 'external',
+  source: httpArtifacts('http://127.0.0.1:' + server.address().port),
+  manifest: JSON.parse(await readFile(packed.descriptor, 'utf8')),
+});
+const [installed] = await cache.pull({ components: [remote] });
+assert.equal(installed.cached, false);
+assert.equal(requests.length, 1);
+server.closeAllConnections();
+await new Promise((resolve) => server.close(resolve));
+process.env.TINFRA_OFFLINE = '1';
+const [hit] = await cache.pull({ components: [remote] });
+assert.equal(hit.cached, true);
+assert.equal(hit.directory, installed.directory);
 `;
 
 async function checkImportGraph(graph: string): Promise<void> {

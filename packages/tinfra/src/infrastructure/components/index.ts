@@ -9,6 +9,16 @@ export { ComponentError } from './errors';
 export type { ComponentErrorCode } from './errors';
 export type {
   BuiltComponent,
+  CacheCheck,
+  CacheCleanup,
+  CachedComponent,
+  CacheEntry,
+  CacheOptions,
+  CachePruneOptions,
+  CachePullOptions,
+  CacheRemoveOptions,
+  CacheSkipped,
+  ComponentDescriptor,
   Component,
   ComponentArtifact,
   ComponentDeclaration,
@@ -24,5 +34,10 @@ export type {
   LockedComponent,
   PackedComponent,
 } from './model';
-export { components } from './operations';
+export { cache, components } from './operations';
 export { localFiles } from './sources/local';
+export { httpArtifacts } from './sources/http';
+export type { HttpArtifactsOptions } from './sources/http';
+export { jsdelivr } from './sources/jsdelivr';
+export { npmRegistry } from './sources/npm';
+export type { NpmRegistryOptions } from './sources/npm';

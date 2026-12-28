@@ -64,6 +64,7 @@ function openInside(root: string | URL, name: string, context: ComponentSourceCo
 /** Files below `root` (default `.`); relative roots resolve against the operation's `cwd`. */
 export function localFiles(root: string | URL = '.'): ComponentSource {
   return {
+    local: true,
     fetch: (artifact, context) => run(openInside(root, artifact.name, context), context.signal),
   };
 }

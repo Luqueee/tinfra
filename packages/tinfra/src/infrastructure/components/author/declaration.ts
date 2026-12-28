@@ -1,5 +1,5 @@
 import { Schema } from 'effect';
-import { splitName } from '../archive';
+import { splitName } from '../format/archive';
 import { componentError } from '../errors';
 import type { ComponentErrorCode } from '../errors';
 import { compare, digest } from '../format/identity';
@@ -124,6 +124,10 @@ function packagesOf(value: Decoded): readonly ComponentPackage[] {
 }
 
 function structure(component: Component): Decoded {
+  if ('archive' in component.manifest)
+    throw componentError('declaration-invalid', 'The component is already packed', {
+      component: component.id,
+    });
   try {
     return decode(component.manifest);
   } catch (cause) {

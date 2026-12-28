@@ -82,6 +82,8 @@ Every `tinfra` command is a function, exported by both `tinfra` and `@tinfra/kit
 | `compose <name> <file>... [--output] [--check]`                       | `composeInfra({ name, files, output, check })`                                 |
 | `clean`                                                               | `cleanProjects()`                                                              |
 | `component <lock\|build\|verify\|pack> <file> [--output]`             | `loadComponents({ file })`, then `components.<verb>({ components, output })`   |
+| `cache pull <file> [--offline]`                                       | `loadComponents({ file })`, then `cache.pull({ components, offline })`         |
+| `cache list\|verify\|remove <entry>\|prune --older-than <days>`       | `cache.<verb>({ component, olderThanDays })`                                   |
 
 `--verbose` and `--help` only change what the terminal shows.
 
@@ -153,7 +155,51 @@ for (const check of runComponentConformance({ descriptor: packed.descriptor })) 
 
 Or from a terminal: `tinfra component lock components.ts`, then `build`, `verify` and `pack`.
 
-Commit the declaration and `components.lock`; do not commit `.tinfra/components`. Integrity is not a sandbox: the digests show that files did not change, not that they are safe, and the conformance guard only catches accidents (on Bun it cannot check `Bun.fetch`). Archives are reproducible per runtime version. Today only local files are supported, so compile beforehand; there is no cache and no download yet.
+Commit the declaration and `components.lock`; do not commit `.tinfra/components`. Integrity is not a sandbox: the digests show that files did not change, not that they are safe, and the conformance guard only catches accidents (on Bun it cannot check `Bun.fetch`). Archives are reproducible per runtime version. Tinfra does not compile: do that beforehand.
+
+### Sources
+
+Files can also come from the network. Nothing is downloaded until you lock, build or pull.
+
+| Source                            | Artifact names     | Notes                                                                                                                                                       |
+| --------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `localFiles(root)`                | paths below `root` | Never uses the network.                                                                                                                                     |
+| `httpArtifacts(base, options)`    | paths below `base` | `options.headers` go to the `base` origin only. A redirect to another origin needs `options.redirects`.                                                     |
+| `jsdelivr()`                      | `pkg@1.2.3/path`   | Exact versions; no `+esm`, `.min.js` or `.min.css`, which jsDelivr generates on request.                                                                    |
+| `npmRegistry({ integrity, ... })` | `pkg@1.2.3/path`   | `integrity` pins each version: `{ 'pkg@1.2.3': 'sha512-…' }`, from `npm view pkg@1.2.3 dist.integrity`. `registry` and `headers` select a private registry. |
+
+Sources use https (http only to loopback) and take no credentials in URLs. No package script ever runs.
+
+```ts
+import { defineComponent, npmRegistry } from '@tinfra/kit';
+
+export default defineComponent({
+  id: 'engine',
+  source: npmRegistry({ integrity: { 'engine@1.2.3': 'sha512-…' } }),
+  manifest: {
+    version: '1.2.3',
+    license: 'MIT',
+    notices: ['LICENSE'],
+    files: [
+      { path: 'index.mjs', from: 'engine@1.2.3/dist/index.mjs' },
+      { path: 'LICENSE', from: 'engine@1.2.3/LICENSE' },
+    ],
+    entry: 'index.mjs',
+  },
+});
+```
+
+A packed component needs no lock: pass the `<id>-<version>.json` that `pack` wrote as `manifest`, and a source that serves the archive next to it, such as `httpArtifacts('https://artifacts.example/engine')`.
+
+### The shared cache
+
+`cache.pull({ components })`, or `tinfra cache pull components.ts`, downloads and verifies components into a cache that all your projects share. A component with the same files is stored once, and every use checks the files again.
+
+- **In CI:** run `tinfra cache pull components.ts` while online, keep the cache directory between jobs, and set `TINFRA_OFFLINE=1` (or pass `--offline`) afterwards. Offline, only `localFiles` is read; anything else missing fails with `offline-missing`.
+- **Where:** `TINFRA_CACHE_DIR` (absolute), else `$XDG_CACHE_HOME/tinfra`, else `~/.cache/tinfra`; entries are under `components/v1`. It must be on a local filesystem: locking is not reliable on network shares.
+- **Cleaning:** `tinfra cache list`, `verify` (exits 1 on an invalid entry), `remove <digest|id@version>` and `prune --older-than <days>`. Entries in use are kept and reported.
+
+The cache holds component files only, never credentials or running state. Verification does not make third-party code safe.
 
 ## Probe
 

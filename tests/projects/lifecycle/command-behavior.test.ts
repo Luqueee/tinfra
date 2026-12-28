@@ -48,18 +48,73 @@ const snapshot = (root: string, encoding: 'utf8' | 'base64' = 'utf8') =>
       .map((path) => [relative(root, path), readFileSync(path, encoding)]),
   );
 
-it('component lock, build and pack write the same bytes and report the same drift', async () => {
-  const [library, command] = twins({
-    'components.ts': `import { defineComponent, localFiles } from 'tinfra';
+const component = {
+  'components.ts': `import { defineComponent, localFiles } from 'tinfra';
 export default defineComponent({
   id: 'sample',
   source: localFiles(),
   manifest: { version: '1.0.0', license: 'MIT', notices: ['NOTICE'], files: ['index.mjs', 'NOTICE'], entry: 'index.mjs' },
 });
 `,
-    'index.mjs': 'export default 1;\n',
-    NOTICE: 'notice\n',
-  });
+  'index.mjs': 'export default 1;\n',
+  NOTICE: 'notice\n',
+};
+
+/** The library and the command line each get their own cache. */
+const use = (root: string) => (process.env['TINFRA_CACHE_DIR'] = join(root, 'cache'));
+
+it('cache pull, verify and remove give the same entries and reasons as the library', async () => {
+  const [library, command] = twins(component);
+  const before = process.env['TINFRA_CACHE_DIR'];
+  const pull = async () => {
+    const components = await kit.loadComponents({ cwd: library, file: 'components.ts' });
+    for (const root of [library, command]) await kit.components.lock({ cwd: root, components });
+    use(library);
+    const [pulled] = await kit.cache.pull({ cwd: library, components });
+    use(command);
+    const printed = cli(command, 'cache', 'pull', 'components.ts');
+    if (!pulled) throw new Error('nothing pulled');
+    expect(printed.output).toContain(`Installed sample@1.0.0 ${pulled.identity}`);
+    return pulled.identity;
+  };
+  try {
+    const first = await pull();
+    expect(cli(command, 'cache', 'list').output).toContain(first);
+    expect(cli(command, 'cache', 'verify').status).toBe(0);
+    for (const root of [library, command]) {
+      const entry = join(root, 'cache', 'components', 'v1', first, 'files', 'index.mjs');
+      writeFileSync(entry, 'export default 0;\n');
+    }
+    use(library);
+    const [invalid] = await kit.cache.verify();
+    expect(invalid?.valid).toBe(false);
+    use(command);
+    const verified = cli(command, 'cache', 'verify');
+    expect(verified.status).toBe(1);
+    expect(verified.output).toContain(invalid?.reason?.replaceAll(library, command));
+    for (const root of [library, command]) put(root, { 'index.mjs': 'export default 2;\n' });
+    const second = await pull();
+    const ambiguous = cli(command, 'cache', 'remove', 'sample@1.0.0');
+    expect(ambiguous.status).toBe(1);
+    expect(ambiguous.output).toContain(`Match: ${first}`);
+    expect(ambiguous.output).toContain(`Match: ${second}`);
+    expect(cli(command, 'cache', 'remove', first).output).toContain(`Removed ${first}`);
+    expect(cli(command, 'cache', 'prune', '--older-than', '0').output).toContain(
+      `Removed ${second}`,
+    );
+    use(library);
+    await expect(kit.cache.remove({ component: first })).resolves.toEqual({
+      removed: [first],
+      skipped: [],
+    });
+  } finally {
+    if (before === undefined) delete process.env['TINFRA_CACHE_DIR'];
+    else process.env['TINFRA_CACHE_DIR'] = before;
+  }
+}, 120_000);
+
+it('component lock, build and pack write the same bytes and report the same drift', async () => {
+  const [library, command] = twins(component);
   const exitCode = process.exitCode;
   const options = {
     cwd: library,

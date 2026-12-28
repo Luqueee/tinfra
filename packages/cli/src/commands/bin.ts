@@ -20,7 +20,10 @@ try {
 } catch (error) {
   // Stacks only help whoever develops Tinfra or a plugin: they come with --verbose; the causes always show.
   log.error(verbose || !(error instanceof Error) ? error : describeError(error));
-  if (error instanceof ComponentError) log.info(`Hint: ${error.hint}`);
+  if (error instanceof ComponentError) {
+    for (const match of error.matches ?? []) log.info(`Match: ${match}`);
+    log.info(`Hint: ${error.hint}`);
+  }
   process.exitCode = controller.signal.aborted ? 130 : 1;
 } finally {
   process.off('SIGINT', interrupt);

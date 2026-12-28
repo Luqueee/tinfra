@@ -1,14 +1,14 @@
 import { dirname, join } from 'node:path';
 import { Effect } from 'effect';
-import { componentError } from '../errors';
-import { readRegular } from '../format/files';
-import { digest } from '../format/identity';
-import { limits as defaults } from '../format/paths';
-import type { Limits } from '../format/paths';
-import { attempt, fail, run } from '../format/run';
-import { parseDescriptor, serialize } from '../format/schemas';
-import type { ComponentDescriptor } from '../format/schemas';
-import type { ComponentManifest } from '../model';
+import { componentError } from '../../errors';
+import { readRegular } from '../files';
+import { digest } from '../identity';
+import { limits as defaults } from '../paths';
+import type { Limits } from '../paths';
+import { attempt, fail, run } from '../run';
+import { parseDescriptor, serialize } from '../schemas';
+import type { PackedDescriptor } from '../schemas';
+import type { ComponentManifest } from '../../model';
 import { decode } from './tar';
 import type { TarEntry } from './tar';
 
@@ -28,7 +28,7 @@ function descriptorAt(path: string, bounds: Limits) {
   });
 }
 
-function archiveOf(directory: string, descriptor: ComponentDescriptor, bounds: Limits) {
+function archiveOf(directory: string, descriptor: PackedDescriptor, bounds: Limits) {
   const { file, size, sha256 } = descriptor.archive;
   const component = descriptor.manifest.id;
   return Effect.gen(function* () {
@@ -75,6 +75,13 @@ function contents(manifest: ComponentManifest, entries: readonly TarEntry[]) {
   if (found.size !== files.size)
     return fail('file-mismatch', 'Archive holds undeclared files', { component });
   return Effect.succeed({ manifest, files });
+}
+
+/** The verified content of the archive bytes a trusted descriptor names. */
+export function unpack(descriptor: PackedDescriptor, bytes: Uint8Array, bounds: Limits) {
+  return entriesOf(bytes, descriptor.manifest.id, bounds).pipe(
+    Effect.flatMap((entries) => contents(descriptor.manifest, entries)),
+  );
 }
 
 /** Reads a packed component, trusting only the descriptor. Nothing is written or executed. */

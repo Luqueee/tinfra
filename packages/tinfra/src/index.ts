@@ -1,10 +1,9 @@
 export { defineHttpContract, mergeContracts } from './protocols/contracts/http';
 export type { GetOperation, HttpContract } from './protocols/contracts/http';
 export type { TinfraSources } from './runtime';
-export { generated } from './runtime';
+export { generated, tinfra } from './runtime';
 export type { Generated } from './runtime';
 export type { ClientFactory } from './runtime';
-export { tinfra } from './runtime';
 export type {
   Bindings,
   Handles,
@@ -115,9 +114,8 @@ export type {
   ContainerSpec,
   RunningContainer,
 } from './runtime';
-export { container, external } from './runtime';
+export { container, external, relationalIsolation } from './runtime';
 export type { Address, ContainerOptions, ContainerOutputs, Ready } from './runtime';
-export { relationalIsolation } from './runtime';
 export { job, logs, port, service, serviceWith } from './runtime';
 export type {
   JobOptions,
@@ -132,15 +130,13 @@ export type { HttpInput, HttpMethod, HttpOperation } from './protocols/contracts
 export type { PortableHttpContract, PortableHttpOperation } from './protocols/contracts';
 export type { PortableHttpParameter, PortableHttpResponse } from './protocols/contracts';
 export type { JsonValue, PortableSchema, SchemaBundle } from './protocols/contracts';
-export { jsonSchemaCodec } from './protocols/contracts';
+export { decodeWebContract, jsonSchemaCodec } from './protocols/contracts';
 export type { PortableContract, PortableSource } from './protocols/contracts';
-export { decodeWebContract } from './protocols/contracts';
 export type { WebContract } from './protocols/contracts';
 export type { PortableRpcFile, PortableRpcContract } from './protocols/contracts';
 export type { PortableRpcService, PortableRpcMethod } from './protocols/contracts';
 export type { PortableRpcMessage, PortableRpcField } from './protocols/contracts';
-export type { PortableRpcEnum, PortableRpcEnumValue } from './protocols/contracts';
-export type { RpcScalarType } from './protocols/contracts';
+export type { PortableRpcEnum, PortableRpcEnumValue, RpcScalarType } from './protocols/contracts';
 export { assembleHttpContract, ContractAssemblyError } from './protocols/contracts';
 export { validateHttpOperations } from './protocols/contracts';
 export type { DiscoveredSchema, DiscoveredParameter } from './protocols/contracts';
@@ -231,20 +227,22 @@ export type { OpenApiSourceOptions } from './sources';
 export { checkGenerated, generateClient, generateOpenApi } from './artifacts';
 export { generateServiceContract, writeGenerated } from './artifacts';
 export type { GeneratedArtifacts } from './artifacts';
-export { generateClients } from './artifacts';
-export { generateWebModel } from './artifacts';
-export { checkArtifacts, planArtifacts, writeArtifacts } from './artifacts';
-export { writeNewArtifacts } from './artifacts';
+export { generateClients, generateWebModel } from './artifacts';
+export { checkArtifacts, planArtifacts, writeArtifacts, writeNewArtifacts } from './artifacts';
 export type { ArtifactInputs } from './artifacts';
 export { bundleSchemas, listKeys, mapKeys, scalarKeys, schemaKeys } from './artifacts';
-export { ComponentError, components, defineComponent, localFiles } from './infrastructure';
+export { cache, ComponentError, components, defineComponent, localFiles } from './infrastructure';
+export { httpArtifacts, jsdelivr, npmRegistry } from './infrastructure';
 export { runComponentConformance, runComponentSourceConformance } from './infrastructure';
-export type { BuiltComponent, Component, ComponentArtifact } from './infrastructure';
-export type { ComponentConformanceCheck, ComponentDeclaration } from './infrastructure';
-export type { ComponentConformanceOptions } from './infrastructure';
-export type { ComponentSourceConformanceOptions } from './infrastructure';
-export type { ComponentErrorCode, ComponentEvent, ComponentFile } from './infrastructure';
-export type { ComponentManifest, ComponentManifestFile, ComponentOptions } from './infrastructure';
-export type { ComponentPackage, ComponentRuntime, ComponentSource } from './infrastructure';
-export type { ComponentSourceContext, LockedComponent, PackedComponent } from './infrastructure';
+export type { BuiltComponent, CacheCheck, CacheCleanup, CachedComponent } from './infrastructure';
+export type { CacheEntry, CacheOptions, CachePruneOptions } from './infrastructure';
+export type { CachePullOptions, CacheRemoveOptions, CacheSkipped } from './infrastructure';
+export type { Component, ComponentArtifact, ComponentConformanceCheck } from './infrastructure';
+export type { ComponentConformanceOptions, ComponentDeclaration } from './infrastructure';
+export type { ComponentDescriptor, ComponentErrorCode, ComponentEvent } from './infrastructure';
+export type { ComponentFile, ComponentManifest, ComponentManifestFile } from './infrastructure';
+export type { ComponentOptions, ComponentPackage, ComponentRuntime } from './infrastructure';
+export type { ComponentSource, ComponentSourceContext } from './infrastructure';
+export type { ComponentSourceConformanceOptions, LockedComponent } from './infrastructure';
+export type { HttpArtifactsOptions, NpmRegistryOptions, PackedComponent } from './infrastructure';
 export { loadComponents, type LoadComponentsOptions } from './project';

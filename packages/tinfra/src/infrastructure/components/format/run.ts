@@ -35,3 +35,41 @@ export async function run<A>(
   signal.throwIfAborted();
   throw result.failure;
 }
+
+/** Like `run`, but the abort interrupts the program; its finalizers finish before the rejection. */
+export async function interruptible<A>(
+  program: Effect.Effect<A, ComponentError>,
+  signal: AbortSignal,
+): Promise<A> {
+  signal.throwIfAborted();
+  const result = await Effect.runPromise(Effect.result(program), { signal }).catch(
+    (error: unknown) => {
+      signal.throwIfAborted();
+      throw error;
+    },
+  );
+  signal.throwIfAborted();
+  if (Result.isSuccess(result)) return result.success;
+  throw result.failure;
+}
+
+/** A Promise step whose interruption aborts it and waits until it has stopped writing. */
+export function settled<A>(failure: Failure, work: (signal: AbortSignal) => Promise<A>) {
+  return Effect.callback<A, ComponentError>((resume, signal) => {
+    const pending = work(signal);
+    pending.then(
+      (value) => resume(Effect.succeed(value)),
+      (cause: unknown) =>
+        resume(
+          Effect.fail(
+            cause instanceof ComponentError
+              ? cause
+              : componentError(failure.code, failure.reason, { ...failure, cause }),
+          ),
+        ),
+    );
+    return Effect.promise(() => pending.then(ignore, ignore));
+  });
+}
+
+function ignore() {}
