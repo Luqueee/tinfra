@@ -68,6 +68,7 @@ describe('go-wasm-scope.sh', () => {
       ['packages/tinfra/src/sources/go/helper/wasm/worker.ts'],
       ['tooling/distribution/src/build/go/wasm.ts'],
       ['tooling/distribution/src/consumer/go-wasm/smoke.ts'],
+      ['tooling/distribution/src/components/recipe.ts'],
       ['bun.lock'],
       ['.github/workflows/ci.yml'],
       ['README.md', 'packages/tinfra/embedded.json'],

@@ -1004,7 +1004,23 @@
       "package": "tooling/distribution",
       "path": "tooling/distribution/src/consumer",
       "entryPoints": ["tooling/distribution/src/consumer/index.ts"],
-      "allowedModules": ["tooling/distribution/workspaces", "tooling/distribution/process"]
+      "allowedModules": [
+        "tooling/distribution/workspaces",
+        "tooling/distribution/process",
+        "tooling/distribution/components"
+      ]
+    },
+    {
+      "id": "tooling/distribution/components",
+      "package": "tooling/distribution",
+      "path": "tooling/distribution/src/components",
+      "entryPoints": ["tooling/distribution/src/components/index.ts"],
+      "allowedModules": [
+        "tooling/distribution/process",
+        "tinfra/infrastructure/components",
+        "tinfra/project"
+      ],
+      "effectExecution": true
     },
     {
       "id": "tooling/scaffold/proposal",

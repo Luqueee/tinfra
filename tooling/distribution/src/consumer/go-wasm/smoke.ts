@@ -6,6 +6,7 @@
  * needs a Go toolchain able to build the analyzer; with one it also runs on Windows.
  */
 import { $ } from 'bun';
+import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -50,12 +51,21 @@ try {
   await writeApp(app, main);
   await writeApp(broken, `${main}\nvar _ = undefinedHandler\n`);
   await copyFile(join(root, 'tests/distribution/consumer-go-wasm.mjs'), join(temp, 'consumer.mjs'));
+  // Discovery uses the bundled analyzer: offline, with no component cache, and creating none.
+  const componentCache = join(temp, 'component-cache');
   for (const runtime of ['node', 'bun'])
     exec(runtime, ['consumer.mjs', app, broken], {
       cwd: temp,
-      env: { ...Bun.env, GOPROXY: 'off', GOTOOLCHAIN: 'local' },
+      env: {
+        ...Bun.env,
+        GOPROXY: 'off',
+        GOTOOLCHAIN: 'local',
+        TINFRA_OFFLINE: '1',
+        TINFRA_CACHE_DIR: componentCache,
+      },
       stdio: 'inherit',
     });
+  if (existsSync(componentCache)) throw new Error('Go discovery created a component cache');
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

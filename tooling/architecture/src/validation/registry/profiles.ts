@@ -22,11 +22,27 @@ function problem(ruleId: string, file: string, message: string): Diagnostic {
   return { ruleId, path: file, message };
 }
 
+/** `<id>-<version>.json`, the pack descriptor of a referenced component release. */
+const descriptorName = /^[a-z0-9]+(-[a-z0-9]+)*-\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?\.json$/;
+
 function allowedNativeEntry(
   entry: { name: string; isDirectory: boolean },
   registered: boolean,
 ): boolean {
-  return registered && entry.name === 'analyzer' && entry.isDirectory;
+  return registered && ['analyzer', 'components'].includes(entry.name) && entry.isDirectory;
+}
+
+async function checkDescriptors(
+  root: string,
+  directory: string,
+  diagnostics: Diagnostic[],
+): Promise<void> {
+  if (!(await pathExists(path.join(root, directory)))) return;
+  const message = 'Unauthorized entry; only <id>-<version>.json component descriptors belong here.';
+  for (const entry of await listDirectory(path.join(root, directory))) {
+    if (!entry.isFile || !descriptorName.test(entry.name))
+      diagnostics.push(problem('PROFILE-003', `${directory}/${entry.name}`, message));
+  }
 }
 
 async function checkRoot(
@@ -58,6 +74,7 @@ async function checkRoot(
         ),
       );
   }
+  if (nativeGoAnalyzer) await checkDescriptors(root, `${owner}/components`, diagnostics);
 }
 
 async function checkModuleBarrel(

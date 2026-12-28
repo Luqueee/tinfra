@@ -1,10 +1,12 @@
 import { $ } from 'bun';
 import { createTempDirectory, exec } from '../process';
 import { join, resolve } from 'node:path';
+import { checkReferences } from '../components';
 import { distributionPackages, releaseVersion } from '../workspaces';
 import { verifyColdConsumers } from './cold-consumer';
 import { checkConsumerCoverage } from './consumer-coverage';
 import { packEmbeddedFixture, verifyEmbeddedConsumer } from './embedded-consumer';
+import { checkOfflineImport, checkSizes } from './footprint';
 
 const root = resolve(import.meta.dir, '../../../..');
 const output = process.argv[2] ? resolve(process.argv[2]) : undefined;
@@ -58,6 +60,8 @@ checkConsumerCoverage(
   await consumerSources([...consumerScripts, ...bunConsumerScripts]),
 );
 const version = await releaseVersion(root);
+// Retained archives are released: each component the SDK names must already be downloadable.
+if (output) await checkReferences(root);
 const temp = await createTempDirectory('tinfra-distribution-');
 try {
   const archives: { name: string; path: string }[] = [];
@@ -80,6 +84,7 @@ try {
     }
     archives.push({ name: item.name, path });
   }
+  checkSizes(archives);
   const tinfra = archives.find((item) => item.name === 'tinfra');
   if (!tinfra) throw new Error('No tinfra tarball was packed');
   exec('bash', [join(import.meta.dir, 'verify-analyzer.sh'), tinfra.path], { stdio: 'inherit' });
@@ -91,23 +96,19 @@ try {
   await $`chmod 755 ${join(fakeBin, 'go')}`.quiet();
   await verifyColdConsumers(root, packages, archives);
   await Bun.write(join(temp, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
+  const dependencies = [
+    'ajv@8.17.1',
+    'vitest@5.1.2',
+    'microsandbox@0.8.7',
+    'nestlet@0.3.0',
+    '@types/node@26.6.11',
+    '@types/bun@1.5.0',
+    ...archives.map((item) => item.path),
+    embeddedArchive,
+  ];
   exec(
     'npm',
-    [
-      'install',
-      '--foreground-scripts',
-      '--no-audit',
-      '--no-fund',
-      '--save-exact',
-      'ajv@8.17.1',
-      'vitest@5.1.2',
-      'microsandbox@0.8.7',
-      'nestlet@0.3.0',
-      '@types/node@26.6.11',
-      '@types/bun@1.5.0',
-      ...archives.map((item) => item.path),
-      embeddedArchive,
-    ],
+    ['install', '--foreground-scripts', '--no-audit', '--no-fund', '--save-exact', ...dependencies],
     {
       cwd: temp,
       env: { ...Bun.env, PATH: `${fakeBin}:${Bun.env.PATH}`, TINFRA_GO_MARKER: goMarker },
@@ -116,6 +117,7 @@ try {
   );
   if (await Bun.file(goMarker).exists())
     throw new Error('Installing packages unexpectedly invoked Go');
+  await checkOfflineImport(packages, dependencies);
   const sample = join(temp, 'sample');
   await $`mkdir ${sample}`.quiet();
   for (const name of ['package.json', 'server.js'])

@@ -1,0 +1,120 @@
+name: Component release
+
+# Pull requests only build. A manual run from main builds and then publishes one component.
+on:
+  pull_request:
+    paths: ['components/**']
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Component id (a directory of components/)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: component-release-${{ inputs.component || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require existing reviewer-protected environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/component-release" | jq -e '
+            [.protection_rules[]? | select(.type == "required_reviewers") |
+              .reviewers[]? | select((.type == "User" or .type == "Team") and .reviewer.id != null)] | length > 0'
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The parent of a pull request's merge commit, to find the changed components.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.21.0'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.5.0'
+      # The toolchains recipes pin; each recipe checks the one it wants.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Build, verify and pack
+        shell: bash
+        env:
+          COMPONENT: ${{ inputs.component }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed=$(git diff --name-only HEAD^1 HEAD -- components/ | cut -d/ -f2 | sort -u)
+          else
+            [[ -d "components/$COMPONENT" ]]
+            changed=$COMPONENT
+          fi
+          for id in $changed; do
+            # A removed component has nothing to build.
+            [[ -d "components/$id" ]] || continue
+            [[ "$id" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]
+            bun tooling/distribution/src/components/cli.ts build "components/$id" "$RUNNER_TEMP/prepared/$id"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: component-${{ inputs.component }}
+          path: ${{ runner.temp }}/prepared/${{ inputs.component }}
+          if-no-files-found: error
+          retention-days: 7
+
+  # Holds the write token: it runs no recipe or component code and installs nothing.
+  publish:
+    needs: [preflight, build]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: component-release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Recheck environment protection after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/component-release" | jq -e '
+            [.protection_rules[]? | select(.type == "required_reviewers") |
+              .reviewers[]? | select((.type == "User" or .type == "Team") and .reviewer.id != null)] | length > 0'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.5.0'
+      - uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          name: component-${{ inputs.component }}
+          path: ${{ runner.temp }}/release
+      - name: Publish the prepared files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPONENT: ${{ inputs.component }}
+        run: |
+          jq -e --arg id "$COMPONENT" '.manifest.id == $id' "$RUNNER_TEMP"/release/*.json
+          bun --no-install tooling/distribution/src/components/cli.ts publish "$RUNNER_TEMP/release" "$GITHUB_SHA"

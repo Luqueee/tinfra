@@ -80,12 +80,17 @@ Content identity SHALL be the full SHA-256 of a canonical encoding of the sorted
 
 _Status: proposed. Policy: TINFRA-SPECIFICATION §11._
 
-`lock` SHALL record in `components.lock` exact input artifacts, integrity and the complete runtime package closure, including local source and toolchain identities for source builds. Build, verify and pack MUST use only locked inputs and only `lock` may change the file. The runtime manifest pins the output identity.
+`lock` SHALL record in `components.lock` exact input artifacts, integrity and the complete runtime package closure. For a first-party source build, the recipe committed beside the sources SHALL pin the exact toolchain, and compiling them MUST reproduce the locked bytes. Build, verify and pack MUST use only locked inputs and only `lock` may change the file. The runtime manifest pins the output identity.
 
 #### Scenario: Lock drift
 
 - **WHEN** the declaration no longer matches `components.lock`
 - **THEN** build fails naming the component and leaves the lock unchanged
+
+#### Scenario: Compiled output drift
+
+- **WHEN** compiling a first-party component's committed sources with its pinned toolchain does not produce the locked bytes
+- **THEN** the release is not prepared and the lock is unchanged
 
 ### Requirement: Components are self-contained
 

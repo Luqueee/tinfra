@@ -310,6 +310,8 @@ jobs:
           cache-dependency-path: packages/tinfra/analyzer/go.sum
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - name: Rehearse a component release (publishes nothing)
+        run: bun run test:distribution:components
       - name: Pack and verify tinfra
         working-directory: packages/tinfra
         run: |

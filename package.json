@@ -14,6 +14,7 @@
     "build:clean": "bun tooling/distribution/src/build/build.ts --clean",
     "test:distribution": "bun run build:clean && bun tooling/distribution/src/consumer/smoke.ts",
     "test:distribution:go-wasm": "bun tooling/distribution/src/consumer/go-wasm/smoke.ts",
+    "test:distribution:components": "bun tooling/distribution/src/consumer/go-wasm/component-release.ts",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "generate:example:next": "cd examples/next-ssr && node ../../packages/cli/dist/commands/bin.js generate site",
