@@ -1,4 +1,4 @@
-import { run } from '../../../../src/runtime/simulation';
+import { explore, run } from '../../../../src/runtime/simulation';
 import type { Actor, Expected, Scenario } from '../../../../src/runtime/simulation';
 import {
   bothReadFirst,
@@ -33,10 +33,21 @@ async function report<State>(scenario: Scenario<State>, expected: readonly Expec
   return summary(await run(scenario, expected, limits));
 }
 
+async function explored<State>(scenario: Scenario<State>, maxRuns = 100) {
+  const exploration = await explore(scenario, { ...limits, maxRuns });
+  return exploration.status === 'failed'
+    ? { ...exploration, failure: summary(exploration.failure) }
+    : exploration;
+}
+
 const results = {
   buggy: await report(subscription(false), racingOrder),
   fixed: await report(subscription(true), racingOrder),
   withdrawals: await report(withdrawals(), bothReadFirst),
+  exploredBuggy: await explored(subscription(false)),
+  exploredFixed: await explored(subscription(true)),
+  exploredWithdrawals: await explored(withdrawals()),
+  limited: await explored(subscription(true), 2),
   names: await report(scenarioOf({ b: one, B: one, 'a:b': one, a: one, ä: one, __x: one })),
   misuse: await report(
     scenarioOf({

@@ -154,11 +154,25 @@ There is no `blocked` state: the kernel cannot tell an actor that waits for anot
 
 **Tests:** the run counts of the spec, the subscription and withdrawal scenarios in both versions, 1000 repetitions with random arrival, and a property test that compares the visited orders with a direct enumeration for small numbers of actors and operations.
 
-- [ ] 3.1 Write the depth-first exploration, retaining only the last journal.
-- [ ] 3.2 Add the acceptance scenarios and run them on Node and Bun.
-- [ ] 3.3 Measure the time per decision and the retained memory, separately for the pure functions and for whole runs, with 2, 10 and 50 actors on both runtimes. Record the results here; set no budget in CI yet.
-- [ ] 3.4 Confirm that the published `tinfra` package contains no new entry point and that its import cost did not change.
-- [ ] 3.5 Run `bun run verify:fast`.
+- [x] 3.1 Write the depth-first exploration, retaining only the last journal.
+- [x] 3.2 Add the acceptance scenarios and run them on Node and Bun.
+- [x] 3.3 Measure the time per decision and the retained memory, separately for the pure functions and for whole runs, with 2, 10 and 50 actors on both runtimes. Record the results here; set no budget in CI yet.
+- [x] 3.4 Confirm that the published `tinfra` package contains no new entry point and that its import cost did not change.
+- [x] 3.5 Run `bun run verify:fast`.
+
+### Measurements
+
+One Linux x64 machine, on 2026-12-28, with operations that do no work. Each actor requests 10 operations. Times are medians, in microseconds, on Node 26.15 / Bun 1.5:
+
+| Actors | Choose an operation | Find the next prefix | Whole run, per decision |
+| ------ | ------------------- | -------------------- | ----------------------- |
+| 2      | 0.01 / 0.02         | 0.4 / 0.3            | 7.6 / 4.5               |
+| 10     | 0.04 / 0.05         | 0.7 / 0.8            | 8.1 / 5.0               |
+| 50     | 0.22 / 0.22         | 2.9 / 2.4            | 7.8 / 5.6               |
+
+- Exploring 3432 orders of 14 decisions took 0.48 s on Node and 0.26 s on Bun, and retained no measurable memory.
+- The prototype took about 2 µs per decision without Effect. The difference is the cost of the deadlines and scopes of each decision, and real operations will hide it.
+- The packed `tinfra` gains only type declarations for this module (5.6 KB before `explore`). It has no JavaScript for it and no new entry point, so importing the package costs the same.
 
 ## Risks still to be proven
 

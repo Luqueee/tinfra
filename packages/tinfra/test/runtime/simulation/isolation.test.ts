@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { run } from '../../../src/runtime/simulation';
+import { explore, run } from '../../../src/runtime/simulation';
 import type { Actor } from '../../../src/runtime/simulation';
 import {
   limits,
@@ -9,6 +9,7 @@ import {
   short,
   subscription,
   turn,
+  withdrawals,
 } from './fixtures/scenarios';
 
 const timers = [
@@ -111,13 +112,24 @@ function endings(signal: AbortSignal) {
 }
 
 describe('leftovers', () => {
-  it('keeps no listener on the signal and reports no unhandled rejection', async () => {
+  it.each([
+    ['runs', endings],
+    [
+      'explorations',
+      (signal: AbortSignal) =>
+        Promise.all([
+          explore(subscription(true), { ...limits, maxRuns: 100, signal }),
+          explore(withdrawals(), { ...limits, maxRuns: 100, signal }),
+          explore(scenarioOf({ a: failing, b: hung }), { ...limits, maxRuns: 100, signal }),
+        ]),
+    ],
+  ])('keeps no listener and reports no unhandled rejection after %s', async (_, use) => {
     const unhandled: unknown[] = [];
     const record = (reason: unknown) => unhandled.push(reason);
     const { signal, listeners } = counted();
     process.on('unhandledRejection', record);
     try {
-      await endings(signal);
+      await use(signal);
       await turn();
       await turn();
     } finally {
@@ -153,12 +165,16 @@ describe('leftovers', () => {
   });
 });
 
-describe('simultaneous runs', () => {
-  it('give the results of a run alone', async () => {
-    const alone = await run(subscription(false), racingOrder, limits);
-    const together = await Promise.all(
-      Array.from({ length: 20 }, () => run(subscription(false), racingOrder, limits)),
-    );
-    for (const result of together) expect(result).toEqual(alone);
-  });
+describe('simultaneous explorations', () => {
+  it.each([false, true])(
+    'give the result of one alone, version checked: %s',
+    async (versionChecked) => {
+      const bounded = { ...limits, maxRuns: 100 };
+      const alone = await explore(subscription(versionChecked), bounded);
+      const together = await Promise.all(
+        Array.from({ length: 20 }, () => explore(subscription(versionChecked), bounded)),
+      );
+      for (const exploration of together) expect(exploration).toEqual(alone);
+    },
+  );
 });

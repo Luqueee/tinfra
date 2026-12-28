@@ -1,3 +1,4 @@
+export { explore } from './explore';
 export { run } from './run';
 export type {
   Actor,
