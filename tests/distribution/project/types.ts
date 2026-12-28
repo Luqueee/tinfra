@@ -38,6 +38,38 @@ import type {
   Untrusted,
 } from '@tinfra/kit';
 import type {
+  addProject,
+  checkProjects,
+  cleanProjects,
+  composeInfra,
+  createDemo,
+  discoverWeb,
+  doctorProjects,
+  generateProjects,
+  introspectProject,
+  testProjects,
+  AddChoice,
+  AddDecision,
+  AddEvent,
+  AddOptions,
+  AddPort,
+  AddQuestion,
+  AddResult,
+  CheckedProject,
+  CleanupOptions,
+  ComposeOptions,
+  ConsentNotice,
+  DemoManager,
+  DemoOptions,
+  DemoResult,
+  DoctorOptions,
+  GeneratedProject,
+  GenerationOptions,
+  IntrospectionOptions,
+  MissingBinary,
+  TestOptions,
+} from '@tinfra/kit';
+import type {
   launch,
   playwright,
   puppeteer,
@@ -164,6 +196,22 @@ export const requestHeadersCompleteness: Same<RawRequest['headersComplete'], fal
   true;
 export const responseHeadersCompleteness: Same<RawResponse['headersComplete'], false | undefined> =
   true;
+export type KitCommandExports = [
+  typeof addProject,
+  typeof checkProjects,
+  typeof cleanProjects,
+  typeof composeInfra,
+  typeof createDemo,
+  typeof discoverWeb,
+  typeof doctorProjects,
+  typeof generateProjects,
+  typeof introspectProject,
+  typeof testProjects,
+  [AddChoice, AddDecision, AddEvent, AddOptions, AddPort, AddQuestion, AddResult],
+  [DemoManager, DemoOptions, DemoResult],
+  [CheckedProject, CleanupOptions, ComposeOptions, ConsentNotice, DoctorOptions],
+  [GeneratedProject, GenerationOptions, IntrospectionOptions, MissingBinary, TestOptions],
+];
 export type KitExports = [
   typeof inspect,
   typeof compareStartPlan,

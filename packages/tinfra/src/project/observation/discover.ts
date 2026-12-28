@@ -197,6 +197,7 @@ export async function resolveWebModel(
 
 /** Produce reviewable evidence without changing the project's contract or generated files. */
 export async function discoverWeb(cwd: string, signal: AbortSignal) {
+  signal.throwIfAborted();
   const { result, contract } = await resolveWebModel(cwd, signal);
   return {
     level: result.level,

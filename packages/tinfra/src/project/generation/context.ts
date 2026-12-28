@@ -16,6 +16,7 @@ export interface ProjectContext {
   readonly signal: AbortSignal;
 }
 export async function context(options: CommandOptions): Promise<ProjectContext> {
+  options.signal?.throwIfAborted();
   const cwd = await realpath(options.cwd ?? process.cwd());
   const {
     registry,

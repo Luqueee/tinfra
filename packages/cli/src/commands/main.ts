@@ -1,11 +1,10 @@
-import { addProject, parseAdd } from '../add';
-import { createDemo } from '../create';
+import { parseAdd, runAdd } from '../add';
 import { log } from '../report';
 import { composeInfra } from './compose';
 import { discoverWeb } from 'tinfra';
 import { checkProjects, generateProjects } from './generate';
 import { cleanProjects, doctorProjects, introspectProject } from './maintenance';
-import { testProjects } from './test';
+import { runDemo, testProjects } from './test';
 import { logsOf, usage, valueFlag, wantsHelp } from './options';
 
 const runners = ['vitest', 'node:test', 'bun:test'] as const;
@@ -185,18 +184,10 @@ async function generate(options: Parameters<typeof generateProjects>[0], check: 
   for (const { project: name } of checked) log.success(`Up to date: ${name}`);
 }
 
-async function add(args: readonly string[]): Promise<void> {
+async function add(args: readonly string[], signal: AbortSignal): Promise<void> {
   const options = parseAdd(args);
   if (options === undefined) throw new Error(usage);
-  await addProject(options);
-}
-
-async function runDemo(args: readonly string[], signal: AbortSignal): Promise<void> {
-  if (args.length !== 2 || args[1] !== 'demo') throw new Error(usage);
-  const { cwd, manager } = await createDemo(process.cwd(), signal);
-  await testProjects({ cwd, runner: 'node:test', files: ['greeting.test.ts'], signal });
-  const command = manager === 'bun' ? 'bun run test' : `${manager} test`;
-  log.success(`Demo ready in tinfra-demo. Run cd tinfra-demo && ${command} to try it again.`);
+  await runAdd({ ...options, signal });
 }
 
 type Parsed = ReturnType<typeof parse>;
@@ -227,6 +218,7 @@ async function dispatch(parsed: Parsed, signal: AbortSignal): Promise<void> {
       name: project ?? '',
       files,
       check,
+      signal,
       ...(output === undefined ? {} : { output }),
     });
   if (command === 'introspect') return introspectProject({ signal, name: project ?? '', check });
@@ -240,8 +232,11 @@ export async function main(args: readonly string[], signal: AbortSignal): Promis
     process.stdout.write(`${usage}\n`);
     return;
   }
-  if (args[0] === 'create') return runDemo(args, signal);
-  if (args[0] === 'add') return add(args.slice(1));
+  if (args[0] === 'create') {
+    if (args.length !== 2 || args[1] !== 'demo') throw new Error(usage);
+    return runDemo(signal);
+  }
+  if (args[0] === 'add') return add(args.slice(1), signal);
   if (args[0] === 'discover-web') {
     if (args.length !== 1) throw new Error(usage);
     const result = await discoverWeb(process.cwd(), signal);

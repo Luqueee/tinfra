@@ -1,3 +1,12 @@
+export { addProject, checkProjects, cleanProjects, composeInfra, createDemo } from 'tinfra';
+export { discoverWeb, doctorProjects, generateProjects } from 'tinfra';
+export { introspectProject, testProjects } from 'tinfra';
+export type { AddChoice, AddDecision, AddEvent, AddOptions, AddPort } from 'tinfra';
+export type { AddQuestion, AddResult } from 'tinfra';
+export type { DemoManager, DemoOptions, DemoResult } from 'tinfra';
+export type { CheckedProject, CleanupOptions, ComposeOptions, ConsentNotice } from 'tinfra';
+export type { DoctorOptions, GeneratedProject, GenerationOptions } from 'tinfra';
+export type { IntrospectionOptions, MissingBinary, TestOptions } from 'tinfra';
 export { KitError } from 'tinfra';
 export { validate } from 'tinfra';
 export { inspect } from 'tinfra';

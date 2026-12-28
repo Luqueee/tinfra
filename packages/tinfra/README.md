@@ -102,9 +102,9 @@ Commit generated contracts and OpenAPI documents, but not `.tinfra/*/source-*.js
 discovery caches. Generation refuses to replace handwritten files at its
 contract and OpenAPI output paths. OpenAPI output requires a source.
 
-Scripts can import `generateProjects`, `checkProjects`, `testProjects` and
-`cleanProjects` from `tinfra` without invoking the CLI. The required
-configuration, discovery and generation tooling is installed with Tinfra.
+Every command is also a function of `tinfra`, such as `addProject` or `testProjects`, so
+scripts need not invoke the CLI; see [Commands from code](https://github.com/Luqueee/tinfra/blob/main/packages/kit/README.md#commands-from-code).
+The required configuration, discovery and generation tooling is installed with Tinfra.
 The project API returns results rather than
 setting the caller's exit code; pass an output callback to receive runner output.
 

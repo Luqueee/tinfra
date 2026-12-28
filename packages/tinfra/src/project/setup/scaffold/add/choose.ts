@@ -1,29 +1,6 @@
-import type { Facts, PortSetting, Start } from 'tinfra';
-import { confirm, select } from './prompt';
-import type { AddOptions } from './args';
-
-/** How Tinfra's port reaches the program, or why it does not. */
-export type Port =
-  | { readonly kind: 'env'; readonly name: string }
-  | { readonly kind: 'container'; readonly port: number }
-  | { readonly kind: 'none'; readonly why: string };
-
-export interface Decision {
-  readonly chosen: 'process' | 'container' | 'none';
-  readonly start?: Start;
-  /** Every other way to start it that was found, Compose included. */
-  readonly alternatives: readonly Start[];
-  readonly port: Port;
-  /** `low` is reported but not written by `--yes`. */
-  readonly confidence: 'high' | 'medium' | 'low';
-  readonly why: string;
-}
-
-type Ask = (question: string) => Promise<string>;
-type Chooser = Pick<AddOptions, 'run' | 'yes'> & {
-  readonly ask: Ask;
-  readonly preview?: (start: Start, alternatives: readonly Start[]) => void;
-};
+import type { Facts, PortSetting, Start } from '../../inspect';
+import { answerRequired, approve, pose } from './ask';
+import type { AddDecision, AddOptions, AddPort, AddQuestion } from './types';
 
 const envName = /^[A-Z][A-Z0-9_]*$/;
 const label = (start: Start) => `${start.via} (${start.file})`;
@@ -32,8 +9,22 @@ const listed = (settings: readonly PortSetting[]) =>
     .map((item) => `${item.name}${item.default === undefined ? '' : `=${item.default}`}`)
     .join(', ');
 
-/** The way to start it: by what the project declares most (a Dockerfile, then the language), or what `--run` says. */
-async function pickStart(starts: readonly Start[], options: Chooser): Promise<Start | undefined> {
+/** A question with one numbered choice per candidate and a way to take none. */
+function oneOf(
+  kind: AddQuestion['kind'],
+  message: string,
+  labels: readonly string[],
+  skip: string,
+): AddQuestion {
+  const numbered = labels.map((text, index) => ({ value: String(index + 1), label: text }));
+  return { kind, message, choices: [{ value: 'skip', label: skip }, ...numbered], default: 'skip' };
+}
+
+/** The way to start it: by what the project declares most (a Dockerfile, then the language), or what `run` says. */
+async function pickStart(
+  starts: readonly Start[],
+  options: AddOptions,
+): Promise<Start | undefined> {
   const images = starts.filter((start) => start.via === 'Dockerfile');
   const local = starts.filter((start) => !['Dockerfile', 'Compose'].includes(start.via));
   const wanted =
@@ -45,22 +36,25 @@ async function pickStart(starts: readonly Start[], options: Chooser): Promise<St
           ? images
           : local;
   if (wanted.length <= 1 || wanted === local) return wanted[0];
-  const list = wanted.map((start, index) => `  [${index + 1}] ${start.file}`).join('\n');
-  if (options.yes === true)
-    throw new Error(
+  if (options.yes === true) {
+    const list = wanted.map((start, index) => `  [${index + 1}] ${start.file}`).join('\n');
+    throw answerRequired(
       `Several Dockerfiles, and none is chosen by its name:\n${list}\nRun tinfra add without --yes to pick one`,
     );
-  const choices = wanted.map((start, index) => ({ value: String(index + 1), label: start.file }));
-  const answer = await select(
-    options.ask,
-    'Which Dockerfile should Tinfra build?',
-    choices,
-    'Do not add this project',
+  }
+  const answer = await pose(
+    options,
+    oneOf(
+      'dockerfile',
+      'Which Dockerfile should Tinfra build?',
+      wanted.map((start) => start.file),
+      'Do not add this project',
+    ),
   );
   return wanted[Number(answer) - 1];
 }
 
-async function containerPort(start: Start, facts: Facts, options: Chooser): Promise<Port> {
+async function containerPort(start: Start, facts: Facts, options: AddOptions): Promise<AddPort> {
   const found = new Set([
     ...(start.exposes ?? []),
     ...facts.portSettings.flatMap((item) => (item.default === undefined ? [] : [item.default])),
@@ -75,38 +69,38 @@ async function containerPort(start: Start, facts: Facts, options: Chooser): Prom
       kind: 'none',
       why: `several ports are candidates (${ports.join(', ')}) and none is chosen for you`,
     };
-  const choices = ports.map((port) => ({ value: String(port), label: `${port}/tcp` }));
-  const answer = Number(
-    await select(
-      options.ask,
-      'Which port does the container listen on?',
-      choices,
-      'Do not publish a port',
-    ),
-  );
-  return ports.includes(answer)
-    ? { kind: 'container', port: answer }
-    : { kind: 'none', why: 'no port was chosen' };
+  const choices = [
+    { value: 'skip', label: 'Do not publish a port' },
+    ...ports.map((port) => ({ value: String(port), label: `${port}/tcp` })),
+  ];
+  const answer = await pose(options, {
+    kind: 'container-port',
+    message: 'Which port does the container listen on?',
+    choices,
+    default: 'skip',
+  });
+  return answer === 'skip'
+    ? { kind: 'none', why: 'no port was chosen' }
+    : { kind: 'container', port: Number(answer) };
 }
 
-async function selectProcessPort(settings: readonly PortSetting[], options: Chooser) {
+async function selectProcessPort(settings: readonly PortSetting[], options: AddOptions) {
   const [only] = settings;
   if (settings.length <= 1) return only;
   if (options.yes === true) return undefined;
-  const candidates = settings.map((item, index) => ({
-    value: String(index + 1),
-    label: `${listed([item])} (${item.file})`,
-  }));
-  const answer = await select(
-    options.ask,
-    'Which setting controls the server’s port?',
-    candidates,
-    'Keep the app’s settings',
+  const answer = await pose(
+    options,
+    oneOf(
+      'process-port',
+      'Which setting controls the server’s port?',
+      settings.map((item) => `${listed([item])} (${item.file})`),
+      'Keep the app’s settings',
+    ),
   );
   return settings[Number(answer) - 1];
 }
 
-async function processPort(start: Start, facts: Facts, options: Chooser): Promise<Port> {
+async function processPort(start: Start, facts: Facts, options: AddOptions): Promise<AddPort> {
   const settings = facts.portSettings;
   if (start.fixesPort === true)
     return {
@@ -125,7 +119,7 @@ async function processPort(start: Start, facts: Facts, options: Chooser): Promis
   const use =
     options.yes === true ||
     settings.length > 1 ||
-    (await confirm(options.ask, 'Port', false, [
+    (await approve(options, { kind: 'use-port', message: 'Port' }, false, [
       `Pick a free port (${selected.name})`,
       'Keep app settings',
     ]));
@@ -135,7 +129,7 @@ async function processPort(start: Start, facts: Facts, options: Chooser): Promis
 }
 
 /** Decides how to start the project from its facts; asks only when the facts leave a real choice. */
-export async function choose(facts: Facts, options: Chooser): Promise<Decision> {
+export async function choose(facts: Facts, options: AddOptions): Promise<AddDecision> {
   const { kind } = facts.classification;
   if (kind !== 'service') {
     const what =
@@ -160,7 +154,7 @@ export async function choose(facts: Facts, options: Chooser): Promise<Decision> 
       why: 'No way to start it matches' + (options.run ? ` --run=${options.run}` : ''),
     };
   const alternatives = facts.starts.filter((other) => other !== start);
-  options.preview?.(start, alternatives);
+  options.onEvent?.({ type: 'start', start, alternatives });
   const container = start.via === 'Dockerfile';
   const port = container
     ? await containerPort(start, facts, options)
@@ -175,5 +169,3 @@ export async function choose(facts: Facts, options: Chooser): Promise<Decision> 
     why: label(start),
   };
 }
-
-export { label };

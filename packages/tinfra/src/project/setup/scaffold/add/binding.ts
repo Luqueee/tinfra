@@ -1,9 +1,9 @@
-import { projectPlan as plan } from 'tinfra';
-import type { Manifest } from 'tinfra';
-import type { Decision } from './choose';
+import { plan } from '../../manifest';
+import type { Manifest } from '../../manifest';
+import type { AddDecision } from './types';
 
 /** The manifest with one binding for the decision; `directory` is the project relative to the configuration. */
-export function manifestOf(name: string, directory: string, decision: Decision): Manifest {
+export function manifestOf(name: string, directory: string, decision: AddDecision): Manifest {
   const { start, port } = decision;
   if (start === undefined) throw new Error('Nothing was chosen to declare');
   if (decision.chosen === 'container')

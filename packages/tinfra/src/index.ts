@@ -161,6 +161,9 @@ export type { ManifestBuilder, PortSetting, Problem, ProjectLimits } from './pro
 export type { Ready as ProjectReady, Ref as ProjectRef, Secret, ServiceSpec } from './project';
 export type { Start, Untrusted, Value, WebClientSpec, WorkspaceProject } from './project';
 export type { WriteOptions, WriteResult } from './project';
+export { addProject, createDemo } from './project';
+export type { AddChoice, AddDecision, AddEvent, AddOptions, AddPort } from './project';
+export type { AddQuestion, AddResult, DemoManager, DemoOptions, DemoResult } from './project';
 export { createHttpClient, type HttpClient } from './protocols/clients/http';
 export { type HttpClientOptions, type HttpOperationResult } from './protocols/clients/http';
 export type { HttpCredentials } from './protocols/clients/http';

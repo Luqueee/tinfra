@@ -3,7 +3,7 @@ import type { Key } from 'node:readline';
 import { createInterface } from 'node:readline/promises';
 import { stripVTControlCharacters, styleText } from 'node:util';
 
-type Ask = (question: string) => Promise<string>;
+export type Ask = (question: string) => Promise<string>;
 type Choice = { readonly value: string; readonly label: string };
 
 function interactive(ask: Ask): boolean {

@@ -1,13 +1,14 @@
-import type { Facts, Start } from 'tinfra';
+import type { AddDecision, AddEvent, AddOptions, Facts, Start } from 'tinfra';
 import { log } from '../report';
-import { label } from './choose';
-import type { Decision } from './choose';
-import type { TemplateChange } from './env-template';
 import { paint, rich } from './prompt';
 
-/** Animates only ongoing I/O; fast operations, pipes and NO_COLOR don't draw a frame. */
-export async function working<T>(message: string, run: () => Promise<T>): Promise<T> {
-  if (!rich()) return run();
+const label = (start: Start) => `${start.via} (${start.file})`;
+
+const nothing = () => {};
+
+/** Animates only ongoing I/O until stopped; fast operations, pipes and NO_COLOR don't draw a frame. */
+function spin(message: string): () => void {
+  if (!rich()) return nothing;
   const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
   let frame = 0;
   const timer = setInterval(() => {
@@ -16,12 +17,10 @@ export async function working<T>(message: string, run: () => Promise<T>): Promis
     );
     frame += 1;
   }, 100);
-  try {
-    return await run();
-  } finally {
+  return () => {
     clearInterval(timer);
     if (frame > 0) process.stderr.write('\r\x1b[2K');
-  }
+  };
 }
 
 function display(...lines: readonly string[]): void {
@@ -29,11 +28,8 @@ function display(...lines: readonly string[]): void {
 }
 
 /** Shows the files the user is about to approve, before doing any writes. */
-export function showWrites(
-  template: TemplateChange | undefined,
-  withoutEnv: readonly string[],
-): void {
-  const update = template === undefined ? '' : `.env.example · ${template.names.join(', ')}`;
+function showWrites(template: readonly string[] | undefined, withoutEnv: readonly string[]): void {
+  const update = template === undefined ? '' : `.env.example · ${template.join(', ')}`;
   if (!rich()) {
     log.info(`Files to write: tinfra.config.ts${update ? `; ${update}` : ''}`);
     return;
@@ -44,7 +40,7 @@ export function showWrites(
   display('');
 }
 /** Present the project before any choices, without repeating the selected command. */
-export function showProject(name: string, facts: Facts): void {
+function showProject(name: string, facts: Facts): void {
   const { kind, evidence } = facts.classification;
   const rows = ['', `${paint('cyan', 'tinfra add')}   ${paint('bold', name)}`];
   if (kind !== 'service' && evidence.length) rows.push(paint('dim', evidence.join('; ')));
@@ -53,11 +49,7 @@ export function showProject(name: string, facts: Facts): void {
   display(...rows);
 }
 
-export function showStart(
-  start: Start,
-  alternatives: readonly Start[],
-  run: string | undefined,
-): void {
+function showStart(start: Start, alternatives: readonly Start[], run: string | undefined): void {
   const slow = start.buildsFirst === true ? paint('dim', ' · builds first') : '';
   display(
     `${start.via} ${paint('dim', `· ${start.file}`)}${slow}`,
@@ -66,7 +58,7 @@ export function showStart(
   );
 }
 
-export function showOutcome(name: string, file: string): void {
+function showOutcome(name: string, file: string): void {
   display(
     '',
     `Added ${paint('bold', name)} ${paint('dim', `· ${file}`)}`,
@@ -75,11 +67,11 @@ export function showOutcome(name: string, file: string): void {
   );
 }
 
-export function showPort(port: Decision['port']): void {
+function showPort(port: AddDecision['port']): void {
   for (const line of portLine(port)) display(line.trimStart());
 }
 
-function portLine(port: Decision['port']): string[] {
+function portLine(port: AddDecision['port']): string[] {
   if (port.kind === 'env') return [`  port: Tinfra's free port goes in ${port.name}`];
   if (port.kind === 'container') return [`  port: ${port.port}`];
   return [`  port: not given (${port.why})`];
@@ -95,10 +87,10 @@ function otherLine(other: Start, run: string | undefined): string {
 }
 
 /** What the command tells the developer before it asks: what was found, the evidence and what was left out. */
-export function describe(
+function describe(
   name: string,
   facts: Facts,
-  decision: Decision,
+  decision: AddDecision,
   run: string | undefined,
 ): string[] {
   const { kind, evidence } = facts.classification;
@@ -117,4 +109,67 @@ export function describe(
     ...(facts.needs.length ? [`  appears to need: ${facts.needs.join(', ')}`] : []),
     ...facts.notes.map((note) => `  note: ${note}`),
   ];
+}
+
+type Shown = Pick<AddOptions, 'yes' | 'run'>;
+
+function showDecision(
+  { name, facts, decision }: Extract<AddEvent, { type: 'decision' }>,
+  { yes, run }: Shown,
+): void {
+  if (!rich()) for (const line of describe(name, facts, decision, run)) log.info(line);
+  else if (decision.start !== undefined && yes) showPort(decision.port);
+}
+
+/** What was found and decided, before anything is written. */
+function review(event: AddEvent, shown: Shown): void {
+  if (event.type === 'project' && rich()) showProject(event.name, event.facts);
+  if (event.type === 'start' && rich()) showStart(event.start, event.alternatives, shown.run);
+  if (event.type === 'decision') showDecision(event, shown);
+  if (event.type === 'refused') log.warn(event.reason);
+}
+
+function showDeclared(name: string, file: string): void {
+  if (rich()) showOutcome(name, file);
+  else log.success(`Declared "${name}" in ${file}. Try: tinfra test --only=${name}`);
+}
+
+/** The files to approve. */
+function plan(event: AddEvent): void {
+  if (event.type === 'template-skipped')
+    log.warn(`.env.example lacks ${event.names.join(', ')}; rerun interactively to add them`);
+  if (event.type === 'files') showWrites(event.template, event.withoutEnv);
+}
+
+/** What became of the files. */
+function outcome(event: AddEvent): void {
+  if (event.type === 'renamed')
+    log.warn(`"${event.requested}" is already a binding: this one is "${event.name}"`);
+  if (event.type === 'manual')
+    log.warn(`${event.file} is not a shape that can be extended. Add this by hand:\n${event.text}`);
+  if (event.type === 'declared') showDeclared(event.name, event.file);
+  if (event.type === 'template-written') {
+    const verb = event.created ? 'Created' : 'Extended';
+    log.success(`${verb} .env.example (template only; Tinfra does not load it)`);
+  }
+}
+
+/** Renders the progress of `addProject`; `stop` ends a running spinner. */
+export function presenter(options: Shown) {
+  let idle = nothing;
+  const stop = () => {
+    idle();
+    idle = nothing;
+  };
+  const onEvent = (event: AddEvent) => {
+    stop();
+    if (event.type === 'inspecting') idle = spin('Inspecting the project…');
+    else if (event.type === 'writing') idle = spin('Writing tinfra.config.ts…');
+    else {
+      review(event, options);
+      plan(event);
+      outcome(event);
+    }
+  };
+  return { onEvent, stop };
 }

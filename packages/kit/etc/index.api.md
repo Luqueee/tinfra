@@ -5,19 +5,73 @@
 ## Exports
 
 ```text
+export type { AddChoice } from 'tinfra';
+
+export type { AddDecision } from 'tinfra';
+
+export type { AddEvent } from 'tinfra';
+
+export type { AddOptions } from 'tinfra';
+
+export type { AddPort } from 'tinfra';
+
+export { addProject } from 'tinfra';
+
+export type { AddQuestion } from 'tinfra';
+
+export type { AddResult } from 'tinfra';
+
 export type { Binding } from 'tinfra';
+
+export type { CheckedProject } from 'tinfra';
+
+export { checkProjects } from 'tinfra';
+
+export { cleanProjects } from 'tinfra';
+
+export type { CleanupOptions } from 'tinfra';
+
+export { composeInfra } from 'tinfra';
+
+export type { ComposeOptions } from 'tinfra';
+
+export type { ConsentNotice } from 'tinfra';
 
 export type { ProjectContainerSpec as ContainerSpec } from 'tinfra';
 
+export { createDemo } from 'tinfra';
+
 export type { DatabaseSpec } from 'tinfra';
 
+export type { DemoManager } from 'tinfra';
+
+export type { DemoOptions } from 'tinfra';
+
+export type { DemoResult } from 'tinfra';
+
+export { discoverWeb } from 'tinfra';
+
+export type { DoctorOptions } from 'tinfra';
+
+export { doctorProjects } from 'tinfra';
+
 export type { Facts } from 'tinfra';
+
+export type { GeneratedProject } from 'tinfra';
+
+export { generateProjects } from 'tinfra';
+
+export type { GenerationOptions } from 'tinfra';
 
 export type { ImageBuild } from 'tinfra';
 
 export { inspect } from 'tinfra';
 
 export type { InspectOptions } from 'tinfra';
+
+export type { IntrospectionOptions } from 'tinfra';
+
+export { introspectProject } from 'tinfra';
 
 export type { Kind } from 'tinfra';
 
@@ -26,6 +80,8 @@ export { KitError } from 'tinfra';
 export type { Manifest } from 'tinfra';
 
 export type { ManifestBuilder } from 'tinfra';
+
+export type { MissingBinary } from 'tinfra';
 
 export { projectPlan as plan } from 'tinfra';
 
@@ -48,6 +104,10 @@ export type { Secret } from 'tinfra';
 export type { ServiceSpec } from 'tinfra';
 
 export type { Start } from 'tinfra';
+
+export type { TestOptions } from 'tinfra';
+
+export { testProjects } from 'tinfra';
 
 export type { Untrusted } from 'tinfra';
 
