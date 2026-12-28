@@ -12,14 +12,17 @@ export async function composeInfra(options: {
   readonly files: readonly string[];
   readonly check: boolean;
   readonly output?: string;
+  readonly signal?: AbortSignal;
 }): Promise<string> {
+  const signal = options.signal ?? new AbortController().signal;
+  signal.throwIfAborted();
   const { resolveOutputRoot, safeProjectOutputs } = await import('../../config');
   const cwd = resolve(options.cwd ?? process.cwd());
   const outputRoot = await resolveOutputRoot(cwd, options.output);
   const plan = await compose(options.files, { cwd, name: options.name }).generator.plan({
     cwd,
     outputRoot,
-    signal: new AbortController().signal,
+    signal,
   });
   await safeProjectOutputs(cwd, plan.outputs);
   const [output] = plan.outputs;
@@ -32,6 +35,7 @@ export async function composeInfra(options: {
       );
     return path;
   }
+  signal.throwIfAborted();
   await plan.write();
   return path;
 }

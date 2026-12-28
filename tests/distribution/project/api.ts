@@ -1,4 +1,16 @@
 import type {
+  addProject,
+  createDemo,
+  AddChoice,
+  AddDecision,
+  AddEvent,
+  AddOptions,
+  AddPort,
+  AddQuestion,
+  AddResult,
+  DemoManager,
+  DemoOptions,
+  DemoResult,
   checkProjects,
   cleanProjects,
   composeInfra,
@@ -62,6 +74,10 @@ export const checkOptions: Same<
   GenerationOptions | undefined
 > = true;
 export type ProjectExports = [
+  typeof addProject,
+  typeof createDemo,
+  [AddChoice, AddDecision, AddEvent, AddOptions, AddPort, AddQuestion, AddResult],
+  [DemoManager, DemoOptions, DemoResult],
   typeof testProjects,
   typeof cleanProjects,
   typeof composeInfra,

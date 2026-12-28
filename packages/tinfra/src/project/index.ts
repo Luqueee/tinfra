@@ -29,7 +29,18 @@ export type {
   Services,
 } from './generation/compose-adapter';
 export { KitError, inspect, plan, ref, secret, validate, workspace, write } from './setup';
+export { addProject, createDemo } from './setup';
 export type {
+  AddChoice,
+  AddDecision,
+  AddEvent,
+  AddOptions,
+  AddPort,
+  AddQuestion,
+  AddResult,
+  DemoManager,
+  DemoOptions,
+  DemoResult,
   Binding,
   ContainerSpec,
   DatabaseSpec,

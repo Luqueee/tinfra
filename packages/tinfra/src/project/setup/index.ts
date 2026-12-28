@@ -30,3 +30,15 @@ export { write } from './render/write';
 export type { WriteOptions, WriteResult } from './render/write';
 export { workspace } from './render/workspace';
 export type { WorkspaceProject } from './render/workspace';
+export { addProject } from './scaffold/add';
+export type {
+  AddChoice,
+  AddDecision,
+  AddEvent,
+  AddOptions,
+  AddPort,
+  AddQuestion,
+  AddResult,
+} from './scaffold/add';
+export { createDemo } from './scaffold/demo';
+export type { DemoManager, DemoOptions, DemoResult } from './scaffold/demo';

@@ -6,6 +6,38 @@ import type { DistributionPackage } from '../workspaces';
 
 type Archive = { readonly name: string; readonly path: string };
 
+/** Runs under plain Node where only `tinfra` and `@tinfra/kit` are installed. */
+const commandsWithoutCli = `
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import * as sdk from 'tinfra';
+import * as kit from '@tinfra/kit';
+
+assert.equal(existsSync('node_modules/@tinfra/cli'), false);
+const secret = 'never-show-this-value';
+for (const [from, api] of Object.entries({ sdk, kit })) {
+  const cwd = process.cwd() + '/commands-' + from;
+  await mkdir(cwd + '/app', { recursive: true });
+  await writeFile(cwd + '/app/package.json', '{"name":"app","scripts":{"start":"node server.js"}}');
+  await writeFile(cwd + '/app/server.js', "process.env.API_TOKEN; require('node:http').createServer().listen(process.env.PORT);");
+  await writeFile(cwd + '/app/.env', 'API_TOKEN=' + secret);
+  await writeFile(cwd + '/app/.env.example', 'PORT=3000');
+  await writeFile(cwd + '/compose.yaml', JSON.stringify({ services: { cache: { image: 'redis:7' } } }));
+  await assert.rejects(api.addProject({ cwd, path: 'app' }), { code: 'answer-required' });
+  assert.equal(existsSync(cwd + '/tinfra.config.ts'), false);
+  const events = [];
+  const added = await api.addProject({ cwd, path: 'app', yes: true, onEvent: (event) => events.push(event) });
+  assert.equal(added.wrote, true);
+  const composed = await api.composeInfra({ cwd, name: 'stack', files: ['compose.yaml'], check: false });
+  assert.equal(existsSync(composed), true);
+  const missing = await api.doctorProjects({ cwd });
+  assert.deepEqual(missing, []);
+  const written = await readFile(cwd + '/tinfra.config.ts', 'utf8');
+  assert.equal(JSON.stringify({ added, events, composed, missing, written }).includes(secret), false);
+}
+`;
+
 async function checkImportGraph(graph: string): Promise<void> {
   const modules = new Set((await Bun.file(graph).text()).trim().split('\n'));
   for (const url of modules) {
@@ -61,6 +93,10 @@ function verifyCompanions(
     ['--input-type=module', '-e', "import { inspect } from '@tinfra/kit'; await inspect('.');"],
     { cwd: isolated, stdio: 'inherit' },
   );
+  exec('node', ['--input-type=module', '-e', commandsWithoutCli], {
+    cwd: isolated,
+    stdio: 'inherit',
+  });
   // The Nestlet client is an optional peer: absent here, and only a started workspace needs it.
   installClosure(isolated, packages, archives, '@tinfra/workspaces');
   exec(

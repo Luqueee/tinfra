@@ -26,7 +26,7 @@ On an interactive color terminal, move through the choices with `↑` and `↓`,
 
 It reports with levels, as plain text without a terminal or with `NO_COLOR`; an error prints its message and one `caused by:` line per cause, and `tinfra --verbose <command>` adds the stack, and the lines an image build prints (`tinfra test` shows its steps — “Building api…”, “Built api in 1.8 s” — without them). `vitest` is an optional peer dependency, needed only for `tinfra test` with the default runner.
 
-For programmatic generation, checking, testing and cleanup, import `generateProjects`, `checkProjects`, `testProjects` and `cleanProjects` from `tinfra`. `@tinfra/cli` adapts these operations to the terminal; use `@tinfra/kit` for programmatic project setup.
+Every command is also a function of `tinfra` and `@tinfra/kit`, which `@tinfra/cli` only adapts to the terminal; see [Commands from code](https://github.com/Luqueee/tinfra/blob/main/packages/kit/README.md#commands-from-code).
 
 ### A reviewed web model
 

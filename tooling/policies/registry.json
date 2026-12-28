@@ -139,12 +139,7 @@
       "path": "packages/cli",
       "dependencies": ["tinfra"],
       "entryPoints": [],
-      "modules": [
-        "@tinfra/cli/add",
-        "@tinfra/cli/create",
-        "@tinfra/cli/commands",
-        "@tinfra/cli/report"
-      ]
+      "modules": ["@tinfra/cli/add", "@tinfra/cli/commands", "@tinfra/cli/report"]
     },
     {
       "name": "@tinfra/kit",
@@ -668,22 +663,15 @@
       "allowedModules": ["@tinfra/cli/report", "tinfra/project", "tinfra/project/setup"]
     },
     {
-      "id": "@tinfra/cli/create",
-      "package": "@tinfra/cli",
-      "path": "packages/cli/src/create",
-      "entryPoints": ["packages/cli/src/create/index.ts"],
-      "allowedModules": []
-    },
-    {
       "id": "@tinfra/cli/commands",
       "package": "@tinfra/cli",
       "path": "packages/cli/src/commands",
       "entryPoints": ["packages/cli/src/commands/index.ts"],
       "allowedModules": [
         "@tinfra/cli/add",
-        "@tinfra/cli/create",
         "@tinfra/cli/report",
         "tinfra/project",
+        "tinfra/project/setup",
         "tinfra/runtime/environment",
         "tinfra/runtime/environment/types"
       ]

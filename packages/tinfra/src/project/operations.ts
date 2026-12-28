@@ -39,6 +39,7 @@ export interface ComposeOptions {
   readonly files: readonly string[];
   readonly check: boolean;
   readonly output?: string;
+  readonly signal?: AbortSignal;
 }
 
 // Operations load on demand so importing the project API does not require optional feature packages.
