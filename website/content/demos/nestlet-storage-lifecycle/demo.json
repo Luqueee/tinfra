@@ -1,0 +1,165 @@
+{
+  "library": "nestlet",
+  "title": "What survives a machine",
+  "problem": "See which data stays after a machine is destroyed: a mounted volume, a disk snapshot, both or neither.",
+  "architecture": [
+    "Your program",
+    "Alpine machine",
+    "Volume directory",
+    "Disk snapshot",
+    "Machine from snapshot"
+  ],
+  "requirements": [
+    "A supported host: Linux x86-64 with KVM, macOS on Apple silicon or Windows x86-64",
+    "Access to the image registry on the first run"
+  ],
+  "commands": {
+    "TypeScript": ["npm install nestlet", "node main.mts"],
+    "Python": ["pip install nestlet", "python main.py"],
+    "Go": [
+      "go mod init example",
+      "go get github.com/Luqueee/nestlet/sdks/go/src",
+      "go run main.go"
+    ],
+    "CLI": ["sh main.sh"]
+  },
+  "path": "content/examples/nestlet/storage-lifecycle",
+  "related": [
+    {
+      "title": "Storage",
+      "href": "/docs/nestlet/concepts/storage/"
+    }
+  ],
+  "files": [
+    {
+      "name": "main.mts",
+      "language": "TypeScript"
+    },
+    {
+      "name": "main.py",
+      "language": "Python"
+    },
+    {
+      "name": "main.go",
+      "language": "Go"
+    },
+    {
+      "name": "main.sh",
+      "language": "CLI"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Start with a volume",
+      "node": "Alpine machine",
+      "where": "host",
+      "detail": "A host directory is registered as a volume and mounted at `/data`.",
+      "state": ["machine: running", "mounted: /data"],
+      "lines": {
+        "TypeScript": "18-23",
+        "Python": "18-22",
+        "Go": "26-29",
+        "CLI": "15-16"
+      }
+    },
+    {
+      "title": "Write in both places",
+      "node": "Alpine machine",
+      "where": "guest",
+      "detail": "One file goes to the volume, one to the machine’s own disk.",
+      "state": ["/data/report.txt: in the volume", "/root/notes.txt: on the machine disk"],
+      "lines": {
+        "TypeScript": "24-25",
+        "Python": "23-24",
+        "Go": "36-41",
+        "CLI": "17-18"
+      },
+      "terminal": [
+        "$ echo \"in the volume\" > /data/report.txt && echo \"on the machine disk\" > /root/notes.txt"
+      ],
+      "exit": 0
+    },
+    {
+      "title": "Snapshot the disk",
+      "node": "Disk snapshot",
+      "where": "host",
+      "detail": "A disk snapshot copies the machine disk. Mounted volumes are not part of it.",
+      "state": ["docs-storage: saved"],
+      "lines": {
+        "TypeScript": "27",
+        "Python": "26",
+        "Go": "43",
+        "CLI": "21"
+      }
+    },
+    {
+      "title": "Destroy the machine",
+      "node": "Alpine machine",
+      "where": "host",
+      "detail": "The machine and its disk are deleted.",
+      "state": ["machine: destroyed"],
+      "lines": {
+        "TypeScript": "22-28",
+        "Python": "27",
+        "Go": "34",
+        "CLI": "22"
+      }
+    },
+    {
+      "title": "Read the volume on the host",
+      "node": "Volume directory",
+      "where": "host",
+      "detail": "The volume is an ordinary directory, so its file is still there.",
+      "state": ["report.txt: kept"],
+      "lines": {
+        "TypeScript": "30",
+        "Python": "29",
+        "Go": "96-100",
+        "CLI": "24"
+      },
+      "terminal": ["in the volume"]
+    },
+    {
+      "title": "Start from the snapshot",
+      "node": "Machine from snapshot",
+      "where": "guest",
+      "detail": "A new machine boots cold from the saved disk. It has the disk file and no volume.",
+      "state": ["copy: running"],
+      "lines": {
+        "TypeScript": "32-34",
+        "Python": "31-33",
+        "Go": "48-59",
+        "CLI": "25-28"
+      },
+      "terminal": [
+        "$ cat /root/notes.txt",
+        "on the machine disk",
+        "$ test -e /data/report.txt || echo \"no volume data\"",
+        "no volume data"
+      ],
+      "exit": 0
+    },
+    {
+      "title": "Remove what you kept",
+      "node": "Your program",
+      "where": "host",
+      "detail": "A snapshot stays until you remove it. Removing a volume only forgets it, so the program deletes the directory itself.",
+      "state": ["snapshots: 0"],
+      "lines": {
+        "TypeScript": "35-45",
+        "Python": "34-39",
+        "Go": "82-94",
+        "CLI": "6-12"
+      }
+    }
+  ],
+  "assertions": [
+    "The host reads `in the volume` after the machine is gone",
+    "The machine started from the snapshot reads `on the machine disk`",
+    "It has no `/data/report.txt`"
+  ],
+  "recorded": {
+    "date": "2026-12-28",
+    "with": "the TypeScript SDK nestlet 0.9.1, Node 26.15.0 on Linux x86-64"
+  }
+}

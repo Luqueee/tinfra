@@ -1,0 +1,73 @@
+{
+  "title": "Hello Tinfra: one service, one test, no Docker",
+  "problem": "A test needs a running HTTP server: start it on a free port, wait until it accepts connections and stop it afterwards.",
+  "architecture": ["TypeScript test", "Greeter service (Node.js)"],
+  "requirements": ["Node.js 24", "Access to the npm registry", "No Docker"],
+  "commands": ["npx tinfra create demo", "cd tinfra-demo", "npm test"],
+  "path": "packages/cli/src/create/demo.ts",
+  "related": [
+    {
+      "title": "Run your first test",
+      "href": "/docs/tinfra/first-test/"
+    },
+    {
+      "title": "Projects and tests",
+      "href": "/docs/tinfra/guides/projects/"
+    }
+  ],
+  "files": [
+    {
+      "name": "greeting.test.ts",
+      "upstream": null
+    },
+    {
+      "name": "tinfra.config.ts",
+      "upstream": null
+    },
+    {
+      "name": "server.js",
+      "upstream": null
+    }
+  ],
+  "steps": [
+    {
+      "title": "Declare the service",
+      "node": "TypeScript test",
+      "detail": "The configuration names a command, a port placeholder and a TCP readiness check.",
+      "state": ["service: declared"],
+      "file": "tinfra.config.ts",
+      "lines": "4-9"
+    },
+    {
+      "title": "Start and wait",
+      "node": "Greeter service (Node.js)",
+      "detail": "The test asks for `service`, so Tinfra starts `node server.js` and waits for the port.",
+      "state": ["service: ready"],
+      "file": "server.js",
+      "lines": "3-4"
+    },
+    {
+      "title": "Call it",
+      "node": "TypeScript test",
+      "detail": "The test sends a real HTTP request and compares status and body.",
+      "state": ["response: 200 \"Hello, Tinfra!\""],
+      "file": "greeting.test.ts",
+      "lines": "6-10"
+    },
+    {
+      "title": "Release",
+      "node": "Greeter service (Node.js)",
+      "detail": "The run ends and Tinfra stops the process it started.",
+      "state": ["service: stopped"]
+    }
+  ],
+  "output": [
+    "[start] Starting resources",
+    "[success] Ready: service",
+    "✔ greets over HTTP",
+    "ℹ tests 1",
+    "ℹ pass 1",
+    "ℹ fail 0"
+  ],
+  "assertions": ["`response.status` is `200`", "The body is exactly `Hello, Tinfra!`"]
+}

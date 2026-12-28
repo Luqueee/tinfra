@@ -1,0 +1,90 @@
+func billing(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key, input, ok := parse(w, r)
+		if !ok {
+			return
+		}
+		var id int
+		err := db.QueryRowContext(r.Context(), `INSERT INTO invoices (idempotency_key, total_cents)
+			VALUES ($1, $2) ON CONFLICT (idempotency_key) DO UPDATE
+			SET idempotency_key = EXCLUDED.idempotency_key
+			WHERE invoices.total_cents = EXCLUDED.total_cents RETURNING id`, key, input.TotalCents).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			fail(w, http.StatusConflict, "idempotency key reused with different total")
+			return
+		}
+		if err != nil {
+			log.Printf("insert invoice: %v", err)
+			fail(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		respond(w, http.StatusCreated, invoice{InvoiceID: id})
+	}
+}
+
+func checkout(db *sql.DB, billingURL string) http.HandlerFunc {
+	// A fresh connection prevents net/http from silently retrying the lost reply.
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	return func(w http.ResponseWriter, r *http.Request) {
+		key, input, ok := parse(w, r)
+		if !ok {
+			return
+		}
+		body, _ := json.Marshal(input)
+		upstream, err := http.NewRequestWithContext(r.Context(), http.MethodPost, billingURL+"/invoices", bytes.NewReader(body))
+		if err != nil {
+			fail(w, http.StatusBadGateway, "billing unavailable")
+			return
+		}
+		upstream.Header.Set("Content-Type", "application/json")
+		upstream.Header.Set("Idempotency-Key", key)
+		response, err := client.Do(upstream)
+		if err != nil {
+			fail(w, http.StatusBadGateway, "billing unavailable")
+			return
+		}
+		defer response.Body.Close()
+		if response.StatusCode == http.StatusConflict {
+			fail(w, http.StatusConflict, "idempotency key reused with different total")
+			return
+		}
+		var result invoice
+		if response.StatusCode != http.StatusCreated || json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&result) != nil || result.InvoiceID <= 0 {
+			fail(w, http.StatusBadGateway, "billing unavailable")
+			return
+		}
+		var orderID int
+		err = db.QueryRowContext(r.Context(), `INSERT INTO orders (idempotency_key, total_cents, invoice_id)
+			VALUES ($1, $2, $3) ON CONFLICT (idempotency_key) DO UPDATE
+			SET idempotency_key = EXCLUDED.idempotency_key
+			WHERE orders.total_cents = EXCLUDED.total_cents RETURNING id, invoice_id`, key, input.TotalCents, result.InvoiceID).Scan(&orderID, &result.InvoiceID)
+		if errors.Is(err, sql.ErrNoRows) {
+			fail(w, http.StatusConflict, "idempotency key reused with different total")
+			return
+		}
+		if err != nil {
+			log.Printf("insert order: %v", err)
+			fail(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		respond(w, http.StatusCreated, struct {
+			OrderID   int `json:"orderId"`
+			InvoiceID int `json:"invoiceId"`
+		}{orderID, result.InvoiceID})
+	}
+}
+
+func dropReply(target *url.URL) http.Handler {
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = &http.Transport{ResponseHeaderTimeout: 5 * time.Second}
+	var dropped atomic.Bool
+	proxy.ModifyResponse = func(response *http.Response) error {
+		if response.Request.Method == http.MethodPost && response.Request.URL.Path == "/invoices" && response.StatusCode == http.StatusCreated && dropped.CompareAndSwap(false, true) {
+			response.Body.Close()
+			panic(http.ErrAbortHandler)
+		}
+		return nil
+	}
+	return proxy
+}
+

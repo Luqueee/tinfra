@@ -1,0 +1,91 @@
+{
+  "title": "Isolated PostgreSQL: a private database for every test",
+  "problem": "Tests that share one database pass or fail depending on the order in which they run.",
+  "architecture": ["TypeScript test", "Tinfra", "PostgreSQL template", "Database per test"],
+  "requirements": ["Node.js 24", "Bun 1.5.0 (repository tooling)", "A local Docker daemon"],
+  "commands": [
+    "git clone --branch \"v$(npm view tinfra version)\" --depth 1 https://github.com/Luqueee/tinfra",
+    "cd tinfra",
+    "bun install --frozen-lockfile",
+    "bun run example:database"
+  ],
+  "path": "examples/database",
+  "related": [
+    {
+      "title": "Isolated PostgreSQL example",
+      "href": "/docs/tinfra/examples/isolated-postgres/"
+    },
+    {
+      "title": "Parallel PostgreSQL tests with Vitest",
+      "href": "/docs/tinfra/recipes/parallel-postgres-vitest/"
+    },
+    {
+      "title": "Resources",
+      "href": "/docs/tinfra/guides/resources/"
+    }
+  ],
+  "files": [
+    {
+      "name": "isolation.test.ts",
+      "upstream": "examples/database/isolation.test.ts"
+    },
+    {
+      "name": "tinfra.config.ts",
+      "upstream": "examples/database/tinfra.config.ts"
+    },
+    {
+      "name": "migrate.ts",
+      "upstream": "examples/database/migrate.ts"
+    },
+    {
+      "name": "schema.ts",
+      "upstream": "examples/database/schema.ts"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Migrate the template",
+      "node": "PostgreSQL template",
+      "detail": "Migrations run once, against a template no test connects to.",
+      "state": ["template: users, memberships"],
+      "file": "migrate.ts",
+      "lines": "6-19"
+    },
+    {
+      "title": "First test writes",
+      "node": "Database per test",
+      "detail": "The test receives its own copy and inserts one row.",
+      "state": ["copy 1 users: 1", "template users: 0"],
+      "file": "isolation.test.ts",
+      "lines": "8-13"
+    },
+    {
+      "title": "Second test reads",
+      "node": "Database per test",
+      "detail": "A second copy is made from the same template, so the row is not there.",
+      "state": ["copy 2 users: 0"],
+      "file": "isolation.test.ts",
+      "lines": "15-17"
+    },
+    {
+      "title": "Constraints are real",
+      "node": "Database per test",
+      "detail": "PostgreSQL itself rejects a membership for a missing user.",
+      "state": ["copy 3: ConstraintViolation (foreignKey)"],
+      "file": "isolation.test.ts",
+      "lines": "19-26"
+    }
+  ],
+  "output": [
+    "[start] Starting resources",
+    "[success] Ready: db",
+    " Test Files  2 passed (2)",
+    "      Tests  4 passed (4)"
+  ],
+  "assertions": [
+    "The first test counts exactly one user",
+    "The second test counts zero users",
+    "Inserting a membership for user 99 fails with a `foreignKey` violation",
+    "The run also includes `schema.test.ts`, the fourth test in the output"
+  ]
+}

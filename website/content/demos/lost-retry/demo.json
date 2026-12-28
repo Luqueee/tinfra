@@ -1,0 +1,115 @@
+{
+  "title": "If checkout fails, will a retry create a second invoice?",
+  "problem": "No. Billing has already saved the invoice when the connection breaks. The test uses Tinfra to put a proxy between Checkout and Billing so it can drop just that first reply. Then it retries the same purchase and checks the database: one invoice, one order.",
+  "architecture": [
+    "TypeScript test",
+    "Checkout (Go)",
+    "Reply-dropping proxy (Go)",
+    "Billing (Go)",
+    "PostgreSQL"
+  ],
+  "requirements": [
+    "Node.js 24",
+    "Bun 1.5.0 (repository tooling)",
+    "Go 1.25 or newer",
+    "A local Docker daemon"
+  ],
+  "commands": [
+    "git clone --branch \"v$(npm view tinfra version)\" --depth 1 https://github.com/Luqueee/tinfra",
+    "cd tinfra",
+    "bun install --frozen-lockfile",
+    "bun run example:go-checkout"
+  ],
+  "path": "examples/go-checkout",
+  "related": [
+    {
+      "title": "Retry after a lost response",
+      "href": "/docs/tinfra/recipes/retry-after-lost-response/"
+    },
+    {
+      "title": "Example catalog",
+      "href": "/docs/tinfra/examples/catalog/"
+    }
+  ],
+  "files": [
+    {
+      "name": "retry.test.ts",
+      "upstream": "examples/go-checkout/retry.test.ts"
+    },
+    {
+      "name": "tinfra.config.ts",
+      "upstream": "examples/go-checkout/tinfra.config.ts"
+    },
+    {
+      "name": "persisted.ts",
+      "upstream": "examples/go-checkout/persisted.ts"
+    },
+    {
+      "name": "main.go",
+      "upstream": "examples/go-checkout/go/main.go",
+      "lines": "56-145"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Set up a connection we can break",
+      "node": "TypeScript test",
+      "detail": "For this test only, `t.with` sends Checkout’s requests to a proxy. The proxy forwards the requests to Billing but can block the replies.",
+      "state": ["invoices: 0", "orders: 0"],
+      "file": "tinfra.config.ts",
+      "lines": "89-91"
+    },
+    {
+      "title": "Save the first invoice",
+      "node": "Billing (Go)",
+      "detail": "Billing saves the invoice together with a unique reference for this purchase (the idempotency key). Checkout is still waiting for confirmation.",
+      "state": ["invoices: 1", "orders: 0"],
+      "file": "main.go",
+      "lines": "8-11"
+    },
+    {
+      "title": "Lose the confirmation, not the invoice",
+      "node": "Reply-dropping proxy (Go)",
+      "detail": "The proxy cuts the connection. Checkout reports an error (502) and saves no order. The invoice is still in the database.",
+      "state": ["invoices: 1", "orders: 0", "first request: 502"],
+      "file": "main.go",
+      "lines": "77-89"
+    },
+    {
+      "title": "Retry the same purchase",
+      "node": "Checkout (Go)",
+      "detail": "The client sends the same key again. Billing finds the original invoice instead of creating another. This time the reply arrives, so Checkout creates the order (201).",
+      "state": ["invoices: 1", "orders: 1", "retry: 201"],
+      "file": "retry.test.ts",
+      "lines": "30-32"
+    },
+    {
+      "title": "Try changing the amount",
+      "node": "TypeScript test",
+      "detail": "An identical request returns the same order (201). Reusing its key with a different total is rejected (409).",
+      "state": ["invoices: 1", "orders: 1", "repeat: 201", "other total: 409"],
+      "file": "retry.test.ts",
+      "lines": "34-41"
+    },
+    {
+      "title": "Check for duplicates",
+      "node": "PostgreSQL",
+      "detail": "A successful response alone cannot rule out duplicates. The test queries both tables and finds exactly one invoice and one order.",
+      "state": ["invoices: 1", "orders: 1", "test: passed"],
+      "file": "retry.test.ts",
+      "lines": "43-46"
+    }
+  ],
+  "output": [
+    "✔ retries checkout after billing commits but its reply is lost",
+    "ℹ tests 1",
+    "ℹ pass 1",
+    "ℹ fail 0"
+  ],
+  "assertions": [
+    "The first request returns `502`",
+    "The retry returns `201` with the invoice saved by the first request",
+    "The same key with a different total returns `409`",
+    "Exactly one invoice and one order are stored"
+  ]
+}

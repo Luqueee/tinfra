@@ -1,0 +1,145 @@
+{
+  "library": "nestlet",
+  "title": "Prepare once, fork three workers",
+  "problem": "Three jobs need the same prepared files and must not see each other’s writes.",
+  "architecture": ["Your program", "Base machine", "Forked workers"],
+  "requirements": [
+    "A supported host: Linux x86-64 with KVM, macOS on Apple silicon or Windows x86-64",
+    "Access to the image registry on the first run",
+    "Room for 4 machines at once, the default limit of a host"
+  ],
+  "commands": {
+    "TypeScript": ["npm install nestlet", "node main.mts"],
+    "Python": ["pip install nestlet", "python main.py"],
+    "Go": [
+      "go mod init example",
+      "go get github.com/Luqueee/nestlet/sdks/go/src",
+      "go run main.go"
+    ],
+    "CLI": ["sh main.sh"]
+  },
+  "path": "content/examples/nestlet/fork-workers",
+  "related": [
+    {
+      "title": "Fork a machine",
+      "href": "/docs/nestlet/guides/fork/"
+    }
+  ],
+  "files": [
+    {
+      "name": "main.mts",
+      "language": "TypeScript"
+    },
+    {
+      "name": "main.py",
+      "language": "Python"
+    },
+    {
+      "name": "main.go",
+      "language": "Go"
+    },
+    {
+      "name": "main.sh",
+      "language": "CLI"
+    }
+  ],
+  "steps": [
+    {
+      "title": "Prepare the base",
+      "node": "Base machine",
+      "where": "guest",
+      "detail": "One machine does the shared setup, here a single file.",
+      "state": ["base: running", "/work: base.txt"],
+      "lines": {
+        "TypeScript": "10-11",
+        "Python": "19-20",
+        "Go": "24-32",
+        "CLI": "7-8"
+      },
+      "terminal": [
+        "$ mkdir /work && echo \"prepared once\" > /work/base.txt && ls /work",
+        "base.txt"
+      ],
+      "exit": 0
+    },
+    {
+      "title": "Fork",
+      "node": "Forked workers",
+      "where": "host",
+      "detail": "Each fork gets a copy of the base disk and boots cold. Memory and running processes are not copied.",
+      "state": ["worker-1: running", "worker-2: running", "worker-3: running"],
+      "lines": {
+        "TypeScript": "16-18",
+        "Python": "25-26",
+        "Go": "35-41",
+        "CLI": "11-12"
+      }
+    },
+    {
+      "title": "Write in each worker",
+      "node": "Forked workers",
+      "where": "guest",
+      "detail": "Every worker reads the shared file and writes its own. The writes stay on that worker’s disk.",
+      "state": ["3 workers, 3 different own.txt"],
+      "lines": {
+        "TypeScript": "19-25",
+        "Python": "27-28",
+        "Go": "42-47",
+        "CLI": "13"
+      },
+      "terminal": [
+        "$ echo \"written by worker-1\" > /work/own.txt && cat /work/base.txt /work/own.txt",
+        "prepared once",
+        "written by worker-1",
+        "$ echo \"written by worker-2\" > /work/own.txt && cat /work/base.txt /work/own.txt",
+        "prepared once",
+        "written by worker-2",
+        "$ echo \"written by worker-3\" > /work/own.txt && cat /work/base.txt /work/own.txt",
+        "prepared once",
+        "written by worker-3"
+      ],
+      "exit": 0
+    },
+    {
+      "title": "Look at the base",
+      "node": "Base machine",
+      "where": "guest",
+      "detail": "The base still has only what it prepared.",
+      "state": ["base: unchanged"],
+      "lines": {
+        "TypeScript": "26",
+        "Python": "29",
+        "Go": "50-54",
+        "CLI": "16"
+      },
+      "terminal": ["$ ls /work", "base.txt"],
+      "exit": 0
+    },
+    {
+      "title": "Destroy the workers",
+      "node": "Your program",
+      "where": "host",
+      "detail": "The workers are destroyed first, then the base when the program leaves its scope.",
+      "state": [
+        "worker-1: destroyed",
+        "worker-2: destroyed",
+        "worker-3: destroyed",
+        "base: running until the scope ends"
+      ],
+      "lines": {
+        "TypeScript": "28",
+        "Python": "31",
+        "Go": "40",
+        "CLI": "5"
+      }
+    }
+  ],
+  "assertions": [
+    "Each worker reads `prepared once` and only its own line",
+    "`ls /work` in the base prints `base.txt` alone"
+  ],
+  "recorded": {
+    "date": "2026-12-28",
+    "with": "the TypeScript SDK nestlet 0.9.1, Node 26.15.0 on Linux x86-64"
+  }
+}

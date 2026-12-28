@@ -1,0 +1,37 @@
+{
+  "title": "Write, upload and read files",
+  "class": "executable",
+  "requires": [
+    "kvm",
+    "network"
+  ],
+  "minSdk": "0.9.0",
+  "verified": {
+    "main.go": {
+      "level": "ran",
+      "date": "2026-12-28",
+      "with": "sdks/go v0.9.1, embedded engine 0.7.7, Go 1.27, Linux x86-64"
+    },
+    "main.mts": {
+      "level": "ran",
+      "date": "2026-12-28",
+      "with": "nestlet 0.9.1 (npm), embedded engine 0.7.7, Node.js 26.15.0, Linux x86-64"
+    },
+    "main.py": {
+      "level": "ran",
+      "date": "2026-12-28",
+      "with": "nestlet 0.9.1 (PyPI), embedded engine 0.7.7, Python 3.14, Linux x86-64"
+    },
+    "main.sh": {
+      "level": "ran",
+      "date": "2026-12-28",
+      "with": "nestlet CLI and host 0.7.7 (release binaries, private foreground nestletd), Linux x86-64"
+    }
+  },
+  "output": {
+    "main.go": "output/main.go.txt",
+    "main.mts": "output/main.mts.txt",
+    "main.py": "output/main.py.txt",
+    "main.sh": "output/main.sh.txt"
+  }
+}

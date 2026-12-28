@@ -1,0 +1,8 @@
+test_adding_a_user (__main__.UsersTest.test_adding_a_user) ... ok
+test_deleting_every_user (__main__.UsersTest.test_deleting_every_user) ... ok
+test_the_prepared_machine_is_untouched (__main__.UsersTest.test_the_prepared_machine_is_untouched) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 2.732s
+
+OK

@@ -1,0 +1,7 @@
+prepared once
+written by worker-1
+prepared once
+written by worker-2
+prepared once
+written by worker-3
+base: base.txt

@@ -1,0 +1,3 @@
+alpine:3.22: alpine
+debian:stable-slim: debian
+ubuntu:24.04: ubuntu

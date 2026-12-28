@@ -207,6 +207,13 @@ Before the first `verify:fast` on a machine, prepare what CI prepares in its own
 
 `verify:fast` runs the repository's build, formatting, architecture, OpenSpec, API, lint, type and test checks. Public API changes require maintainer review; the check fails until approved baselines are updated. See the [foundation decision](docs/decisions/0001-engineering-foundation.md) and [Phase 0 plan](docs/decisions/0002-phase-zero-plan.md) for the accepted foundation and repository protection deviation.
 
+While iterating on documentation only, run `bun run verify:docs` from the repository
+root, after `bun install --frozen-lockfile` both there and in `website/`. It checks the
+formatting of `website/` and `.agents/skills/tinfra-docs/`, runs advisory style checks
+on `website/content/docs/tinfra/**/*.md` and builds the website (TypeScript, static
+prerender and site checks, including links and anchors). It does not replace
+`verify:fast` or CI for final change verification.
+
 For behavior changes, use the project-local OpenSpec skills: explore the change,
 propose its capability deltas and `plan.md`, then apply one verified phase at a
 time. Review the result before syncing and archiving; approved ADRs and

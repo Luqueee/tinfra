@@ -608,7 +608,7 @@ tinfra/
     distribution/            # installed consumers and dependency compatibility
   benchmarks/
   examples/
-  website/                   # independent Astro landing and documentation site
+  website/                   # independent landing and documentation site
   docs/
     specification/
       TINFRA-SPECIFICATION.md
@@ -1084,6 +1084,7 @@ Use root scripts as the repository's internal development interface. Commands be
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `verify:fast`                                              | Format, architecture, lint, typecheck, fast unit/type tests and relevant drift checks |
 | `verify`                                                   | All applicable checks, build, conformance/integration/E2E/distribution suites         |
+| `verify:docs`                                              | Documentation-only iteration: docs formatting, advisory style and website build       |
 | `format`, `format:check`                                   | Oxfmt write/check                                                                     |
 | `lint`                                                     | Oxlint with required type-aware mode and zero warnings                                |
 | `typecheck`                                                | TypeScript project graph and relevant declaration checks                              |
@@ -1123,7 +1124,9 @@ Release workflow must verify maintainer-approved changesets, build and test the 
 
 ## 22. Documentation and contributor contract
 
-`website/` is the independent Astro site, not a Bun workspace package or a dependency of any product package. Its TypeScript lives under `website/src/` and uses `website/tsconfig.json` for Astro and JSX resolution while keeping the central lint rules. Only Astro's generated `website/.astro/types.d.ts` and `website/.astro/content.d.ts` are excluded from architecture source checks. Install and build the site from `website/` with `bun install --frozen-lockfile` and `bun run build`.
+`website/` is the independent React site, prerendered to static HTML with Vite. It is not a Bun workspace package or a dependency of any product package. Its TypeScript lives under `website/src/` and uses `website/tsconfig.json` for DOM and JSX resolution while keeping the central lint rules. Install and build the site from `website/` with `bun install --frozen-lockfile` and `bun run build`.
+
+While iterating solely on documentation, `bun run verify:docs` from the repository root (after frozen installs in the root and `website/`) is the focused check: formatting of `website/` and `.agents/skills/tinfra-docs/`, advisory style on `website/content/docs/tinfra/**/*.md`, then the website build with its TypeScript, prerender and site checks, including links and anchors. `verify:fast` and CI remain required for final change verification.
 
 Maintain `openspec/specs/` as the canonical source for implemented capability behavior, grounded in code and tests and updated when behavior changes. Keep this document as the normative engineering and contributor guide and the preserved product vision, proposed design, requirements and roadmap; its section anchors remain valid. Requirements not repeated in a capability spec retain their original scope, phase and approval status. Future or illustrative behavior is not a claim of implementation. Focused engineering guides may be extracted later (structure, naming, type system, Effect patterns, imports/exports, testing, CI/CD, publishing) but must not contradict approved policy. Update the source policy and relevant specs together when approved. ADRs in `docs/decisions/` record context, decision, alternatives, consequences and status; accepted ADRs that supersede requirements must explicitly identify them and update the relevant canonical documents. No accidental second source of truth.
 
