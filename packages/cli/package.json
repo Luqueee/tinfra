@@ -1,6 +1,6 @@
 {
   "name": "@tinfra/cli",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Command implementation used on demand by the tinfra package.",
   "homepage": "https://tinfra.dev/reference/cli/",
   "bugs": {

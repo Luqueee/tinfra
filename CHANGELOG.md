@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1
+
+### Patch Changes
+
+- The repository moved to [github.com/tinfra-dev/tinfra](https://github.com/tinfra-dev/tinfra), and the package links point there. Old links keep working.
+- When a component fails to start, the error now always includes the last lines the component printed. Some of them could be missing before.
+
 ## 0.9.0
 
 ### Minor Changes
