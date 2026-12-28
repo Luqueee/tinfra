@@ -76,6 +76,7 @@ A passing assertion on an HTTP status can miss a duplicate write. Before reporti
 - Change one expected value and confirm that the test fails, then restore it.
 - Assert on persisted state (rows, keys) as well as status codes.
 - For writes that can be retried, check for exactly one record. See [network failures](/guides/network-failures).
+- For two different writes that can arrive together, [compare them with both orders](/guides/concurrent-operations).
 - Run the generation commands with `--check`.
 
 ## 6. Diagnose
@@ -101,7 +102,7 @@ See [Diagnose a failed run](/guides/troubleshooting) to narrow down the cause. W
 | Options that do not exist                                   | Check the [API reports](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/packages/tinfra/etc/index.api.md) |
 | Assuming no Docker is needed                                | Container, database, cache and Compose resources need it                                                               |
 | Different `tinfra` and `@tinfra/cli` versions               | Install the same version                                                                                               |
-| Treating `network()` as stable                              | It is a preview whose API can change in a minor version                                                                |
+| Treating `network()` or `atOnce()` as stable                | They are previews whose API can change in a minor version                                                              |
 
 ## Limits
 

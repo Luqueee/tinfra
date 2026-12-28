@@ -132,6 +132,7 @@ Check [requirements and compatibility](/requirements) before adding Tinfra to a 
 | Look up a command or flag                                  | [CLI](/reference/cli)                                                                                          |
 | Isolate PostgreSQL in parallel Vitest runs                 | [Isolate PostgreSQL databases](/recipes/parallel-postgres-vitest)                                              |
 | Test a retry after a lost response                         | [Test retries and lost responses](/guides/network-failures)                                                    |
+| Test two operations that arrive together                   | [Test two operations at once](/guides/concurrent-operations)                                                   |
 | Test a Go or mixed-language backend                        | [Test a Go backend](/recipes/go-backend), [polyglot services](/recipes/polyglot-services)                      |
 | Run a Compose file                                         | [Run Docker Compose services](/guides/compose)                                                                 |
 | Run in CI                                                  | [GitHub Actions](/guides/ci)                                                                                   |

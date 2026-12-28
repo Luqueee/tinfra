@@ -59,6 +59,7 @@
         "tinfra/runtime/databases",
         "tinfra/runtime/resources",
         "tinfra/protocols/network",
+        "tinfra/protocols/at-once",
         "tinfra/runtime/execution/graph",
         "tinfra/runtime/execution",
         "tinfra/runtime/resources/containers",
@@ -606,6 +607,14 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/network",
       "entryPoints": ["packages/tinfra/src/protocols/network/index.ts"],
+      "allowedModules": ["tinfra/runtime/resources"],
+      "effectExecution": true
+    },
+    {
+      "id": "tinfra/protocols/at-once",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/protocols/at-once",
+      "entryPoints": ["packages/tinfra/src/protocols/at-once/index.ts"],
       "allowedModules": ["tinfra/runtime/resources"],
       "effectExecution": true
     },

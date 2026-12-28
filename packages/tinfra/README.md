@@ -283,6 +283,31 @@ When one expensive scenario serves many independent checks, `sweep()` from `tinf
 - A service can be a function, `(request) => Response.json({ paid: true })`. Addresses must be on this machine; to break calls to another one, write `(request) => fetch(…)` yourself. For an application that already has its addresses, fix `ports: { bank: 4101 }`; for one in a container, listen with `host: '0.0.0.0'`, which opens the services to your network while the test runs.
 - It breaks one HTTP/1.1 call at a time, with complete bodies: no streaming, WebSocket, gRPC or database connections. Passing does not prove that there are no defects.
 
+### Run two operations at once
+
+`atOnce()` (preview: its API may change in a minor version) sends two different operations at the same time and fails when the result is not what one after the other would leave, whichever goes first. It needs no rule to check, no `network()` and no Tinfra project.
+
+```ts
+import { atOnce } from 'tinfra';
+
+test('a team keeps one member', async ({ signal }) => {
+  await atOnce({
+    given: (id) => createTeam(id, ['ana', 'leo']),
+    run: {
+      'ana leaves': (id, team) => leave(team, 'ana'),
+      'leo leaves': (id, team) => leave(team, 'leo'),
+    },
+    read: async (id, team) => (await membersOf(team)).map(({ name }) => name),
+    signal,
+  });
+});
+```
+
+- `given` creates the data of each attempt. An operation is any function; it is refused when it throws or returns a `Response` that is not `ok`.
+- `read` returns what a user can see afterwards. It is called as soon as both operations have answered: **if your application finishes work later, `read` must wait for it**, or what that work breaks is not seen. Leave out dates and new identifiers, and return lists in a fixed order. The `id` of the attempt may stay.
+- Each order is tried twice, then both at once up to `tries` (100) times. A refused operation is sent once more, so a conflict that works on a second try passes. So does a 500 that left no damage, when the second answer leads to what one of the orders leaves.
+- Passing does not prove that there are no defects: it says that those attempts, with these two operations and this data, matched an order on this machine. It is the wrong tool when your application is not meant to behave as if one had happened after the other. Attempts leave their data behind.
+
 </details>
 
 <details>

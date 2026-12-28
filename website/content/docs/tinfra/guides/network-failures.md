@@ -21,6 +21,8 @@ A client that retries after a failure can repeat work the server has already don
 
 When the client sees a failure after a broken call, Tinfra runs it once more with the same `id`. Whether that second run duplicates work depends on your application.
 
+To send two different operations at the same time instead, such as two members leaving one team, [test them with `atOnce()`](/guides/concurrent-operations).
+
 ## Catch a duplicate write
 
 The following two files need only Node.js 24. A function stands in for the billing service and writes one invoice per idempotency key; a request without a key is always written. The first test sends a key. The second omits it, so `survives` rejects with `Fragile`, whose message lists the attempts that broke the scenario.

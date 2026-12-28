@@ -6,7 +6,7 @@ Tinfra starts what a test needs, waits until it is ready and releases it. A test
 
 ## Problems it solves
 
-Starting and cleaning up services around tests, parallel tests sharing a database, wiring service URLs, typed clients for services in any language, and retries after lost HTTP responses.
+Starting and cleaning up services around tests, parallel tests sharing a database, wiring service URLs, typed clients for services in any language, retries after lost HTTP responses, and two operations that arrive at the same time.
 
 ## When to use it, and when not
 
@@ -30,7 +30,7 @@ Source analysis covers only known frameworks and patterns. Compose support is a 
 
 ## Experimental
 
-`network()` and `survives()` are a preview and may change in a minor version.
+`network()` with `survives()`, and `atOnce()`, are previews and may change in a minor version. `atOnce()` [runs two different operations at once](/guides/concurrent-operations) and fails when the result matches neither order.
 
 ## Links
 
