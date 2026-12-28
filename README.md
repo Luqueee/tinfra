@@ -8,7 +8,7 @@
 <p align="center">Integration testing with real infrastructure.</p>
 
 <p align="center">
-  <a href="https://luqueee.dev/docs/tinfra/">Docs</a> ·
+  <a href="https://tinfra.dev/">Docs</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#examples">Examples</a> ·
   <a href="https://www.npmjs.com/package/tinfra">npm</a>
@@ -148,23 +148,23 @@ bun install --frozen-lockfile
 bun run example:database
 ```
 
-For an existing project, see [PostgreSQL isolation with Vitest](https://luqueee.dev/docs/tinfra/recipes/parallel-postgres-vitest/). A managed service that depends on the isolated database also gets a separate instance for each test.
+For an existing project, see [PostgreSQL isolation with Vitest](https://tinfra.dev/recipes/parallel-postgres-vitest/). A managed service that depends on the isolated database also gets a separate instance for each test.
 
 ## Examples
 
-- **REST APIs.** [Call an existing service](https://luqueee.dev/docs/tinfra/recipes/existing-rest-api/) or [validate responses against an HTTP contract](examples/http/).
-- **HTTP retries.** In [Go checkout](examples/go-checkout/), a proxy drops the reply after Billing saves an invoice. The test retries the request and checks that PostgreSQL contains exactly one invoice and one order. To inject faults without a custom proxy, try the [preview `network()` API](https://luqueee.dev/docs/tinfra/guides/network-failures/).
-- **Microservices.** [Start a Go pricing service and a Node.js shop](https://luqueee.dev/docs/tinfra/recipes/polyglot-services/) and check the total returned by the shop.
+- **REST APIs.** [Call an existing service](https://tinfra.dev/recipes/existing-rest-api/) or [validate responses against an HTTP contract](examples/http/).
+- **HTTP retries.** In [Go checkout](examples/go-checkout/), a proxy drops the reply after Billing saves an invoice. The test retries the request and checks that PostgreSQL contains exactly one invoice and one order. To inject faults without a custom proxy, try the [preview `network()` API](https://tinfra.dev/guides/network-failures/).
+- **Microservices.** [Start a Go pricing service and a Node.js shop](https://tinfra.dev/recipes/polyglot-services/) and check the total returned by the shop.
 - **Containers.** [Give each test a private Redis server](examples/cache/) or [start a Docker Compose stack](examples/compose/) for the run.
 
 The [example catalog](examples/README.md) lists commands and prerequisites. From a checkout with the dependencies installed, `bun run example:node-test` and `bun run example:http` both work without Docker.
 
 ## Documentation
 
-- Check [requirements](https://luqueee.dev/docs/tinfra/requirements/), [run your first test](https://luqueee.dev/docs/tinfra/first-test/) and learn [how Tinfra manages dependencies](https://luqueee.dev/docs/tinfra/concepts/).
-- [Manage resources](https://luqueee.dev/docs/tinfra/guides/resources/), [generate typed clients from OpenAPI](https://luqueee.dev/docs/tinfra/guides/generation/) or [test a site in a browser](https://luqueee.dev/docs/tinfra/guides/browser/).
-- Look up the [TypeScript API](https://luqueee.dev/docs/tinfra/reference/api/), [CLI options](https://luqueee.dev/docs/tinfra/reference/cli/) or [troubleshooting guide](https://luqueee.dev/docs/tinfra/guides/troubleshooting/).
-- For coding agents, use the [setup guide](https://luqueee.dev/docs/tinfra/ai-agents/) and [Markdown index](https://luqueee.dev/docs/tinfra/llms.txt).
+- Check [requirements](https://tinfra.dev/requirements/), [run your first test](https://tinfra.dev/first-test/) and learn [how Tinfra manages dependencies](https://tinfra.dev/concepts/).
+- [Manage resources](https://tinfra.dev/guides/resources/), [generate typed clients from OpenAPI](https://tinfra.dev/guides/generation/) or [test a site in a browser](https://tinfra.dev/guides/browser/).
+- Look up the [TypeScript API](https://tinfra.dev/reference/api/), [CLI options](https://tinfra.dev/reference/cli/) or [troubleshooting guide](https://tinfra.dev/guides/troubleshooting/).
+- For coding agents, use the [setup guide](https://tinfra.dev/ai-agents/) and [Markdown index](https://tinfra.dev/tinfra/llms.txt).
 
 ## Contributing
 

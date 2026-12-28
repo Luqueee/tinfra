@@ -2,7 +2,7 @@
   "name": "@tinfra/workspaces",
   "version": "0.8.1",
   "description": "Run HTTP services in the workspaces of a pluggable runtime for Tinfra.",
-  "homepage": "https://luqueee.dev/docs/tinfra/guides/workspaces/",
+  "homepage": "https://tinfra.dev/guides/workspaces/",
   "bugs": {
     "url": "https://github.com/Luqueee/tinfra/issues"
   },
