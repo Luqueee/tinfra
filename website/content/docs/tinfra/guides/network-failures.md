@@ -110,15 +110,15 @@ To test a real service, pass its address instead of a function, as in `network({
 
 ## Describe the scenario
 
-| Field                 | Meaning                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `run(id, data)`       | What the client does. It fails when it throws or returns a `Response` that is not `ok` |
-| `check(id, data)`     | What must be true in the end. It fails when it throws or returns `false`               |
-| `example`, `variants` | Input data. With `example`, up to `changes` variations are tried, 100 by default       |
-| `given(id, data)`     | Creates what must exist first; nothing is broken there                                 |
-| `patience`            | Milliseconds the application may take to recover, 5000 by default                      |
-| `seed`                | Repeats the small changes of an earlier report                                         |
-| `signal`              | Stops the attempts, for example on a test timeout                                      |
+| Field                 | Meaning                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `run(id, data)`       | What the client does. It fails when it throws or returns a `Response`, or the answer of a typed client, that is not `ok` |
+| `check(id, data)`     | What must be true in the end. It fails when it throws or returns `false`                                                 |
+| `example`, `variants` | Input data. With `example`, up to `changes` variations are tried, 100 by default                                         |
+| `given(id, data)`     | Creates what must exist first; nothing is broken there                                                                   |
+| `patience`            | Milliseconds the application may take to recover, 5000 by default                                                        |
+| `seed`                | Repeats the small changes of an earlier report                                                                           |
+| `signal`              | Stops the attempts, for example on a test timeout                                                                        |
 
 A full run makes several attempts. If the runner stops the test after five seconds, increase the test timeout to allow the entire scenario to finish.
 

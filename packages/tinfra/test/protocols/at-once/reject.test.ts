@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { http } from 'tinfra';
 import { atOnce } from '../../../src/protocols/at-once';
 import { counted, failure } from './apps';
 import type { Creating } from './apps';
@@ -63,7 +64,7 @@ describe.concurrent('atOnce', () => {
   });
 
   it('names an operation that is refused in both orders, and its status', async () => {
-    const answer = new Response('who are you?', { status: 401 });
+    const answer = new Response(null, { status: 401 });
     const { count, scenario } = counted({
       ...nothing,
       run: { 'first leaves': () => answer.clone(), 'second leaves': () => {} },
@@ -74,6 +75,21 @@ describe.concurrent('atOnce', () => {
     expect(error.message).toContain('got 401');
     expect(error.message).not.toContain('who are you?');
     expect(count.started).toBe(8);
+  });
+
+  it.each(['result', 'raw'] as const)('sees a refusal in `client.%s`', async (method) => {
+    const client = http.client({
+      baseUrl: 'http://team.test',
+      contract: http.define({
+        leave: { method: 'POST', path: '/leave', responses: { 401: undefined } },
+      }),
+      fetch: async () => new Response(null, { status: 401 }),
+    });
+    const leave = () => client[method]('leave');
+    const error = await failure(atOnce({ ...nothing, run: { first: leave, second: leave } }));
+    expect(error.code).toBe('scenario_failed');
+    expect(error.message).toContain('`first` is refused in both orders');
+    expect(error.message).toContain('got 401');
   });
 
   it('keeps the error of an operation that always throws', async () => {

@@ -1470,7 +1470,7 @@ export interface DemoResult {
 export interface AtOnceScenario<Given = undefined> {
     /** Creates the data that both operations touch. It is called with a new `id` for each attempt. */
     readonly given?: (id: string) => Given | Promise<Given>;
-    /** Exactly two operations, by name. One is refused when it throws or returns a `Response` that is not `ok`. */
+    /** Exactly two operations, by name. One is refused when it throws or returns a `Response`, or the answer of a typed client, that is not `ok`. */
     readonly run: Readonly<Record<string, (id: string, data: NoInfer<Given>) => unknown>>;
     /**
      * What a user can see of that data afterwards. It is called as soon as both operations have
@@ -2461,7 +2461,7 @@ export interface SurvivalScenario<Data = undefined, Given = Data> {
     readonly variants?: Readonly<Record<string, Data>>;
     /** Creates what must exist before. Nothing is broken here. */
     readonly given?: (id: string, data: Data) => Given | Promise<Given>;
-    /** What the client does. Throwing, or a `Response` that is not `ok`, means that it saw an error. */
+    /** What the client does. Throwing, or a `Response` or typed client answer that is not `ok`, means that it saw an error. */
     readonly run: (id: string, data: NoInfer<Given>) => unknown;
     /** What must be true in the end. Throw or return `false` when it is not. */
     readonly check: (id: string, data: NoInfer<Given>) => unknown;

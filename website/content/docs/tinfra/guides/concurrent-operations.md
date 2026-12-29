@@ -107,13 +107,13 @@ Run one after the other, the second member to leave is refused. Run together wit
 
 ## Describe the scenario
 
-| Field            | Meaning                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `given(id)`      | Optional. Creates the data that both operations touch. What it returns is the `data` passed to `run` and `read`    |
-| `run`            | Exactly two operations, by name, each `(id, data)`. One is refused when it throws or returns a `Response` not `ok` |
-| `read(id, data)` | What a user can see afterwards                                                                                     |
-| `tries`          | How many times to send both at once, 100 by default                                                                |
-| `signal`         | Stops the attempts, for example on a test timeout                                                                  |
+| Field            | Meaning                                                                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `given(id)`      | Optional. Creates the data that both operations touch. What it returns is the `data` passed to `run` and `read`                                      |
+| `run`            | Exactly two operations, by name, each `(id, data)`. One is refused when it throws or returns a `Response`, or the answer of a typed client, not `ok` |
+| `read(id, data)` | What a user can see afterwards                                                                                                                       |
+| `tries`          | How many times to send both at once, 100 by default                                                                                                  |
+| `signal`         | Stops the attempts, for example on a test timeout                                                                                                    |
 
 Each run gets a new `id`, so it can have data of its own. Tinfra runs each order twice, one operation after the other, and then sends both at once up to `tries` times, stopping at the first result that neither order explains. A full run takes several seconds with a slow application, so give the test a timeout that fits all of it.
 

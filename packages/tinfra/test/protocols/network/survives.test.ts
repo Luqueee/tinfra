@@ -1,5 +1,6 @@
 import { EventEmitter, once } from 'node:events';
 import { expect, it } from 'vitest';
+import { http } from 'tinfra';
 import { network } from '../../../src/protocols/network';
 import { fragile, openShop, patience, summary } from './shop';
 
@@ -65,6 +66,20 @@ it('tells a wrong scenario from a fragile application', async () => {
   await expect(net.survives({ ...scenario, check: () => false })).rejects.toThrow(
     'check returned false',
   );
+});
+
+it.each(['result', 'raw'] as const)('sees a refusal in `client.%s`', async (method) => {
+  await using net = await network();
+  const client = http.client({
+    baseUrl: 'http://shop.test',
+    contract: http.define({
+      buy: { method: 'POST', path: '/orders', responses: { 422: undefined } },
+    }),
+    fetch: async () => new Response(null, { status: 422 }),
+  });
+  await expect(
+    net.survives({ run: () => client[method]('buy'), check: () => {}, patience }),
+  ).rejects.toThrow('scenario fails on its own, before breaking anything: the client saw 422');
 });
 
 it('fails when the application does not use the network', async () => {

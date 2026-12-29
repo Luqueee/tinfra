@@ -30,7 +30,7 @@ export interface SurvivalScenario<Data = undefined, Given = Data> {
   readonly variants?: Readonly<Record<string, Data>>;
   /** Creates what must exist before. Nothing is broken here. */
   readonly given?: (id: string, data: Data) => Given | Promise<Given>;
-  /** What the client does. Throwing, or a `Response` that is not `ok`, means that it saw an error. */
+  /** What the client does. Throwing, or a `Response` or typed client answer that is not `ok`, means that it saw an error. */
   readonly run: (id: string, data: NoInfer<Given>) => unknown;
   /** What must be true in the end. Throw or return `false` when it is not. */
   readonly check: (id: string, data: NoInfer<Given>) => unknown;

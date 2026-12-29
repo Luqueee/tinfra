@@ -276,7 +276,7 @@ When one expensive scenario serves many independent checks, `sweep()` from `tinf
 
 - Raise the timeout of the test: every attempt waits until the application is quiet, which can exceed a five-second timeout. `signal` stops the attempts when the test times out; `bun:test` does not have one, so leave it out there.
 - `id` is new in every attempt, and the same when its client tries again. Send it to your application to find later what belongs to the attempt. Attempts leave their data behind.
-- `run` fails when it throws or returns a `Response` that is not `ok`. A scenario that fails before anything is broken, or an application that never calls the addresses in `url`, rejects with `scenario_failed`; what breaks afterwards rejects with `Fragile`, which has the `report`.
+- `run` fails when it throws or returns a `Response`, or the answer of a typed client, that is not `ok`. A scenario that fails before anything is broken, or an application that never calls the addresses in `url`, rejects with `scenario_failed`; what breaks afterwards rejects with `Fragile`, which has the `report`.
 - Small changes replace one number, text, boolean or list of `example` at a time: 0, -1, an empty text, one unit more, and then random values. Refusing them is right: a status below 500 or an error thrown by `run`. A status of 500 or more, a closed connection (any `TypeError`) or a `check` that does not hold is a failure, and the rest of that field is left out. There are 100, which take about 15 seconds in a fast application: choose with `changes`, `0` for none. `seed` repeats those of a report.
 - `variants: { card: …, voucher: … }` tries more data. `given: (id, data) => …` creates what must exist before; nothing is broken there, and `run` and `check` receive what it returns.
 - `patience` (5000 ms) is how long the application may take to recover. Lower it for a fast application without background work.
@@ -303,7 +303,7 @@ test('a team keeps one member', async ({ signal }) => {
 });
 ```
 
-- `given` creates the data of each attempt. An operation is any function; it is refused when it throws or returns a `Response` that is not `ok`.
+- `given` creates the data of each attempt. An operation is any function; it is refused when it throws or returns a `Response`, or the answer of a typed client, that is not `ok`.
 - `read` returns what a user can see afterwards. It is called as soon as both operations have answered: **if your application finishes work later, `read` must wait for it**, or what that work breaks is not seen. Leave out dates and new identifiers, and return lists in a fixed order. The `id` of the attempt may stay.
 - Each order is tried twice, then both at once up to `tries` (100) times. A refused operation is sent once more, so a conflict that works on a second try passes. So does a 500 that left no damage, when the second answer leads to what one of the orders leaves.
 - Passing does not prove that there are no defects: it says that those attempts, with these two operations and this data, matched an order on this machine. It is the wrong tool when your application is not meant to behave as if one had happened after the other. Attempts leave their data behind.
