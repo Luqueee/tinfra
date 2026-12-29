@@ -1,10 +1,26 @@
-# Proposed 1.0 delta: key-value binding ([D02, pending P03](../../plan.md), ADR 0013)
+# Proposed 1.0 delta: resource binding and duration units only ([D09, D13](../../plan.md), ADR 0013)
+
+## MODIFIED Requirements
+
+### Requirement: Offer a typed client on owned resources only
+
+An owned key-value resource SHALL retain its typed client, including `get`, `set`, `delete`, `exists` and `count`, without adding a schema, pipeline or new command family here. Public expiration durations SHALL be milliseconds (`ttlMs` on `set` and millisecond remaining lifetimes where supported). Missing keys and keys without expiry SHALL remain distinguishable. No implicit client SHALL be offered by a borrowed resource.
+
+#### Scenario: Write and read a key with a lifetime
+
+- **WHEN** a test sets a key with `ttlMs: 1500` on a millisecond-capable store
+- **THEN** it receives a 1500 ms lifetime, not 1500 seconds or a rounded whole-second TTL, and values travel as data, never command text
+
+#### Scenario: Bind a client to a borrowed store
+
+- **WHEN** a caller requests an implicit store client on `external()`
+- **THEN** the environment reports that the resource does not offer that capability
 
 ## ADDED Requirements
 
 ### Requirement: Obtain the key-value client from the resource capability
 
-A configured owned key-value binding SHALL expose the typed client of its driver and open its data connection on demand, separate from infrastructure readiness. Server choice SHALL NOT change the generic binding signature or imply a capability the driver does not implement. P03 leaves the opt-in spelling and placement open.
+An owned store declaration with a driver SHALL expose that capability through the generic binding without a per-technology overload and open its client connection on demand, separate from readiness. Server choice SHALL NOT imply a capability the driver does not implement.
 
 #### Scenario: Use only an endpoint
 

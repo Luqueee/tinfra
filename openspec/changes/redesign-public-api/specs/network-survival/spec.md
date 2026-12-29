@@ -248,6 +248,33 @@ A mutable network controller SHALL have one exclusive active owner. A conflictin
 
 ## ADDED Requirements
 
+### Requirement: Preserve the intercepted route across execution environments
+
+Endpoint resolution SHALL choose a route reachable from each consumer without replacing strings in URLs. A scoped `network` reference SHALL point to its data proxy in every topology, never directly to the real upstream. Managed bridges or tunnels SHALL be isolated to the intended peers, scoped and removed on teardown. Raw upstream restrictions and the coordinator's loopback-only boundary remain in force.
+
+#### Scenario: Run one unchanged resilience test in all four topologies
+
+- **WHEN** the same test body, selector, idempotency-key policy and SQL assertions run with Checkout and Billing as process/process, process/container, container/process and container/container respectively
+- **THEN** only infrastructure configuration differs; all four observe a healthy control, an actual upstream `POST /invoices` 201 dropped once, Checkout's 502, one committed invoice and no order before replay, and a 201 on the same key with the same invoice and exactly one order
+- **AND** a skip, traffic bypassing the proxy or an absent injection does not satisfy this matrix
+
+#### Scenario: Concurrent fault isolation in every topology
+
+- **WHEN** two tests on separate workers overlap their injection windows in each of the four combinations, with the same upstream selector but distinct private copies, networks and keys
+- **THEN** each observes exactly its own one-shot disruption and recovery, and a simultaneous control without an injection is unaffected
+- **AND** closing or cancelling one activation does not disarm, consume or redirect another; there is no leaked listener, tunnel or mutable controller after scope exit
+
+#### Scenario: Keep control and data traffic separate
+
+- **WHEN** a containerized consumer calls a worker-local proxy
+- **THEN** the engine supplies a private route to the data endpoint only; the worker controls `http.faults(net)` locally, and neither the coordinator's endpoint nor its token is exposed to application containers
+- **AND** the run host shares only authorized serializable descriptions, not an active injector or client
+
+#### Scenario: No secure path exists
+
+- **WHEN** a requested topology cannot route to the scoped proxy or upstream under current network and TLS restrictions
+- **THEN** planning rejects it before starting the affected workload rather than widening a listener to `0.0.0.0`, rewriting a raw loopback URL, bypassing TLS, using the real service or sharing another test's route
+
 ### Requirement: Activate a concrete fault around an ordinary action
 
 A concrete HTTP fault SHALL require either `once()` or `always()` before use. `during(fn)` SHALL arm it before invoking `fn`, await the action, stop admitting matches on exit and settle or cancel pending injections within a bound. It SHALL restore routing on success, failure and cancellation, preserving result or failure and cleanup evidence. Unsupported actions SHALL NOT start. A required injection with no match cannot pass.

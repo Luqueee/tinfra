@@ -1,4 +1,4 @@
-# Proposed 1.0 delta: document bindings ([D02, pending P03](../../plan.md), TINFRA-SPECIFICATION §§7, 9, 11)
+# Proposed 1.0 delta: document bindings ([D02, D09](../../plan.md), TINFRA-SPECIFICATION §§7, 9, 11)
 
 ## MODIFIED Requirements
 
@@ -13,8 +13,8 @@ An owned document resource configured with a database and optional collection sc
 
 #### Scenario: A collection schema reaches the bound client
 
-- **WHEN** a configured collection requires a string field and an author attempts to insert a number there
-- **THEN** type checking and runtime validation protect the same field regardless of where the approved syntax carries the collection schema
+- **WHEN** a document resource declares a database and collection schema requiring a string field and an author attempts to insert a number there
+- **THEN** the common binding infers the client from the resource and type checking and runtime validation protect the same field
 
 #### Scenario: Insert and read back
 

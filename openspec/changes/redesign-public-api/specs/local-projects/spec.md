@@ -2,9 +2,100 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Wait for local services
+
+`service` SHALL launch direct commands in their own process group. For HTTP or TCP it SHALL accept an explicit `listen` declaration, a port argument or a loopback `TINFRA_READY` announcement. A configured readiness check must succeed before dependents start. No shell is implicit. Preserve portless `started`, Unix socket readiness and private file handling.
+
+#### Scenario: Wait for readiness
+
+- **WHEN** an application announces its address but the HTTP probe has not succeeded
+- **THEN** dependent services wait; an announcement alone is not a successful health check
+
+#### Scenario: A port handed over as an argument
+
+- **WHEN** the command uses `['uvicorn', 'app:app', '--port', '{port}']`
+- **THEN** it receives the selected loopback port and exposes its URL after readiness without needing an announcement
+
+#### Scenario: A port handed over in the environment
+
+- **WHEN** the service declares `listen: { env: 'PORT' }`
+- **THEN** the runtime allocates a free loopback port and supplies it to `PORT`, without rewriting arbitrary environment strings or resolved secrets
+
+#### Scenario: Fixed and conflicting listen settings
+
+- **WHEN** `listen.port` specifies 8080 with or without `listen.env`
+- **THEN** the runtime checks and probes 8080 and injects it only if the variable is named; a conflicting explicit variable, incompatible port mode or invalid port fails before spawn
+
+#### Scenario: Release a process
+
+- **WHEN** an environment is released
+- **THEN** the owned child and its process group are stopped gracefully before force is used, without claiming descendants that left the group
+
+#### Scenario: A descendant keeps the output open
+
+- **WHEN** a descendant holds the output pipe after scope exit
+- **THEN** release closes the pipe so the descendant cannot prevent Tinfra from exiting
+
+#### Scenario: A launcher starts the real server
+
+- **WHEN** the command is `npm run start`, `make run` or another launcher that starts a server in the group
+- **THEN** teardown stops the actual server too
+
+#### Scenario: Run a direct process
+
+- **WHEN** the project declares an executable and argument array with a relative working directory and symbolic environment
+- **THEN** the directory resolves against the project root and the inputs resolve in the instance's scope before spawning
+
+### Requirement: Order resources without passing a value
+
+`dependsOn` SHALL work on services, jobs, generic containers and specialized resource factories. A `ref` or a reference in `template` SHALL imply the same readiness, selection and scope edge while also supplying a value. Planning SHALL reject unknown targets or cycles and shall not require the author to restate a reference as an ordering edge.
+
+#### Scenario: Wait for a resource whose outputs are not read
+
+- **WHEN** a service or container depends on a seed job without consuming a value
+- **THEN** selecting the dependent includes the job and waits for its successful exit; nonzero exit prevents the dependent from starting
+
+#### Scenario: Share settings between services
+
+- **WHEN** `serviceWith` provides shared `cwd`, `env`, `observe` or `dependsOn`
+- **THEN** local settings override the defaults, environment keys merge and ordering dependencies accumulate
+
+#### Scenario: Resolve a template within a private scope
+
+- **WHEN** a service uses a template containing two references, one to a test-local endpoint
+- **THEN** both prerequisites are ready before resolution and the service receives its own scope's values, never a stringified pending reference or another test's address
+
+### Requirement: Run a command to completion
+
+`job` SHALL run once per effective scope when requested, become ready only on exit zero and surface failures with its name, exit status and bounded safe output. A job is explicit application work, not an automatic migration hook. A job accessing a per-test database SHALL run against that copy, not the shared template.
+
+#### Scenario: A failing job
+
+- **WHEN** a job exits nonzero
+- **THEN** the dependent does not start, the scope fails and Tinfra does not rerun the command automatically
+
+#### Scenario: Two dependents need the same seed
+
+- **WHEN** two services in one scope require the same job node
+- **THEN** acquisition runs the job once in that scope, without deducing that other arbitrary commands have equivalent effects
+
+### Requirement: Reserve a port before its user starts
+
+`port()` SHALL supply a free loopback port for earlier declarations. A service SHALL accept a port-valued reference as `listen.port`, check availability again just before startup and not treat that reference as an environment variable unless explicitly requested. Choosing a number does not reserve the operating-system socket until bind.
+
+#### Scenario: A port needed by an earlier resource
+
+- **WHEN** an earlier resource uses `ref(gatewayPort, 'port')` and the listener later selects that port
+- **THEN** they use the same number without a circular readiness dependency and a collision is reported rather than silently switching ports
+
+#### Scenario: A URL is not a port
+
+- **WHEN** a statically known URL reference is supplied as a listening port
+- **THEN** TypeScript rejects it and equivalent invalid dynamic input fails before spawn
+
 ### Requirement: Execute a project
 
-`tinfra test` SHALL host one incremental infrastructure session per managed run, serve authorized output requests from workers on demand, and release shared resources at run end. The launcher and SDK SHALL use the same execution engine. The workers SHALL instantiate their own values, clients, suites, tests and scoped resources from re-imported configuration. Only serializable resource outputs and coordination data SHALL cross the process boundary.
+`tinfra test` SHALL host one incremental infrastructure session per managed run, serve authorized requests on demand and release shared resources at run end. Launcher and SDK SHALL use one engine. Workers instantiate local values, clients and shorter scopes from re-imported configuration. Only authorized serializable outputs, endpoint descriptions and coordination data cross the boundary; never proxy controllers or live transports.
 
 #### Scenario: Use a generated client in a project test
 

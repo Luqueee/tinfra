@@ -12,21 +12,26 @@ The goal is to make the first test natural without coupling the core to every fu
 
 ### Decision register
 
-| ID  | Status and decision                                                                                                                                                             | Authoritative proposed behavior                                                                                                                                                                                                                    |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D01 | Agreed direction: a small root, capability entries, `protocols`, lightweight declarations and lazy loading. The import count is not a constraint.                               | [Distribution](specs/package-distribution/spec.md), [Kit](specs/agent-kit/spec.md)                                                                                                                                                                 |
-| D02 | Agreed direction: immutable typed composition, explicit `ref`, technology-neutral `bind`, declarative network, distinct isolation and ownership.                                | [Environment](specs/environment-lifecycle/spec.md), [containers](specs/container-infrastructure/spec.md), [relational](specs/relational-drivers/spec.md), [documents](specs/document-drivers/spec.md), [key-value](specs/keyvalue-drivers/spec.md) |
-| D03 | Agreed direction: `test`, `run`, `start`; infer test bindings by default, allow explicit `needs` and dynamic context `get`. Preserve manual scopes.                             | [Environment](specs/environment-lifecycle/spec.md), [local projects](specs/local-projects/spec.md)                                                                                                                                                 |
-| D04 | Agreed architecture, pending technical validation: one incremental session per run, shared acquisition per graph node, thin local transport, worker-local shorter scopes.       | [Local projects](specs/local-projects/spec.md), [recovery](specs/crash-recovery/spec.md)                                                                                                                                                           |
-| D05 | Conceptually closed, pending validation: operation-first HTTP and gRPC, one consumer API for manual and generated contracts, descriptor-driven streaming.                       | [HTTP](specs/http-client/spec.md), [gRPC](specs/grpc-client/spec.md), [generation](specs/contract-compilation/spec.md)                                                                                                                             |
-| D06 | Conceptually closed, pending validation: narrowing result assertions, inherited per-test cancellation, `http.transport(client)`.                                                | [HTTP](specs/http-client/spec.md), [gRPC](specs/grpc-client/spec.md), [environment](specs/environment-lifecycle/spec.md)                                                                                                                           |
-| D07 | Agreed direction: `check.*`, separate properties, composable fault values, targeted `during`, explicit retries and eventual assertions.                                         | [Shared checks](specs/behavior-checks/spec.md), [network](specs/network-survival/spec.md), [concurrency](specs/concurrent-operations/spec.md)                                                                                                      |
-| D08 | Agreed direction: typed `results`, `read` observations and attempt history, composition without automatic cross-products, explicit exploration budgets and incomplete verdicts. | [Shared checks](specs/behavior-checks/spec.md), [network](specs/network-survival/spec.md), [concurrency](specs/concurrent-operations/spec.md)                                                                                                      |
-| P07 | Conceptually approved: concrete HTTP faults require `once()` or `always()`; `during` scopes activation.                                                                         | [Network](specs/network-survival/spec.md)                                                                                                                                                                                                          |
-| P08 | Conceptually approved: `retryOnce` inspects a discriminated attempt; transport, cancellation and programming errors are distinct.                                               | [Network](specs/network-survival/spec.md), [checks](specs/behavior-checks/spec.md)                                                                                                                                                                 |
-| P09 | Conceptually approved: compare under equivalent observed conditions, or report insufficient evidence rather than a race.                                                        | [Concurrency](specs/concurrent-operations/spec.md)                                                                                                                                                                                                 |
+| ID  | Status and decision                                                                                                                                                               | Authoritative proposed behavior                                                                                                                                                                                                                    |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D01 | Agreed direction: a small root, capability entries, `protocols`, lightweight declarations and lazy loading. The import count is not a constraint.                                 | [Distribution](specs/package-distribution/spec.md), [Kit](specs/agent-kit/spec.md)                                                                                                                                                                 |
+| D02 | Agreed direction: immutable typed composition, explicit `ref`, technology-neutral `bind`, declarative network, distinct isolation and ownership.                                  | [Environment](specs/environment-lifecycle/spec.md), [containers](specs/container-infrastructure/spec.md), [relational](specs/relational-drivers/spec.md), [documents](specs/document-drivers/spec.md), [key-value](specs/keyvalue-drivers/spec.md) |
+| D03 | Agreed direction: `test`, `run`, `start`; infer test bindings by default, allow explicit `needs` and dynamic context `get`. Preserve manual scopes.                               | [Environment](specs/environment-lifecycle/spec.md), [local projects](specs/local-projects/spec.md)                                                                                                                                                 |
+| D04 | Agreed architecture, pending technical validation: one incremental session per run, shared acquisition per graph node, thin local transport, worker-local shorter scopes.         | [Local projects](specs/local-projects/spec.md), [recovery](specs/crash-recovery/spec.md)                                                                                                                                                           |
+| D05 | Conceptually closed, pending validation: operation-first HTTP and gRPC, one consumer API for manual and generated contracts, descriptor-driven streaming.                         | [HTTP](specs/http-client/spec.md), [gRPC](specs/grpc-client/spec.md), [generation](specs/contract-compilation/spec.md)                                                                                                                             |
+| D06 | Conceptually closed, pending validation: narrowing result assertions, inherited per-test cancellation, `http.transport(client)`.                                                  | [HTTP](specs/http-client/spec.md), [gRPC](specs/grpc-client/spec.md), [environment](specs/environment-lifecycle/spec.md)                                                                                                                           |
+| D07 | Agreed direction: `check.*`, separate properties, composable fault values, targeted `during`, explicit retries and eventual assertions.                                           | [Shared checks](specs/behavior-checks/spec.md), [network](specs/network-survival/spec.md), [concurrency](specs/concurrent-operations/spec.md)                                                                                                      |
+| D08 | Agreed direction: typed `results`, `read` observations and attempt history, composition without automatic cross-products, explicit exploration budgets and incomplete verdicts.   | [Shared checks](specs/behavior-checks/spec.md), [network](specs/network-survival/spec.md), [concurrency](specs/concurrent-operations/spec.md)                                                                                                      |
+| D09 | Conceptually approved: declarative resources, typed endpoints, primary and additional clients, capability-driven extensions.                                                      | [Containers](specs/container-infrastructure/spec.md), [local processes](specs/local-projects/spec.md), [environment](specs/environment-lifecycle/spec.md)                                                                                          |
+| D10 | Conceptually approved: consumer-relative routes and scoped fault injection. Acceptance requires the same test across all four topologies, including simultaneous isolated faults. | [Network](specs/network-survival/spec.md), [managed execution](specs/local-projects/spec.md)                                                                                                                                                       |
+| D11 | Conceptually approved: prepare the effective database once, with explicit policy for retained data. Only the persistent migration option's name is pending P11.                   | [Containers](specs/container-infrastructure/spec.md), [isolation](specs/database-isolation/spec.md), [introspection](specs/database-introspection/spec.md)                                                                                         |
+| D12 | Conceptually approved: bounded readiness conditions, distinct from continuous health and job completion.                                                                          | [Environment](specs/environment-lifecycle/spec.md), [containers](specs/container-infrastructure/spec.md)                                                                                                                                           |
+| D13 | Conceptually approved: public durations in milliseconds, common conversion policy and graceful shutdown before forced removal.                                                    | [Environment](specs/environment-lifecycle/spec.md), [containers](specs/container-infrastructure/spec.md), [existing TTL units](specs/keyvalue-drivers/spec.md)                                                                                     |
+| P07 | Conceptually approved: concrete HTTP faults require `once()` or `always()`; `during` scopes activation.                                                                           | [Network](specs/network-survival/spec.md)                                                                                                                                                                                                          |
+| P08 | Conceptually approved: `retryOnce` inspects a discriminated attempt; transport, cancellation and programming errors are distinct.                                                 | [Network](specs/network-survival/spec.md), [checks](specs/behavior-checks/spec.md)                                                                                                                                                                 |
+| P09 | Conceptually approved: compare under equivalent observed conditions, or report insufficient evidence rather than a race.                                                          | [Concurrency](specs/concurrent-operations/spec.md)                                                                                                                                                                                                 |
 
-Decision IDs are stable. D01–D08 and P07–P09 record conceptual agreement, not approval of implementation, API reports or policy changes. P01–P06 and P10 are pending proposals; Q items are open questions, not defaults. Only the agreed behavior is normative in the deltas. Examples illustrate one spelling where a choice is still pending. Resolve the relevant gate before making that spelling an acceptance condition.
+Decision IDs are stable. D01–D13 and P07–P09 are conceptual agreements, not approval of implementation, reports or policy changes. P01–P06 (P03 narrowed below), P10 and P11 remain pending. Q items are open questions, not defaults. Resolve pending spellings before making them acceptance conditions. The data-access API is still under discussion: the resource decisions cover wiring, migration side effects and time units, **not** new SQL, document, key-value, Pub/Sub, schema-generation or driver operations.
 
 ### Conflicts to settle before any cutover
 
@@ -68,7 +73,7 @@ A configuration can need four imports. A test normally imports a runner and its 
 
 ### D02 — Compose descriptions, not live objects
 
-These TypeScript examples show consumer contracts, not declarations to copy. Local type names express relationships; only approved reports determine exports. **P03:** this example illustrates resource-side schema and migration options. The generic binding capability, endpoint compatibility, scope and inferred client are the requirement, not the option location, importer overload or argument order. The imported `schema` and `orders` here are independent inputs, not outputs regenerated by this configuration. All operational boundaries stay Promise-based; no obligatory Effect, casts or global plugins.
+These TypeScript examples show consumer contracts, not declarations to copy. Local type names express relationships; only approved reports determine exports. D09 settles resource-side configuration, typed endpoints and managed clients. P03 still gates importer and value syntax. The imported `schema` and `orders` here are independent inputs, not outputs regenerated by this configuration. All operational boundaries stay Promise-based; no obligatory Effect, casts or global plugins.
 
 ```ts
 import { tinfra, ref } from 'tinfra';
@@ -79,6 +84,7 @@ import { schema } from './schema';
 import { orders } from './orders';
 
 const ready = { type: 'http', path: '/health' } as const;
+const listen = { env: 'PORT' } as const;
 const project = tinfra
   .use(docker())
   .bind(
@@ -92,8 +98,9 @@ const project = tinfra
   .bind('billing', ({ db }) =>
     service({
       command: ['./shop', 'billing'],
+      listen,
       ready,
-      env: { PORT: '{port}', DATABASE_URL: ref(db, 'url'), PGSSLMODE: 'disable' },
+      env: { DATABASE_URL: ref(db, 'url'), PGSSLMODE: 'disable' },
     }),
   )
   .bind(
@@ -109,9 +116,9 @@ const project = tinfra
     ({ db, net }) =>
       service({
         command: ['./shop', 'checkout'],
+        listen,
         ready,
         env: {
-          PORT: '{port}',
           DATABASE_URL: ref(db, 'url'),
           PGSSLMODE: 'disable',
           BILLING_URL: ref(net, 'billing'),
@@ -123,7 +130,7 @@ const project = tinfra
 export default project;
 ```
 
-This adapts [Go checkout](../../../examples/go-checkout/tinfra.config.ts) to a built binary and a managed proxy instead of the example's `drop-reply` process. Both services must see the **same test copy**. For independent databases, bind `catalogDb` and `ordersDb` separately, point each service at its own `ref`, and connect Orders to Catalog via its endpoint. The graph, not declaration order or test destructuring, determines startup. A `dependsOn` edge can express readiness without injecting a value. Cycles remain invalid; use an explicit reserved port where supported rather than a fictitious circular dependency.
+This adapts [Go checkout](../../../examples/go-checkout/tinfra.config.ts) to a built binary and a managed proxy instead of the example's `drop-reply` process. Both services must see the **same test copy**. For independent databases, bind `catalogDb` and `ordersDb` separately, point each service at its own `ref`, and connect Orders to Catalog via its endpoint. The graph, not declaration order or test destructuring, determines startup. A `dependsOn` edge expresses ordering without a value. Cycles remain invalid; `port()` can choose a number early, not reserve a socket exclusively.
 
 - `use(plugin)` installs a scoped capability on a new builder. `include(prefix, project)` imports a group, `pipe(step)` composes typed steps. A duplicate in the same scope fails. `with(overrides, { plugins })` derives a child; references are re-resolved by logical name. Recompute the child type and reject incompatible outputs or ownership. Never reuse a displaced factory's disposer.
 - `bind(name, definition | (handles => definition), options?)` accumulates a literal key and actual outputs plus an inferred client. Schema, migration, database and collection semantics belong to the relevant capability. A generic client factory consumes matching outputs and lifecycle context without adding protocol-specific binding overloads. Shared concerns include isolation, freshness, retention, readiness and source. Connection creation can be lazy.
@@ -359,8 +366,8 @@ import type { contract } from './.tinfra/api/contract';
 
 const api = service({
   command: ['node', 'server.js'],
-  env: { PORT: '{port}' },
-  ready: { type: 'tcp' },
+  listen: { env: 'PORT' },
+  ready: { type: 'http', path: '/health' },
 });
 export default tinfra.bind('api', api, {
   source: { kind: 'openapi', files: ['openapi.yaml'] },
@@ -541,6 +548,168 @@ For this fixture a stable small-first order yields `[201, 409]` and `[4200]`, th
 
 `passed` requires completion. A violation is `failed`, even if later truncated. Missing evidence, a required injection never reached or a budget exhausted without a violation is `incomplete`. Both non-passing verdicts reject with a report. Distinguish invalid setup, cancellation and cleanup errors separately. Example accounting: four controls plus 63 completed pairs, one interrupted and 36 not started is **67 passed, 0 failed, incomplete**, not success. Unknown future discovery is not a denominator. An explicit user callback is trusted executable code; Tinfra cannot infer its targets. Enforce §11 for known borrowed targets and generated actions; no permission boolean claiming to sandbox closures.
 
+### D09 — Declare the resource once; let the engine execute it
+
+A plain synchronous factory describes a service, job, container, database, external output or proxy. Keep `bind` concerned with names, graph, scope, startup bounds, source and client association. A specialized resource owns its native settings and advertises capabilities. Use a nested `container` block for applicable execution options instead of adding image, mount and engine flags to every technology's top level.
+
+```ts
+const db = postgres({
+  database: 'shop',
+  schema,
+  migrate: ['./migrate'],
+  container: {
+    image: 'postgres:17',
+    mounts: [
+      { type: 'bind', source: './fixtures', target: '/fixtures', readOnly: true },
+      { type: 'volume', target: '/scratch' },
+    ],
+    stopTimeoutMs: 5000,
+  },
+});
+
+const withSeed = tinfra
+  .use(docker())
+  .bind('db', db, { isolate: 'test', keep: 'on-failure' })
+  .bind('seed', ({ db }) =>
+    job({
+      command: ['./seed'],
+      env: { DATABASE_URL: ref(db, 'url') },
+    }),
+  )
+  .bind(
+    'api',
+    ({ db, seed }) =>
+      service({
+        command: ['./api'],
+        listen: { env: 'PORT' },
+        env: { DATABASE_URL: ref(db, 'url') },
+        dependsOn: [seed],
+        ready: { type: 'http', path: '/health' },
+      }),
+    { startupTimeoutMs: 60_000 },
+  );
+```
+
+The seed job depends on the private database and runs once in **that scope**. A reference supplies both ordering and a value; use `template` for strings containing references, not interpolation of unresolved objects. `serviceWith` shares defaults, not instances. `job` ends successfully on exit zero. `service` remains alive and can supply logs. Accept `listen: { env: 'PORT' }`, `{ env: 'PORT', port: 8080 }` or `{ port: 8080 }` according to how the program takes its port. Preserve argv placeholders, `TINFRA_READY`, portless `started`, Unix sockets and private files. A port-valued `ref` can feed `listen.port`; a URL cannot.
+
+`external({ url })` only borrows data. It does not infer a storage driver, probe the target, run initialization or transfer ownership. Check `fresh` vs `isolate`, `keep` without an eligible private copy and ownership violations statically where possible and always in planning. Sharing infrastructure in one run, retaining a failed copy for diagnosis and keeping data on disk are different. `fresh` cannot turn a shared data volume into isolation. No global `reuse: true` or implicit reuse across sessions. A reusable environment needs its own identity, compatibility and cleanup policy before support is claimed.
+
+**Endpoint and client contract.** Preserve literal endpoint names and protocols at definition time. Resolution yields consumer-specific addresses, not synthetic empty strings. The protocol is a capability, not a guess from a URL scheme or a TCP health probe. TLS policy stays explicit. A single compatible `url` convention keeps existing primary-client tests stable; when absent, name the endpoint. Do not select by insertion order.
+
+```ts
+const shop = container({
+  image: 'shop:1.0',
+  endpoints: {
+    url: { protocol: 'http', port: 8080 },
+    admin: { protocol: 'http', port: 8081 },
+    inventory: { protocol: 'grpc', port: 50051 },
+  },
+  ready: { type: 'http', endpoint: 'url', path: '/health' },
+});
+
+const project = tinfra.use(docker()).bind('api', shop, {
+  client: http.bind(orders),
+  clients: {
+    ops: http.bind(adminContract, { endpoint: 'admin' }),
+    stock: grpc.bind(Inventory, {
+      endpoint: 'inventory',
+      security: { kind: 'insecure' },
+    }),
+    audit: http.bind(auditContract, { endpoint: 'url' }),
+  },
+});
+```
+
+`api.client.createOrder.call(input)` stays unchanged when `api.clients.ops.stats.call()` or `api.clients.stock.count.call({ sku: 'A-1' })` is added. Neither field is fabricated if not configured. Allow multiple factories per endpoint, but no duplicate aliases or resource outputs named `client` or `clients`. Client aliases never become environment variables or cross-worker outputs. Recheck requirements after `with`. Use compatible endpoint names as contextual completions and retain the selection in extracted factory types. The following illustrates the type relation, not a closed enum of technologies:
+
+```ts
+type Endpoints = Readonly<Record<string, { readonly protocol: string; readonly port: number }>>;
+type Compatible<E extends Endpoints, P extends string> = {
+  [K in keyof E]: E[K]['protocol'] extends P ? K : never;
+}[keyof E] &
+  string;
+type NamedClients<Factories extends Record<string, (...args: never[]) => unknown>> = {
+  readonly [K in keyof Factories]: Awaited<ReturnType<Factories[K]>>;
+};
+```
+
+**Extension path.** A factory returning `container(...)` is sufficient for a new service. Use `defineContainerResource` and `checkResourceSpec` for reusable technology defaults, derived outputs and optional driver/isolation ports. Infer declared output keys from inspectable metadata rather than two inconsistent lists. Use `defineComponentResource` for a component entry, and `Provider`/`Lease` only for a different acquisition protocol. No resource constructor registers its own engine. A compatible `docker()`, `docker({ via: 'api' })` or `testcontainers()` value changes execution, not the test or definition. Conformance must demonstrate each advertised capability.
+
+```ts
+const nats = () =>
+  container({
+    image: 'nats:2.10-alpine',
+    command: ['nats-server', '-m', '8222'],
+    endpoints: {
+      url: { protocol: 'nats', port: 4222 },
+      monitor: { protocol: 'http', port: 8222 },
+    },
+    ready: { type: 'http', endpoint: 'monitor', path: '/healthz' },
+  });
+```
+
+Host publication defaults to random loopback ports; internal consumers use a private engine route. Host networking is an explicit capability, incompatible with remapping. A bind requires an existing host source and unique absolute target. `readOnly` replaces magic suffixes. Anonymous volumes die with the container, not the source of a bind. Reject conflicting technology-managed settings (for example `database` and a contradictory `POSTGRES_DB`), duplicate targets, incompatible engines or invalid privilege flags rather than leaking secrets or weakening restrictions. Preserve `image` versus `build`, image-only pull policy, capability drop/add order and Compose ownership.
+
+### D10 — A portable, isolated interception path
+
+The route is **Checkout → scoped proxy → Billing** in every fixture. Resolve each hop for its actual consumer, including references in templates and derived connection strings. Never substitute arbitrary URL substrings. Architecture B's host can share immutable endpoint descriptions and session infrastructure. Test-local dependencies move owned dependents into that scope. Each worker owns its proxy controller and its own `http.faults(net)` activations; no live controller, client, authorization token or mutable routing state travels to an application.
+
+| Checkout  | Billing   | Data route to prove with the same test                                                                       |
+| --------- | --------- | ------------------------------------------------------------------------------------------------------------ |
+| Process   | Process   | Local proxy to local listener                                                                                |
+| Process   | Container | Local proxy to the mapped loopback endpoint of Billing                                                       |
+| Container | Process   | Private engine bridge or tunnel to the scoped proxy, then the local listener                                 |
+| Container | Container | Isolated data-plane route through the proxy to the correct Billing instance, never direct service DNS bypass |
+
+A referenced container endpoint may use a private alias and its internal port only where the engine supplies that route. A process or test on the host needs its host mapping. The coordinator stays authenticated and loopback-only. A data bridge must not expose the control port, expand the raw upstream allowlist, silently enable host networking or bind all interfaces. Raw addresses, borrowed targets, TLS and credentials retain their restrictions. Unsupported connectivity fails before the affected workload starts. The [example server](../../../examples/go-checkout/go/main.go) binds loopback and initializes its own schema: use a genuinely container-reachable fixture/listener or isolated forwarding for container variants and a separate counting executable to verify migration invocation. Do not claim that rewriting `localhost` fixes a private bind.
+
+**Release-blocking proof, not yet run:** run the exact D07–D08 lost-reply test below the checks heading, unchanged, for every row. Vary only the project definitions and engine configuration. No conditional test body, mock, skipped cell or weaker assertions. Observe the actual targeted 201, the client's 502, the intermediate single invoice and no order, and recovery with the same key and invoice. In every cell overlap two tests on separate workers with the same selector and independent routes, keys and private data, plus a clean control. Assert one disruption per activated route, no cross-talk or stale consumption, continued operation after cancelling one test and complete network cleanup. Record the engine, runner, actual routes and redacted evidence for every cell.
+
+### D11 — Migrate the effective target, not every lifecycle hook
+
+`migrate: ['./migrate']` is initialization of a **known new owned database**. It is not consent to mutate retained data. The coordinator chooses one preparation owner by effective target and lifetime. Keep the existing URL and driver environment variables, argv execution and cancellation. An explicit command is not proof of idempotence.
+
+| Target                                      | Invocation contract                                                                                                                                                   |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New shared disposable database              | Once after server readiness, before any dependent starts, including simultaneous first requests                                                                       |
+| Isolated test or suite database             | Once on the fresh private template per binding/session; never also on the server's ordinary database or on each copy                                                  |
+| Fresh instance                              | Once per newly created disposable database, not per container restart with reused data                                                                                |
+| Persistent, reused or uncertain data        | Reject ordinary initialization. Require an explicit strategy and an external migrator that manages its own history and locks. No guarantee that it does so correctly. |
+| Explicit introspection, including `--check` | Coordinate with startup; a new disposable target can be prepared once. Do not authorize a write to retained data merely by checking; refuse if migration is required. |
+| Borrowed target                             | Never migrate automatically, including on introspection. Never adopt or drop it.                                                                                      |
+
+`job()` is explicit work with its own dependency edges. Do not declare the same migration both as initialization and a job. Reject a detectable duplicate owner; do not compare arbitrary command strings to infer equivalence. Seeding after a copy exists belongs in a distinct job. A failed or interrupted command blocks dependents. Release owned partial work, preserve the original error and never automatically replay an ambiguous write. Across crashes, sessions or a restored volume, Tinfra cannot promise exactly-once effects. The environment and migrator, not a marker file or container identity alone, determine whether data is fresh. See P11 for the pending name only.
+
+### D12 — Readiness is an initial gate
+
+```ts
+const ready = {
+  all: [
+    { type: 'imageHealth' },
+    { type: 'log', matches: /Server started successfully/ },
+    { type: 'http', endpoint: 'url', path: '/ready' },
+  ],
+  timeoutMs: 30_000,
+} as const;
+const either = {
+  any: [
+    { type: 'http', path: '/ready' },
+    { type: 'http', path: '/health' },
+  ],
+  timeoutMs: 10_000,
+} as const;
+```
+
+Use discriminated objects, not a fluent predicate language. Validate the entire nonempty group before waiting. `all` retains log events for this start only and requires state probes to be true at the final evaluation. `any` accepts the first satisfied alternative, not the first transient failure. Neither permits an unknown endpoint, unsupported probe or missing image check to become success. Capture early current-instance logs, exclude prior runs, cancel unused observers and report a safe last failure. Keep HTTP, TCP, exec, started, socket and custom `probe(outputs, { signal })` where supported. Readiness is not ongoing monitoring; a planned outage during a test is not a new startup. Actual lease death remains terminal. Job completion still means exit zero.
+
+### D13 — A single time convention and graceful release
+
+All public durations are whole milliseconds, including adapter-facing options, limits, elapsed reports and existing key lifetimes. Rename `stopTimeout` in seconds to `stopTimeoutMs`, binding `timeoutMs` to `startupTimeoutMs`, elapsed `seconds` to `durationMs` and `ttlSeconds` to `ttlMs`. The existing remaining-lifetime result uses milliseconds, preserving no-expiry and missing-key distinctions; use native precision such as PX/PTTL where available. Do not reinterpret absolute RPC deadlines or native wire timestamps as durations. This is a unit change, not a redesign of data operations.
+
+`startupTimeoutMs` covers acquisition, readiness and required preparation. `ready.timeoutMs` limits just the probe/group. The earlier deadline wins. On normal release, stop dependents first, request the configured graceful stop, wait for exit, force only if needed, then remove owned instances and disposable volumes. The overall cleanup budget is independent and still bounds work. For a seconds-only stop API the shared policy is `ms === 0 ? 0 : Math.ceil(ms / 1000)`; apply it once in the adapter. 0/500/1500/5000 ms map to 0/1/2/5 seconds. Expose effective precision in diagnostics; never silently truncate positive grace to zero. Do not use this rounding rule for unrelated durations. A killed host still relies on ownership-aware recovery, not a promise of graceful shutdown.
+
+The current Docker CLI, Engine API and Testcontainers release paths remove with force. Merely configuring the creation-time timeout does not prove a stop handshake. Test with a child that records the actual stop signal and flushes before exit, another that ignores it, and an expired cleanup budget. Reconcile `container-host-options`, `container-options-conformance`, `keyvalue-client-keys-ttl-database` (units only), `protect-borrowed-targets` and ADR 0013 before implementation.
+
 ## Proposals awaiting maintainer approval
 
 These are recommendations, **not additional accepted requirements**. Close the relevant rows before implementing the dependent phase. Do not maintain competing spellings as public aliases.
@@ -549,11 +718,12 @@ These are recommendations, **not additional accepted requirements**. Close the r
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P01 | Approve the exact seven domain entries, six root values above and candidate `open(resource, options?)` as an additional universal root operation. Use `await using net = await open(network({ services: { billing: url } }))` and `await using db = await open(postgres(), { plugins: [docker()] })`. Reject unresolved graph references. | `network.open()` reappeared after the generic `open` discussion. The acquisition principle is agreed, not the spelling or extra root value. Review types, errors, low-level exports and augmentation owners in the same map. |
 | P02 | Keep the installed-built-in guarantee unless maintainers separately approve particular optional peers, diagnostics and the corresponding distribution policy change. Select heavy code dynamically; an absent optional dependency should explain the remedy at use.                                                                       | Moving dependencies changes clean installations; a `doctor` enhancement and SDK shortlist need evidence. Deferred loading alone is already required.                                                                         |
-| P03 | Reserve `use` for plugins; consider an importer overload of `include` distinct from `include(prefix, project)`, options-first `value`, and client configuration on resources.                                                                                                                                                             | Review importer migration against ADRs 0012/0013, option placement, opt-in versus automatic clients and disposer inference. D02 requires capability-driven binding, not these spellings.                                     |
+| P03 | Remaining scope only: reserve `use` for plugins, consider an importer overload of `include` distinct from `include(prefix, project)`, and options-first `value`.                                                                                                                                                                          | Review the importer transition against ADRs 0012/0013 and disposer inference. D09 settles resource-side configuration and endpoint selection, not the importer overload or `value` ordering.                                 |
 | P04 | Evict a failed flight after cleanup and permit a fresh explicit request only after confirmed rollback in a healthy session.                                                                                                                                                                                                               | Choose recovery versus ending a session when ownership is uncertain. No implicit retry or reuse of an unready resource is permitted either way.                                                                              |
 | P05 | Consider explicit cold-start preload, possibly `configure({ testing: { preload: ['db'] } })`, rather than the old `testing({ inferNeeds })` switch.                                                                                                                                                                                       | The existing `--only` / SDK `only` restriction still applies. Decide whether it also preloads, whether group defaults are useful, and how startup deadlines interact with runners.                                           |
 | P06 | Advanced controls under `project.runtime`, unified `close()` for environment handles, and explicit process-interruption management.                                                                                                                                                                                                       | Review `host`, `session`, `withSession`, `plan`, `select`, failure/keep options, direct runner mode and process-signal behavior. Do not conflate client disposal, service stop and environment ownership.                    |
 | P10 | Use a deferred, binding-relative client factory with an erased type reference for generated HTTP and gRPC contracts.                                                                                                                                                                                                                      | Approve the public spelling and type association only after proving clean bootstrap, root overrides, identity safety and regeneration across supported loaders. The behavior in D05 is required regardless of syntax.        |
+| P11 | Pending naming only: `mode: 'versioned'` was suggested for explicit persistent-target migration.                                                                                                                                                                                                                                          | Do not imply Tinfra verifies versioning, locking or replay safety. The responsibility boundary is agreed in D11; no spelling is mandatory until approved.                                                                    |
 
 ## Conceptually approved refinements
 
@@ -601,7 +771,11 @@ For sustained 100 ms latency, run both serial orders twice and the requested pai
 | Today or existing preview                                                                                                                          | Target / consumer action                                                                                                                                                                                                     |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Specialist root imports, legacy package paths, generated code targeting the root                                                                   | Move values and types to their owners. Regenerate through the approved generator, including web augmentations, database schemas and scaffolded demos. Update CLI and Kit imports, not command intent.                        |
-| `use(importer)`, `bind(..., { schema, store, documents, contract })`, broad `with`, factory-first `value`                                          | Preserve typed capabilities and dependent safety. Move to the approved P03 composition spelling only after review; no assumed switch to automatic clients.                                                                   |
+| `use(importer)`, `bind(..., { schema, store, documents, contract })`, broad `with`, factory-first `value`                                          | Resource-specific configuration moves to declarations. `client` and `clients` consume compatible endpoints. Leave `value` and importer spelling to P03.                                                                      |
+| Environment `{port}`, `port` / `hostPort`, a single container output address                                                                       | `listen` for processes; named protocol endpoints for containers. Preserve argv injection. Remove phantom address fields and reject output collisions, URL-as-port and incompatible clients.                                  |
+| Flat container overrides, `binds` + `:ro`, `volumes`                                                                                               | Use `container` settings on specialized resources and typed `mounts`; never assume a host path is disposable. Update adapter conformance and fixtures.                                                                       |
+| `migrateOn: 'start'` and implicit introspection/template paths                                                                                     | Migrate the effective target once. A shared disposable database now initializes on use when `migrate` is declared. Review every persistent target and duplicate job; no implicit persistent migration.                       |
+| Binding `timeoutMs`, `stopTimeout`, `ttlSeconds`, second-valued TTL and `seconds` reports                                                          | Use explicit millisecond fields and results per D13. Convert existing seconds by multiplying by 1000, not by renaming alone. Ordinary teardown now honors grace before force.                                                |
 | `start(['api'])` exposing `env.api`, `up({ needs })`, `stack.use`, `stop`, callback `run` with `use`                                               | `start({ needs: ['api'] })`, `env.values.api`, `env.get`, explicit release or `await using`; `run` receives selected values and context. P06 gates `close`, SIGINT/SIGTERM semantics and low-level paths.                    |
 | `({ use })`, options requiring `needs`, `testing({ inferNeeds })`, static runner plans                                                             | First argument is bindings only. Use `({}, { get })` for dynamic access, optional `needs` for unsupported signatures, no fixture loaders. Migrate custom runner adapters and explicit pre-acquisition settings under P05.    |
 | `defineHttpContract` / `createHttpClient`, `params`, `response`, string-first calls and `raw`                                                      | `http.define` / `http.client`, `input.path`, `responses`, `client.operation.call/result/exchange`; use `http.transport(client)` for arbitrary requests. Only `exchange` may skip request schema validation.                  |
@@ -632,13 +806,16 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 ## Phase 2: Compose and acquire a typed environment incrementally
 
-**Contracts:** D02–D04 in process; P01, P03–P06. No runner transport in the resource engine.
+**Contracts:** D02–D04 in process, D09, D11–D13; P01, remaining P03–P06, P11 for naming. No runner transport in the resource engine.
 
 **Tests:** `packages/tinfra/{test,typetest}/runtime`, infrastructure drivers, real PostgreSQL, Compose and workspace lifecycle cases.
 
 - [ ] 2.1 Update binding/client ports, reference inference, override safety, scoped values, script handles, manual controls and standalone acquisition with consumer examples. Prove third-party resource conformance without core changes.
 - [ ] 2.2 Extend one Effect-owned session. Test repeated and overlapping requests, two independent ready nodes with a barrier, bounded parallelism, failed-flight eviction, rollback, retry policy, late readiness failure and reverse cleanup with secondary errors.
-- [ ] 2.3 Run the phase gates, including one Compose project/connection across extensions, isolation propagation, `fresh`, `keep`, borrowed replacements, SIGINT/SIGTERM behavior and cancellation during Docker startup.
+- [ ] 2.3 Type-test HTTP/gRPC endpoint filtering, completion lists, extracted factories, multiple clients, aliases, collisions, portless instances, incompatible `with`, typed `listen`, mounts and scope exclusions. Check generic and specialized declarations against the same engine conformance suite.
+- [ ] 2.4 Exercise simultaneous acquisitions, fresh targets, template and copy counts, persistent and ambiguous states, a non-idempotent migration, explicit jobs, cancelled preparation, introspection including check mode and borrowed replacements. Verify invocations against actual database identities, not log counts alone.
+- [ ] 2.5 Verify all/any, early and stale logs, health checks, unsupported probes, cancellation and nested deadlines. Observe graceful and forced stops and unit conversion (including zero and subsecond values) with Docker CLI, Docker API and Testcontainers. Audit public duration fields for accidental second-based behavior.
+- [ ] 2.6 Run the phase gates, including one Compose project/connection across extensions, isolation propagation, `fresh`, `keep`, SIGINT/SIGTERM behavior and cancellation during Docker startup.
 
 ## Phase 3: Share only infrastructure across workers
 
@@ -649,6 +826,7 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 - [ ] 3.1 Connect the run-local transport and runner port, re-import configuration in workers and isolate session values, test calls, database forks, service dependents and proxy controllers. Prove that malformed requests, expired tokens and child processes cannot obtain unauthorized outputs.
 - [ ] 3.2 Implement selection through original callback signatures, explicit `needs` and dynamic `get`. Cover imported callbacks, aliases, empty callbacks, opaque signatures, options without needs, filters, skip/only, direct registration and native runner configuration. Retire only the superseded selection machinery and migrate documentation.
 - [ ] 3.3 Run the phase gates. Demonstrate one server/template, independent private copies, one disappearing waiter, global cancellation, first-test startup bounds, abrupt host death before/after readiness and recovery without deleting another run's resources.
+- [ ] 3.4 Prove consumer-relative endpoint resolution and separation of data and control routes for D10. Exercise unsupported engines, no route, loopback-only applications, TLS, unauthorized routes and teardown of per-test bridges. The full fault matrix is a separate release gate in phase 6.
 
 ## Phase 4: Unify HTTP contracts and generated consumers
 
@@ -679,7 +857,8 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 - [ ] 6.1 Expose the common context, idempotency, eventual assertions and reusable faults. Cover synchronous and asynchronous false, thrown/rejected assertions, void success, sampled stability reset, late results and deadlines. Prove atomic `once`, sustained `always`, reuse, probe isolation, bounded teardown, unmatched targets and incompatible adapters.
 - [ ] 6.2 Migrate `survives` consumers to explicit properties and budgets. Prove targeted 201 suppression, first 502, one pre-retry invoice/no order and the same final invoice. Include missing-key, duplicate-write, wrong-ID, late-call, no-reply, cancellation and invalid-test controls.
 - [ ] 6.3 Test the retry predicate against typed statuses, per-call timeouts, refused and lost connections, DNS, cancellation, deadline exhaustion and unclassified `TypeError`. Verify observation order, one replay at most, terminal no-response history and no fabricated `verify` input.
-- [ ] 6.4 Run the phase gates with explicit input variation, deterministic candidate order, interrupted exploration accounting, safe diagnostics and restoration failures. Update examples and documentation with the supported scope only.
+- [ ] 6.4 Run the **same unmodified resilience test** for all four D10 process/container combinations, with actual overlapping fault injections on two workers and a clean control in every cell. Require evidence of upstream 201, lost reply, intermediate rows, same-key recovery, isolation, cancellation and cleanup. Unsupported or unexecuted cells remain blockers.
+- [ ] 6.5 Run the phase gates with explicit input variation, deterministic candidate order, interrupted exploration accounting, safe diagnostics and restoration failures. Update examples and documentation with the supported scope only.
 
 ## Phase 7: Compare concurrent operations under recorded conditions
 

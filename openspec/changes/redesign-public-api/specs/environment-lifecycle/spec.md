@@ -1,4 +1,4 @@
-# Proposed 1.0 delta: environment ownership ([D02–D04, D06, pending P03–P06](../../plan.md), ADRs 0010, 0012)
+# Proposed 1.0 delta: environment ownership ([D02–D04, D06, D09–D13](../../plan.md), ADRs 0010, 0012)
 
 ## MODIFIED Requirements
 
@@ -119,6 +119,25 @@ The runtime SHALL plan dependencies before acquisition, coalesce requests by res
 - **WHEN** requests made at different times touch the same Compose project or workspace runtime
 - **THEN** they share the same session identity, stack or connection and lifetime, not a new session per extension
 
+### Requirement: Bound readiness per binding
+
+A binding's `startupTimeoutMs` SHALL bound its acquisition through readiness and required preparation. A probe's `ready.timeoutMs` SHALL bound only its own wait. The earlier active deadline wins; a probe cannot extend startup. On expiry Tinfra SHALL report `timeout` with the binding and stage and unwind owned work under a separate cleanup bound.
+
+#### Scenario: A slow resource gets a longer deadline
+
+- **WHEN** a caller increases the probe timeout for a slow database and grants sufficient startup time
+- **THEN** the database can become ready after the old probe default, without extending the configured startup deadline
+
+#### Scenario: A resource misses its deadline
+
+- **WHEN** building, starting or preparing a resource exhausts its startup budget
+- **THEN** no dependent starts, any pending probe is cancelled and partial acquisitions are released even though the startup signal has expired
+
+#### Scenario: The probe expires first
+
+- **WHEN** a probe has 2000 ms and 10000 ms remain in the binding budget
+- **THEN** the deadline of the probe is not silently replaced by the longer binding budget
+
 ### Requirement: Open nested scopes for a test run
 
 The proposed advanced runtime SHALL retain manual session, suite and test scope control, including opening a test directly under a session. A child SHALL NOT create a private substitute for a missing shared resource. Closing a parent SHALL close its open children first and release only what it owns, idempotently.
@@ -171,7 +190,106 @@ The proposed standalone path SHALL resolve typed `get(name)` and `get(names)` ag
 - **WHEN** the caller first acquires Checkout, then requests SQL, then Checkout again
 - **THEN** the same Checkout and database are reused, and shutdown releases each owned resource once
 
+### Requirement: Keep the typed client working on a fresh binding
+
+Each fresh scope SHALL bind its primary and named clients to that instance's endpoints, dispose them before releasing the instance and keep them isolated from clients of other scopes.
+
+#### Scenario: Store client per test
+
+- **WHEN** two tests use a fresh Redis resource with a client
+- **THEN** each client talks to its own server and is closed before its container is removed
+
+#### Scenario: Partial client initialization
+
+- **WHEN** one named client fails after another client was created for the same attempt
+- **THEN** the created local client is released without closing another test's session-owned transport or masking the initialization error
+
 ## ADDED Requirements
+
+### Requirement: Select typed endpoints without guessing a protocol
+
+Named endpoints SHALL retain literal names and declared protocol capabilities from resource declaration through `ref`, overrides and client binding. The client factory selects a compatible endpoint explicitly or defaults to a compatible `url`, never the first available endpoint. Static incompatibilities SHALL be type errors and dynamic ones SHALL fail planning before acquisition. A URL scheme alone does not establish a protocol.
+
+#### Scenario: Select one of several endpoints
+
+- **WHEN** `url` and `admin` offer HTTP and `inventory` offers gRPC, and a user selects a target for an HTTP factory
+- **THEN** TypeScript suggests `url` and `admin`, not `inventory`; the gRPC factory suggests `inventory`, and both reject unknown names
+
+#### Scenario: Change a resource or extract a factory
+
+- **WHEN** a client selector is declared outside `bind` or a child replaces an endpoint with another protocol
+- **THEN** the same compatibility checks apply; a missing or incompatible default `url` is not replaced by a guess, and TLS and socket requirements remain explicit
+
+#### Scenario: Use a raw external value
+
+- **WHEN** a borrowed output is a string without endpoint metadata
+- **THEN** the string remains usable as data without pretending to prove a protocol or auto-probing the target; a typed association needs explicit compatible information and runtime validation where necessary
+
+### Requirement: Attach multiple clients without changing existing tests
+
+`bind` SHALL support an optional primary `client` and optional additional `clients` keyed by alias. Each factory SHALL infer its own operations and return type independently of endpoint name. Adding an alias SHALL NOT change the primary shape or create a primary from the first alias. Client objects remain local and are not referenceable serializable outputs.
+
+#### Scenario: Two clients share one HTTP endpoint
+
+- **WHEN** two contracts use `url` and another client uses `inventory`
+- **THEN** the original `api.client` works unchanged, `api.clients` exposes only the declared aliases and each client retains its contract, credential isolation and cancellation
+
+#### Scenario: Reject collisions
+
+- **WHEN** a definition uses reserved output `client` or `clients`, or composition registers an alias twice
+- **THEN** reject the collision instead of overwriting an output or client; an alias and an endpoint both called `admin` are valid because they are in separate namespaces
+
+### Requirement: Preserve resource and lifetime capabilities in TypeScript
+
+Typed declarations SHALL reject incompatible lifecycle policies before execution where the facts are static. Runtime planning SHALL enforce the same restrictions for JavaScript, imports and overrides. A `fresh` instance, an isolated database copy, retention for debugging and durable storage are different commitments.
+
+#### Scenario: Disallow impossible combinations
+
+- **WHEN** a binding requests `fresh` and `isolate` together, `keep` without isolation, isolation without a supported driver, or a fresh or isolated borrowed resource
+- **THEN** TypeScript rejects the literal combination and dynamic planning rejects it before mutating any target
+
+#### Scenario: Bind existing infrastructure
+
+- **WHEN** a project uses `external({ url })` or substitutes a compatible borrowed endpoint
+- **THEN** Tinfra exposes only the supplied outputs and explicitly compatible clients; it does not implicitly probe, migrate, reset, stop or remove the borrowed resource
+
+### Requirement: Compose bounded readiness conditions
+
+The resource owner SHALL support simple readiness conditions and nonempty `all` or `any` groups under a shared `timeoutMs`. `all` requires every condition, with state checks still satisfied at the final evaluation. `any` requires one actual success. An invalid or unsupported condition SHALL fail before waiting, even inside `any`. Stop outstanding probes on success, terminal failure, timeout or cancellation.
+
+#### Scenario: A log arrives before a dependency is usable
+
+- **WHEN** a current-start `log` condition has matched but the HTTP probe still fails in `all`
+- **THEN** neither the resource nor a dependent becomes usable; a previous instance's log cannot satisfy the new instance's condition
+
+#### Scenario: A weak earlier success is not enough
+
+- **WHEN** a TCP listener closes again before an independent health check passes
+- **THEN** the two non-overlapping successes cannot satisfy `all`; a log match is an event for this start, not a continuous liveness check
+
+#### Scenario: Either equivalent endpoint is sufficient
+
+- **WHEN** one HTTP path initially refuses connections but the other succeeds within `any`'s deadline
+- **THEN** readiness succeeds and cancels the other probe, without summing branch deadlines or leaving timers or log readers behind
+
+#### Scenario: User-defined readiness
+
+- **WHEN** a bounded `probe(outputs, { signal })` resolves false or the resource exits during startup
+- **THEN** false permits another observation within the original deadline, but an exit terminates the wait; successful startup does not install an implicit continuous monitor
+
+### Requirement: Use milliseconds for public durations
+
+Public Tinfra duration inputs and outputs SHALL use milliseconds with explicit `Ms` names for duration fields. Preserve absolute timestamps, protocol status values and non-time sentinels. Validate finite whole values and each field's bounds before side effects. Tinfra SHALL specify precision and rounding centrally; each adapter converts once at its external boundary, not in user code.
+
+#### Scenario: Read elapsed time
+
+- **WHEN** a check takes 1500 ms
+- **THEN** its structured report exposes `durationMs: 1500`, not seconds or a rounded display string, and a gRPC absolute deadline is not reinterpreted as a duration
+
+#### Scenario: Use an invalid duration
+
+- **WHEN** a caller passes a negative, fractional, non-finite or out-of-range duration
+- **THEN** it fails before acquisition or dispatch rather than wrapping a platform timer or silently choosing an infinite wait
 
 ### Requirement: Choose the owner of the environment
 
