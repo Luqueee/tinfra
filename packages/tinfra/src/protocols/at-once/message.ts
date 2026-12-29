@@ -41,6 +41,7 @@ function difference(
   );
   const lines = [...accepted, ...read.slice(0, LINES)];
   if (read.length > LINES) lines.push(`  … and ${read.length - LINES} more`);
+  if (read.length === 0) lines.push(`  \`read\` returned ${show(got.read, id)}`);
   const title =
     read.length > 0
       ? `\`read\` compared with ${orderName(near.order)}, which is closest:`

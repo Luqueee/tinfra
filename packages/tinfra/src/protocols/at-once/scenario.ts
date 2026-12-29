@@ -1,5 +1,5 @@
 import { Cause, Effect, Exit } from 'effect';
-import { TinfraError } from '../../runtime/resources';
+import { blameCaller, TinfraError } from '../../runtime/resources';
 import { matches, outcomeOf } from './compare';
 import { learn } from './learn';
 import type { Learned } from './learn';
@@ -90,10 +90,11 @@ const judge = (script: Script) =>
  * });
  */
 export async function atOnce<Given = undefined>(scenario: AtOnceScenario<Given>): Promise<void> {
+  const blame = blameCaller(atOnce);
   const { signal } = scenario;
   signal?.throwIfAborted();
   const exit = await Effect.runPromiseExit(judge(scenario), signal ? { signal } : undefined);
   if (Exit.isSuccess(exit)) return;
   if (signal?.aborted) throw signal.reason;
-  throw Cause.squash(exit.cause);
+  throw blame(Cause.squash(exit.cause));
 }

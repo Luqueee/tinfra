@@ -13,8 +13,6 @@ export class Fragile extends TinfraError {
   constructor(readonly report: SurvivalReport) {
     super('fragile', String(report));
     this.name = 'Fragile';
-    // The trace would only point into Tinfra, below a table.
-    this.stack = `${this.name}: ${this.message}`;
   }
 }
 

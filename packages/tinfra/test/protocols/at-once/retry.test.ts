@@ -56,5 +56,6 @@ describe.concurrent('atOnce, when one operation is refused', () => {
     );
     expect(error.message).toContain('sent again: got 409');
     expect(error.message).toContain('only what was accepted differs');
+    expect(error.message).toContain("`read` returned [ 'ana', 'leo' ]");
   });
 });

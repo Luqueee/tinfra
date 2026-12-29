@@ -3,7 +3,7 @@ import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } fro
 import { request as requestHttps } from 'node:https';
 import { buffer } from 'node:stream/consumers';
 import { Cause, Deferred, Effect, Exit, FiberSet, Scope } from 'effect';
-import { TinfraError } from '../../runtime/resources';
+import { blameCaller, TinfraError } from '../../runtime/resources';
 import type { Network, NetworkOptions, NetworkService, Script } from './model';
 import { survive } from './survives';
 import { Wire } from './wire';
@@ -211,6 +211,7 @@ export async function network(options: NetworkOptions = {}): Promise<Network> {
 
   let busy = false;
   const survives = (script: Script) => {
+    const blame = blameCaller(survives);
     const names = Object.keys(url);
     const free = Effect.sync(() => {
       busy = false;
@@ -226,7 +227,7 @@ export async function network(options: NetworkOptions = {}): Promise<Network> {
         Effect.ensuring(Effect.andThen(wire.end, free)),
       );
     });
-    return execute(program, script.signal);
+    return execute(Effect.mapError(program, blame), script.signal);
   };
 
   let closing: Promise<void> | undefined;

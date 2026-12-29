@@ -1,7 +1,7 @@
 import { EventEmitter, once } from 'node:events';
 import { expect, it } from 'vitest';
 import { http } from 'tinfra';
-import { network } from '../../../src/protocols/network';
+import { Fragile, network } from '../../../src/protocols/network';
 import { fragile, openShop, patience, summary } from './shop';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -44,6 +44,15 @@ it('finds an application that hides errors, and tells the same consequence once'
       '    The client saw 201\n' +
       '    charged []',
   );
+});
+
+it('points at the line of the test that called it', async () => {
+  await using shop = await openShop({ forgetsKey: true });
+  const error: unknown = await shop.net.survives(shop.scenario).catch((cause: unknown) => cause);
+  if (!(error instanceof Fragile)) throw new Error('Nothing broke');
+  const [message, trace] = error.stack?.split(error.message) ?? [];
+  expect(message).toBe('Fragile: ');
+  expect(trace).toMatch(/^\n +at .*survives\.test\.ts/);
 });
 
 it('tells a wrong scenario from a fragile application', async () => {
