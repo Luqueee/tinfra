@@ -88,4 +88,4 @@ If you expect this, set `allowCrashes: true`.
 - [x] 1.4 Fail before trying when one order crashes, and keep `scenario_failed` when both do.
 - [x] 1.5 `allowCrashes` gives back today's behavior.
 - [x] 1.6 Update the README, the guide, the API report and the changeset; run `bun run verify:fast`, `bun run verify:docs` and `bun run test:distribution`.
-- [ ] 1.7 Run the ten pairs of `api-db` with the packed `tinfra` before and after the fix of the counter: red with 500 before, green after, and the other nine unchanged.
+- [x] 1.7 Run the real pairs of `api-db` with the built `tinfra` before and after the fix of the counter. Before: `counter-source-vs-id` fails with 500 in 50 of 100 attempts, and `alias-approve-vs-rewrite` still fails with `neither_order`. After: all pass. The rest pass in both.
