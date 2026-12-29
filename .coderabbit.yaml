@@ -242,6 +242,12 @@ reviews:
       enabled: false
     unit_tests:
       enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
 
   # `verify` already runs Oxlint and Oxfmt, and the documentation has its own style guide.
   tools:
@@ -264,7 +270,7 @@ knowledge_base:
       - files: 'openspec/specs/environment-lifecycle/spec.md'
         applyTo: 'packages/tinfra/src/runtime/environment/**,packages/tinfra/src/runtime/execution/**,packages/tinfra/src/runtime/providers/**,packages/tinfra/src/runtime/resources/**'
       - files: 'openspec/specs/crash-recovery/spec.md'
-        applyTo: 'packages/tinfra/src/runtime/resources/**,packages/tinfra/src/infrastructure/engines/**'
+        applyTo: 'packages/tinfra/src/runtime/resources/**,packages/tinfra/src/infrastructure/engines/**,packages/tinfra/src/runtime/providers/processes/**'
       - files: 'openspec/specs/container-infrastructure/spec.md'
         applyTo: 'packages/tinfra/src/infrastructure/engines/**,packages/tinfra/src/infrastructure/resources/**,packages/tinfra/src/infrastructure/service-resources/**,packages/tinfra/src/sources/compose/**,packages/tinfra/src/artifacts/compose/**'
       - files: 'openspec/specs/database-driver/spec.md,openspec/specs/database-isolation/spec.md,openspec/specs/database-introspection/spec.md'
@@ -276,7 +282,7 @@ knowledge_base:
       - files: 'openspec/specs/keyvalue-drivers/spec.md'
         applyTo: 'packages/tinfra/src/infrastructure/drivers/redis/**,packages/tinfra/src/infrastructure/resources/key-value/**,packages/tinfra/src/runtime/databases/keyvalue/**'
       - files: 'openspec/specs/embedded-components/spec.md'
-        applyTo: 'packages/tinfra/src/infrastructure/components/**,packages/tinfra/src/infrastructure/embedded/**'
+        applyTo: 'packages/tinfra/src/infrastructure/components/**,packages/tinfra/src/infrastructure/embedded/**,tooling/distribution/src/build/embedded/**'
       - files: 'openspec/specs/concurrent-operations/spec.md'
         applyTo: 'packages/tinfra/src/protocols/at-once/**'
       - files: 'openspec/specs/network-survival/spec.md'
@@ -292,7 +298,7 @@ knowledge_base:
       - files: 'openspec/specs/source-discovery/spec.md'
         applyTo: 'packages/tinfra/src/sources/core/**,packages/tinfra/src/sources/frameworks/**,packages/tinfra/src/sources/go/**,packages/tinfra/src/sources/ts/**'
       - files: 'openspec/specs/go-discovery-wasm/spec.md'
-        applyTo: 'packages/tinfra/src/sources/go/**,packages/tinfra/analyzer/**'
+        applyTo: 'packages/tinfra/src/sources/go/**,packages/tinfra/analyzer/**,tooling/distribution/src/build/go/**,tooling/distribution/src/consumer/verify-analyzer.sh'
       - files: 'openspec/specs/local-projects/spec.md'
         applyTo: 'packages/tinfra/src/project/**'
       - files: 'openspec/specs/cli-output/spec.md'
