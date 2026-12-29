@@ -17,7 +17,7 @@ export const openApiImporter = {
         options.ignore && ignoring(options.ignore),
       );
       const contract = yield* Effect.tryPromise({
-        try: () => importDocuments(options.path, documents),
+        try: () => importDocuments(options.path, documents, options.limits),
         catch: (cause) => new OpenApiImportError(cause),
       });
       return { contract, diagnostics: [] };

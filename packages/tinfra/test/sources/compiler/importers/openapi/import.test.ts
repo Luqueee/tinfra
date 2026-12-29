@@ -394,24 +394,25 @@ it('keeps keywords next to a $ref as an allOf of the reference and the siblings'
   );
 });
 
-const operation = (id: string) => ({
-  get: { operationId: id, responses: { 200: { description: 'ok' } } },
-});
+const content = { 'application/json': { schema: { type: 'string' } } };
+const paths = Object.fromEntries(
+  Array.from({ length: 21 }, (_, i) => {
+    const get = { operationId: `op${i}`, responses: { 200: { description: 'ok', content } } };
+    return [`/p${i}`, { get }];
+  }),
+);
 
-it('accepts a larger slice only when the caller raises the limits', async () => {
-  await withDocument(
-    {
-      openapi: '3.1.0',
-      paths: Object.fromEntries(
-        Array.from({ length: 21 }, (_, i) => [`/p${i}`, operation(`op${i}`)]),
-      ),
-    },
-    async (path, root) => {
-      await expect(importOpenApi(path, { roots: [root] })).rejects.toThrow(
-        'maximum 20 operations and 128 schemas',
-      );
-      const contract = await importOpenApi(path, { roots: [root], limits: { operations: 30 } });
-      expect(contract.operations).toHaveLength(21);
-    },
-  );
+it.each([
+  [{}, 20, 128, '{ operations: 21 }'],
+  [{ operations: 30, schemas: 2 }, 30, 2, '{ schemas: 21 }'],
+  [{ schemas: 2 }, 20, 2, '{ operations: 21, schemas: 21 }'],
+])('says how to raise the slice limits %o', async (limits, operations, schemas, raise) => {
+  await withDocument({ openapi: '3.1.0', paths }, async (path, root) => {
+    await expect(importOpenApi(path, { roots: [root], limits })).rejects.toThrow(
+      `21 operations and 21 schemas, maximum ${operations} operations and ${schemas} schemas. Raise it with \`limits: ${raise}\``,
+    );
+    const raised = { operations: 21, schemas: 21 };
+    const contract = await importOpenApi(path, { roots: [root], limits: raised });
+    expect(contract.operations).toHaveLength(21);
+  });
 });

@@ -1,5 +1,6 @@
 import { inspect, stripVTControlCharacters } from 'node:util';
 import { closest, ID } from './compare';
+import type { Difference } from './compare';
 import type { Broken, Outcome, Serial } from './model';
 
 const SHOWN = 200;
@@ -21,8 +22,28 @@ export function brief(error: unknown, id: string): string {
 const show = (value: unknown, id: string) =>
   clean(inspect(value, { breakLength: Infinity, depth: 4 }), id);
 
+const first = (lines: readonly string[]) =>
+  lines.length > LINES ? [...lines.slice(0, LINES), `  … and ${lines.length - LINES} more`] : lines;
+
 export const orderName = (order: readonly string[]) =>
   order.map((name) => `\`${name}\``).join(' then ');
+
+/** Where two runs of the same order differ in what `read` returned. Each run has its own id. */
+export function unstableMessage(
+  order: readonly string[],
+  found: readonly Difference[],
+  [one, other]: readonly [string, string],
+): string {
+  const lines = found.map(
+    ({ path, expected, got }) =>
+      `  ${path.replaceAll(one, ID).replaceAll(other, ID) || 'value'}: ${show(expected, one)} in one, ${show(got, other)} in the other`,
+  );
+  return [
+    `Two runs of ${orderName(order)} differ in what \`read\` returns:`,
+    ...first(lines),
+    'Leave out of `read` what is new each time, like a date or an identifier. If a value should be the same, check what `given` creates.',
+  ].join('\n');
+}
 
 function difference(
   serial: readonly [Serial, Serial],
@@ -39,8 +60,7 @@ function difference(
     ({ path, expected, got: seen }) =>
       `  ${path.replaceAll(id, ID) || 'value'}: expected ${show(expected, id)}, got ${show(seen, id)}`,
   );
-  const lines = [...accepted, ...read.slice(0, LINES)];
-  if (read.length > LINES) lines.push(`  … and ${read.length - LINES} more`);
+  const lines = [...accepted, ...first(read)];
   if (read.length === 0) lines.push(`  \`read\` returned ${show(got.read, id)}`);
   const title =
     read.length > 0

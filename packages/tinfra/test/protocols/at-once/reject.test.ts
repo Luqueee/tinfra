@@ -32,31 +32,6 @@ describe.concurrent('atOnce', () => {
     expect(count).toEqual({ given: 0, started: 0, read: 0 });
   });
 
-  it.each([
-    ['updatedAt', () => ({ members: 1, updatedAt: Math.floor(Date.now() / 1000) })],
-    [
-      'users.0.token',
-      (() => {
-        let next = 0;
-        return () => ({ users: [{ token: next++ }] });
-      })(),
-    ],
-  ])('names `%s` when the runs of an order differ there', async (path, read) => {
-    const { count, scenario } = counted({ ...nothing, read });
-    const error = await failure(atOnce(scenario));
-    expect(error.code).toBe('scenario_failed');
-    expect(error.message).toContain(`\`first\` then \`second\` differ at \`${path}\``);
-    expect(error.message).toContain('Leave it out of `read`');
-    expect(count.started).toBe(8);
-  });
-
-  it('names every place that differs, to leave them out in one go', async () => {
-    let next = 0;
-    const read = () => ({ id: next++, name: 'ana', at: next });
-    const error = await failure(atOnce({ ...nothing, read }));
-    expect(error.message).toContain('differ at `id`, `at` of what `read` returns');
-  });
-
   it('rejects a `read` that returns a `Response`, because any two would be equal', async () => {
     const error = await failure(atOnce({ ...nothing, read: () => new Response('left') }));
     expect(error.code).toBe('scenario_failed');
@@ -122,5 +97,51 @@ describe.concurrent('atOnce', () => {
     expect(error.message).toContain('`read` threw: the list is corrupt');
     expect(error.cause).toBe(boom);
     expect(count.given).toBe(5);
+  });
+});
+
+describe.concurrent('atOnce when two runs of an order differ', () => {
+  it.each([
+    ['updatedAt', () => ({ members: 1, updatedAt: Math.floor(Date.now() / 1000) })],
+    [
+      'users.0.token',
+      (() => {
+        let next = 0;
+        return () => ({ users: [{ token: next++ }] });
+      })(),
+    ],
+  ])('shows both values of `%s` when the runs of an order differ there', async (path, read) => {
+    const { count, scenario } = counted({ ...nothing, read });
+    const error = await failure(atOnce(scenario));
+    expect(error.code).toBe('scenario_failed');
+    expect(error.message).toContain('runs of `first` then `second` differ');
+    const values = new RegExp(`\n  ${path}: (\\d+) in one, (\\d+) in the other\n`);
+    const [, one, other] = values.exec(error.message) ?? [];
+    expect(Number(other)).toBeGreaterThan(Number(one));
+    expect(error.message).toContain('check what `given` creates');
+    expect(count.started).toBe(8);
+  });
+
+  it('shows ten of the places that differ and counts the rest', async () => {
+    let next = 0;
+    const read = () => Array.from({ length: 12 }, () => next++);
+    const error = await failure(atOnce({ ...nothing, read }));
+    expect(error.message.match(/ in one, /g)).toHaveLength(10);
+    expect(error.message).toContain('\n  … and 2 more\n');
+  });
+
+  it.each([
+    ['a `Map`', (id: string) => new Map([[id, 'ana']])],
+    [
+      'a class instance',
+      (id: string) =>
+        new (class Team {
+          readonly owner = id;
+        })(),
+    ],
+  ])('keeps the id of the attempt out of the message for %s', async (_, read) => {
+    const error = await failure(atOnce({ ...nothing, read }));
+    expect(error.message).toContain('‹id›');
+    expect(error.message).not.toMatch(/t[0-9a-f]{12}/);
   });
 });
