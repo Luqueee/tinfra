@@ -270,7 +270,7 @@ knowledge_base:
       - files: 'openspec/specs/environment-lifecycle/spec.md'
         applyTo: 'packages/tinfra/src/runtime/environment/**,packages/tinfra/src/runtime/execution/**,packages/tinfra/src/runtime/providers/**,packages/tinfra/src/runtime/resources/**'
       - files: 'openspec/specs/crash-recovery/spec.md'
-        applyTo: 'packages/tinfra/src/runtime/resources/**,packages/tinfra/src/infrastructure/engines/**,packages/tinfra/src/runtime/providers/processes/**'
+        applyTo: 'packages/tinfra/src/runtime/resources/**,packages/tinfra/src/runtime/execution/**,packages/tinfra/src/infrastructure/engines/**,packages/tinfra/src/runtime/providers/processes/**'
       - files: 'openspec/specs/container-infrastructure/spec.md'
         applyTo: 'packages/tinfra/src/infrastructure/engines/**,packages/tinfra/src/infrastructure/resources/**,packages/tinfra/src/infrastructure/service-resources/**,packages/tinfra/src/sources/compose/**,packages/tinfra/src/artifacts/compose/**'
       - files: 'openspec/specs/database-driver/spec.md,openspec/specs/database-isolation/spec.md,openspec/specs/database-introspection/spec.md'
