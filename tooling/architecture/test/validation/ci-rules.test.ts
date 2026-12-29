@@ -1,5 +1,6 @@
-import { resolve } from 'node:path';
-import { describe, expect, it } from 'bun:test';
+import { delimiter, join, resolve } from 'node:path';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { makeDirectory, removeTree, tempDir } from './policy-fixture';
 
 const rules = resolve(import.meta.dir, '../../src/validation/project-rules');
 
@@ -41,21 +42,152 @@ describe('ci-scope.sh', () => {
     expect(scope(['README.md', 'tooling/architecture/README.md'])).toBe('docs');
   });
 
+  it('runs the checks that read texts when only texts change', async () => {
+    const texts = [
+      'website/content/docs/tinfra/index.md',
+      'docs/specification/TINFRA-SPECIFICATION.md',
+      'openspec/specs/plan/spec.md',
+      '.changeset/quiet-owls-sing.md',
+      '.agents/skills/tinfra-docs/scripts/check-style.sh',
+      '.coderabbit.yaml',
+      'AGENTS.md',
+    ];
+    for (const path of texts) {
+      expect(scope([path])).toBe('texts');
+      expect(scope(['README.md', path])).toBe('texts');
+      expect(scope([path, 'README.md'])).toBe('texts');
+    }
+  });
+
   it('runs full checks for unrecognized, mixed or empty changes', async () => {
     const changes = [
       [],
       ['packages/core/src/index.ts'],
       ['README.md', 'packages/core/src/index.ts'],
-      ['AGENTS.md'],
-      ['docs/specification/TINFRA-SPECIFICATION.md'],
-      ['docs/decisions/0001-engineering-foundation.md'],
+      ['docs/a.md', 'packages/core/src/index.ts'],
+      ['packages/core/src/index.ts', 'docs/a.md'],
       ['packages/core/etc/index.api.md'],
-      ['packages/adapters/http/README.md'],
+      ['packages/x/README.md'],
+      ['examples/kit/README.md'],
+      ['tooling/external/README.md'],
+      ['website/src/pages.test.ts'],
+      ['.agents/skills/x/check_spec.js'],
+      ['context7.json'],
       ['.github/workflows/ci.yml'],
+      ['.github/pull_request_template.md'],
       ['tooling/architecture/src/validation/project-rules/ci-scope.sh'],
       ['README.md\npackages/core/src/index.ts'],
     ];
     for (const paths of changes) expect(scope(paths)).toBe('full');
+  });
+
+  it('runs full checks for a list cut short', async () => {
+    expect(bash([resolve(rules, 'ci-scope.sh')], 'README.md\0packages/core/src/ind')).toBe('full');
+    expect(bash([resolve(rules, 'ci-scope.sh')], 'docs/a.md')).toBe('full');
+  });
+});
+
+/** A workflow run, as GitHub lists it. */
+const run = (sha: string, repo = 'tinfra-dev/tinfra', pulls = [7]) => ({
+  head_sha: sha,
+  head_repository: { full_name: repo },
+  pull_requests: pulls.map((number) => ({ number })),
+});
+
+describe('ci-green-scope.sh', () => {
+  const roots: string[] = [];
+  afterEach(async () => {
+    for (const root of roots.splice(0)) await removeTree(root);
+  });
+
+  /** A repository to commit to, and the selection with a `gh` that answers the given workflow runs. */
+  async function pullRequest() {
+    const root = await tempDir('tinfra-ci-green-');
+    roots.push(root);
+    await makeDirectory(join(root, 'bin'));
+    await Bun.write(join(root, 'bin/gh'), '#!/bin/sh\ncat "$GH_RUNS"\nexit "$GH_EXIT"\n');
+    await Bun.$`chmod +x ${join(root, 'bin/gh')}`;
+    const env = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'ci',
+      GIT_AUTHOR_EMAIL: 'ci@localhost',
+      GIT_COMMITTER_NAME: 'ci',
+      GIT_COMMITTER_EMAIL: 'ci@localhost',
+    };
+    const repo = join(root, 'repo');
+    await makeDirectory(repo);
+    const git = (...args: string[]) => Bun.$`git ${args}`.cwd(repo).env(env).text();
+    await git('init', '--quiet');
+
+    async function commit(files: Record<string, string>): Promise<string> {
+      for (const [file, text] of Object.entries(files)) await Bun.write(join(repo, file), text);
+      await git('add', '--all');
+      await git('commit', '--quiet', '-m', 'change');
+      return (await git('rev-parse', 'HEAD')).trim();
+    }
+
+    async function select(runs: unknown[], exit = 0): Promise<string> {
+      await Bun.write(join(root, 'runs.json'), JSON.stringify({ workflow_runs: runs }));
+      const result = Bun.spawnSync(
+        ['bash', resolve(rules, 'ci-green-scope.sh'), resolve(rules, 'ci-scope.sh'), 'HEAD'],
+        {
+          cwd: repo,
+          env: {
+            ...env,
+            PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`,
+            GH_RUNS: join(root, 'runs.json'),
+            GH_EXIT: String(exit),
+            REPO: 'tinfra-dev/tinfra',
+            HEAD_REPO: 'tinfra-dev/tinfra',
+            HEAD_REF: 'feature',
+            PR: '7',
+          },
+        },
+      );
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      return result.stdout.toString().trim();
+    }
+    return { commit, select };
+  }
+
+  it('selects texts when only texts changed since the last green commit of this PR', async () => {
+    const { commit, select } = await pullRequest();
+    const older = await commit({ 'packages/a.ts': '1' });
+    const green = await commit({ 'packages/a.ts': '2' });
+    await commit({ 'docs/a.md': 'a' });
+    // The newest run of this PR wins; runs of a fork or of another PR on the same branch are not ours.
+    const runs = [run(older, 'fork/tinfra'), run(older, 'tinfra-dev/tinfra', [8]), run(green)];
+    expect(await select([...runs, run(older)])).toBe('texts');
+    // GitHub does not always say which PR a run belongs to.
+    expect(await select([run(green, 'tinfra-dev/tinfra', [])])).toBe('texts');
+    await commit({ 'README.md': 'a' });
+    expect(await select([run(green)])).toBe('texts');
+    await commit({ 'packages/a.ts': '3' });
+    expect(await select([run(green)])).toBe('full');
+  });
+
+  it('runs full checks without a usable green commit', async () => {
+    const { commit, select } = await pullRequest();
+    const green = await commit({ 'packages/a.ts': '1' });
+    await commit({ 'docs/a.md': 'a' });
+    expect(await select([])).toBe('full');
+    expect(await select([run(green, 'fork/tinfra')])).toBe('full');
+    expect(await select([run(green, 'tinfra-dev/tinfra', [8])])).toBe('full');
+    for (const sha of ['HEAD~1', green.slice(0, 12), `${green}\n${green}`, '0'.repeat(40)])
+      expect(await select([run(sha)])).toBe('full');
+    expect(await select([run(green)], 1)).toBe('full');
+  });
+
+  it('runs full checks after reverting a CI change that had a green run', async () => {
+    const { commit, select } = await pullRequest();
+    await commit({ '.github/workflows/ci.yml': 'strict', 'packages/a.ts': '1' });
+    const weakened = await commit({ '.github/workflows/ci.yml': 'weak' });
+    await commit({ '.github/workflows/ci.yml': 'strict' });
+    expect(await select([run(weakened)])).toBe('full');
+    await commit({ 'docs/a.md': 'a' });
+    expect(await select([run(weakened)])).toBe('full');
   });
 });
 

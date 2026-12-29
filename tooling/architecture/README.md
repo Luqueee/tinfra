@@ -4,7 +4,9 @@ Checks the canonical policy and registry in `tooling/policies` against workspace
 
 The validator is under development. Passing results do not replace maintainer review or repository branch protection.
 
-CI uses `src/validation/project-rules/ci-scope.sh` to recognize a small allowlist of documentation-only changes. Unknown or mixed paths require the full checks. Changes to package READMEs also run distribution checks because they can be included in tarballs. Pull requests and pushes use the classifier from the base commit; missing history or classification failures run the full checks. A weekly scheduled run always runs the full checks.
+CI uses `src/validation/project-rules/ci-scope.sh` to pick one of three scopes. `docs` (a few READMEs) runs nothing. `texts` (website, docs, OpenSpec, changesets, agent skills, `.coderabbit.yaml` and root Markdown) runs the website build, `verify:checks` and the architecture tests. Unknown or mixed paths, package READMEs (they are published) and test files require `full`.
+
+`texts` applies only to pull requests. There, `ci-green-scope.sh` also selects it when the changes since the last commit of the same PR with a green CI run are all texts or documentation. Both scripts come from the base commit; missing history or any failure runs the full checks. Pushes to `main` skip only for `docs`, and a weekly scheduled run always runs the full checks.
 
 The `go-wasm` jobs run on a pull request only when `src/validation/project-rules/go-wasm-scope.sh`, also taken from the base commit, finds a change to the Go analyzer, its loader, its packaging or CI itself. They always run on `main` and in the weekly run. Add the path there when the analyzer gains a new input.
 
