@@ -40,6 +40,7 @@ import type {
   Row,
   Runner,
   RunnerTest,
+  TestContext,
   Scope,
   ScopeKind,
   Selected,
@@ -253,4 +254,5 @@ export type VitestExports = [
   TinfraTestOptions<['db'], { timeout?: number }>,
   Runner<{ timeout?: number }>,
   RunnerTest<{ timeout?: number }>,
+  TestContext,
 ];
