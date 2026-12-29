@@ -77,7 +77,11 @@ const answerOf = (seen: unknown) =>
 
 /** Frees the connection without cutting an application that is still answering. */
 const drain = async (response: Response) => {
-  if (!response.bodyUsed) await response.arrayBuffer();
+  if (response.bodyUsed) return;
+  await response.arrayBuffer().catch((error: unknown) => {
+    // A crash stays a crash when its body does not arrive.
+    if (response.status < 500) throw error;
+  });
 };
 
 const answered = ({ ok, status }: Response) => ({
@@ -96,11 +100,7 @@ const actAsClient = (run: () => unknown) =>
     } catch (error) {
       // A typed client throws an error that has the `Response`, such as `HttpStatusError`.
       const seen = answerOf(error);
-      if (seen instanceof Response && !seen.ok) {
-        // The body may be locked by whoever threw: the status is already known.
-        await drain(seen).catch(() => {});
-        return { ...answered(seen), cause: error };
-      }
+      if (seen instanceof Response && !seen.ok) return { ...answered(seen), cause: error };
       // What `fetch` throws when there is no answer. It is also how a bug looks.
       return { ok: false, crashed: error instanceof TypeError, said: brief(error), cause: error };
     }

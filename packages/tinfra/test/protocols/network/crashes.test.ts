@@ -47,6 +47,22 @@ it.each([
     },
   ],
   ['makes a typed client throw', '500', typedClient(500)],
+  [
+    'answers 500 and cuts the body',
+    '500',
+    () =>
+      new Response(new ReadableStream({ start: (body) => body.error(new Error('cut')) }), {
+        status: 500,
+      }),
+  ],
+  [
+    'makes a client throw before the body ends',
+    '500',
+    () => {
+      const response = new Response(new ReadableStream(), { status: 500 });
+      throw Object.assign(new Error('refused'), { response });
+    },
+  ],
 ])(
   'breaks twice at once when the application %s, even if `check` holds',
   async (_, said, crash) => {
