@@ -1,0 +1,242 @@
+# Proposed 1.0 delta: browser sessions and passive HTTP evidence ([D18–D22](../../plan.md), draft ADR 0014, TINFRA-SPECIFICATION §§7–11)
+
+## MODIFIED Requirements
+
+### Requirement: Launch and release browsers through a port
+
+A driver value SHALL own launch, contexts and pages through a technology-neutral port. Its native page type MAY flow through an opaque generic to the consumer, never a concrete dependency of the core. Closing a browser or context SHALL be idempotent. Cancellation and failures SHALL unwind acquired resources and pending work without replacing the original cause.
+
+#### Scenario: Close twice
+
+- **WHEN** a caller closes a browser or context twice, including disposal by its owner
+- **THEN** it releases its resources once, with no second side effect
+
+#### Scenario: Abort during launch
+
+- **WHEN** the signal aborts before launch completes or while a page is opening
+- **THEN** the caller receives cancellation and no process, context, listener or page from the cancelled acquisition leaks
+
+#### Scenario: Release after a failed test
+
+- **WHEN** a standalone scope or managed test using a page fails
+- **THEN** its context and events close, a standalone browser closes with its owner, and an unrelated test's browser session remains usable
+
+### Requirement: Keep browsers out of the minimal path
+
+Import, installation, declaration and unrelated calls SHALL NOT launch or provision a browser. Only the selected adapter may evaluate its SDK on launch. Exporting native page types SHALL NOT introduce a runtime import or require a consumer to install an unrelated optional peer. Distribution and authorized launch-time provisioning follow D01 and the applicable packaging policy.
+
+#### Scenario: Cold import
+
+- **WHEN** an installed consumer imports composition and protocol entries, declares a driver and runs a manual HTTP call
+- **THEN** no browser SDK is evaluated, binary fetched or process started, and no unrelated optional peer is required for type checking
+
+### Requirement: Provide a Playwright driver value
+
+The Playwright adapter SHALL preserve the SDK's own page type on `native`, including through a managed binding. Its concrete implementation SHALL load only at launch. An explicitly selected browser SHALL NOT silently fall back to another one. Missing prerequisites SHALL be reported according to the installed distribution and launch policy.
+
+#### Scenario: Drive an installed browser
+
+- **WHEN** a compatible installed Playwright browser is selected
+- **THEN** the portable page works and native role, frame and download operations type-check against the selected SDK without a cast
+
+#### Scenario: Browser is absent
+
+- **WHEN** a required browser is unavailable
+- **THEN** only explicitly authorized launch-time provisioning may acquire it; otherwise launch identifies the missing prerequisite, with no implicit switch from Firefox or WebKit to Chromium
+
+#### Scenario: Peer is absent
+
+- **WHEN** the selected SDK cannot load
+- **THEN** launch identifies a broken bundled installation or a missing approved optional dependency as applicable; unrelated operations still work
+
+### Requirement: Provide a second engine for the shared browser port
+
+The Puppeteer adapter SHALL implement the same portable contract and preserve the Puppeteer page type on `native`. An erased or unproven native type SHALL remain `unknown`. Importing a driver SHALL NOT load the SDK or download browsers. Its supported engine set SHALL be explicit and separate from any discovery or capture claims.
+
+#### Scenario: Both engines serve the same consumer
+
+- **WHEN** a test runs with either driver against the same supported fixture
+- **THEN** navigation, portable interaction, observation and disposal use the same contract; a Puppeteer page exposes its own locators and rejects Playwright-only methods in TypeScript
+
+#### Scenario: An unsupported browser is requested
+
+- **WHEN** a caller selects a browser the driver cannot launch
+- **THEN** launch rejects before using a substitute
+
+#### Scenario: Puppeteer is asked for an unsupported browser
+
+- **WHEN** a Chromium-only Puppeteer adapter receives a Firefox or WebKit selection
+- **THEN** it rejects the request without fetching or opening Chromium
+
+#### Scenario: Puppeteer prerequisites are absent
+
+- **WHEN** an SDK or browser required by Puppeteer is missing
+- **THEN** the same distribution and provisioning policy applies as for Playwright; a missing prerequisite that cannot be provisioned produces an actionable error
+
+### Requirement: Inject a typed web client into tests
+
+`web.bind(driver)` SHALL select a compatible HTTP endpoint and supply a test-scoped, lazy client without requiring a model, proxy or imported generated file in the test. A selected model SHALL follow the binding and output root. A compatible browser process may be reused within one worker; each `open` SHALL create an isolated context and page. Application lifetime and fixed-port behavior remain independent.
+
+#### Scenario: Exercise a declared page
+
+- **WHEN** a test opens a modeled page and uses its named controls through `ui`
+- **THEN** it uses the reviewed or observed locators of that page and retains `native`, portable `locate` and the bounded request log on the same live page
+
+#### Scenario: Independent tests
+
+- **WHEN** two tests run concurrently or a single test calls `open()` twice on a compatible worker
+- **THEN** the default is one lazily acquired process per worker and compatible launch configuration, but cookies, storage profiles, events, pending observations and disposal belong to separate contexts
+- **AND** neither the application nor a fresh browser context implies a fresh database or a new identity for each internal check case
+
+#### Scenario: Page action fails
+
+- **WHEN** setup, navigation, interaction or a test assertion fails or cancellation wins
+- **THEN** the owning scope releases the page and context, leaves other tests alone, and reports cleanup failures separately; the worker closes its owned process on exit
+
+#### Scenario: No generated model or controller
+
+- **WHEN** a model-free binding uses a dynamic endpoint and the test opens the site root
+- **THEN** relative navigation resolves against the address reachable by the browser; no generated file, discovery, network controller or configured application request ID is needed
+- **AND** selecting no web client does not launch a browser and an incompatible endpoint is rejected rather than inferred from a string
+
+## ADDED Requirements
+
+### Requirement: Keep navigation and recognition distinct
+
+`open` SHALL start an independent session. `goto` SHALL navigate the current tab and retain the context. `at` SHALL wait for the already selected page identity without navigating, reloading or repeating an action. Each returns a view typed to the destination. Recognition SHALL check origin, route, supplied parameters and any declared identity marker, not infer business success from a URL.
+
+#### Scenario: Recognize a single-page transition
+
+- **WHEN** submitting login already navigates to the dashboard or changes the history state in the same document, and the test awaits `at('dashboard')`
+- **THEN** the dashboard view becomes available once its identity matches, no second document request or submission is made and a stale login view cannot act on an unrelated control
+
+#### Scenario: Retain authentication intentionally
+
+- **WHEN** the dashboard navigates with `goto` to a declared profile and a second independent `open` visits that same profile
+- **THEN** only the first retains the original context's authentication; a native tab explicitly opened within that context follows the SDK's sharing rules, not a new Tinfra session
+
+#### Scenario: Cannot establish identity
+
+- **WHEN** a marker is ambiguous, parameters do not match or no expected identity appears before the deadline
+- **THEN** the test receives an actionable failure or cancellation, not a cast to the requested model or a corrective navigation
+
+### Requirement: Wait for the state, not another action
+
+Portable locators SHALL resolve at use time, retain semantic preference and strict uniqueness, and wait for the applicable actionability conditions. `waitFor({ text, timeoutMs })` SHALL wait for the expected text, not just attachment. Managed waits SHALL inherit test cancellation and obey the earlier applicable deadline. Retrying observations SHALL NOT repeat a triggering click, form submission or mutation.
+
+#### Scenario: Hydrate then re-render
+
+- **WHEN** a text input starts disabled, becomes enabled, a click changes a greeting asynchronously and its DOM node is replaced
+- **THEN** filling waits for editability, the button is activated once, and the text wait re-resolves the current element until the expected text appears
+
+#### Scenario: Existing element never changes
+
+- **WHEN** the old text remains or an inner locator has a longer timeout than the surrounding check
+- **THEN** the outer deadline wins and reports the unmet condition without serially multiplying waits; ambiguous locators are not repaired by position
+
+### Requirement: Observe one action as one or more HTTP operations
+
+`page.observe(operation, action, options?)` SHALL arm before calling the action once. A nonempty named map SHALL use the same single window and invocation, preserving independent result types by key. Only requests starting within the window may qualify. Full observation requires successful action completion, one attributable terminal exchange per slot and valid contract evidence. Metadata-only mode SHALL be explicit and never expose validated data.
+
+#### Scenario: Three operations complete out of order
+
+- **WHEN** one click creates an order, clears a cart and authorizes payment using fetch and XHR, returning cart 204, payment 200 and order 201 in that order
+- **THEN** each named result retains its own status union and schema output, the empty response has no data value, and the application server counts exactly its three intended requests and no replays
+- **AND** no listener or slot consumes evidence from a different page or a previous invocation
+
+#### Scenario: Admission and closing boundary
+
+- **WHEN** an old request finishes during the action, the action finishes before a new matching request starts, and another request starts after the observation is sealed
+- **THEN** only the new in-window request qualifies; admission closes once the action has completed and every slot has its terminal exchange, before asynchronous validation, or earlier on failure, cancellation or deadline
+- **AND** start means native request start, not arrival of asynchronous headers in the log; success proves neither future uniqueness nor causation by the action
+
+#### Scenario: A second admissible candidate arrives
+
+- **WHEN** two purchases on one page satisfy one slot before closure, even if only one returns the desired status
+- **THEN** the observation rejects as ambiguous, never choosing by response order, expected status or payload validity
+- **AND** distinct observable request criteria may separate candidates; identical slot selectors or already conflicting observers known before admission reject before a second callback runs
+
+#### Scenario: A missing payment or failed action
+
+- **WHEN** the action rejects after a response or a required slot never completes
+- **THEN** preserve the action error or identify the missing slot at the deadline, reject the group without a partial success, release every observer and never resubmit a purchase
+
+#### Scenario: Cancel a live window
+
+- **WHEN** a pre-aborted signal is provided or the explicit, test or check signal aborts after dispatch
+- **THEN** a pre-abort runs no callback; otherwise preserve the reason, detach listeners and timers, release capture reservations and ignore late completions without claiming the application's in-flight write was undone
+
+### Requirement: Prove the page, exchange and hop without modifying traffic
+
+An observer SHALL scope identity to the browser context, page or target, relevant frame, native request and redirect hop. Selection SHALL respect the browser-facing origin, method and contract path, plus explicit request criteria. Never require an application ID, inject a correlation header, disable cache, patch page APIs or use a replay to obtain evidence. Unable to prove attribution means no attributable success.
+
+#### Scenario: Identical POSTs from two tabs
+
+- **WHEN** identical POSTs in two tabs of one context finish in reverse order, also over two HTTP/2 streams on one connection
+- **THEN** each tab receives only its own reply by native identity, or a clear evidence failure if the driver cannot distinguish the exchanges; socket, ordering and timing alone are not proof
+
+#### Scenario: Redirect and preflight
+
+- **WHEN** an OPTIONS preflight precedes a POST, or a redirect reuses a protocol request ID for a different URL
+- **THEN** preserve separate exchanges and the redirect relationship; neither OPTIONS nor the destination's 200 satisfies the initiating operation, and a missing hop is not reconstructed as a complete body
+
+#### Scenario: Supplement an already managed route
+
+- **WHEN** an existing managed HTTP route can supply additional evidence for an independently observed browser exchange
+- **THEN** require a unique one-to-one match on the correct hop and owner; only complete, safely available evidence may disambiguate, never a guessed order, an expired connection anchor or the desired result
+- **AND** an identical request on another tab, incomplete coverage or a private server-side call cannot be silently attributed to the foreground page
+
+#### Scenario: A private route is not transparent by definition
+
+- **WHEN** a test uses a container endpoint, a proxy bypasses loopback, a tunnel only carries encrypted traffic or an intermediary changes the effective host
+- **THEN** use the browser's contextual address, verify any claimed route and expose unsupported attribution; do not install trust, rewrite arbitrary URLs, silently interpose a proxy or treat a tunnel as a decoded exchange
+
+### Requirement: Negotiate capture inside the adapter
+
+The preferred Chromium strategy SHALL be passive CDP inside a supporting adapter, not a public dependency or a requirement on non-Chromium drivers. Validate engine, version, transport and direction separately. Enabling one capability SHALL NOT imply support for discovery, another body direction, tracing or another engine. Known incompatibility SHALL reject before the action; loss of evidence at runtime SHALL reject without fallback or replay.
+
+#### Scenario: Capability negotiation is not a version promise
+
+- **WHEN** a caller requests complete body evidence on a combination without a proven bounded implementation
+- **THEN** fail before clicking, even if a diagnostic prototype could retrieve bytes; an explicitly requested metadata-only observation can run when supported
+- **AND** a Puppeteer adapter cannot claim CDP alongside BiDi, or Firefox or WebKit support, solely from Chromium results or SDK method presence
+
+#### Scenario: Independent driver conformance
+
+- **WHEN** a third-party engine implements the existing port and advertises a subset of optional capabilities
+- **THEN** it can be supplied as a value without changes to the composition core; shared tests cover lifecycle, isolation, event identity, redaction, cancellation, portable actions, and each claimed capability and its failure cases
+
+### Requirement: Enforce capture bounds throughout the lifetime of evidence
+
+In addition to the canonical capture contract, the adapter SHALL separately bound per-direction body size, aggregate evidence retained by a worker and transient capture memory including queues and decoding. Limit active captures, events and elapsed time. Reject on overflow or unproven completeness. A post-allocation cutoff, encoded length, RSS sample or experiment alone SHALL NOT establish a strict capture guarantee.
+
+#### Scenario: A small compressed body expands beyond the limit
+
+- **WHEN** a 556-byte gzip expands to 524298 bytes under a 65536-byte decoded limit, or the SDK can only materialize the entire response before applying a cap
+- **THEN** the over-limit result is not validated; a driver unable to enforce the bound during collection must not advertise that capability, including for a single large chunk or queued transient copy
+
+#### Scenario: Several small bodies exceed the worker budget
+
+- **WHEN** tabs, tests and maps overlap on one worker, each body fits but the next reservation would breach the aggregate, active-capture or event allowance
+- **THEN** the affected observation fails explicitly without accepting a partial map, discarding unreported evidence or blocking unrelated application traffic; release reservations on success, failure and cancellation
+- **AND** sharing one worker budget is tested before considering cross-worker coordination; no distributed allocator is a prerequisite
+
+#### Scenario: Truncation or streaming
+
+- **WHEN** a response ends early after a valid JSON prefix, history is dropped, an event stream stays open or a complete byte range cannot be proved
+- **THEN** no prefix becomes validated data and missing bytes are not an empty body; a complete bounded finite chunked JSON response can still be validated
+
+### Requirement: Separate assertion data from retained diagnostics
+
+Only targeted, requested evidence SHALL be available to assertions within its scope. Default reports, logs and errors SHALL use allowlisted metadata and omit raw bodies, query values, tokens, cookies, credentials, personal values and uncontrolled application messages. Screenshots and traces SHALL require explicit selection, supported isolation, bounds and retention policy. The ordinary request log retains its canonical redaction and loss accounting.
+
+#### Scenario: A secret in four locations
+
+- **WHEN** a request contains a synthetic secret in a cookie, authorization, query and JSON response and a validation or assertion fails
+- **THEN** the test can inspect authorized data in memory but no raw secret appears in default reports, trace attachments, logs or error serialization; temporary capture references are released
+
+#### Scenario: Retain diagnostics only for a failing test
+
+- **WHEN** a user opts into failure screenshots or retained traces and one of two concurrent tests fails
+- **THEN** capture before teardown, discard the passing test's temporary evidence, keep only the permitted failing scope, and reject unsupported or non-isolatable capabilities instead of mixing traces
+- **AND** a diagnostic capture failure cannot hide the primary failure or leak a browser

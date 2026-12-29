@@ -1,4 +1,4 @@
-# Proposed 1.0 delta: operation-first HTTP ([D05–D06](../../plan.md), ADRs 0003, 0006)
+# Proposed 1.0 delta: operation-first HTTP ([D05–D06, D20–D21](../../plan.md), ADRs 0003, 0006)
 
 ## MODIFIED Requirements
 
@@ -129,3 +129,51 @@ Each typed HTTP operation SHALL be a non-callable object. `call` returns validat
 
 - **WHEN** a raw request attempts to change origin or follow a credential-bearing redirect, or supplies its own signal during an aborted test
 - **THEN** the same protection as the configured client applies; neither credentials nor a live call escape the intended scope
+
+### Requirement: Decode an observed exchange without executing the operation
+
+A [web observer](../web-driver/spec.md) SHALL reuse the same executable operation descriptor, status map, content-type and empty-body rules, numeric safety, JSON parsing, Standard Schema validation and `expectStatus` narrowing as a direct typed result. It SHALL NOT call a client method, fabricate a Fetch `Response`, refetch a resource or require the browser to adopt a Tinfra transport.
+
+#### Scenario: An observed success or declared refusal
+
+- **WHEN** a browser exchange matches the manual or generated purchase operation declaring 201 and 409
+- **THEN** `result.expectStatus(201).data` exposes the validated order and `result.expectStatus(409).data` exposes only the error branch, with `ok` based on the effective status; a mismatched assertion fails without sending traffic
+- **AND** an undeclared status, malformed JSON, unsafe number, wrong media type, nonempty declared-empty body or schema issue rejects rather than producing typed data
+
+#### Scenario: Validate the request that was actually sent
+
+- **WHEN** a test requests validation of the observed JSON body against an explicit wire-compatible schema
+- **THEN** the request exposes that schema's inferred output, including asynchronous transforms; malformed input fails even if the server responds successfully
+- **AND** a client-side input transform is not automatically reapplied or inverted, absent evidence is not treated as an empty value and an unvalidated location cannot acquire an invented application type
+
+#### Scenario: Only metadata was requested
+
+- **WHEN** the caller explicitly selects metadata capture
+- **THEN** the browser status and available provenance remain inspectable without reading payloads or returning `data`, a typed body or a claim that either payload conformed
+
+### Requirement: Distinguish the page response from network evidence
+
+Browser results SHALL discriminate `source` and `networkStatus` independently of the schema for the browser-visible `status`. `expectStatus` SHALL check that effective status and preserve provenance on the returned branch. Only complete, attributable and validated evidence may yield typed data. Unknown provenance SHALL NOT default to network. Direct SDK responses do not acquire fictitious browser evidence.
+
+#### Scenario: Network and cache produce the same effective status
+
+- **WHEN** an initially observed 200 from the network is followed by a confirmed cache hit without an origin call
+- **THEN** the first has `source: 'network'` and `networkStatus: 200`; the second has `source: 'cache'`, `status: 200` and `networkStatus: undefined`, never zero or an inferred 200
+- **AND** a caller asserting actual backend traffic cannot use the cached 200 as proof, even if its payload is available and valid
+
+#### Scenario: A cache revalidation returns a different wire status
+
+- **WHEN** a verified revalidation returns 304 and the browser presents a cached representation as 200
+- **THEN** expose `source: 'revalidated'`, `networkStatus: 304` and `status: 200`; validate the complete effective representation against 200 if available, never parse a 304 as the cached bytes
+- **AND** a 304 without proof of reuse does not establish a revalidation or authorize manufacturing an effective 200
+
+#### Scenario: Service Worker or unavailable provenance
+
+- **WHEN** a Service Worker synthesizes a reply or forwards a fetch on behalf of the page
+- **THEN** both page results identify `source: 'service-worker'` with no asserted `networkStatus` for that page hop; an independently observed upstream fetch remains separate evidence
+- **AND** if worker, cache or network attribution cannot be established, expose `source: 'unknown'` and `networkStatus: undefined` only as metadata when the effective status is known; full observation rejects insufficient evidence
+
+#### Scenario: CORS hides an actual response
+
+- **WHEN** a preflight refuses the request, or the preflight succeeds and an intermediary records a 200 that CORS denies to the page
+- **THEN** the observation does not return the intermediary's status or body as a successful page response; distinguish a blocked action from a typed business rejection or an absent response

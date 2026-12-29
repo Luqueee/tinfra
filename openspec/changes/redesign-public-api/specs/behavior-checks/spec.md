@@ -157,3 +157,24 @@ Exploration SHALL report `passed` only for completed work with no violation, `fa
 
 - **WHEN** a verification fails or cleanup also fails
 - **THEN** the diagnostic points to the test, includes the check, case, relevant outcome and bounded redacted difference, preserves cleanup evidence separately and does not persist live results, raw payloads, query strings, credentials or application snapshots by default
+
+### Requirement: Use observed operations without inventing causal evidence
+
+Checks SHALL accept validated [web observations](../web-driver/spec.md) as operation evidence under the same status, crash and cancellation rules as other typed results. A single observed response is not proof of origin traffic, an intercepted hop, a successful write or absence of duplicates. Missing, ambiguous or incomplete evidence SHALL NOT be counted as a pass, business refusal or retryable transport error.
+
+#### Scenario: Lose a backend reply while observing the browser
+
+- **WHEN** an HTTP fault targets Billing's upstream 201 while the browser submits to Checkout
+- **THEN** retain the scoped injection evidence separately from the page's 502, observe persistent effects before any retry and require a separately authorized same-intent action for recovery
+- **AND** neither an observer timeout nor cancellation triggers a second click; the page cannot attest to an invisible server request
+
+#### Scenario: Enforce a network invariant in a check
+
+- **WHEN** an invariant requires the origin to have received a new purchase but a cache, revalidation, worker or unconfirmed source yields the expected page status
+- **THEN** that status alone cannot discharge the invariant; missing proof produces incomplete coverage or a specific observation error, and an independently established violation still fails
+
+#### Scenario: Compare two concurrent UI actions
+
+- **WHEN** two clients act in different sessions or a grouped observation supplies several results
+- **THEN** keep operation identity and explicit projections, require equivalent controls and prevent an unexpected 500 from matching an ordinary 409; a named result map is not one synthetic HTTP status
+- **AND** `check.eventually` repeats a selected state assertion only, not the action or the observation's callback

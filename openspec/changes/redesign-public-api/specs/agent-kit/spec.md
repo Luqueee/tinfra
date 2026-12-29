@@ -20,3 +20,9 @@ Kit and the project SDK SHALL render the proposed composition API and canonical 
 
 - **WHEN** the supported project operation is loaded through Kit and the approved project SDK entry
 - **THEN** the two exports reference the same implementation and return the same typed result without terminal side effects
+
+#### Scenario: Prepare a web binding from eligible evidence
+
+- **WHEN** an approved web configuration edit has one established target, command and fixed port under the existing Kit policy
+- **THEN** the SDK and Kit emit a compatible service endpoint and `web.bind(driver)` with a single selected driver, leaving model selection and output-root resolution to the binding
+- **AND** preparing configuration does not provision a browser, add an implicit proxy, run discovery, inject identifiers or assume consent for live observation; unsupported or ambiguous targets are reported, not guessed
