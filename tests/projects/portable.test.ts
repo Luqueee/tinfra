@@ -4,6 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { scratch } from './scratch';
 
@@ -125,7 +126,8 @@ function run(runner: keyof typeof runners, url: string) {
     env: { ...process.env, CI: 'true', FORCE_COLOR: '0', API_URL: url },
     timeout: 45_000,
   });
-  const output = result.stdout + result.stderr;
+  // Vitest colors its output on GitHub Actions, whatever FORCE_COLOR says.
+  const output = stripVTControlCharacters(result.stdout + result.stderr);
   expect(output).toMatch(passed);
   expect(result.status, output).toBe(0);
   return readFileSync(join(root, 'api.pids'), 'utf8').trim().split('\n').map(Number);
