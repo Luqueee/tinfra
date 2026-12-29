@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { HttpStatusError } from '../../../src/protocols/clients/http';
 import { network } from '../../../src/protocols/network';
 import { smallChanges } from '../../../src/protocols/network/changes';
 import type { Change } from '../../../src/protocols/network/changes';
@@ -129,6 +130,13 @@ it.each([
     'fetch failed',
     () => {
       throw new TypeError('fetch failed');
+    },
+  ],
+  [
+    'makes a typed client throw',
+    '500',
+    () => {
+      throw new HttpStatusError(new Response(null, { status: 500 }));
     },
   ],
 ])('is broken when the application %s, even if `check` holds', async (_, said, crash) => {
