@@ -256,7 +256,19 @@ Endpoint resolution SHALL choose a route reachable from each consumer without re
 
 - **WHEN** the same test body, selector, idempotency-key policy and SQL assertions run with Checkout and Billing as process/process, process/container, container/process and container/container respectively
 - **THEN** only infrastructure configuration differs; all four observe a healthy control, an actual upstream `POST /invoices` 201 dropped once, Checkout's 502, one committed invoice and no order before replay, and a 201 on the same key with the same invoice and exactly one order
-- **AND** a skip, traffic bypassing the proxy or an absent injection does not satisfy this matrix
+- **AND** these are exact effects relative to each case's complete baseline on the test copy, not counts restricted to its key; a skip, traffic bypassing the proxy or an absent injection does not satisfy this matrix
+
+#### Scenario: Check the entire Go checkout fixture
+
+- **WHEN** an independent test starts from empty invoices and orders and loses the Billing reply, retries, repeats the same purchase and finally changes its amount on the same key
+- **THEN** the first 502 leaves exactly one invoice for the original key and amount and no order, the two 201 responses agree on both IDs and the 409 leaves exactly that invoice and its one matching order
+- **AND** independent, unfiltered reads fail the invariant for an unlinked extra invoice, a second order, a replaced ID, an altered amount or an extra write under any other key, even if an inner join would return the expected pair
+
+#### Scenario: Do not hide a second write behind an earlier control
+
+- **WHEN** the healthy and injected cases share the test copy and a faulty variant also writes an invoice under an unexpected key before replay or an extra order during replay
+- **THEN** comparison with both full tables captured before that case detects either addition, and a removed or mutated control row also fails; the expected invoice must survive replay with its original ID
+- **AND** an overlapping unrelated writer cannot be ignored by filtering on the intended key; the fixture must separate ownership or withhold a passing verdict
 
 #### Scenario: Concurrent fault isolation in every topology
 

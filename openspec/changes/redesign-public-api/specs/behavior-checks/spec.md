@@ -22,7 +22,7 @@ Define the proposed shared vocabulary, repeated-operation and eventual assertion
 
 ### Requirement: Scope observations to one scenario
 
-Each scenario SHALL start with a fresh `id`, `input` and cancellation signal. Optional `given` runs before injection; its awaited result becomes `data` for execution and observation. Repetitions and retries SHALL reuse that identity and data, never another scenario's observations. Callers must isolate or filter the application data they read.
+Each scenario SHALL start with a fresh `id`, `input` and cancellation signal. Optional `given` runs before injection; its awaited result becomes `data` for execution and observation. Repetitions and retries SHALL reuse that identity and data, never another scenario's observations. This does not isolate application storage. A caller checking for unexpected writes SHALL observe the entire relevant state, not only rows matching the expected key.
 
 #### Scenario: Prepare once, reuse within a scenario
 
@@ -34,6 +34,12 @@ Each scenario SHALL start with a fresh `id`, `input` and cancellation signal. Op
 - **WHEN** `read` is supplied for repeated or concurrent operations
 - **THEN** it observes the group after its calls settle without serializing parallel calls; for resilience it instead observes each completed attempt before any next submission
 - **AND** the caller's observation, not an automatically cloned application or a second call to `run`, determines the state available to verification
+
+#### Scenario: Compare a full baseline, not just a fresh key
+
+- **WHEN** a single-writer fixture snapshots both tables in `given` for a control and again for a later scenario, each starting after earlier work has settled
+- **THEN** every observation in the later scenario uses its own unchanged baseline, including reads before and after retry; the control's unchanged rows are not new writes
+- **AND** additions under unrelated keys, changes to prior rows and deletions remain visible to the invariant; a competing writer makes this method insufficient to attribute effects, not proof of success
 
 #### Scenario: Keep failure evidence distinct
 

@@ -27,11 +27,15 @@ The goal is to make the first test natural without coupling the core to every fu
 | D11 | Conceptually approved: prepare the effective database once, with explicit policy for retained data. Only the persistent migration option's name is pending P11.                   | [Containers](specs/container-infrastructure/spec.md), [isolation](specs/database-isolation/spec.md), [introspection](specs/database-introspection/spec.md)                                                                                         |
 | D12 | Conceptually approved: bounded readiness conditions, distinct from continuous health and job completion.                                                                          | [Environment](specs/environment-lifecycle/spec.md), [containers](specs/container-infrastructure/spec.md)                                                                                                                                           |
 | D13 | Conceptually approved: public durations in milliseconds, common conversion policy and graceful shutdown before forced removal.                                                    | [Environment](specs/environment-lifecycle/spec.md), [containers](specs/container-infrastructure/spec.md), [existing TTL units](specs/keyvalue-drivers/spec.md)                                                                                     |
+| D14 | Conceptually approved: data clients by capability, common cardinality vocabulary, exact document identity and typed collections.                                                  | [Data port](specs/database-driver/spec.md), [relational](specs/relational-drivers/spec.md), [documents](specs/document-drivers/spec.md)                                                                                                            |
+| D15 | Conceptually approved: optional tagged SQL, driver-proven raw row shape, optional Standard Schema validation and explicit catalog generation.                                     | [Data port](specs/database-driver/spec.md), [SQL](specs/relational-drivers/spec.md), [introspection](specs/database-introspection/spec.md)                                                                                                         |
+| D16 | Conceptually approved: test isolation is not per-case isolation. Account for all checkout effects, including writes under unexpected keys.                                        | [Isolation](specs/database-isolation/spec.md), [checks](specs/behavior-checks/spec.md), [recovery evidence](specs/network-survival/spec.md)                                                                                                        |
+| D17 | Conceptually approved: capability-based key-value access, one bounded subscription, cancellation-safe receive and optional JSON validation.                                       | [Stores and subscriptions](specs/keyvalue-drivers/spec.md)                                                                                                                                                                                         |
 | P07 | Conceptually approved: concrete HTTP faults require `once()` or `always()`; `during` scopes activation.                                                                           | [Network](specs/network-survival/spec.md)                                                                                                                                                                                                          |
 | P08 | Conceptually approved: `retryOnce` inspects a discriminated attempt; transport, cancellation and programming errors are distinct.                                                 | [Network](specs/network-survival/spec.md), [checks](specs/behavior-checks/spec.md)                                                                                                                                                                 |
 | P09 | Conceptually approved: compare under equivalent observed conditions, or report insufficient evidence rather than a race.                                                          | [Concurrency](specs/concurrent-operations/spec.md)                                                                                                                                                                                                 |
 
-Decision IDs are stable. D01–D13 and P07–P09 are conceptual agreements, not approval of implementation, reports or policy changes. P01–P06 (P03 narrowed below), P10 and P11 remain pending. Q items are open questions, not defaults. Resolve pending spellings before making them acceptance conditions. The data-access API is still under discussion: the resource decisions cover wiring, migration side effects and time units, **not** new SQL, document, key-value, Pub/Sub, schema-generation or driver operations.
+Decision IDs are stable. D01–D17 and P07–P09 are conceptual agreements, not approval of implementation, reports or policy changes. P01–P06 (P03 narrowed below), P10 and P11 remain pending. Q items are open questions, not defaults. Resolve pending spellings before making them acceptance conditions. Data access is included; browser automation and web model redesign are not.
 
 ### Conflicts to settle before any cutover
 
@@ -46,6 +50,9 @@ Decision IDs are stable. D01–D13 and P07–P09 are conceptual agreements, not 
 | `atOnce` can repair an unexplained outcome by resending it. `survives` mutates `example`, resends and polls implicitly. `fail-on-crashes-*`, `point-errors-at-the-test` and `clarify-error-values` refine the branch beyond the canonical specs.                                         | D07–D08 remove hidden writes and mutations, preserve crash evidence and user call sites, and never count missed faults as passes. P08 replaces the blanket `TypeError` heuristic, not the protection against unexpected crashes.         |
 | Earlier examples used `retryOnce(result)`, unspecified frequency and healthy serial controls for a delayed pair.                                                                                                                                                                         | P07–P09 supersede those examples. Use explicit frequency, typed attempt evidence and comparable adverse controls. A healthy resilience baseline does not replace a concurrency reference.                                                |
 | A configuration that imports its generated contract as a value cannot load when that file is missing or stale.                                                                                                                                                                           | D05 requires independent source planning and late runtime resolution. P10 proposes a public spelling; the clean-checkout guarantee does not depend on its approval.                                                                      |
+| [ADR 0013](../../../docs/decisions/0013-infrastructure-importers-and-database-types.md) limits generated data operations to fixtures and assertions.                                                                                                                                     | Keep that boundary. D15 adds a separate explicit SQL capability for queries a small table API cannot express. It is not a read-only guarantee, a query builder or a generic command port.                                                |
+| [ADR 0020](../../../docs/decisions/0020-mongodb-resource-and-pubsub.md) uses filter-based document `get`, string messages and one iterator. Preview code also converts BSON IDs to strings.                                                                                              | D14 distinguishes identity from first match; D17 keeps strings by default and adds safe one-message waits to the same reader. Review the ADRs before cutover, preserving ownership and lazy drivers.                                     |
+| An earlier checkout reader filtered both tables by the expected key. A join also misses an unlinked invoice.                                                                                                                                                                             | D16 replaces both patterns. A new check ID is not a clean database. Preserve whole-table evidence even across healthy controls, retries and later cases.                                                                                 |
 
 Reconcile the named active deltas under `openspec/changes/` against the then-current canonical blocks before applying or syncing. They are evidence of overlap, not alternate sources of approval. Preserve `add-bun-test-runner`, `protect-borrowed-targets`, `expect-binding-used`, `alpha-readiness`, `clean-killed-compose-stacks` and the existing component/cache protections when rebasing the plan. No ADR is amended by this document.
 
@@ -58,7 +65,7 @@ The roles and separation are agreed. **P01:** the exact paths, root inventory, a
 | `tinfra`                                               | Compose an environment, refer to outputs, handle cross-cutting failures | `tinfra`, `ref`, `template`, `TinfraError`, `ResourceError`, `CycleError`; shared composition types; see P01                         |
 | `tinfra/resources`                                     | Declare what should exist                                               | `service`, `job`, `container`, `external`, `compose`, `network`, `postgres`, `mysql`, `mongo`, `redis`, `valkey`, `dragonfly`        |
 | `tinfra/engines`                                       | Choose an execution implementation                                      | `docker`, `testcontainers`, `playwright`, `puppeteer` as values implementing distinct ports, not a universal engine interface        |
-| `tinfra/protocols`                                     | Interact with an endpoint, define a contract or serve a peer            | `http`, `grpc`; home for browser, relational, document and key-value interaction, not approval of redesigned APIs for those families |
+| `tinfra/protocols`                                     | Interact with an endpoint, define a contract or serve a peer            | `http`, `grpc`, data client contracts and interaction types; browser surface not settled                                             |
 | `tinfra/checks`                                        | Express properties and interpret evidence                               | `check`, scenario, outcome, error and report types                                                                                   |
 | `tinfra/codegen`                                       | Work directly with sources, portable contracts and owned artifacts      | `importOpenApi`, `importDescriptorSet`, `mergeContracts`, `generateClient`, `generateOpenApi`, planning, checking and writing        |
 | `tinfra/adapters`                                      | Implement an existing port and prove conformance                        | `defineContainerResource`, `defineRelationalDriver`, `defineSourceAdapter`, conformance suites, capability contracts                 |
@@ -449,7 +456,7 @@ await check.eventually(async () => (await countInvoices(id)) === 1, {
 });
 ```
 
-Use the following fragments inside a managed test receiving `checkout`, `net`, `sql` and the test `signal`. `persisted` is the [example's existing SQL reader](../../../examples/go-checkout/persisted.ts). `CheckContext` denotes the common context, not a required type annotation in inline callbacks. The explicit signal here also propagates a check deadline that may be shorter than the inherited test lifetime.
+Use the following fragments inside a managed test receiving `checkout`, `net`, `db` and the test `signal`. As in the [existing SQL reader](../../../examples/go-checkout/persisted.ts), read both tables independently. Run one case at a time against the private copy, with no background writer between observations (D16). `CheckContext` is illustrative; the explicit signal also propagates a shorter check deadline.
 
 ```ts
 const submit = ({ id, signal }: CheckContext, totalCents = 4200) =>
@@ -461,23 +468,52 @@ const submit = ({ id, signal }: CheckContext, totalCents = 4200) =>
     { signal },
   );
 
-const read = async ({ id }: CheckContext) => {
-  const { orders, invoices } = await persisted(sql);
+const snapshot = async () => ({
+  invoices: await db.client.find('invoices'),
+  orders: await db.client.find('orders'),
+});
+type Baseline = Awaited<ReturnType<typeof snapshot>>;
+
+// This fixture is append-only. A changed or deleted old row is a violation too.
+function additions<R extends { readonly id: number }>(before: readonly R[], after: readonly R[]) {
+  const prior = new Map(before.map((row) => [row.id, row] as const));
+  const added: R[] = [];
+  for (const row of after) {
+    const old = prior.get(row.id);
+    if (old === undefined) added.push(row);
+    else {
+      assert.deepEqual(row, old);
+      prior.delete(row.id);
+    }
+  }
+  assert.equal(prior.size, 0);
+  return added;
+}
+
+const read = async ({ id, data }: WithData<Baseline>) => {
+  const now = await snapshot();
   return {
-    invoices: invoices.filter((r) => r.key === id).map((r) => r.invoiceId),
-    orders: orders
-      .filter((r) => r.key === id)
-      .map(({ orderId, invoiceId }) => ({ orderId, invoiceId })),
+    key: id,
+    invoices: additions(data.invoices, now.invoices),
+    orders: additions(data.orders, now.orders),
   };
 };
-const purchase = { run: submit, read, signal };
+const purchase = { given: snapshot, run: submit, read, signal };
+type PurchaseState = Awaited<ReturnType<typeof read>>;
+const invoiceFor = (key: string, id: number) => ({ id, idempotency_key: key, total_cents: 4200 });
+function verifyPurchase(state: PurchaseState, order: { orderId: number; invoiceId: number }) {
+  assert.deepEqual(state.invoices, [invoiceFor(state.key, order.invoiceId)]);
+  assert.deepEqual(state.orders, [
+    { ...invoiceFor(state.key, order.orderId), invoice_id: order.invoiceId },
+  ]);
+}
 
 await check.idempotency({
   ...purchase,
   verify({ results, state }) {
     const order = results[0].expectStatus(201).data;
     for (const r of results) assert.deepEqual(r.expectStatus(201).data, order);
-    assert.deepEqual(state, { invoices: [order.invoiceId], orders: [order] });
+    verifyPurchase(state, order);
   },
 });
 ```
@@ -503,14 +539,15 @@ await check.resilience({
   retryOnce: (a) => a.kind === 'response' && a.result.status === 502,
   verify({ attempts, result, state, fault }) {
     const order = result.expectStatus(201).data;
-    assert.deepEqual(state, { invoices: [order.invoiceId], orders: [order] });
+    verifyPurchase(state, order);
     if (!fault) return; // Healthy control only. A missed injection cannot satisfy this check.
     assert.equal(fault.upstreamStatus, 201);
     assert.equal(attempts.length, 2);
     const [first] = attempts;
     assert.equal(first.kind, 'response');
     assert.equal(first.result.expectStatus(502).data.error, 'billing unavailable');
-    assert.deepEqual(first.state, { invoices: [order.invoiceId], orders: [] });
+    assert.deepEqual(first.state.invoices, [invoiceFor(state.key, order.invoiceId)]);
+    assert.deepEqual(first.state.orders, []);
   },
 });
 ```
@@ -522,17 +559,22 @@ A targeted `const first = await lost.during(() => submit(ctx))` needs no campaig
 ```ts
 const slow = http.faults(net).latency({ service: 'billing', delayMs: 100 }).always();
 await check.concurrency({
+  given: snapshot,
   run: { small: (ctx) => submit(ctx, 4200), large: (ctx) => submit(ctx, 4201) },
   faults: slow,
-  read: async ({ id, results }) => {
-    const { orders } = await persisted(sql);
-    return {
-      codes: [results.small.status, results.large.status],
-      totals: orders
-        .filter((r) => r.key === id)
-        .map((r) => r.totalCents)
-        .sort((a, b) => a - b),
-    };
+  read: async (ctx) => {
+    const { key, invoices, orders } = await read(ctx);
+    const { small, large } = ctx.results;
+    const [invoice] = invoices;
+    const [order] = orders;
+    assert.ok(invoice && order);
+    assert.equal(invoices.length, 1);
+    assert.equal(orders.length, 1);
+    assert.equal(invoice.idempotency_key, key);
+    assert.equal(order.idempotency_key, key);
+    assert.equal(order.invoice_id, invoice.id);
+    assert.equal(order.total_cents, invoice.total_cents);
+    return { codes: [small.status, large.status], totals: [order.total_cents] };
   },
   attempts: 20,
   budget: { maxScenarios: 24, timeoutMs: 10_000 },
@@ -710,6 +752,152 @@ All public durations are whole milliseconds, including adapter-facing options, l
 
 The current Docker CLI, Engine API and Testcontainers release paths remove with force. Merely configuring the creation-time timeout does not prove a stop handshake. Test with a child that records the actual stop signal and flushes before exit, another that ignores it, and an expired cleanup budget. Reconcile `container-host-options`, `container-options-conformance`, `keyvalue-client-keys-ttl-database` (units only), `protect-borrowed-targets` and ADR 0013 before implementation.
 
+### D14 — The same question should have the same meaning
+
+Use the bound `client`, not generated methods per table, a proxy namespace or a second `.table()` API. Preserve precise completion for literal names, composite keys, insert values, equality filters and results. The following signatures describe the promises **after** selecting a table or collection. `Stored` includes generated identity; `Input` need not. No repository objects, relation traversal, change tracking or generated update/delete helpers.
+
+| Operation              | Return                         | Contract                                                                                                     |
+| ---------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `get(name, id)`        | `Promise<Stored \| undefined>` | Exact primary key (scalar or complete named object) or exact document identity, never an arbitrary predicate |
+| `first(name, filter?)` | `Promise<Stored \| undefined>` | Least match in ascending complete primary-key or `_id` order, not creation time                              |
+| `one(name, filter?)`   | `Promise<Stored>`              | Exactly one, otherwise a distinct absence or multiplicity error; two matches suffice to refute uniqueness    |
+| `find(name, filter?)`  | `Promise<readonly Stored[]>`   | All matches in that same order where available; without a stable key promise no order                        |
+| `count(name, filter?)` | `Promise<number>`              | Count all matches, not a client-side sample                                                                  |
+| `insert(name, input)`  | `Promise<Stored>`              | Validate and return the stored value including defaults and generated identity                               |
+
+Omitting a filter means the whole table or collection. Never approximate `one` by `first`, or read twice to prove cardinality. A keyless SQL table remains selectable for `one`, `find` and `count`, not `get` or `first`. Keep generated/default/nullability rules, parameterized equality, checked rows, portable constraints and driver-specific recovery of inserted rows without `RETURNING`.
+
+```ts
+const seeded = await db.client.insert('invoices', {
+  idempotency_key: 'seeded',
+  total_cents: 2500,
+});
+assert.deepEqual(await db.client.get('invoices', seeded.id), seeded);
+const membership = await accounts.client.get('memberships', { team: 3, user_id: 7 });
+
+const collections = { users: z.object({ name: z.string(), age: z.number() }) };
+const profiles = mongo({ database: 'app', collections });
+// In a test receiving the bound profiles resource:
+const ana = await usersDb.client.insert('users', { name: 'Ana', age: 31 });
+assert.deepEqual(await usersDb.client.get('users', ana._id), ana);
+const first = await usersDb.client.first('users', { name: 'Ana' });
+const only = await usersDb.client.one('users', { name: 'Ana', age: 31 });
+```
+
+In this example bind `profiles` as `usersDb`. With `collections`, names form a closed set. Infer inputs and validated outputs with Standard Schema. Suggest top-level, comparable fields only, preserving nullability. Reject operators, dotted paths and undeclared collections at runtime. TypeScript's structural typing does not make wider variables exact, and Standard Schema does not expose a universal field catalog. Do not promise arbitrary runtime schema reflection. Without the map, allow plain dynamic documents, still subject to the same safety checks.
+
+The driver supplies exact identity separately from validation of the payload: stripping unknown fields must not lose `_id`. A MongoDB-generated `ObjectId` stays distinct from a string of the same hexadecimal characters. Never search both with `$in`. Document capabilities without that identity or deterministic order cannot advertise the corresponding operation. Keep SDK-specific identity code in the adapter and the handle local to the consumer.
+
+All three families are values implementing ports. Put driver extension contracts and conformance suites with adapters, not in the root (exact inventory P01/Q01). Preserve `defineRelationalDriver`, `defineKeyValueDriver` and the document driver port, not a universal driver DSL. The client owns common validation; the runtime owns lazy acquisition, cancellation and scoped release through Effect with Promise boundaries. Expose optional operations only for proven capabilities, also guard dynamic calls, and prove each advertised capability across implementations. Never inherit implicit clients through a borrowed override.
+
+### D15 — Parameterized SQL without an ORM
+
+The optional SQL capability works without a generated catalog. A catalog enables typed table helpers; a **result validator** describes selected rows, including joins, independently. Return a readonly string-keyed object only for a driver mode that guarantees named object rows and checks the boundary. Otherwise use `unknown` even if a particular query looks predictable. Erasing the capability evidence must not strengthen the result.
+
+```ts
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+
+type NamedRow = Readonly<Record<string, unknown>>;
+type SqlValue = string | number | boolean | Date | Uint8Array | null;
+type SqlTag<Out> = (text: TemplateStringsArray, ...values: readonly SqlValue[]) => Promise<Out>;
+interface SqlOne<Raw> extends SqlTag<Raw> {
+  <S extends StandardSchemaV1>(schema: S): SqlTag<StandardSchemaV1.InferOutput<S>>;
+}
+interface Sql<Raw = unknown> extends SqlTag<readonly Raw[]> {
+  <S extends StandardSchemaV1>(schema: S): SqlTag<readonly StandardSchemaV1.InferOutput<S>[]>;
+  readonly one: SqlOne<Raw>;
+}
+```
+
+`Sql<NamedRow>` and `Sql` are projections of driver evidence, not a caller-chosen result generic. The scalar parameter list illustrates the portable path, not interpolated identifiers or arbitrary objects. Use native dialect binding, not string replacement. The following four forms share one connection and the same cancellation, isolation and error handling as the resource client.
+
+```ts
+const { sql } = db.client;
+const Invoice = z.object({ id: z.number(), total_cents: z.number() });
+
+const rawRows = await sql`SELECT id FROM invoices`; // readonly NamedRow[] in named mode
+const rawRow = await sql.one`SELECT id FROM invoices`; // NamedRow in named mode
+const value = rawRow['id']; // unknown, narrow before use
+const rows = await sql(Invoice)`SELECT id, total_cents FROM invoices`;
+const row = await sql.one(Invoice)`
+  SELECT id, total_cents FROM invoices WHERE idempotency_key = ${key}
+`;
+assert.equal(row.total_cents, 4200);
+```
+
+Standard Schema may transform asynchronously. Validate all returned rows, use the inferred output and fail with a safe field location, never a partial array. `sql.one` counts **returned** rows first. A command affecting one row without returning it produces `[]` for the ordinary tag and a cardinality failure for `one`; a caller's `LIMIT 1` hides duplicates. Never rewrite, replay, promise rollback or infer read-only safety from the SQL text. Parameterization prevents values becoming syntax, not intentional writes. Restrict managed SQL to owned targets. Retain scoped native values for driver-specific features; do not require a separate `pg.Pool` for ordinary queries.
+
+**Generation.** Preserve `tinfra introspect db`, `tinfra introspect db --check` and SDK parity. Emit a single deterministic `.tinfra/db/schema.ts` value by default, supporting `Row<typeof schema.users>` and `Insert<typeof schema.users>`. Explicit introspection may prepare an eligible database under D11; static generation must not. Report table and field drift, not data. Retain exact string representations for `bigint`/`numeric`/`decimal` where the driver returns them. As with D05, loading configuration to introspect or regenerate must not require its own output. A checked-in independent schema such as [the Go fixture](../../../examples/go-checkout/schema.ts) is not that cycle. Prove missing, stale and custom-root behavior before selecting a public binding mechanism; P10 remains a separate unapproved contract spelling.
+
+### D16 — Prove all persisted effects, not only the expected key
+
+**One independent test.** On an empty, test-isolated database perform the [lost-reply sequence](../../../examples/go-checkout/retry.test.ts) with a single targeted `during` activation. Here `input` contains the same `idempotency-key` header and body as the initial purchase. Assert the observed upstream 201 as well as the downstream 502. Do not silently run a healthy campaign in this initially empty fixture.
+
+```ts
+const key = 'lost-reply-checkout';
+const input = { headers: { 'idempotency-key': key }, body: { totalCents: 4200 } };
+const create = () => checkout.client.createOrder.result(input, { signal });
+const initial = await lost.during(create);
+assert.equal(initial.expectStatus(502).data.error, 'billing unavailable');
+const invoice = await db.client.one('invoices');
+assert.deepEqual(invoice, invoiceFor(key, invoice.id));
+assert.equal(await db.client.count('orders'), 0);
+
+const recovered = (await create()).expectStatus(201).data;
+assert.equal(recovered.invoiceId, invoice.id);
+assert.deepEqual((await create()).expectStatus(201).data, recovered);
+const conflict = await checkout.client.createOrder.result(
+  { ...input, body: { totalCents: 4201 } },
+  { signal },
+);
+conflict.expectStatus(409);
+assert.deepEqual(await db.client.one('invoices'), invoice);
+assert.deepEqual(await db.client.one('orders'), {
+  ...invoiceFor(key, recovered.orderId),
+  invoice_id: invoice.id,
+});
+```
+
+**Several cases inside a check.** `isolate: 'test'` gives one copy per runner test, not per control, injection, serial order or pair. D07–D08 use `given: snapshot` once for each case. Read both entire tables before any action, preserve every pre-existing row by identity and value, and compare **all** additions to the same baseline on every attempt. A retry is not a new baseline. A healthy control can leave its invoice and order; neither can be changed or counted as new. Do not filter by the expected key or inner-join the two tables. A second invoice with a different key is possible despite the fixture's unique key constraint.
+
+This comparison describes the small, append-only Go fixture at settled boundaries, not a transaction log or proof of transient writes. Require a quiescent, exclusive writer group per case; independent reads are not an atomic snapshot. If cases or background writers overlap, give each group genuinely separate storage and route its services and readers to that storage, or split it into isolated tests. Without attribution, do not report success. No implicit `TRUNCATE`, reset, new scope option or cleanup of someone else's data.
+
+### D17 — String stores and one cancellable message stream
+
+Keep `get`, `set`, `delete`, `exists`, `count`, bounded `keys`, `ttl`, logical `database(n)` and supported Pub/Sub commands. D13 applies to expiration. `ttl` in milliseconds distinguishes a missing key (`undefined`) from no expiry (`null`). `keys` fails on truncation unless explicitly partial. Logical database selection is scoped to the returned key client; Redis channels are not partitioned by database. Use unique channel names or distinct instances. Do not deduplicate overlapping channel and pattern deliveries.
+
+```ts
+type Delivery<M> = { readonly channel: string; readonly message: M };
+interface Inbox<M> extends AsyncIterable<Delivery<M>>, AsyncDisposable {
+  receive(options: {
+    readonly timeoutMs: number;
+    readonly signal?: AbortSignal;
+  }): Promise<Delivery<M>>;
+}
+interface PubSub {
+  publish(channel: string, message: string): Promise<number>;
+  channels(pattern?: string): Promise<readonly string[]>;
+  subscribe(channels: readonly string[]): Promise<Inbox<string>>;
+  subscribe<S extends StandardSchemaV1>(
+    channels: readonly string[],
+    options: { readonly json: S },
+  ): Promise<Inbox<StandardSchemaV1.InferOutput<S>>>;
+}
+```
+
+```ts
+const channel = `orders.created:${crypto.randomUUID()}`;
+const Created = z.object({ orderId: z.number() });
+await using events = await cache.client.subscribe([channel], { json: Created });
+await cache.client.publish(channel, JSON.stringify({ orderId: 7 }));
+const { message } = await events.receive({ timeoutMs: 1000, signal });
+assert.equal(message.orderId, 7);
+```
+
+Wait for the store's confirmation before resolving `subscribe`. A scoped subscriber has a separate connection where required. `receive` reads the next queued delivery; subsequent `for await` continues at the next entry, exclusively until exit. A competing read fails immediately, including from the loop body. `break`, disposal or a terminal failure closes once. Keep the 10 000 message limit; neither overflow nor a disconnect may masquerade as success. Delivery remains at most once per server delivery, not durable replay.
+
+A timeout expires only the wait for arrival, not validation. A pre-aborted or winning explicit signal rejects with its reason and leaves the head available, even during asynchronous validation. Never detach the reader by merely racing `next()` with a timer. Remove pending waiters, listeners and deadlines; serialize the commit of a successful delivery against cancellation. The next reader must see the same undelivered head, never a later entry first. Once handed off there is no replay. Test termination still releases the whole subscription. Optional `json` parses then validates with Standard Schema in both modes. A winning decode failure is terminal: report a safe issue and close, not a skipped message.
+
 ## Proposals awaiting maintainer approval
 
 These are recommendations, **not additional accepted requirements**. Close the relevant rows before implementing the dependent phase. Do not maintain competing spellings as public aliases.
@@ -785,6 +973,11 @@ For sustained 100 ms latency, run both serial orders twice and the requested pai
 | `await network()`, `net.survives`, `atOnce`, `SurvivalScenario`, `AtOnceScenario`, `SurvivalReport` / `Fragile`                                    | Acquire a declaration. Split duplicate checks, fault discovery, targeted injections and pair comparison. Update scenario types and consumers of thrown errors or the former `void` return; exact public report taxonomy Q04. |
 | Positional `given/run/check/read`, `example`, `variants`, `changes`, `seed`, `tries`, `patience`, `allowCrashes`                                   | Context objects, `verify` vs `read`, `input`, `cases`, explicit `vary: { count, seed }`, `attempts`, `check.eventually` with units, explicit error policy. No hidden resend, mutation or blanket crash exemption.            |
 | Bare concrete faults, response-only `retryOnce`, healthy controls for adverse pairs in earlier drafts                                              | Complete selectors with `once` or `always`, narrow the retry attempt and compare actual adverse exposure. Preserve false assertions and fail unexpected crashes independently of projected equality.                         |
+| Document `get(collection, filter)`, hexadecimal identity coercion, undeclared collections silently becoming plain                                  | Use `first` for the old first-match intent, `one` for uniqueness, `get` for the exact ID returned by the adapter. Declare all typed collections or explicitly omit the map for dynamic access.                               |
+| Keyless `get`, assuming the first hit proves uniqueness, native unchecked `query<T>` assertions                                                    | Use `one` or `find` without a key, `first` only with stable order. Prefer validated SQL when accessing fields; narrow raw values. Native pools remain an explicit choice, not a prerequisite.                                |
+| Importing a generated schema during its own bootstrap; assuming every driver offers every method                                                   | Resolve the schema after planning. Regenerate and review drift. Preserve capability evidence through extensions and reassess runtime-only fallbacks and affected driver suites.                                              |
+| Test isolation treated as case isolation, observers restricted to one key or an inner join                                                         | Preserve independent whole-table checks or a full per-case baseline. Do not reuse a shared writer group for unrelated cases.                                                                                                 |
+| Parallel subscription readers, treating a timed-out `next` as cancelled, assumed channel isolation by database                                     | Use successive `receive` calls then one iterator, pass the caller signal, scope channels independently, and handle terminal failures. JSON validation is opt-in.                                                             |
 
 One canonical target per capability. Migrate handwritten callers, generators, type assertions, fixtures, benchmarks, examples, READMEs and website together with the affected surface in each future phase. Under §21.3, a breaking release before 1.0 requires at least the reviewed minor bump; after 1.0 use SemVer. Include behavioral and inference changes, not just removed lines. Never accept generated API baselines to silence a check. No version bump, publication or collateral edits belong to this planning change.
 
@@ -855,7 +1048,7 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 **Tests:** `packages/tinfra/test/protocols/network`, matching typetests, `examples/go-checkout` and controllable local HTTP endpoints.
 
 - [ ] 6.1 Expose the common context, idempotency, eventual assertions and reusable faults. Cover synchronous and asynchronous false, thrown/rejected assertions, void success, sampled stability reset, late results and deadlines. Prove atomic `once`, sustained `always`, reuse, probe isolation, bounded teardown, unmatched targets and incompatible adapters.
-- [ ] 6.2 Migrate `survives` consumers to explicit properties and budgets. Prove targeted 201 suppression, first 502, one pre-retry invoice/no order and the same final invoice. Include missing-key, duplicate-write, wrong-ID, late-call, no-reply, cancellation and invalid-test controls.
+- [ ] 6.2 Migrate `survives` consumers to explicit properties and budgets. Prove targeted 201 suppression, first 502, one pre-retry invoice/no order and same-key recovery. Validate D16 across multiple cases on the same test copy: prior rows survive, unlinked invoices, extra orders, unexpected keys, changed or deleted rows and wrong IDs fail. Keep late-call, no-reply, cancellation and invalid-test controls.
 - [ ] 6.3 Test the retry predicate against typed statuses, per-call timeouts, refused and lost connections, DNS, cancellation, deadline exhaustion and unclassified `TypeError`. Verify observation order, one replay at most, terminal no-response history and no fabricated `verify` input.
 - [ ] 6.4 Run the **same unmodified resilience test** for all four D10 process/container combinations, with actual overlapping fault injections on two workers and a clean control in every cell. Require evidence of upstream 201, lost reply, intermediate rows, same-key recovery, isolation, cancellation and cleanup. Unsupported or unexecuted cells remain blockers.
 - [ ] 6.5 Run the phase gates with explicit input variation, deterministic candidate order, interrupted exploration accounting, safe diagnostics and restoration failures. Update examples and documentation with the supported scope only.
@@ -868,4 +1061,25 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 - [ ] 7.1 Migrate pair comparisons to named outcomes and explicit reads; reject invalid pairs, opaque responses and unstable references, and distinguish invalid controls from violations and insufficient evidence. An empty observed collection can be the counterexample, not a setup error.
 - [ ] 7.2 Sample both orders twice under the same plan as the pairs. Test known bad and protected implementations, 500 versus 409 with identical acceptance and state, interrupted error bodies, serial crashes, no hidden replay, unstable latency and ambiguous one-shot targets, deadlines and cancellation on each runner. Document only measured guarantees.
-- [ ] 7.3 Run the phase gates and final packed-consumer, generated-client, example and compatibility checks. Review remaining breaking changes, budgets and unverified paths with the maintainer; no implicit approval to release.
+- [ ] 7.3 Run the phase gates and packed-consumer, generated-client, example and compatibility checks. Review remaining breaking changes, budgets and unverified paths with the maintainer; no implicit approval to release.
+
+## Phase 8: Read and prepare real rows and documents
+
+**Contracts:** D14–D16, subject to P01/Q01 owners, Q04 diagnostics and review against ADRs 0013/0020. Resolve the generated database reference independently of P10's spelling.
+
+**Tests:** `packages/tinfra/{test,typetest}/runtime`, infrastructure driver suites, CLI/SDK consumers, `examples/{database,mysql,go-checkout}` and MongoDB integrations.
+
+- [ ] 8.1 Exercise scalar, composite and absent keys, deterministic order, zero/one/many rows, dynamic misuse, schema drift and inserts including defaults and constraints through PostgreSQL, MySQL and a non-SQL implementation. Check the D16 single-test example and repeat/conflict sequence using the actual private copy.
+- [ ] 8.2 Validate the four SQL forms, absent catalog, named versus unknown rows, mismatched drivers, hostile parameter values, generated and erased types, transformed results, zero returned versus affected rows, cancellation and closure. Prove schema bootstrap, regeneration, alternate roots and no-write checks from clean consumers.
+- [ ] 8.3 Prove strict versus dynamic collections, generated ID retention, `ObjectId` versus equal-looking string, safe filters, payload validation and third-party conformance against real MongoDB and an independent driver. Check lazy imports and no implicit data clients on borrowed targets.
+- [ ] 8.4 Run phase gates with completion and negative type cases, consumer migrations, generated schemas, verified API reports, guides and examples. Ensure no additional connection or schema introspection is needed solely for an SQL tag.
+
+## Phase 9: Observe key-value state and messages safely
+
+**Contracts:** D13 and D17; Q01/Q04 for exported declarations and diagnostics. Reconcile `keyvalue-client-keys-ttl-database` and `reuse-database-connections` against the then-current canonical blocks without reintroducing seconds.
+
+**Tests:** Key-value conformance and real Redis, Valkey and Dragonfly, an implementation without Pub/Sub, controllable delivery barriers and test cancellation across supported runners.
+
+- [ ] 9.1 Check TTL precision, bounded scans, logical database leases, channel isolation, confirmed subscription, patterns, overflow, disconnection and disposal. Validate capability inference on supported and unsupported clients.
+- [ ] 9.2 Race timeout, delivery and abort on either side of handoff, including a queued item, an already aborted signal and an asynchronous decoder. Assert reason, preserved head, FIFO transfer to iteration, exclusive consumption, terminal validation failures, early exit and no abandoned readers, timers or listeners.
+- [ ] 9.3 Run phase gates, type-test raw and transformed messages through both consumption modes, prove no cross-test leakage, update examples, API reports and guidance, and report untested paths before review.

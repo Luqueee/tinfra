@@ -1,6 +1,26 @@
-# Proposed 1.0 delta: migration targets and private copies ([D11, D13](../../plan.md), ADR 0013)
+# Proposed 1.0 delta: migration targets and private copies ([D11, D13, D16](../../plan.md), ADR 0013)
 
 ## MODIFIED Requirements
+
+### Requirement: Isolate a database binding per test or suite
+
+A binding SHALL accept `isolate: 'test' | 'suite'` for a capable resource. The effective outputs, bound clients and dependent services SHALL point at the same private copy for that test or test file respectively. Without isolation no private copy is implied. Internal check scenarios, controls, pairs and retries SHALL NOT create new resource scopes, reset storage or imply exclusive data of their own.
+
+#### Scenario: Each test sees only its own data
+
+- **WHEN** two tests use test isolation and the first test writes a row
+- **THEN** the other test cannot see that row, and the first copy is removed on release subject to explicit retention
+
+#### Scenario: One database per file
+
+- **WHEN** two tests in one file request suite isolation
+- **THEN** both see the same copy, another file sees a different one and a new test does not imply the first file's data was erased
+
+#### Scenario: Multiple scenarios in one test
+
+- **WHEN** a healthy control leaves an invoice and order, followed by an injected scenario, its retry and a later reference in the same test
+- **THEN** all see one test database and the control's rows still exist; distinct case IDs are not data isolation and no Tinfra lifecycle hook truncates or migrates between cases
+- **AND** separately owned test copies or explicit, independently routed scenario fixtures are required for simultaneous writers when whole-database attribution is needed
 
 ### Requirement: Prepare the schema once per session
 
