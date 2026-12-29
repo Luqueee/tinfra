@@ -1,0 +1,253 @@
+# Proposed 1.0 delta: HTTP resilience ([D02, D07–D08, pending P01 and P07–P08](../../plan.md), TINFRA-SPECIFICATION §§1.3, 7–8, 11)
+
+## MODIFIED Requirements
+
+### Requirement: Stand between an application and its HTTP services
+
+`network(options)` from `tinfra/resources` SHALL declare synchronously without I/O. Acquisition SHALL open one local HTTP address per named upstream, exposed in `url` and as typed symbolic outputs. An upstream MAY be an address, a project reference or a Request-to-Response function. Self-contained networks SHALL use the same acquisition engine without requiring a project or runner.
+
+#### Scenario: A running service
+
+- **WHEN** the declared `bank` target is `http://127.0.0.1:4001` and an application sends `POST /charges?x=1` to its acquired `net.url.bank`
+- **THEN** the real service receives that method, path, query and body and its response is returned, with no listener opened merely by declaration
+
+#### Scenario: An application that already has its address
+
+- **WHEN** `ports` assigns `bank` to 4101 and the caller explicitly configures `host: '0.0.0.0'`
+- **THEN** the data proxy listens on that port and interface; absent these options it uses a free port on `127.0.0.1`, and the run coordinator remains loopback-only independently of this setting
+
+#### Scenario: Wire the proxy into the dependency graph
+
+- **WHEN** `network` takes `ref(billing, 'url')` and Checkout receives `ref(net, 'billing')`
+- **THEN** Billing is ready before the proxy, Checkout uses the proxy address rather than the real address, and each fresh test gets a local controller rather than a serialized object from the host
+
+### Requirement: Refuse a network that would mislead or reach too far
+
+The proposed network SHALL retain `invalid_network` diagnostics for non-HTTP(S), credential-bearing or non-loopback direct upstream addresses, unknown fixed-port names and listener startup failures. It SHALL name the affected service without secrets and leave no opened address behind. The existing direct-host allowlist is `localhost`, `127.0.0.1` and `[::1]`; an explicitly authored function remains an application action, not an implicit authorization to attack another target.
+
+#### Scenario: A remote address
+
+- **WHEN** a declared or resolved direct upstream is `https://api.bank.example`
+- **THEN** the network fails before forwarding traffic, with `invalid_network` naming the service
+
+#### Scenario: A port already in use
+
+- **WHEN** the second listener cannot acquire its port
+- **THEN** acquisition rejects with `invalid_network` and closes the first listener
+
+### Requirement: Close the network
+
+The acquired network SHALL retain idempotent `close()` and async disposal. Closing SHALL interrupt active injections, end owned connections and free every port. A managed owner SHALL perform the same cleanup after failure or cancellation.
+
+#### Scenario: The test ends
+
+- **WHEN** standalone disposal or managed scope exit runs after success or failure
+- **THEN** every listener is released once, including when `close()` was already requested
+
+#### Scenario: Close while a scenario runs
+
+- **WHEN** the controller closes during exploration
+- **THEN** the check stops scheduling work, reports interruption and leaves no live injector or port
+
+### Requirement: Describe a scenario with what happens and what must be true
+
+`check.resilience` SHALL own fault exploration. It SHALL accept `run`, `verify`, a fault selection, optional preparation and observation, and the common case controls. `http.faults(net)` SHALL describe HTTP injection over an already acquired network. A check SHALL NOT require moving business assertions into the proxy. The controller SHALL NOT expose a parallel `survives` entry.
+
+#### Scenario: Something must exist before
+
+- **WHEN** `given` creates an account using the same network that `run` will exercise
+- **THEN** setup is not disrupted or recorded as an injection target, and `run`, `read` and `verify` receive the prepared data
+
+### Requirement: Check the scenario before breaking anything
+
+Resilience SHALL run a healthy reference per requested input or named case before injecting failures into that case. The reference SHALL succeed on its own. A failure returned by Fetch or a typed client SHALL NOT pass merely because its promise resolved. A failed reference SHALL be diagnosed separately from a failed recovery, with the original cause where available.
+
+#### Scenario: The scenario does not work yet
+
+- **WHEN** the healthy action or its assertion fails
+- **THEN** no fault is attributed to that failure and the diagnostic identifies the case and failing stage
+
+#### Scenario: A typed client that does not throw
+
+- **WHEN** `createOrder.result` returns a declared 400 because the key is missing on the healthy reference
+- **THEN** the check reports the invalid baseline instead of claiming to have tested a lost invoice reply
+
+### Requirement: Fail when the application does not use the network
+
+A requested injection SHALL require evidence that the target was exercised. Missing routing, unsupported capabilities and a selector that never matched SHALL NOT be reported as successful resilience. A valid plan missing mandatory coverage SHALL be incomplete unless an independent violation already failed it.
+
+#### Scenario: The application keeps the real address
+
+- **WHEN** the application bypasses the selected proxy
+- **THEN** Tinfra reports the unused route and the expected proxy endpoint name instead of a green result
+
+#### Scenario: An application that calls no other service
+
+- **WHEN** the user wants only to repeat the same operation
+- **THEN** `check.idempotency` runs without a network; a resilience request for an unobserved dependency is not silently converted to that check
+
+### Requirement: Try two clients at once
+
+Concurrent repetition of one intent SHALL belong to `check.idempotency` rather than running automatically as part of every resilience scenario. It SHALL retain the same key and data for both clients and may use bounded coordination of matching calls on an isolated proxy. A client crash SHALL NOT be hidden by a correct final row count.
+
+#### Scenario: A repeated purchase
+
+- **WHEN** two clients submit a purchase with one key and an explicitly selected reply loss
+- **THEN** both observations are available to compare with the persisted effect, and a client is not resent just because both responses failed
+
+### Requirement: Break one call at a time
+
+Automatic HTTP exploration SHALL observe supported complete-body HTTP/1.1 calls and exercise one applicable disruption at a time: `unreachable` before forwarding, `loseReply` after forwarding, or `respond` with 503 without forwarding. Automatic reply loss SHALL exclude GET, HEAD and OPTIONS. Discovery SHALL NOT imply support for arbitrary streaming, gRPC or TCP failures.
+
+#### Scenario: The reply of a charge is lost
+
+- **WHEN** the proxy forwards a matching POST, receives the required upstream 201 and suppresses that response
+- **THEN** the upstream operation ran, the caller receives no upstream response, and the evidence records the operation and actual upstream status, not merely the planned failure
+
+#### Scenario: Select a particular response
+
+- **WHEN** a request matches the path but the upstream returns 400 instead of a required 201
+- **THEN** that response is not consumed as the targeted loss and no qualifying match means the requested injection was not exercised
+
+### Requirement: Retry as the same client
+
+The proposed check SHALL NOT retry by default. An explicit `retryOnce` decision MAY authorize one more submission of the same intent with the same `id` and `data` within the budget. The history SHALL include every Tinfra submission, its duration, result or error and optional `read` value. After each settled submission the check SHALL await `read` before starting the next one. It SHALL NOT infer unseen service-internal retries.
+
+#### Scenario: The application recovers
+
+- **WHEN** Billing created invoice 17, Checkout returned 502 after the reply was lost, and the policy permits one retry
+- **THEN** the first observation can show invoice 17 and no order before resubmission; a final 201 can be checked against the same invoice and exactly one order
+- **AND** a different invoice, unexpected additional row or wrong client status fails the corresponding assertion
+
+#### Scenario: No retry was requested
+
+- **WHEN** `run` returns an unsuccessful response and no retry policy exists
+- **THEN** it is observed once, never converted into an implicit second write, and a missing expected recovery fails verification
+
+### Requirement: Know which call is which
+
+Automatic exploration SHALL identify calls by service, method, generalized path and occurrence within the scenario, and exclude late traffic carrying a previous scenario ID. Deduplicated coverage SHALL identify the earlier case, not inflate the pass count. Explicitly selected targets require their own evidence.
+
+#### Scenario: Two variants make the same call
+
+- **WHEN** named cases reach the same discovered call and exploration avoids repeating that target
+- **THEN** the second entry names the earlier coverage and is not reported as another successful injection
+
+#### Scenario: The call does not happen again
+
+- **WHEN** a cached lookup never traverses the proxy during its requested fault case
+- **THEN** it is reported as missed with its selector and cannot satisfy required coverage
+
+### Requirement: Give the application time to recover
+
+The proposed recovery check SHALL distinguish bounded transport coordination from retrying a user assertion. It SHALL NOT silently poll every `verify` or infer success from a quiet proxy. The user MAY explicitly wait through `check.eventually` in an observation or verification. A losing response SHALL NOT trigger a hidden client retry or an unbounded wait for background work.
+
+#### Scenario: A background worker finishes later
+
+- **WHEN** the author opts into eventual verification of a delayed side effect
+- **THEN** observations repeat within the requested bound, not the purchase itself
+
+#### Scenario: A worker repeats a call whose reply was lost
+
+- **WHEN** the author requires a stable invoice count and a second invoice appears inside the observation window
+- **THEN** the earlier successful sample alone cannot pass the assertion
+
+### Requirement: Try small changes to the example
+
+Resilience SHALL treat `input` as one supplied input and `cases` as named inputs. Only explicit `vary` SHALL generate additional candidates, bounded by `vary.count` and the shared budget. The existing plain-data strategy SHALL change one value at a time, keep its JSON type, rotate fields and prefer edge values before random ones. The same input and `vary.seed` SHALL produce the same candidate sequence, not a deterministic schedule of external software.
+
+#### Scenario: A total nobody thought of
+
+- **WHEN** variation is enabled and an accepted zero total violates the supplied invariant
+- **THEN** the safe report identifies the changed field, case and failing assertion
+
+#### Scenario: Repeat the same changes
+
+- **WHEN** the same seed, input and strategy are used again
+- **THEN** the same candidates are produced in the same order within the budget
+
+#### Scenario: Only named data
+
+- **WHEN** `input` or `cases` is supplied without `vary`, or its count is zero
+- **THEN** no additional data mutations are generated
+
+### Requirement: Follow what a small change reveals
+
+For an explicitly varied case the check SHALL stop exploring a field after its first broken change and consider newly observed calls of accepted changes within the remaining budget. It SHALL NOT multiply the entire fault catalog by every input automatically.
+
+#### Scenario: A field that is already broken
+
+- **WHEN** a changed total exposes a violation
+- **THEN** additional candidates for that field are not reported as passes and eligible other fields can still be explored
+
+#### Scenario: A change that takes another path
+
+- **WHEN** an accepted change reveals a previously unseen call
+- **THEN** the newly discovered target is eligible for the applicable individual faults without resetting the budget
+
+### Requirement: Tell refused data from broken behavior
+
+An explicitly generated input refused by the application SHALL be distinguished from an accepted input that violates the invariant, a server crash and an invalid test. Schema failures and arbitrary thrown errors SHALL NOT be silently counted as expected application refusals. An unexpected server failure SHALL NOT be excused by blanket `allowCrashes`.
+
+#### Scenario: Validation works
+
+- **WHEN** the service rejects a generated invalid input with a declared validation response
+- **THEN** the report distinguishes refused input from verified behavior
+
+#### Scenario: The application crashes
+
+- **WHEN** a generated value triggers an unexpected 500
+- **THEN** the report records a failure even if no duplicate exists
+
+#### Scenario: The attempts used something up
+
+- **WHEN** refusals prompt a control check of the original case within budget and it no longer works
+- **THEN** the report identifies the exhausted control instead of silently counting the remaining cases as healthy
+
+### Requirement: Report what broke in the words of the test
+
+The report SHALL identify counts by outcome, selected and observed fault, service, operation, occurrence, client outcomes, retries, safe assertion differences and the seed when used. It SHALL distinguish refused, deduplicated, missed and interrupted work from successful injections.
+
+#### Scenario: Two causes with the same consequence
+
+- **WHEN** two different injected calls produce the same client outcome and failed assertion
+- **THEN** the text can group the explanation while preserving both causes and their individual records
+
+### Requirement: Fail the test when something broke
+
+`check.resilience` SHALL resolve to its report only when the requested plan passed and otherwise reject with inspectable failure or incomplete evidence. The report SHALL point to the user's check and keep injected conditions distinct from observed client errors and failed invariants.
+
+#### Scenario: Any test runner
+
+- **WHEN** a check detects a duplicated invoice in Vitest, `node:test` or `bun:test`
+- **THEN** that test fails with the selected call, what the client saw and the verification failure, without requiring the author to inspect a boolean
+
+### Requirement: Run one cancellable scenario at a time
+
+A mutable network controller SHALL have one exclusive active owner. A conflicting activation SHALL fail with `network_busy` rather than contaminating another test. Checks SHALL honor cancellation, release held calls, restore injected behavior and leave an open network reusable after normal teardown.
+
+#### Scenario: Two scenarios at once
+
+- **WHEN** a second check or manual injection tries to control the same active proxy
+- **THEN** it does not execute its action or change the first check's traffic
+
+#### Scenario: The runner cancels the test
+
+- **WHEN** the signal aborts while traffic is held
+- **THEN** no later attempt starts, the check rejects with the cancellation reason and the injector releases its work
+
+## ADDED Requirements
+
+### Requirement: Activate a concrete fault around an ordinary action
+
+A proposed fault value SHALL be inert and reusable. `during(fn)` SHALL activate it before calling `fn`, await the action, deactivate it on success, error or cancellation, and preserve the action result or failure plus any cleanup failure. The action SHALL NOT run when the adapter lacks the capability. No unobserved required fault SHALL be counted as success. The exact frequency syntax and in-flight cutoff are pending P07.
+
+#### Scenario: Use a precise fault without a campaign
+
+- **WHEN** an author wraps one submission in a targeted loss and performs a retry after `during` settles
+- **THEN** the second submission is not targeted and the intervening database state can be checked with ordinary assertions
+
+#### Scenario: The requested fault is not a TCP capability
+
+- **WHEN** a byte-stream-only adapter is asked to drop exactly one identified HTTP 201 reply
+- **THEN** typing or capability validation rejects the request before execution rather than substituting a generic socket reset
