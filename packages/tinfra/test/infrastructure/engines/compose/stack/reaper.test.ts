@@ -31,14 +31,14 @@ afterEach(async () => {
 });
 
 /** Runs the stacks of `owner.ts` against a `docker` that only records its arguments. */
-async function stacks(mode: string, onRun = 'echo reaper', topologyEnv = {}) {
+async function stacks(mode: string, onRun = 'echo reaper', topologyEnv = {}, env = {}) {
   const log = join(root, 'log');
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('no port');
   const { port } = address;
   await writeFile(
     join(root, 'docker'),
-    `#!/bin/sh\necho "$*" >> '${log}'\ncase "$1" in\nrun) ${onRun} ;;\nport) echo 127.0.0.1:${port} ;;\nesac\n`,
+    `#!/bin/sh\necho "$*" >> '${log}'\necho "$DOCKER_CONTEXT" >> '${log}.contexts'\ncase "$1" in\nrun) ${onRun} ;;\nport) echo 127.0.0.1:${port} ;;\nesac\n`,
   );
   await chmod(join(root, 'docker'), 0o755);
   const child = spawn(
@@ -51,6 +51,7 @@ async function stacks(mode: string, onRun = 'echo reaper', topologyEnv = {}) {
         DOCKER_HOST: '',
         DOCKER_CONTEXT: '',
         TOPOLOGY_ENV: String(new URLSearchParams(topologyEnv)),
+        ...env,
       },
     },
   );
@@ -60,9 +61,11 @@ async function stacks(mode: string, onRun = 'echo reaper', topologyEnv = {}) {
     once(child, 'exit'),
   ]);
   const calls = (await readFile(log, 'utf8')).split('\n');
+  const contexts = (await readFile(`${log}.contexts`, 'utf8')).trim().split('\n');
   return {
     stdout,
     stderr,
+    contexts: [...new Set(contexts)],
     warnings: stderr.split('A killed run can leave').length - 1,
     reapers: calls.filter((call) => call.startsWith('run ')).length,
     ups: calls.filter((call) => call.includes(' up -d --wait ')).length,
@@ -82,7 +85,12 @@ describe('the reaper of Compose stacks', () => {
     expect(run.stderr).toContain('no socket');
   });
 
-  it.each(['DOCKER_HOST', 'DOCKER_CONTEXT'])(
+  it('runs in the Docker context of the process, like Compose', async () => {
+    const run = await stacks('stop', undefined, {}, { DOCKER_CONTEXT: 'mine' });
+    expect(run).toMatchObject({ contexts: ['mine'], reapers: 1, ups: 3, warnings: 0 });
+  });
+
+  it.each(['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG'])(
     'does not watch the wrong daemon when the stack has its own %s',
     async (key) => {
       const run = await stacks('stop', undefined, { [key]: 'other' });

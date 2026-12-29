@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import type { Topology } from '../../../../sources/compose/topology';
 import { createCliRuntime } from '../../docker/cli';
 import { dockerSocket, startReaper } from '../../docker/reaper';
-import { composeEnv } from './cli';
+import { composeEnv, daemonKeys } from './cli';
 
 /** The message with its cause: the runtime only says there what Docker answered. */
 function reasonOf(error: unknown): string {
@@ -55,9 +55,7 @@ let started: Promise<string | undefined> | undefined;
  */
 export function composeReaper(topology: Topology): Promise<string | undefined> {
   const env: NodeJS.ProcessEnv = composeEnv(topology);
-  const other = ['DOCKER_HOST', 'DOCKER_CONTEXT'].find(
-    (key) => (env[key] || '') !== (process.env[key] || ''),
-  );
+  const other = daemonKeys.find((key) => (env[key] || '') !== (process.env[key] || ''));
   if (other !== undefined)
     return Promise.resolve(warn(`Compose and this process have a different ${other}`));
   started ??= Effect.runPromise(start);

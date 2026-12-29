@@ -14,6 +14,15 @@ Before a process starts its first Compose stack, Tinfra SHALL start a reaper tha
 - **WHEN** two sessions of one process start their stacks together
 - **THEN** one reaper serves both
 
+### Requirement: Use one Docker daemon for a Compose stack
+
+Tinfra SHALL run Compose with the `DOCKER_HOST`, `DOCKER_CONTEXT` and `DOCKER_CONFIG` of the process, unless the `.env` or the options of the Compose file set them.
+
+#### Scenario: The process selects a Docker context
+
+- **WHEN** the process has `DOCKER_CONTEXT` set and the Compose file does not
+- **THEN** the stack and its reaper start in that context
+
 ### Requirement: Start a Compose stack without a reaper
 
 If the reaper cannot start within 60 seconds, or the stack uses another Docker daemon than the process, the stack SHALL start anyway, and Tinfra SHALL emit one warning per process that says that a killed run can leave containers behind, and why.

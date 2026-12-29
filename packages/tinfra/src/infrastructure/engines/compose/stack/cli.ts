@@ -41,12 +41,15 @@ export function portNumber(value: string, service: string, port: number): string
   return match[1];
 }
 
-/** The environment `docker compose` runs with. */
+/** The variables that choose the Docker daemon. */
+export const daemonKeys = ['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG'] as const;
+
+/** The environment of `docker compose`: the Docker of this process, unless the stack sets its own. */
 export function composeEnv(topology: Topology) {
   return {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
-    DOCKER_HOST: process.env.DOCKER_HOST,
+    ...Object.fromEntries(daemonKeys.map((key) => [key, process.env[key]])),
     ...topology.env,
   };
 }
