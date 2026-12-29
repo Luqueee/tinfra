@@ -1,0 +1,134 @@
+import { expect, it } from 'vitest';
+import { http } from '../../../src/protocols/clients/http';
+import { network } from '../../../src/protocols/network';
+import type { SurvivalReport } from '../../../src/protocols/network';
+import { fragile, openShop, patience, summary } from './shop';
+
+const advice =
+  'The application should accept or refuse each client, not crash. ' +
+  'If you expect this, set `allowCrashes: true`';
+
+const twice = ({ tries }: SurvivalReport) => tries.find(({ fault }) => fault === 'twice at once');
+
+/** The shop, but a second purchase of an order that is still running gets `second`. */
+async function openBusyShop(second: () => unknown) {
+  const shop = await openShop();
+  const buying = new Set<string>();
+  const run = async (id: string, total: number) => {
+    if (buying.has(id)) return second();
+    buying.add(id);
+    try {
+      return await shop.buy(id, total);
+    } finally {
+      buying.delete(id);
+    }
+  };
+  return { ...shop, scenario: { ...shop.scenario, run } };
+}
+
+const typedClient = (status: number) => {
+  const client = http.client({
+    baseUrl: 'http://shop.test',
+    contract: http.define({
+      buy: { method: 'POST', path: '/orders', responses: { 201: undefined } },
+    }),
+    fetch: async () => new Response(null, { status }),
+  });
+  return () => client.call('buy');
+};
+
+it.each([
+  ['answers 500', '500', () => new Response(null, { status: 500 })],
+  [
+    'closes the connection',
+    'fetch failed',
+    () => {
+      throw new TypeError('fetch failed');
+    },
+  ],
+  ['makes a typed client throw', '500', typedClient(500)],
+])(
+  'breaks twice at once when the application %s, even if `check` holds',
+  async (_, said, crash) => {
+    await using shop = await openBusyShop(crash);
+    const report = await fragile(shop.net.survives(shop.scenario));
+    expect(summary(report)).toEqual(['twice at once']);
+    expect(twice(report)).toMatchObject({ wrong: advice, clients: ['201', said] });
+    expect(String(report)).toContain(
+      `✗ example: two clients at once\n    The clients saw 201 and ${said}\n    ${advice}`,
+    );
+
+    const allowed = await shop.net.survives({ ...shop.scenario, allowCrashes: true });
+    expect(twice(allowed)?.result).toBe('passed');
+  },
+);
+
+it.each([
+  ['answers 409', () => new Response(null, { status: 409 })],
+  ['makes a typed client throw for 409', typedClient(409)],
+])('passes when the application %s to the second client', async (_, refuse) => {
+  await using shop = await openBusyShop(refuse);
+  const report = await shop.net.survives(shop.scenario);
+  expect(twice(report)).toMatchObject({ result: 'passed', clients: ['201', '409'] });
+});
+
+it('breaks twice at once when the client that tries again crashes', async () => {
+  await using net = await network();
+  const statuses = [201, 409, 409, 500];
+  const report = await fragile(
+    net.survives({
+      run: () => new Response(null, { status: statuses.shift() ?? 201 }),
+      check: () => {},
+      patience,
+    }),
+  );
+  expect(twice(report)).toMatchObject({ wrong: advice, clients: ['409', '409', '500'] });
+});
+
+it('keeps the words of `check` when a client also crashed', async () => {
+  await using net = await network();
+  let writes = 0;
+  const report = await fragile(
+    net.survives({
+      // The third request is the second client of `twice at once`.
+      run: () => new Response(null, { status: ++writes === 3 ? 500 : 201 }),
+      check: () => {
+        if (writes > 1) throw new Error('two orders');
+      },
+      patience,
+    }),
+  );
+  expect(twice(report)).toMatchObject({ wrong: 'two orders', clients: ['201', '500'] });
+});
+
+it('breaks a small change that crashes, whatever `allowCrashes` says', async () => {
+  await using shop = await openShop();
+  const report = await fragile(
+    shop.net.survives({
+      ...shop.scenario,
+      allowCrashes: true,
+      changes: 1,
+      run: (id, total) => (total === 0 ? new Response(null, { status: 500 }) : shop.buy(id, total)),
+      check: () => {},
+    }),
+  );
+  expect(report.broken.map(({ variant, fault }) => [variant, fault])).toEqual([
+    ['example: 0', undefined],
+  ]);
+});
+
+it('passes an application that answers 503 while its service is unreachable', async () => {
+  await using shop = await openShop();
+  const report = await shop.net.survives({
+    ...shop.scenario,
+    run: async (id, total) => {
+      const response = await shop.buy(id, total);
+      return response.ok ? response : new Response(null, { status: 503 });
+    },
+  });
+  expect(report.tries.map(({ fault, clients }) => [fault, clients])).toContainEqual([
+    'unreachable',
+    ['503', '201'],
+  ]);
+  expect(report.broken).toEqual([]);
+});

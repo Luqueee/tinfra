@@ -75,15 +75,32 @@ const waitUntil = (done: () => boolean, patience: number) =>
 const answerOf = (seen: unknown) =>
   typeof seen === 'object' && seen !== null && 'response' in seen ? seen.response : seen;
 
+/** Frees the connection without cutting an application that is still answering. */
+const drain = async (response: Response) => {
+  if (!response.bodyUsed) await response.arrayBuffer();
+};
+
+const answered = ({ ok, status }: Response) => ({
+  ok,
+  crashed: status >= 500,
+  said: String(status),
+});
+
 const actAsClient = (run: () => unknown) =>
   Effect.promise(async (): Promise<Client> => {
     try {
       const seen = answerOf(await run());
       if (!(seen instanceof Response)) return { ok: true, said: 'ok' };
-      // Frees the connection without cutting an application that is still answering.
-      if (!seen.bodyUsed) await seen.arrayBuffer();
-      return { ok: seen.ok, crashed: seen.status >= 500, said: String(seen.status) };
+      await drain(seen);
+      return answered(seen);
     } catch (error) {
+      // A typed client throws an error that has the `Response`, such as `HttpStatusError`.
+      const seen = answerOf(error);
+      if (seen instanceof Response && !seen.ok) {
+        // The body may be locked by whoever threw: the status is already known.
+        await drain(seen).catch(() => {});
+        return { ...answered(seen), cause: error };
+      }
       // What `fetch` throws when there is no answer. It is also how a bug looks.
       return { ok: false, crashed: error instanceof TypeError, said: brief(error), cause: error };
     }

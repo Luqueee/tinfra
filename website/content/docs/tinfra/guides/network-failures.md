@@ -21,6 +21,18 @@ A client that retries after a failure can repeat work the server has already don
 
 When the client sees a failure after a broken call, Tinfra runs it once more with the same `id`. Whether that second run duplicates work depends on your application.
 
+## When a crash fails the test
+
+In `twice at once` no call is broken, so the application should accept or refuse each client. If a client crashes, the attempt is broken, also when `check` holds. A client crashes when:
+
+- it gets a status of 500 or more, in a `Response` or in the answer of a typed client;
+- `run` throws an error whose `response` has such a status, such as `HttpStatusError`;
+- `run` throws a `TypeError`, which is what `fetch` throws when the connection closes without an answer.
+
+If your application answers like this on purpose, set `allowCrashes: true` in the scenario. Then only `check` decides about `twice at once`.
+
+The attempts with a broken call are different. An application may answer 503 while a service is down, so there only `check` decides. A small change that crashes the application always breaks, also with `allowCrashes: true`.
+
 To send two different operations at the same time instead, such as two members leaving one team, [test them with `atOnce()`](/guides/concurrent-operations).
 
 ## Catch a duplicate write
@@ -114,6 +126,7 @@ To test a real service, pass its address instead of a function, as in `network({
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `run(id, data)`       | What the client does. It fails when it throws or returns a `Response`, or the answer of a typed client, that is not `ok` |
 | `check(id, data)`     | What must be true in the end. It fails when it throws or returns `false`                                                 |
+| `allowCrashes`        | Lets `twice at once` pass when a client crashes and `check` holds, `false` by default                                    |
 | `example`, `variants` | Input data. With `example`, up to `changes` variations are tried, 100 by default                                         |
 | `given(id, data)`     | Creates what must exist first; nothing is broken there                                                                   |
 | `patience`            | Milliseconds the application may take to recover, 5000 by default                                                        |

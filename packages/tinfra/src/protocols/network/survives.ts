@@ -62,6 +62,23 @@ const tried = (
   ...(problem ? { result: 'broken', wrong: problem.wrong } : { result: 'passed' }),
 });
 
+/** A crash breaks an attempt even when `check` holds. What `check` said, if anything, is kept. */
+const unlessCrashed = (one: SurvivalTry, { clients }: Outcome, should: string): SurvivalTry =>
+  clients.some(({ crashed }) => crashed)
+    ? { ...one, result: 'broken', wrong: one.wrong ?? `The application should ${should}` }
+    : one;
+
+/** Nothing is broken here, so a crash comes from the application itself. */
+const tryTwice = (stage: Stage, variant: Variant) =>
+  Effect.gen(function* () {
+    const outcome = yield* runAttempt(stage, variant, { twice: true });
+    const one = tried(outcome, { variant: variant.name, fault: 'twice at once' });
+    if (stage.script.allowCrashes) return one;
+    const should =
+      'accept or refuse each client, not crash. If you expect this, set `allowCrashes: true`';
+    return unlessCrashed(one, outcome, should);
+  });
+
 const breakCall = (stage: Stage, variant: Variant, { fault, ...call }: Plan) =>
   Effect.gen(function* () {
     const plan = { ...call, fault };
@@ -107,11 +124,9 @@ const tryChange = (stage: Stage, { data, ...change }: Change) =>
     const { calls, clients } = attempt.value;
     const one = tried(attempt.value, tryOf);
     if (clients.every(({ ok }) => ok)) return { variant, calls, one };
-    if (!clients.some(({ crashed }) => crashed)) {
-      return { variant, calls, one: { ...refused, clients: one.clients } };
-    }
-    const wrong = 'The application should accept or refuse this data, not crash';
-    return { variant, calls, one: { ...one, result: 'broken', wrong } satisfies SurvivalTry };
+    const refusal = { ...refused, clients: one.clients };
+    const should = 'accept or refuse this data, not crash';
+    return { variant, calls, one: unlessCrashed(refusal, attempt.value, should) };
   });
 
 /** Small changes to the example, and the calls that only they make, broken in every way. */
@@ -177,8 +192,7 @@ export const survive = (wire: Wire, script: Script, services: readonly string[])
     const tries: SurvivalTry[] = [];
     const triedBy = new Map<string, string>();
     for (const one of unbroken) {
-      const both = yield* runAttempt(stage, one.variant, { twice: true });
-      tries.push(tried(both, { variant: one.variant.name, fault: 'twice at once' }));
+      tries.push(yield* tryTwice(stage, one.variant));
       tries.push(...(yield* breakCalls(stage, one, triedBy)));
     }
     const seed = script.seed ?? randomInt(1_000_000);

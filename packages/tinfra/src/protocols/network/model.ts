@@ -35,6 +35,11 @@ export interface SurvivalScenario<Data = undefined, Given = Data> {
   /** What must be true in the end. Throw or return `false` when it is not. */
   readonly check: (id: string, data: NoInfer<Given>) => unknown;
   /**
+   * Lets `twice at once` pass when a client gets a status of 500 or more, or no answer, and `check`
+   * holds. Default: `false`. A small change that crashes the application still breaks.
+   */
+  readonly allowCrashes?: boolean;
+  /**
    * How long your application may take to recover, in milliseconds. Default: 5000. A lower value is
    * faster, but misses what the application does later than that.
    */
@@ -119,6 +124,7 @@ export interface Script {
   given?(id: string, data: unknown): unknown;
   run(id: string, data: unknown): unknown;
   check(id: string, data: unknown): unknown;
+  readonly allowCrashes?: boolean;
   readonly patience?: number;
   readonly signal?: AbortSignal;
 }
