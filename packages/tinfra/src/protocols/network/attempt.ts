@@ -71,10 +71,14 @@ const waitUntil = (done: () => boolean, patience: number) =>
     while (!done() && performance.now() < end) yield* Effect.sleep(STEP_MS);
   });
 
+/** A typed client answers with an object that has the `Response`, and does not throw when it is not `ok`. */
+const answerOf = (seen: unknown) =>
+  typeof seen === 'object' && seen !== null && 'response' in seen ? seen.response : seen;
+
 const actAsClient = (run: () => unknown) =>
   Effect.promise(async (): Promise<Client> => {
     try {
-      const seen = await run();
+      const seen = answerOf(await run());
       if (!(seen instanceof Response)) return { ok: true, said: 'ok' };
       // Frees the connection without cutting an application that is still answering.
       if (!seen.bodyUsed) await seen.arrayBuffer();

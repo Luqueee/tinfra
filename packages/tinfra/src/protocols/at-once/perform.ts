@@ -18,10 +18,14 @@ export const start = (script: Script, when: string) =>
     });
   });
 
+/** A typed client answers with an object that has the `Response`, and does not throw when it is not `ok`. */
+const answerOf = (seen: unknown) =>
+  typeof seen === 'object' && seen !== null && 'response' in seen ? seen.response : seen;
+
 export const call = ([name, operation]: Operations[number], { id, data }: Round) =>
   Effect.promise(async (): Promise<Reply> => {
     try {
-      const seen = await operation(id, data);
+      const seen = answerOf(await operation(id, data));
       if (!(seen instanceof Response)) return { name, ok: true, said: 'got ok' };
       // Frees the connection without cutting an application that is still answering.
       if (!seen.bodyUsed) await seen.arrayBuffer();

@@ -7,7 +7,7 @@
 export interface AtOnceScenario<Given = undefined> {
   /** Creates the data that both operations touch. It is called with a new `id` for each attempt. */
   readonly given?: (id: string) => Given | Promise<Given>;
-  /** Exactly two operations, by name. One is refused when it throws or returns a `Response` that is not `ok`. */
+  /** Exactly two operations, by name. One is refused when it throws or returns a `Response`, or the answer of a typed client, that is not `ok`. */
   readonly run: Readonly<Record<string, (id: string, data: NoInfer<Given>) => unknown>>;
   /**
    * What a user can see of that data afterwards. It is called as soon as both operations have
