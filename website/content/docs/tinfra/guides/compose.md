@@ -79,6 +79,10 @@ npx tinfra test
 
 A service is ready when its healthcheck passes. Without one, Tinfra checks its published ports over TCP, which can succeed before the program is able to answer, so add a healthcheck when that matters. A pinned host port such as `5432:5432` is replaced with a random one, so two sessions do not collide. Each binding has `host`, `port` for the first published port and `port<container>` for each one.
 
+## Cleanup
+
+Tinfra removes the stack with `docker compose down -v` when the run ends. If the test process is killed, a small container (`testcontainers/ryuk`) removes the services and their network within seconds. Tinfra starts it with the first stack and mounts the Docker socket in it. Where that isn't possible, such as with a remote Docker daemon or a `.env` that sets another `DOCKER_HOST`, the stack still starts and a warning says that a killed run can leave containers behind. Find their project with `docker compose ls --all --filter name=tinfra-`, check that no test run is using it, and remove it with `docker compose -p <project> down -v`. If the `.env` or the options of the Compose file set `DOCKER_HOST`, `DOCKER_CONTEXT` or `DOCKER_CONFIG`, run both commands with the same values.
+
 ## Supported keys
 
 The supported service keys are `image`, `ports`, `environment`, `depends_on`, `healthcheck`, `command` and `labels`. Tinfra does not silently ignore the rest: anything else is an error that names the service and key, including `build` without an image, `profiles`, `extends`, `network_mode: host`, `privileged`, host bind mounts, `secrets` and `configs`.

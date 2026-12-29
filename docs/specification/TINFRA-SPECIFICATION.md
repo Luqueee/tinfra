@@ -265,7 +265,7 @@ For monorepos, later support an explicit root workspace definition and per-servi
 
 ### 4.7 Defining infrastructure: code, Compose or existing endpoints
 
-The same logical environment can be described in three ways. All three produce the same environment description for the resource engine (ADR 0010), so a test does not know which one was used; a conformance test proves that equivalent definitions produce the same plan.
+The same logical environment can be described in three ways. All three produce the same environment description for the resource engine (ADR 0010), so a test does not know which one was used; a conformance test proves that equivalent definitions give the same services, images, ports and environment. Order and waiting (`depends_on`, `healthcheck`, `command`) are not compared: Docker Compose applies them to its own services.
 
 ```ts
 // 1. Code only
@@ -1167,7 +1167,7 @@ Implement compiler, OpenAPI subset, deterministic artifacts, drift detection and
 
 Implement typed symbolic references, provisioning DAG, session scopes, owned/borrowed process provider, selected Docker/Compose/Testcontainers integration, explicit readiness, cleanup and Vitest fixture integration. Add the container platform capability (`docker({ via })`, ADR 0011), a PostgreSQL resource and database types from explicit introspection (ADR 0013), the `tinfra` object with scopes (ADR 0012) and a Compose importer; no general ORM commitment. Add managed test execution only as needed through a runner port.
 
-**Gate:** start a Go API with a database, test actual persisted state, clean up after assertion/readiness failures and cancellation, demonstrate isolation with parallel cases, reject cycles and forbidden target mutations, preserve borrowed resources. Validate leak diagnostics and recovery policy for supported providers. Reuse the same test with an external binding where capabilities allow. The same test runs unchanged from Vitest and from `node:test`, and equivalent code and Compose definitions produce the same plan.
+**Gate:** start a Go API with a database, test actual persisted state, clean up after assertion/readiness failures and cancellation, demonstrate isolation with parallel cases, reject cycles and forbidden target mutations, preserve borrowed resources. Validate leak diagnostics and recovery policy for supported providers. Reuse the same test with an external binding where capabilities allow. The same test runs unchanged from Vitest and from `node:test`, and equivalent code and Compose definitions give the same services, images, ports and environment (section 4.7).
 
 ### Phase 3 — Multi-protocol and semantic contracts
 

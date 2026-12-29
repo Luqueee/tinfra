@@ -32,10 +32,15 @@ const topology: Topology = {
 };
 
 describe('compose CLI', () => {
-  it('overrides published ports and labels every service', () => {
-    expect(override(topology, 'session')).toBe(
-      'services:\n  "db":\n    labels:\n      tinfra.session: "session"\n    ports: !override ["6379","6380"]\n  "worker":\n    labels:\n      tinfra.session: "session"\n',
+  it('overrides published ports and labels every service and the default network', () => {
+    const marks = { session: 'session', owner: 'host:1:"2"', reaper: 'id' };
+    const network = '{"tinfra.session":"session","tinfra.process":"id"}';
+    const labels =
+      '{"tinfra.session":"session","tinfra.process":"id","tinfra.owner":"host:1:\\"2\\""}';
+    expect(override(topology, marks)).toBe(
+      `services:\n  "db":\n    labels: ${labels}\n    ports: !override ["6379","6380"]\n  "worker":\n    labels: ${labels}\nnetworks:\n  default:\n    labels: ${network}\n`,
     );
+    expect(override(topology, { ...marks, reaper: undefined })).not.toContain('tinfra.process');
   });
   it('constructs arguments and parses IPv4 and IPv6 published addresses', () => {
     expect(argumentsFor('tinfra-test', ['/tmp/a', '/tmp/b'], ['port', 'db', '6379'])).toEqual([
