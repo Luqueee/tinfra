@@ -1,4 +1,4 @@
-# Proposed 1.0 delta: managed execution ([D03–D04, D23, pending P05](../../plan.md), ADRs 0012, 0024)
+# Proposed 1.0 delta: managed execution ([D03–D04, D23, P05](../../plan.md), ADRs 0012, 0024)
 
 ## MODIFIED Requirements
 
@@ -263,6 +263,60 @@ The generated `project` SHALL give tests one view of its declared graph: `projec
 
 - **WHEN** two distinct projects that each declare `api` are composed with `include` under different names
 - **THEN** each `api` keeps the contract and types of its own project
+
+### Requirement: Preload only on explicit request
+
+`--only` and SDK `only` SHALL restrict what a run may acquire without acquiring it. Preload SHALL be a separate, optional, explicit request, limited to permitted shared bindings and finished before the runner starts. `onReady` SHALL mean the host accepts requests, with only preloaded outputs.
+
+#### Scenario: Restrict without preload
+
+- **WHEN** a run uses `--only=api` and requests no preload
+- **THEN** `onReady` reports empty outputs and nothing starts until a test asks
+
+#### Scenario: Preload outside the selection
+
+- **WHEN** preload names a binding the selection does not permit
+- **THEN** the run fails before starting it
+
+### Requirement: Exchange a minimal versioned connection
+
+A request to the run host SHALL carry only the version, run and request identity and binding names. The reply SHALL give authorized outputs and deferred dependencies, or a rejection with code, node, phase and rollback state. A third-party runner SHALL attach through a capability of the run, never a global registry, and no connection failure SHALL open another host.
+
+#### Scenario: Acquisition is rejected
+
+- **WHEN** a requested node fails to become ready
+- **THEN** the worker receives its code, node, phase and whether rollback is confirmed, without credentials or a live object
+
+#### Scenario: Incompatible version
+
+- **WHEN** host and worker disagree on the protocol version
+- **THEN** the request is rejected before it touches the graph
+
+### Requirement: Pass a run only on a confirmed outcome
+
+A managed run SHALL succeed only after workers report results, then confirmed closure for the same run and version, without failures, and exit with code 0. A thrown value SHALL be a failure even when falsy. A missing, duplicate or incompatible report, lost channel or unconfirmed closure SHALL fail the run, and no later report SHALL clear a failure.
+
+The current Vitest launcher does not meet this requirement. That critical defect is open; this delta does not fix it.
+
+#### Scenario: A falsy rejection
+
+- **WHEN** runner startup, execution or teardown throws or rejects with `undefined`, `null`, `false`, `0`, `NaN` or `''`
+- **THEN** the run fails
+
+#### Scenario: Exit 0 without a report
+
+- **WHEN** a worker exits with code 0 before confirming results and closure
+- **THEN** the run fails without inventing a cause; results already reported are kept when only closure fails
+
+#### Scenario: Execution and shutdown both fail
+
+- **WHEN** a runner reports a test failure and shutdown rejects, times out or loses its terminal message
+- **THEN** the test failure stays primary, shutdown failure or unconfirmed cleanup is visible separately, and the run fails
+
+#### Scenario: A terminal message is not sufficient
+
+- **WHEN** a child reports apparent success but exits abnormally or a later failure contradicts the message
+- **THEN** the run fails; a shutdown deadline cannot authorize a green result
 
 ### Requirement: Keep managed coordination local and scoped
 

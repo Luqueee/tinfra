@@ -94,7 +94,7 @@ After stable references, the check SHALL run up to `attempts` pairs, one fresh c
 
 ### Requirement: Fail the test with the difference
 
-The check SHALL stop at the first established mismatch, reject with a structured report and retain `neither_order` semantics: name both operations, their actual outcomes, the trial number and the difference from the closest comparable order. A completed successful plan SHALL resolve to a report rather than `void`.
+The check SHALL stop at the first established mismatch, reject with `CheckError` carrying a structured report and retain `neither_order` semantics: name both operations, their actual outcomes, the trial number and the difference from the closest comparable order. A completed successful plan SHALL resolve to a report rather than `void`.
 
 #### Scenario: Any test runner
 

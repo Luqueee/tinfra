@@ -34,7 +34,7 @@ An environment SHALL compose unique bindings immutably. Plugins, groups, typed s
 
 ### Requirement: Release resources on completion and failure
 
-The session SHALL register owned leases before readiness, release in dependency-safe reverse order and preserve cleanup failures. Failed acquisition SHALL unwind partial work, never expose an unready endpoint, invalidate another live user's lease or silently retry. The choice between rejecting subsequent requests and admitting a new explicit request after confirmed cleanup remains P04.
+The session SHALL register owned leases before readiness, release in dependency-safe reverse order and preserve cleanup failures. Failed acquisition SHALL unwind partial work, never expose an unready endpoint or invalidate another live lease. Users of a shared node SHALL receive its one failure, with no silent retry. Only a new explicit script request MAY reacquire it, after confirmed rollback with no remaining effects.
 
 #### Scenario: A later resource fails
 
@@ -46,6 +46,11 @@ The session SHALL register owned leases before readiness, release in dependency-
 - **WHEN** two workers request the same new node and its readiness fails
 - **THEN** both receive failure, the partial node is cleaned once, and no new acquisition races its cleanup or receives its stale result
 - **AND** if the session must end, it reports that failure to affected callers before unwinding their leases; a still-running branch never silently loses its dependencies
+
+#### Scenario: Request a failed node again
+
+- **WHEN** a script calls `get` again after a failure whose rollback is confirmed and left no effects
+- **THEN** one new acquisition starts; if release or effects are uncertain, the request is refused. A managed run or a native test retry keeps the recorded failure
 
 #### Scenario: A cached resource dies after readiness
 
@@ -83,7 +88,7 @@ The environment SHALL build each JavaScript value once per declared local scope 
 
 ### Requirement: Integrate test runners
 
-`project.test(runner)` SHALL offer the same selection and lifecycle semantics on Vitest, `node:test` and `bun:test`. The runner SHALL retain test discovery, filtering, retries, timeouts and reporting. The integration SHALL distinguish a managed run from an explicitly local one. Resources shared by a managed run SHALL be requested from its host, not silently reacquired in a worker.
+`project.test(runner)` SHALL offer the same selection and lifecycle semantics on Vitest, `node:test` and `bun:test`. The runner SHALL retain test discovery, filtering, retries, timeouts and reporting. The integration SHALL distinguish a managed run from a local one. Resources shared by a managed run SHALL be requested from its host, not silently reacquired in a worker.
 
 #### Scenario: Run an example directly with Vitest
 
@@ -140,7 +145,7 @@ A binding's `startupTimeoutMs` SHALL bound its acquisition through readiness and
 
 ### Requirement: Open nested scopes for a test run
 
-The proposed advanced runtime SHALL retain manual session, suite and test scope control, including opening a test directly under a session. A child SHALL NOT create a private substitute for a missing shared resource. Closing a parent SHALL close its open children first and release only what it owns, idempotently.
+`project.runtime.host` and `project.runtime.session` SHALL retain manual session, suite and test scope control, including opening a test directly under a session. A child SHALL NOT create a private substitute for a missing shared resource. Closing a parent SHALL close its open children first and release only what it owns, idempotently.
 
 #### Scenario: Share resources across files and tests
 
@@ -205,6 +210,20 @@ Each fresh scope SHALL bind its primary and named clients to that instance's end
 - **THEN** the created local client is released without closing another test's session-owned transport or masking the initialization error
 
 ## ADDED Requirements
+
+### Requirement: Name composition by what it adds
+
+`use(plugin)` SHALL add plugins, `include(importer)` SHALL add imported resources and `include(prefix, project)` SHALL compose a project under a prefix. Collisions SHALL be rejected, never renamed. Local values SHALL keep `value(name, factory, options)` so the factory type reaches its options.
+
+#### Scenario: Import a Compose file
+
+- **WHEN** a project calls `include(compose(files))` and `include('billing', child)`
+- **THEN** imported resources join the graph and the child's join under `billing`; a duplicate name is rejected
+
+#### Scenario: Infer the disposed value
+
+- **WHEN** `value('pool', createPool, { dispose })` uses a sync or async factory
+- **THEN** `dispose` receives the pool type without an annotation
 
 ### Requirement: Select typed endpoints without guessing a protocol
 
@@ -293,7 +312,7 @@ Public Tinfra duration inputs and outputs SHALL use milliseconds with explicit `
 
 ### Requirement: Choose the owner of the environment
 
-`project.run` SHALL bracket its callback and return its result. `project.start` SHALL offer one long-lived handle with selected `values`, incremental `get`, idempotent explicit release and `Symbol.asyncDispose`. Both SHALL honor cancellation and an empty initial selection. Managed tests SHALL use the same acquisition rules. Exact release names, low-level paths and process-signal policy remain P06.
+`project.run` SHALL bracket its callback and return its result. `project.start` SHALL offer one handle with selected `values`, incremental `get`, idempotent `close()` and `Symbol.asyncDispose`, which SHALL NOT release a second time. Both SHALL honor cancellation and an empty initial selection, with the acquisition rules of managed tests.
 
 #### Scenario: Run a bounded script
 

@@ -115,6 +115,20 @@ A declared `migrate` command SHALL run once per newly created, owned effective d
 
 ## ADDED Requirements
 
+### Requirement: Declare who owns persistent migration history
+
+An external migrator SHALL run on owned persistent data only when declared as `migrate: { command, history: 'migrator' }`. The label SHALL assign locking, history and safe replay to that tool without certifying them. Borrowed data SHALL never be migrated by Tinfra.
+
+#### Scenario: Migrate owned persistent data
+
+- **WHEN** an owned retained database declares `history: 'migrator'`
+- **THEN** the command runs once for that acquisition and an inconclusive outcome is not retried
+
+#### Scenario: The declaration is missing or the data borrowed
+
+- **WHEN** retained data has a plain command, or the target is borrowed
+- **THEN** nothing is invoked
+
 ### Requirement: Publish only declared endpoints
 
 `container` SHALL accept exactly one of `image` and `build`, and named `endpoints` carrying a protocol and container port. Each published endpoint SHALL default to a free loopback host port unless pinned. Outputs SHALL reflect actual declared capabilities; a portless workload SHALL NOT promise a port, address or URL. Host networking cannot publish remapped ports.

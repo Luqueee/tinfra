@@ -236,7 +236,7 @@ A selected `--output` root SHALL apply to every step of the command, including d
 
 ### Requirement: Review sources uniformly before emission
 
-Each source SHALL declare its format explicitly. Framework adapters SHALL analyze a concrete selection of operation IDs, methods and paths; a project MAY omit the list only if the adapter can derive that complete selection without ambiguity. External adapters SHALL extend the same port with the same guarantees. P01 and P03 still govern their spelling decisions.
+Each source SHALL declare its format explicitly. Framework adapters SHALL analyze a concrete selection of operation IDs, methods and paths; a project MAY omit the list only if the adapter can derive that complete selection without ambiguity. External adapters SHALL extend the same port with the same guarantees. The exact public symbol inventory remains Q01.
 
 #### Scenario: Keep the canonical selection limits
 

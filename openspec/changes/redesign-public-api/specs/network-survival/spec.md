@@ -225,7 +225,7 @@ The report SHALL identify counts by outcome, selected and observed fault, servic
 
 ### Requirement: Fail the test when something broke
 
-`check.resilience` SHALL resolve to its report only when the requested plan passed and otherwise reject with inspectable failure or incomplete evidence. The report SHALL point to the user's check and keep injected conditions distinct from observed client errors and failed invariants.
+`check.resilience` SHALL resolve to a report on a pass and reject with `CheckError` for a failed or incomplete verdict. Configuration errors, cancellation and release failures remain distinct. The report SHALL point to the user's check and keep injected conditions distinct from observed client errors and failed invariants.
 
 #### Scenario: Any test runner
 
@@ -321,6 +321,20 @@ A concrete HTTP fault SHALL require either `once()` or `always()` before use. `d
 
 - **WHEN** a byte-stream-only adapter is asked to drop exactly one identified HTTP 201 reply
 - **THEN** typing or capability validation rejects the request before execution rather than substituting a generic socket reset
+
+### Requirement: Target one operation without guessing
+
+A targeted fault SHALL select either an operation or a method and path template, not both, and name the service when several routes match. A match it cannot attribute to its activation SHALL be refused or reported incomplete, never chosen by turn, silence, promise order or socket. A route that cannot be restored SHALL be withdrawn and reported, not reused.
+
+#### Scenario: Ambiguous selection
+
+- **WHEN** a selector matches more than one service, gives two selectors or cannot be tied to the current activation
+- **THEN** no fault is applied by guess and the check cannot pass
+
+#### Scenario: Restoration fails
+
+- **WHEN** routing cannot be restored after an activation
+- **THEN** further activations of that route are refused and the failure is listed with cleanup, beside the action's outcome
 
 ### Requirement: Distinguish responses from transport errors before retry
 

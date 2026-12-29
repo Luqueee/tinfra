@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the proposed shared vocabulary, repeated-operation and eventual assertions, and evidence bounds of the checks capability (D07–D08). The [plan](../../plan.md) records conceptual approval of P07–P09, not permission to implement. The network-survival and concurrent-operations deltas own injection and comparison. TINFRA-SPECIFICATION §§1.3, 7–8, 11 and ADR 0029 limit the claims and scope of these checks.
+Define the proposed shared vocabulary, repeated-operation and eventual assertions, and evidence bounds of the checks capability (D07–D08). The [plan](../../plan.md) records conceptual approval of P07–P09 and of the error, authorization and limit decisions stated here, not permission to implement. The network-survival and concurrent-operations deltas own injection and comparison. TINFRA-SPECIFICATION §§1.3, 7–8, 11 and ADR 0029 limit the claims and scope of these checks.
 
 ## ADDED Requirements
 
@@ -141,7 +141,12 @@ Exploration SHALL share one `budget` (`maxScenarios`, `timeoutMs`) across all st
 
 ### Requirement: Report the evidence and its limits
 
-Exploration SHALL report `passed` only for completed work with no violation, `failed` for a violation or `incomplete` for insufficient evidence. Both non-passing verdicts SHALL reject with a structured report. Invalid setup, cancellation and cleanup failure SHALL retain distinct causes. A violation takes precedence over later budget exhaustion without hiding unfinished work.
+Exploration SHALL report `passed` only for completed work with no violation, `failed` for a violation or `incomplete` for insufficient evidence. Both non-passing verdicts SHALL reject with `CheckError` carrying that `report`, replacing `Fragile`. Invalid setup, cancellation and cleanup failure SHALL retain distinct causes. A violation takes precedence over later budget exhaustion without hiding unfinished work.
+
+#### Scenario: Inspect a non-passing check
+
+- **WHEN** a caller catches the rejection of a failed or unfinished check
+- **THEN** it is a `CheckError` whose `report` distinguishes `failed` from `incomplete`, without comparing message text; an ordinary test needs no `catch`
 
 #### Scenario: Account for partial coverage
 
@@ -157,6 +162,59 @@ Exploration SHALL report `passed` only for completed work with no violation, `fa
 
 - **WHEN** a verification fails or cleanup also fails
 - **THEN** the diagnostic points to the test, includes the check, case, relevant outcome and bounded redacted difference, preserves cleanup evidence separately and does not persist live results, raw payloads, query strings, credentials or application snapshots by default
+
+### Requirement: Keep local failures and transportable diagnostics apart
+
+A failure SHALL keep its cause and assertion difference locally. The first failure SHALL stay primary, with release failures beside it. `TinfraError.diagnose(value)` SHALL return a versioned, bounded, data-only projection without running code of a foreign value. Tinfra errors SHALL NOT define `toJSON`, and a receiver SHALL NOT revive an error from that projection.
+
+#### Scenario: Diagnose a value Tinfra did not create
+
+- **WHEN** `diagnose` receives a foreign value with getters, `toJSON` or a proxy
+- **THEN** it reports an unknown failure without invoking them, and the original value stays available locally
+
+#### Scenario: A cause carries a secret
+
+- **WHEN** a cause chain holds a bearer token, a database URI or an assertion body and the diagnostic leaves the process
+- **THEN** none of them is in the projection, Tinfra logs or traces, in verbose mode too
+
+#### Scenario: A worker cannot transport its exception
+
+- **WHEN** a managed runner reports an assertion through IPC to a different copy of the SDK
+- **THEN** the local runner retains the native failure and available diff; the receiver validates version, kind, stable code, safe context, cleanup and truncation metadata, without relying on exception identity
+- **AND** incompatible or corrupt data cannot turn a failure into success or expose the original exception
+
+#### Scenario: Release fails after the check
+
+- **WHEN** an assertion fails and releasing a resource also fails
+- **THEN** the assertion stays primary with its call site and the release failure is listed separately; if only release fails, it is primary
+
+### Requirement: Authorize generated effects once
+
+Calls a test author writes SHALL remain the author's decision. Effects Tinfra generates or injects on a borrowed target SHALL need an explicit grant on its declaration and bounded budgets, with no second flag or table; an unidentified target SHALL be refused. A grant SHALL NOT extend to another destination, operation or kind of effect.
+
+#### Scenario: A fault is granted for one operation
+
+- **WHEN** a borrowed declaration grants a fault on one operation and a check also asks for generated data or another operation
+- **THEN** the grant covers only that fault; reject the out-of-scope plan before starting any work, including its control
+
+#### Scenario: The destination changes
+
+- **WHEN** an override or alias points a granted binding at another destination
+- **THEN** the grant is not inherited
+
+### Requirement: Bound time and coverage without inventing evidence
+
+Public durations SHALL be milliseconds on a monotonic clock. The nearest deadline SHALL win, and only remaining time SHALL cross processes. Startup, probe, test, call, campaign and cleanup budgets SHALL stay distinct; finalizers SHALL share the cleanup budget. Truncated or refused capture SHALL be recorded and SHALL NOT count as complete evidence.
+
+#### Scenario: Several finalizers are slow
+
+- **WHEN** releasing several resources exceeds the cleanup budget
+- **THEN** no finalizer restarts it, and unconfirmed releases are reported
+
+#### Scenario: Evidence is cut
+
+- **WHEN** a capture limit truncates data that a verdict requires and no violation is established
+- **THEN** the result is `incomplete`, reporting what was cut
 
 ### Requirement: Use observed operations without inventing causal evidence
 

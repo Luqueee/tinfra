@@ -1,4 +1,4 @@
-# Proposed 1.0 delta: relational drivers ([D01–D02, D14–D15, pending P02](../../plan.md), ADR 0013, TINFRA-SPECIFICATION §§7, 11)
+# Proposed 1.0 delta: relational drivers ([D01–D02, D14–D15, P02](../../plan.md), ADR 0013, TINFRA-SPECIFICATION §§7, 11)
 
 ## MODIFIED Requirements
 

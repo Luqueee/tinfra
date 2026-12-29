@@ -1,4 +1,4 @@
-# Proposed 1.0 delta: public entries ([D01, pending P01–P02](../../plan.md), ADRs 0004, 0005, 0024)
+# Proposed 1.0 delta: public entries ([D01, P01–P02](../../plan.md), ADRs 0004, 0005, 0024)
 
 ## MODIFIED Requirements
 
@@ -23,7 +23,7 @@
 
 ### Requirement: Source shapes live in the foundation package
 
-The proposed library SHALL keep a single non-executing owner of the source option shapes within the distributed library. `TinfraSources` SHALL map each built-in kind to its own options, `bind` SHALL check that map, and third parties SHALL be able to extend it by declaration merging without installing an obsolete foundation or parser package. The public augmentation target needs export-map review (P01).
+The proposed library SHALL keep a single non-executing owner of the source option shapes within the distributed library. `TinfraSources` SHALL map each built-in kind to its own options, `bind` SHALL check that map, and third parties SHALL be able to extend it by declaration merging without installing an obsolete foundation or parser package. The public augmentation owner remains part of the Q01 inventory.
 
 #### Scenario: A source of a built-in kind
 
@@ -44,12 +44,17 @@ The proposed library SHALL keep a single non-executing owner of the source optio
 
 ### Requirement: Import by responsibility
 
-The 1.0 target SHALL keep a technology-independent root and one canonical owner per specialist symbol and its domain types. It SHALL separate public responsibilities without adding vendor entry points. The existing `tinfra/vitest`, `tinfra/node-test` and `tinfra/bun-test` SHALL load only their own runner. P01 gates the exact export map and standalone opening API.
+The root values SHALL be `tinfra`, `ref`, `template`, `TinfraError`, `ResourceError`, `CycleError` and `open`. Each specialist symbol SHALL have one owner among `resources`, `engines`, `protocols`, `checks`, `codegen`, `adapters` and `project` under `tinfra/`, with no vendor entry. `tinfra/vitest`, `tinfra/node-test` and `tinfra/bun-test` SHALL load only their own runner.
 
-#### Scenario: Check the approved map, not the illustrative one
+#### Scenario: Check the approved entries
 
-- **WHEN** a packed consumer is checked against the maintainer-reviewed export map
-- **THEN** each documented import and augmentation resolves from its approved owner in both ESM and declarations; neither the number of example paths nor the candidate `open` spelling is an acceptance condition
+- **WHEN** a packed consumer imports from the root, the seven domain entries and the three runner entries
+- **THEN** each documented import resolves from its owner in both ESM and declarations; the symbol-by-symbol inventory and augmentation owners remain Q01
+
+#### Scenario: Open a resource without a project
+
+- **WHEN** a caller uses `await using db = await open(postgres(), { plugins: [docker()] })` or opens a `network` declaration
+- **THEN** the same generic `open` acquires either and disposal releases it; a declaration with unresolved references is rejected before acquisition, and there is no `network.open()`
 
 #### Scenario: Choose a domain
 
@@ -75,6 +80,15 @@ The 1.0 target SHALL keep a technology-independent root and one canonical owner 
 
 - **WHEN** Tinfra generates code, a declaration augmentation, an example, a demo or an edited project configuration
 - **THEN** it uses the reviewed public owners, not private files, retired packages or the old catch-all root, and the result resolves outside the monorepo
+
+### Requirement: Keep built-ins installed and generated code self-sufficient
+
+Built-in implementations SHALL stay installed with `tinfra` and be evaluated only on use. A generated runtime SHALL resolve every import through the consumer's direct dependencies or a public owner that declares it, never through hoisting of a transitive dependency such as `ajv`.
+
+#### Scenario: Load a generated client with strict dependencies
+
+- **WHEN** a clean pnpm consumer that depends only on `tinfra`, with hoisting disabled and no parent `node_modules`, loads a generated client
+- **THEN** its runtime resolves and validates
 
 ### Requirement: Defer implementation loading until use
 
