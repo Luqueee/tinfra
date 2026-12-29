@@ -1,0 +1,313 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit gives a second opinion and never blocks a merge. It reads AGENTS.md by default, for every file.
+# This file adds what AGENTS.md does not say per area, and leaves to CI what CI already checks.
+language: en-US
+tone_instructions: >-
+  Plain words and short sentences. Say which input or order of events fails, what the user sees and the
+  smallest fix. No praise and no summary of the diff. If you are not sure, say what you could not check.
+
+reviews:
+  profile: quiet
+  request_changes_workflow: false
+
+  # The author writes the pull request description; it becomes the commit message.
+  high_level_summary: false
+  review_status: true
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+  poem: false
+  in_progress_fortune: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    # One review per pull request: the open source plan limits reviews per hour. Ask again with `@coderabbitai review`.
+    auto_incremental_review: false
+
+  path_filters:
+    - '!**/generated/**'
+    - '!docs/engineering/**/*-api-candidate/**'
+    - '!openspec/changes/archive/**'
+
+  path_instructions:
+    - path: 'packages/*/src/**'
+      instructions: |
+        CI already rejects bad formatting, unsafe types, import cycles, oversized files and functions, undeclared
+        module dependencies, wildcard exports and Effect types in public signatures. Do not comment on those.
+
+        Look for what CI cannot see:
+        - Release. Every container, process, connection, port and temporary file is released after an error, a
+          timeout, a cancellation and a failure halfway through acquiring. A failure to release is reported and
+          does not hide the error of the test. For containers, ask what a `kill -9` leaves behind.
+        - Cancellation. The caller's AbortSignal reaches the work it must stop. Cancelling one session does not
+          stop another one that shares the resource.
+        - Isolation. Two tests, two sessions or two processes at the same time do not share a name, a port, a
+          directory or a module-level variable by accident.
+        - Ownership. Tinfra never stops, resets, migrates or writes to something it only borrows.
+        - Errors. A message says what happened, where, and what to do. It keeps its cause and shows no secret:
+          no password, token, connection string or environment value.
+        - False green. A check that could not run is an error, never a pass.
+
+        How the code is written:
+        - Effect acquires, releases, retries, times out and runs things concurrently. Question a new `try`/`finally`,
+          `await using` or list of cleanup promises. Pure computation stays a plain function.
+        - Data that enters from outside (files, network, processes, user configuration) is parsed with a schema.
+          Do not ask for validation of values that TypeScript already guarantees.
+        - The smallest change wins. Question an option, a layer or an abstraction with one user, and code that
+          repeats something this repository already has: name where it is. Never suggest adding one "for later".
+
+    - path: 'packages/tinfra/src/{runtime,protocols}/**'
+      instructions: |
+        This is the core. It knows capabilities (a runner, a database, a container engine, a network), never a
+        technology. Report an import, a name, a string comparison or a branch that is about one vendor, such as
+        Postgres, Docker, Vitest or Playwright: a third party must be able to add another one from outside this
+        repository with no change here.
+
+        If a port changes, ask which second technology uses it as it is, and whether its conformance suite covers
+        the new part. Protocols keep their own meaning: do not hide streaming, transactions or delivery
+        guarantees behind a common shape. Wire values and runtime values stay distinct.
+
+    - path: 'packages/tinfra/src/protocols/{at-once,network}/**'
+      instructions: |
+        These tools decide whether an application has a bug. A wrong verdict is the worst failure:
+        - A result is called a bug only when no correct order of events explains it.
+        - What cannot be judged is `scenario_failed`, not a pass and not a bug.
+        - The report lets the reader reproduce the failure: the calls, their order and the values seen.
+        - The same run gives the same verdict: question clocks, random values and fixed waits.
+
+    - path: 'packages/tinfra/src/infrastructure/**'
+      instructions: |
+        These are adapters: thin mappings onto a port. Scopes, lifecycle, collision checks and error messages live
+        behind the port once. Report logic that is copied from another adapter, and an adapter that behaves
+        differently from its siblings without saying why.
+
+        - Everything Tinfra creates in Docker carries its `tinfra.*` labels, and only what carries them is removed.
+        - A resource is ready when it answers, not when its process started. Waits have a limit, and the error says
+          what was being waited for.
+        - Images and downloads have a fixed version. Published ports are random unless
+          the user fixed one.
+        - Arguments reach a child process as a list, never through a shell string.
+
+    - path: 'packages/tinfra/src/{sources,artifacts}/**'
+      instructions: |
+        This code reads other people's projects and contracts, and writes files that are committed.
+        - Reading is static: it runs no application code, starts no infrastructure and reads nothing outside the
+          project or the references that the user allowed.
+        - What is not supported fails, and names the file and the feature. It is never skipped or guessed.
+        - The same input gives the same bytes on every machine: question the order of keys and files, absolute
+          paths, dates and line endings.
+        - Check mode writes nothing.
+        - The Go and TypeScript readers follow the same rules. A fix in one usually applies to the other.
+
+    - path: 'packages/{tinfra/src/project,cli/src,kit/src}/**'
+      instructions: |
+        Every command is a function of `tinfra` (ADR 0024). The CLI parses arguments, calls it and renders the result;
+        the Kit re-exports it. Report behavior that exists in only one of them.
+        - A library call never prints, prompts, sets `process.exitCode` or reads the CLI's environment variables.
+          Questions arrive through `ask`, progress through events, cancellation through `signal`.
+        - A command that fails exits with a code other than zero. Output is plain text when nobody is watching.
+        - Ctrl+C releases what the command started before it ends.
+        - Nothing is deleted or overwritten that Tinfra did not write, unless the user asked for it.
+        - The Kit gives facts with their source to an agent. It does not present a guess as a fact.
+
+    - path: 'packages/*/etc/*.md'
+      instructions: |
+        These generated reports are the public API. Do not review their format. For each added declaration, ask
+        whether users need it: public API cannot be taken back. Its name describes the capability, not a vendor.
+        For each one removed or narrowed, check that the changeset says how to migrate.
+
+    - path: '{packages/*/test,packages/*/typetest,tooling/*/test,tests}/**'
+      instructions: |
+        A test exists to fail when a user would have a problem. Report a test that:
+        - would still pass if the behavior in its name were broken;
+        - checks how the code is written, or repeats a constant, instead of what a user can observe;
+        - depends on a fixed wait, on the order of the tests or on something another test leaves behind;
+        - leaves a container, a process or a file when it fails;
+        - replaces with a mock the very thing it claims to prove.
+        For a bug fix, check that a test would have failed before the fix. Do not ask for more coverage in general.
+
+    - path: 'tooling/**'
+      instructions: |
+        This code enforces the rules of the repository, so a mistake here hides mistakes everywhere. Report a change
+        that makes a rule accept more than before: a higher limit, a new exception, a skipped path, a wider
+        dependency or a softer comparison. It may be right, but the pull request has to say it and why.
+        Release code must not publish something different from what was checked.
+
+    - path: '.github/workflows/**'
+      instructions: |
+        - Permissions are the minimum, per job. A job with a write token or `id-token` runs no code from a pull request.
+        - Actions are pinned to a commit, with the version in a comment.
+        - Titles, branch names and other outside text reach a script through `env`, never inside `${{ }}`.
+        - Publishing needs the protected environment and uses the artifacts that CI checked.
+        - A step that fails makes the job fail: question `continue-on-error` and `|| true`.
+
+    - path: '**/package.json'
+      instructions: |
+        Question every new dependency of a published package: what it gives that Bun, Node, Effect or a few lines do
+        not, what it adds to the install, and whether every user pays for it.
+
+    - path: 'openspec/**'
+      instructions: |
+        A specification says what a user can observe, in requirements that a test can prove, with a scenario for the
+        failures too. Compare each requirement with the code of this pull request: report what is promised and not
+        done, and what is done and not written. A delta keeps the parts of a requirement it does not intend to change.
+        Proposed behavior is never described as if it existed.
+
+    - path: 'docs/{specification,decisions}/**'
+      instructions: |
+        These texts are approved policy. Report a change that weakens a requirement without saying so, one that
+        contradicts another accepted decision, and a path or a name that no longer exists.
+
+    - path: 'website/content/**'
+      instructions: |
+        The reader knows their application but may never have used Tinfra. A wrong promise, a missing prerequisite or
+        an unsafe command matters more than style.
+        - Compare each statement with the code: names, defaults, limits, error codes and what is left running.
+        - An example works when it is copied: imports, versions and files are there, and its output is real.
+        - Limits and risks are stated where the reader decides, not in another page.
+        Do not comment on tone, headings or sentence length.
+
+    - path: '.changeset/*.md'
+      instructions: |
+        This text is the release note. It tells a user of the package what changes for them and what to do, without
+        internal names. `patch` fixes, `minor` adds, and what breaks existing code says how to migrate.
+
+    - path: 'examples/**'
+      instructions: |
+        People copy these projects. They use only the public API, in the simplest way the documentation recommends,
+        and contain no workaround for a defect of Tinfra. If one is needed, the defect is the finding.
+
+  # Warnings only. They need judgment, which is why they are not in CI.
+  pre_merge_checks:
+    docstrings:
+      mode: 'off'
+    description:
+      mode: 'off'
+    issue_assessment:
+      mode: 'off'
+    title:
+      mode: warning
+      requirements: >-
+        A conventional commit, `type(scope): text` or `type: text`, in the imperative and without a final period.
+        The text says what changes for the reader, not which files were edited.
+    custom_checks:
+      - name: Behavior has a specification
+        mode: warning
+        uses_linked_issues: false
+        instructions: |
+          Applies when the pull request changes what a user of a published package can observe: results, errors,
+          output, files, defaults or cleanup.
+          Pass if a change under `openspec/changes/` describes that behavior in a delta, or if nothing observable
+          changes (refactoring, tests, tooling, documentation).
+          Fail if observable behavior changes and no delta describes it, or if the delta says something different
+          from the code. Name the behavior and the file.
+      - name: No enforcement is weakened
+        mode: warning
+        uses_linked_issues: false
+        instructions: |
+          Look for: a raised limit or a new entry in `tooling/policies/`, including `allowedModules`, packages, modules
+          and entry points; a lint or TypeScript rule turned off or suppressed; a test deleted, skipped or made
+          to accept more; a CI step removed or allowed to fail.
+          Pass if there is none, or if the pull request description names each one, gives the reason and asks for
+          the approval of the maintainer.
+          Fail otherwise. List each one with its file.
+      - name: Capabilities, not vendors
+        mode: warning
+        uses_linked_issues: false
+        instructions: |
+          Tinfra groups code by capability. A technology is a value that implements a port.
+          Fail if the pull request adds a package, an entry point or a module named after a technology outside
+          the existing adapter directories, or makes `packages/tinfra/src/runtime` or
+          `packages/tinfra/src/protocols` depend on one.
+          Fail if a port gains a member that only one technology can implement.
+          Pass otherwise. The export of an adapter, such as `postgres` or `vitest`, may have the name of its vendor.
+      - name: Texts match the code
+        mode: warning
+        uses_linked_issues: false
+        instructions: |
+          Read the pull request description, the changeset, the specifications and the documentation it changes.
+          Fail if one of them states something that the code of this pull request does not do, or if a page under
+          `website/content/docs/` that the pull request does not touch becomes wrong because of it. Quote the
+          sentence and name the code that contradicts it.
+          Pass otherwise. Do not fail because something is not documented.
+
+  # The bot comments. It does not write code in this repository.
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+
+  # `verify` already runs Oxlint and Oxfmt, and the documentation has its own style guide.
+  tools:
+    biome:
+      enabled: false
+    eslint:
+      enabled: false
+    oxc:
+      enabled: false
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+
+knowledge_base:
+  code_guidelines:
+    # A guideline only applies to its own directory unless `applyTo` says otherwise. These lines take each
+    # specification to the code it describes. Update them when a module moves.
+    filePatterns:
+      - files: 'openspec/specs/environment-lifecycle/spec.md'
+        applyTo: 'packages/tinfra/src/runtime/environment/**,packages/tinfra/src/runtime/execution/**,packages/tinfra/src/runtime/providers/**,packages/tinfra/src/runtime/resources/**'
+      - files: 'openspec/specs/crash-recovery/spec.md'
+        applyTo: 'packages/tinfra/src/runtime/resources/**,packages/tinfra/src/runtime/execution/**,packages/tinfra/src/infrastructure/engines/**,packages/tinfra/src/runtime/providers/processes/**'
+      - files: 'openspec/specs/container-infrastructure/spec.md'
+        applyTo: 'packages/tinfra/src/infrastructure/engines/**,packages/tinfra/src/infrastructure/resources/**,packages/tinfra/src/infrastructure/service-resources/**,packages/tinfra/src/sources/compose/**,packages/tinfra/src/artifacts/compose/**'
+      - files: 'openspec/specs/database-driver/spec.md,openspec/specs/database-isolation/spec.md,openspec/specs/database-introspection/spec.md'
+        applyTo: 'packages/tinfra/src/runtime/databases/**,packages/tinfra/src/runtime/providers/isolation/**,packages/tinfra/src/runtime/environment/introspect/**'
+      - files: 'openspec/specs/relational-drivers/spec.md'
+        applyTo: 'packages/tinfra/src/infrastructure/drivers/postgres/**,packages/tinfra/src/infrastructure/drivers/mysql/**,packages/tinfra/src/infrastructure/resources/relational/**,packages/tinfra/src/runtime/databases/relational/**'
+      - files: 'openspec/specs/document-drivers/spec.md'
+        applyTo: 'packages/tinfra/src/infrastructure/drivers/mongodb/**,packages/tinfra/src/infrastructure/resources/document/**,packages/tinfra/src/runtime/databases/documents/**'
+      - files: 'openspec/specs/keyvalue-drivers/spec.md'
+        applyTo: 'packages/tinfra/src/infrastructure/drivers/redis/**,packages/tinfra/src/infrastructure/resources/key-value/**,packages/tinfra/src/runtime/databases/keyvalue/**'
+      - files: 'openspec/specs/embedded-components/spec.md'
+        applyTo: 'packages/tinfra/src/infrastructure/components/**,packages/tinfra/src/infrastructure/embedded/**,tooling/distribution/src/build/embedded/**'
+      - files: 'openspec/specs/concurrent-operations/spec.md'
+        applyTo: 'packages/tinfra/src/protocols/at-once/**'
+      - files: 'openspec/specs/network-survival/spec.md'
+        applyTo: 'packages/tinfra/src/protocols/network/**'
+      - files: 'openspec/specs/http-client/spec.md'
+        applyTo: 'packages/tinfra/src/protocols/clients/http/**,packages/tinfra/src/protocols/contracts/http/**'
+      - files: 'openspec/specs/grpc-client/spec.md'
+        applyTo: 'packages/tinfra/src/protocols/clients/rpc/**,packages/tinfra/src/protocols/contracts/rpc/**'
+      - files: 'openspec/specs/web-driver/spec.md,openspec/specs/web-model/spec.md'
+        applyTo: 'packages/tinfra/src/protocols/clients/web/**,packages/tinfra/src/protocols/clients/web-engines/**,packages/tinfra/src/protocols/contracts/web/**,packages/tinfra/src/artifacts/generation/web/**'
+      - files: 'openspec/specs/contract-compilation/spec.md'
+        applyTo: 'packages/tinfra/src/sources/compiler/**,packages/tinfra/src/artifacts/artifacts/**,packages/tinfra/src/artifacts/compiler/**,packages/tinfra/src/artifacts/generation/**,packages/tinfra/src/artifacts/schemas/**,packages/tinfra/src/protocols/contracts/portable/**,packages/tinfra/src/protocols/contracts/json-schema/**'
+      - files: 'openspec/specs/source-discovery/spec.md'
+        applyTo: 'packages/tinfra/src/sources/core/**,packages/tinfra/src/sources/frameworks/**,packages/tinfra/src/sources/go/**,packages/tinfra/src/sources/ts/**'
+      - files: 'openspec/specs/go-discovery-wasm/spec.md'
+        applyTo: 'packages/tinfra/src/sources/go/**,packages/tinfra/analyzer/**,tooling/distribution/src/build/go/**,tooling/distribution/src/consumer/verify-analyzer.sh'
+      - files: 'openspec/specs/local-projects/spec.md'
+        applyTo: 'packages/tinfra/src/project/**'
+      - files: 'openspec/specs/cli-output/spec.md'
+        applyTo: 'packages/cli/src/**'
+      - files: 'openspec/specs/agent-kit/spec.md'
+        applyTo: 'packages/kit/src/**,packages/tinfra/src/project/setup/**'
+      - files: 'openspec/specs/workspace-runtimes/spec.md'
+        applyTo: 'packages/workspaces/src/**'
+      - files: 'openspec/specs/package-distribution/spec.md'
+        applyTo: 'packages/*/package.json,tooling/distribution/**,packages/tinfra/src/project/launcher/**'
+      - files: '.agents/skills/tinfra-docs/references/editorial-principles.md,.agents/skills/tinfra-docs/references/terminology.md,.agents/skills/tinfra-docs/references/code-samples.md,.agents/skills/tinfra-docs/references/review-checklist.md'
+        applyTo: 'website/content/docs/tinfra/**'
