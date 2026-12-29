@@ -13,7 +13,7 @@
 
 #### Scenario: Invoke project commands programmatically
 
-- **WHEN** a caller uses the SDK counterparts of CLI commands from `tinfra/project`
+- **WHEN** a caller uses the SDK counterparts of CLI commands through the reviewed project entry
 - **THEN** `generateProjects` and `checkProjects` accept source selection, working directory and cancellation, and `testProjects` accepts working directory, runner and cancellation options without requiring the CLI
 
 #### Scenario: Report programmatic generation and drift
@@ -85,6 +85,25 @@ Selection SHALL be driven by the tests that actually run. Inferred first-paramet
 - **THEN** native defaults remain in effect
 
 ## ADDED Requirements
+
+### Requirement: Resolve generated clients after source planning
+
+Project commands SHALL load the same source declarations on a clean checkout and on subsequent runs. `test --generate` SHALL complete generation before acquisition or loading generated clients. Ordinary managed tests SHALL check freshness without generating. Neither path SHALL require rewriting the configuration, registering an untyped placeholder or evaluating an obsolete generated client to discover its source.
+
+#### Scenario: Start with no client artifacts
+
+- **WHEN** `tinfra test --generate` starts from the committed configuration with no generated outputs
+- **THEN** generation runs before resources or tests and the selected client uses the newly generated contract; the SDK path with generation enabled behaves identically
+
+#### Scenario: Check before starting
+
+- **WHEN** ordinary `tinfra test` or `testProjects` finds a missing or stale required artifact
+- **THEN** it identifies the binding, path and regeneration action, starts no test or infrastructure and leaves the configuration and artifacts unchanged
+
+#### Scenario: Generation fails partway through
+
+- **WHEN** a writer fails after an earlier binding was generated
+- **THEN** the project reports completed and failed destinations, starts no test resources and does not load an older contract as a substitute
 
 ### Requirement: Keep managed coordination local and scoped
 

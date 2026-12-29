@@ -1,10 +1,10 @@
-# Proposed 1.0 delta: concurrent operations ([D07–D08, pending P09](../../plan.md), ADR 0029)
+# Proposed 1.0 delta: concurrent operations ([D07–D08, P08–P09](../../plan.md), ADR 0029)
 
 ## MODIFIED Requirements
 
 ### Requirement: Describe two operations and what can be seen afterwards
 
-`check.concurrency` in `tinfra/checks` SHALL take exactly two named operations in `run`, optional `given`, and a `read` projection. A fresh ID and preparation result SHALL be shared by both operations for that case. `read` SHALL receive both named, independently inferred outcomes as `results` in addition to the scenario context. This SHALL work without a project, runner or network.
+`check.concurrency` SHALL take exactly two named operations in `run`, optional `given`, and a `read` projection. A fresh ID and preparation result SHALL be shared by both operations for that case. `read` SHALL receive both named, independently inferred outcomes as `results` in addition to the scenario context. This SHALL work without a project, runner or network.
 
 #### Scenario: Two people leave a team
 
@@ -23,7 +23,13 @@
 
 ### Requirement: Learn both orders before trying them at once
 
-The proposed check SHALL sample A then B and B then A twice each on independent fresh data before comparing concurrent trials. Repetitions of an order SHALL start at least one second apart to expose second-resolution timestamps. The reference outcome includes which operations were accepted and what `read` returned. Reference runs count toward the budget.
+The check SHALL sample A then B and B then A twice each on fresh data before concurrent trials. Repetitions of an order SHALL start at least one second apart. Each run SHALL have the same requested fault conditions as the pairs, freshly armed, and record actual exposure, acceptance and `read`. All references count toward the budget; a separate healthy smoke test cannot replace an adverse reference.
+
+#### Scenario: Compare a pair under sustained latency
+
+- **WHEN** a concrete 100 ms delay is selected for Billing and twenty concurrent pairs are requested
+- **THEN** all four sequential controls and twenty pairs run under that delay, with setup and observation excluded from the injection, consuming twenty-four scenarios
+- **AND** a timeout already seen in the controls cannot be diagnosed as caused by overlap
 
 #### Scenario: The second operation is refused
 
@@ -119,9 +125,39 @@ The check SHALL stop at the first established mismatch, reject with a structured
 
 ## ADDED Requirements
 
+### Requirement: Keep an unexpected server crash independent of the comparison
+
+An unexpected HTTP 5xx SHALL fail the check independently of acceptance and `read`, even when the status is declared in the contract. Preserve status evidence from Fetch, a typed result or an error carrying a response, even if body capture fails. A legitimate refusal is not a crash. A fault plan alone SHALL NOT excuse unrelated 5xx responses.
+
+#### Scenario: The losing write crashes instead of conflicting
+
+- **WHEN** A then B yields 201 and 409, only A is accepted and `read` returns one row, but a concurrent pair yields 201 and an unexpected 500 with the same accepted operation and the identical row
+- **THEN** the verdict is `failed` with `operation_crashed` evidence naming B, status 500 and the affected trial, even if `read` projects no statuses
+- **AND** an otherwise identical trial with the legitimate 409 matches the reference without a retry
+
+#### Scenario: A later success or missing body cannot hide a crash
+
+- **WHEN** one comparable pair produces an unexpected 500 through a typed result, a thrown HTTP status error or a Fetch response whose body is cut short
+- **THEN** the observed 500 remains a failure even if later pairs match or a budget expires, and an independent `neither_order` violation is not lost
+
+#### Scenario: A control crashes before concurrency
+
+- **WHEN** an unexpected 500 occurs while learning one of the serial orders, even if the remaining state matches an ordinary refusal
+- **THEN** learning stops before the concurrent trials, the check fails naming that control and operation, and no race is inferred
+
 ### Requirement: Explain adverse conditions without inventing causality
 
-The proposed comparison SHALL allow a concrete supported fault as an input and record the conditions actually observed. It SHALL distinguish failure of an explicit property from a comparison with missing evidence. If actual conditions do not establish comparable references, the checker SHALL NOT claim a race from the network difference alone. P09 in the plan gates the exact reference selection rule.
+The comparison SHALL use only stable references with comparable observed fault conditions, including the affected operation for a one-shot fault. Identical selectors alone do not prove comparable exposure. Absent sufficient evidence, the check SHALL report `incomplete` with a reason, not a refusal, pass or race. An independently established failure takes precedence.
+
+#### Scenario: One response is lost in different operations
+
+- **WHEN** the same one-shot selector affects A in one order and B in another
+- **THEN** a pair where A was affected is not compared as if B had been affected; if comparable alternatives cannot be established the result is incomplete, not `neither_order`
+
+#### Scenario: A write might have committed
+
+- **WHEN** a connection closes after submission and available evidence cannot establish the operation's effect
+- **THEN** the checker records the ambiguity rather than assuming a refused write or resending it to repair the comparison
 
 #### Scenario: An unidentifiable disrupted operation
 

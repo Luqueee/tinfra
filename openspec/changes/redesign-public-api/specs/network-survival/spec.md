@@ -1,10 +1,10 @@
-# Proposed 1.0 delta: HTTP resilience ([D02, D07–D08, pending P01 and P07–P08](../../plan.md), TINFRA-SPECIFICATION §§1.3, 7–8, 11)
+# Proposed 1.0 delta: HTTP resilience ([D02, D07–D08, P07–P08](../../plan.md), TINFRA-SPECIFICATION §§1.3, 7–8, 11)
 
 ## MODIFIED Requirements
 
 ### Requirement: Stand between an application and its HTTP services
 
-`network(options)` from `tinfra/resources` SHALL declare synchronously without I/O. Acquisition SHALL open one local HTTP address per named upstream, exposed in `url` and as typed symbolic outputs. An upstream MAY be an address, a project reference or a Request-to-Response function. Self-contained networks SHALL use the same acquisition engine without requiring a project or runner.
+`network(options)` SHALL declare synchronously without I/O. Acquisition SHALL open one local HTTP address per named upstream, exposed in `url` and as typed symbolic outputs. An upstream MAY be an address, a project reference or a Request-to-Response function. Self-contained networks SHALL use the same acquisition engine without requiring a project or runner.
 
 #### Scenario: A running service
 
@@ -67,6 +67,11 @@ Resilience SHALL run a healthy reference per requested input or named case befor
 - **WHEN** the healthy action or its assertion fails
 - **THEN** no fault is attributed to that failure and the diagnostic identifies the case and failing stage
 
+#### Scenario: A healthy control fails its invariant
+
+- **WHEN** the healthy action succeeds but its `verify` returns `false` or resolves to `false`
+- **THEN** the check fails with the control and assertion identified, before injection, without polling `verify` or resending the operation
+
 #### Scenario: A typed client that does not throw
 
 - **WHEN** `createOrder.result` returns a declared 400 because the key is missing on the healthy reference
@@ -111,7 +116,7 @@ Automatic HTTP exploration SHALL observe supported complete-body HTTP/1.1 calls 
 
 ### Requirement: Retry as the same client
 
-The proposed check SHALL NOT retry by default. An explicit `retryOnce` decision MAY authorize one more submission of the same intent with the same `id` and `data` within the budget. The history SHALL include every Tinfra submission, its duration, result or error and optional `read` value. After each settled submission the check SHALL await `read` before starting the next one. It SHALL NOT infer unseen service-internal retries.
+No retry is implicit. Each submission SHALL record its duration, response or transport error and optional awaited `read` before another submission. Only an explicit `retryOnce(attempt)` returning true MAY authorize one replay of the same retry-safe intent, `id` and `data` within budget. The predicate SHALL receive the first eligible history entry, not a bare result. No service-internal retries are inferred.
 
 #### Scenario: The application recovers
 
@@ -123,6 +128,11 @@ The proposed check SHALL NOT retry by default. An explicit `retryOnce` decision 
 
 - **WHEN** `run` returns an unsuccessful response and no retry policy exists
 - **THEN** it is observed once, never converted into an implicit second write, and a missing expected recovery fails verification
+
+#### Scenario: A transport failure exhausts the retry
+
+- **WHEN** a confirmed connection refusal triggers an authorized retry and the second attempt ends without a response
+- **THEN** the check fails with both attempts and their observation evidence, submits nothing further and never passes a synthetic result to `verify`
 
 ### Requirement: Know which call is which
 
@@ -240,7 +250,28 @@ A mutable network controller SHALL have one exclusive active owner. A conflictin
 
 ### Requirement: Activate a concrete fault around an ordinary action
 
-A proposed fault value SHALL be inert and reusable. `during(fn)` SHALL activate it before calling `fn`, await the action, deactivate it on success, error or cancellation, and preserve the action result or failure plus any cleanup failure. The action SHALL NOT run when the adapter lacks the capability. No unobserved required fault SHALL be counted as success. The exact frequency syntax and in-flight cutoff are pending P07.
+A concrete HTTP fault SHALL require either `once()` or `always()` before use. `during(fn)` SHALL arm it before invoking `fn`, await the action, stop admitting matches on exit and settle or cancel pending injections within a bound. It SHALL restore routing on success, failure and cancellation, preserving result or failure and cleanup evidence. Unsupported actions SHALL NOT start. A required injection with no match cannot pass.
+
+#### Scenario: Frequency is explicit and independent of duration
+
+- **WHEN** a caller supplies a bare HTTP selector, chains two frequencies, or uses a per-response frequency with a byte-stream-only adapter
+- **THEN** typing or capability validation rejects the selection before running the action; automatic discovery remains a plan of individual disruptions, not a bare selector
+
+#### Scenario: Consume one qualifying response atomically
+
+- **WHEN** a `loseReply` selector requires status 201, sees a 400 and then two concurrent matching 201 replies inside `once().during(fn)`
+- **THEN** the 400 passes through, exactly one qualifying reply is suppressed and the other passes; using the same inert definition in a later activation gets a fresh allowance
+
+#### Scenario: Keep one activation across retries
+
+- **WHEN** a scenario runs its action and one authorized retry through the same matching route
+- **THEN** a consumed `once()` does not fire again, `always()` affects every eligible match including the retry, and a fresh scenario rearms the value
+- **AND** setup, `read` and verification traffic neither consume nor suffer the injection; an adapter that cannot isolate the required observations must not claim valid coverage
+
+#### Scenario: Exit with work in flight
+
+- **WHEN** an action returns, rejects or is cancelled with a delayed injection outstanding
+- **THEN** later requests are not intercepted, outstanding work is bounded and any failure restoring routing is reported alongside the action outcome; the controller is not advertised as reusable before restoration
 
 #### Scenario: Use a precise fault without a campaign
 
@@ -251,3 +282,27 @@ A proposed fault value SHALL be inert and reusable. `during(fn)` SHALL activate 
 
 - **WHEN** a byte-stream-only adapter is asked to drop exactly one identified HTTP 201 reply
 - **THEN** typing or capability validation rejects the request before execution rather than substituting a generic socket reset
+
+### Requirement: Distinguish responses from transport errors before retry
+
+A retry decision SHALL receive a discriminated `response` with its original typed result or `transport` with adapter-confirmed error code, cause and known phase. Confirmed per-call timeouts, refused or lost connections and DNS errors are transport evidence, not proof a write failed. A bare `TypeError` SHALL NOT establish a network failure. Other errors and cancellation SHALL NOT enter this policy.
+
+#### Scenario: The observed hop determines the evidence
+
+- **WHEN** Checkout returns a declared 502 after a Billing disruption, or the test's own connection to Checkout is refused
+- **THEN** the former exposes `attempt.result.status` as 502 and the latter `attempt.error.code` as `connection_refused`; TypeScript requires narrowing before accessing the other branch
+
+#### Scenario: Operation timeout versus cancellation
+
+- **WHEN** a per-call transport deadline expires while the test and budget remain live
+- **THEN** the policy can inspect `timeout`; a user or test abort, or exhaustion of the exploration budget, instead stops further submissions without consulting the policy or issuing a pending retry
+
+#### Scenario: Fail closed on application and programming errors
+
+- **WHEN** a callback throws an unclassified `TypeError`, an assertion fails, or a request or response violates its schema
+- **THEN** the original error is reported without invoking `retryOnce`, replaying the write or marking it as a valid application refusal
+
+#### Scenario: Preserve native RPC status
+
+- **WHEN** a unary RPC produces a terminal `UNAVAILABLE` result rather than an independently confirmed local transport exception
+- **THEN** the status and metadata remain protocol evidence, not an invented HTTP response or socket diagnosis; local cancellation never authorizes a retry

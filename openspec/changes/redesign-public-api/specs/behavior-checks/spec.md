@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the proposed shared testing vocabulary, repeated-operation and eventual assertions, and evidence bounds of `tinfra/checks` (D07–D08). This is a behavioral capability, not a new npm package or internal module. The network-survival and concurrent-operations deltas own fault exploration and pair comparison. See [the plan](../../plan.md) for P07–P09, which remain unratified. TINFRA-SPECIFICATION §§1.3, 7–8, 11 and ADR 0029 limit the claims and scope of these checks.
+Define the proposed shared vocabulary, repeated-operation and eventual assertions, and evidence bounds of the checks capability (D07–D08). The [plan](../../plan.md) records conceptual approval of P07–P09, not permission to implement. The network-survival and concurrent-operations deltas own injection and comparison. TINFRA-SPECIFICATION §§1.3, 7–8, 11 and ADR 0029 limit the claims and scope of these checks.
 
 ## ADDED Requirements
 
@@ -40,6 +40,26 @@ Each scenario SHALL start with a fresh `id`, `input` and cancellation signal. Op
 - **WHEN** an operation returns a declared HTTP error or a gRPC non-OK result, throws a programming or schema error, or is cancelled
 - **THEN** a resolved protocol failure is not counted as success merely because the promise resolved, an invalid test is not a normal business refusal, and cancellation stops exploration rather than becoming a refusal
 
+### Requirement: Await the verdict of an assertion
+
+`verify` and `check.eventually` SHALL await each callback before deciding its outcome. Only `true` or normal assertion completion (`undefined`) succeeds. Literal `false` is a failed assertion, not a successful promise. Other return values SHALL be rejected as invalid callbacks, not coerced by truthiness. This rule does not turn a boolean returned by `read` into an assertion.
+
+#### Scenario: An invariant returns false
+
+- **WHEN** an idempotency or resilience `verify` returns `false` or resolves to `false` after asynchronous work
+- **THEN** the case fails with a diagnostic naming `verify` and the false verdict, even with successful responses and no exception
+- **AND** neither the action nor `verify` is retried to turn that failure into a pass
+
+#### Scenario: A verifier throws or rejects
+
+- **WHEN** `verify` throws or its promise rejects
+- **THEN** the failure retains the original cause and the case context and does not enter the operation retry policy
+
+#### Scenario: Assertion styles and invalid return values
+
+- **WHEN** a callback returns `true`, completes without returning a value, or resolves to either
+- **THEN** it succeeds; returning a string or resolving to an object instead is invalid, and `read: () => false` remains an ordinary comparable observation
+
 ### Requirement: Check the effect of submitting the same intent again
 
 `check.idempotency` SHALL cover one submission, two consecutive submissions and two concurrent submissions on separate fresh cases. `verify` SHALL receive `mode`, the nonempty readonly `results` tuple in launch order, and `state` when `read` was provided. The single mode has one result and the sequential and concurrent modes have two. Protocol results SHALL retain their evidence and status-specific data. The check SHALL NOT infer a requirement for byte-identical responses from idempotency alone.
@@ -61,7 +81,22 @@ Each scenario SHALL start with a fresh `id`, `input` and cancellation signal. Op
 
 ### Requirement: Bound an eventual assertion
 
-`check.eventually(assertion, { timeoutMs, stableForMs?, signal? })` SHALL re-evaluate the supplied observation and assertion until it succeeds or the deadline or cancellation intervenes. An optional stability interval SHALL require success at every sampled observation throughout that interval; a failed sample restarts the interval, not the overall deadline. It SHALL NOT imply continuous observation or re-execute a separate mutation.
+`check.eventually(assertion, { timeoutMs, stableForMs?, signal? })` SHALL poll non-overlapping samples until success, deadline or cancellation. A synchronous or awaited `false` or a failed assertion SHALL reset the sampled stability interval, not the deadline. The check SHALL NOT repeat a separate mutation, assume continuous observation or accept late success.
+
+#### Scenario: False is retryable only inside the explicit poll
+
+- **WHEN** consecutive samples return `false`, resolve to `false`, then resolve to `true` before the deadline without a stability window
+- **THEN** the check passes only on the third sample and never starts another while a previous sample is pending
+
+#### Scenario: An asynchronous false breaks stability
+
+- **WHEN** a successful sample is followed by a resolved `false` inside `stableForMs` and later successes cover less than a fresh full interval before timeout
+- **THEN** the check fails rather than adding the two successful intervals together
+
+#### Scenario: No sample succeeds
+
+- **WHEN** every sample returns or resolves to `false` until the assertion deadline
+- **THEN** the assertion rejects with the deadline and last false result; this is a failed assertion, not an exhausted exploration budget, and no late resolution can turn it green
 
 #### Scenario: A duplicate appears shortly after success
 

@@ -20,12 +20,17 @@ Each proposed unary operation SHALL expose `call(input, options?)` for a decoded
 
 ### Requirement: Bind one or more services by descriptor
 
-The proposed `grpc` object in `tinfra/protocols` SHALL accept a service descriptor through `grpc.client` or `grpc.bind` without a second contract language. Single-service operations SHALL appear by local method name. An explicit local alias map MAY group multiple services on one channel without changing their fully qualified identities. Security and endpoint configuration SHALL remain explicit. Neither generation nor a project SHALL be required for a descriptor a user already has.
+The `grpc` protocol API SHALL accept a service descriptor through `grpc.client` or `grpc.bind` without a second contract language. Single-service operations SHALL appear by local method name. An explicit local alias map MAY group multiple services on one channel without changing their fully qualified identities. Security and endpoint configuration SHALL remain explicit. Neither generation nor a project SHALL be required for a descriptor a user already has.
 
 #### Scenario: The same operation inside and outside a project
 
 - **WHEN** a client is created directly with `service: Tree` or through a resource using `grpc.bind(Tree, options)`
 - **THEN** `get.call` and `get.result` infer input and output from `Tree`, `watch.open` exposes its declared stream, and neither unary `open` nor streaming `call` type-checks
+
+#### Scenario: Plan a generated service before descriptors are emitted
+
+- **WHEN** a managed service is declared from a local descriptor set without its generated modules on disk
+- **THEN** planning does not import those modules, and after generation a worker binds the correct typed service with its configured security without altering the project declaration
 
 #### Scenario: Two services have a method with the same local name
 

@@ -13,5 +13,5 @@ The proposed composition core and container machinery SHALL NOT import concrete 
 
 #### Scenario: A schema is already available
 
-- **WHEN** a consumer declares a PostgreSQL resource with a generated schema
+- **WHEN** a consumer associates a generated schema with an owned PostgreSQL binding
 - **THEN** the bound client infers the schema's tables, rows and keys without inspecting a live database or connecting merely to obtain the types

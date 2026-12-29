@@ -8,7 +8,7 @@
 
 #### Scenario: A project that only uses the library
 
-- **WHEN** a clean consumer installs packed `tinfra`, imports the root and makes a manual HTTP request through `tinfra/protocols`
+- **WHEN** a clean consumer installs packed `tinfra`, imports the root and makes a manual HTTP request through the protocol entry
 - **THEN** it succeeds without installing the CLI, Kit or a runner, evaluating unrelated implementations, downloading components, opening unrelated connections or modifying process-wide configuration
 
 #### Scenario: Declarations stay self-contained
@@ -44,7 +44,12 @@ The proposed library SHALL keep a single non-executing owner of the source optio
 
 ### Requirement: Import by responsibility
 
-`tinfra` SHALL keep a small technology-independent root and one canonical home per symbol and its domain types, without root aliases or vendor subpaths. It SHALL expose `tinfra/resources`, `tinfra/engines`, `tinfra/protocols`, `tinfra/checks`, `tinfra/codegen`, `tinfra/adapters` and `tinfra/project`. `tinfra/vitest`, `tinfra/node-test` and `tinfra/bun-test` SHALL load only their own runner.
+The 1.0 target SHALL keep a technology-independent root and one canonical owner per specialist symbol and its domain types. It SHALL separate public responsibilities without adding vendor entry points. The existing `tinfra/vitest`, `tinfra/node-test` and `tinfra/bun-test` SHALL load only their own runner. P01 gates the exact export map and standalone opening API.
+
+#### Scenario: Check the approved map, not the illustrative one
+
+- **WHEN** a packed consumer is checked against the maintainer-reviewed export map
+- **THEN** each documented import and augmentation resolves from its approved owner in both ESM and declarations; neither the number of example paths nor the candidate `open` spelling is an acceptance condition
 
 #### Scenario: Choose a domain
 
@@ -59,11 +64,11 @@ The proposed library SHALL keep a single non-executing owner of the source optio
 #### Scenario: Consumers import a mixed environment
 
 - **WHEN** a project uses `tinfra` and `ref`, `postgres` and `service`, `docker`, `http`, `check` and `vitest`
-- **THEN** each resolves from its owning entry in the installed ESM and declaration graphs, and old specialist root imports do not silently keep working
+- **THEN** each resolves from its approved owner in the installed ESM and declaration graphs without duplicating specialist exports at the 1.0 root
 
 #### Scenario: Reuse the SDK behind the CLI
 
-- **WHEN** a script calls `testProjects` through `tinfra/project` or the supported Kit re-export
+- **WHEN** a script calls `testProjects` through its project SDK entry or the supported Kit re-export
 - **THEN** both reach the same operation as the CLI without parsing terminal text, printing, prompting implicitly or starting a CLI subprocess; the launcher still resolves its matching CLI separately
 
 #### Scenario: A generator or scaffold emits an import
@@ -77,7 +82,7 @@ Importing a proposed catalog and synchronously declaring entries SHALL NOT evalu
 
 #### Scenario: Select only PostgreSQL
 
-- **WHEN** a fresh process imports `postgres` from `tinfra/resources`, declares it and later connects through its relational client
+- **WHEN** a fresh process imports `postgres` from the resource catalog, declares it and later connects through its relational client
 - **THEN** declaration loads no database SDK, `pg` is first needed at a connection, and unrelated MySQL, MongoDB, Redis, Testcontainers and browser implementations remain unevaluated
 
 #### Scenario: Import an engine without selecting it

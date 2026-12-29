@@ -4,7 +4,7 @@
 
 ### Requirement: Raw and manual clients
 
-`http` from `tinfra/protocols` SHALL support independent raw clients and manual Standard Schema contracts without generation, a runner or a project. Manual operations SHALL use structured `input` locations and a `responses` map keyed by status, not flat legacy `params` or singular `response`. The schema input type SHALL describe what authors supply and its transformed output what is serialized or returned.
+The `http` protocol API SHALL support independent raw clients and manual Standard Schema contracts without generation, a runner or a project. Manual operations SHALL use structured `input` locations and a `responses` map keyed by status, not flat legacy `params` or singular `response`. The schema input type SHALL describe what authors supply and its transformed output what is serialized or returned.
 
 #### Scenario: Make a raw request
 
@@ -67,6 +67,26 @@ Each typed HTTP operation SHALL be a non-callable object. `call` returns validat
 - **THEN** empty content produces `undefined`, distinct from JSON `null`, and nonempty content fails validation
 
 ## ADDED Requirements
+
+### Requirement: Restrict deliberate invalid input to diagnostic exchanges
+
+`call`, `result` and ordinary `exchange` SHALL preserve schema input types and required, optional or absent input arity. Only `exchange` on a declared structured input SHALL offer a second argument tuple with relaxed location values and mandatory literal `validateRequest: false`. This bypass SHALL NOT disable wire safety or response validation, nor be honored by either typed success or status path.
+
+#### Scenario: An invalid request reaches the service only by explicit opt-in
+
+- **WHEN** a test sends a string instead of numeric `body.totalCents` with a valid idempotency header and literal `validateRequest: false` through `exchange`
+- **THEN** the service receives the invalid JSON value, the evidence reports skipped request validation and the response is still validated
+- **AND** the same input without the flag or with a widened boolean is a type error, as is passing the bypass to `call` or `result` even through an options variable containing `signal`
+
+#### Scenario: Preserve argument positions
+
+- **WHEN** an operation requires input, another has only optional locations, and a third declares no input
+- **THEN** required input cannot be omitted, optional input may be omitted or supplied as `undefined` before options, and the input-free operation takes only ordinary options, not a bypass or an invented payload
+
+#### Scenario: Reject invalid wire data even in bypass mode
+
+- **WHEN** an exchange supplies a location not declared by the operation, an unsafe path segment or a non-serializable number
+- **THEN** the client rejects it before sending, even if request schema validation was explicitly disabled
 
 ### Requirement: Preserve operation names and contract composition
 

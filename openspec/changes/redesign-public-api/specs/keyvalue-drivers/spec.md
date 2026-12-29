@@ -4,7 +4,7 @@
 
 ### Requirement: Obtain the key-value client from the resource capability
 
-An owned key-value declaration in the proposed API SHALL make its typed client available without `bind(..., { store: true })`. The client SHALL open its data connection on demand, separate from infrastructure readiness. Server choice SHALL NOT change the generic binding signature or imply a capability the driver does not implement.
+A configured owned key-value binding SHALL expose the typed client of its driver and open its data connection on demand, separate from infrastructure readiness. Server choice SHALL NOT change the generic binding signature or imply a capability the driver does not implement. P03 leaves the opt-in spelling and placement open.
 
 #### Scenario: Use only an endpoint
 

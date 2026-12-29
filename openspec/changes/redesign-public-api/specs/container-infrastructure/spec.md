@@ -4,12 +4,17 @@
 
 ### Requirement: Define container resources
 
-`tinfra/resources` SHALL provide PostgreSQL, MySQL and Redis definitions with technology-specific defaults and shared overrides. A relational definition SHALL own its schema and migration configuration and use the matching driver value for introspection, typed access and isolation without connecting during declaration. Isolation requires an account permitted to create databases. Unspecified host ports SHALL be chosen freely; explicitly pinned host ports can collide across sessions.
+The resource catalog SHALL provide PostgreSQL, MySQL and Redis definitions with technology-specific defaults and shared overrides. A configured relational resource SHALL use its schema, migrations and driver for introspection, typed access and isolation without connecting at declaration. Isolation requires permission to create databases. Unspecified host ports SHALL be chosen freely; pinned ports can collide across sessions.
 
 #### Scenario: Override a resource default
 
 - **WHEN** a caller supplies a supported image, port, environment or readiness override
 - **THEN** the resource uses that override without requiring a new binding option or loading another technology's SDK
+
+#### Scenario: Configure a relational client without prescribing option placement
+
+- **WHEN** a consumer associates a schema and migration with a database using the approved composition surface
+- **THEN** row types come from that schema and the same migration prepares the template; neither behavior requires a particular factory or binding argument order
 
 #### Scenario: Isolate a MySQL resource
 

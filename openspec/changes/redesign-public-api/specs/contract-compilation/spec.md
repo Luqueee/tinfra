@@ -18,7 +18,7 @@ The generator SHALL turn a portable contract into typed metadata and validators 
 
 ### Requirement: Generate contracts for source-backed bindings
 
-`source` on a binding SHALL remain the authoritative input for generation and drift checking. The CLI SHALL emit `.tinfra/<name>/contract.ts` for an HTTP source and any configured, project-owned OpenAPI output. A configured OpenAPI output requires a source. The generated `contract` SHALL be consumable through `client: http.bind(contract)`. Handwritten destinations and symbolic links SHALL NOT be replaced.
+`source` SHALL remain authoritative for generation and drift checks. Emit `<effective-output-root>/<name>/contract.ts` for HTTP (`.tinfra` by default) and any configured, project-owned OpenAPI output. OpenAPI output requires a source. The generated contract SHALL work with `http.bind` once available, without requiring an eager import in the configuration that generates it. Handwritten destinations and symbolic links SHALL NOT be replaced.
 
 #### Scenario: Check a source-backed binding
 
@@ -30,10 +30,16 @@ The generator SHALL turn a portable contract into typed metadata and validators 
 - **WHEN** selection names an unknown source binding
 - **THEN** configuration loading reports it rather than generating an unrelated binding
 
-#### Scenario: Generate before importing
+#### Scenario: Generate from the final configuration on a clean checkout
 
-- **WHEN** a project declares only the source and does not yet have generated files
-- **THEN** it can generate the contract offline first, subsequently import and bind it, and still detect later source drift
+- **WHEN** the committed configuration already declares the source and its managed client, local source inputs are present, and neither generated files nor caches exist
+- **THEN** `tinfra generate api` and the equivalent SDK operation can produce the HTTP contract without configuration edits, stubs, a previous build or a running service
+- **AND** the same configuration type-checks after generation and exposes the inferred operations and validators
+
+#### Scenario: Delete and regenerate with no edits
+
+- **WHEN** all owned outputs are removed from that checkout and generation is repeated, then a source operation changes and generation runs again
+- **THEN** identical inputs reproduce identical artifacts, the changed source updates runtime and inferred operations together, and configuration bytes are unchanged throughout
 
 ### Requirement: Generate reproducible gRPC bindings
 
@@ -61,9 +67,34 @@ From supported portable contracts, the generator SHALL produce typed service and
 
 ## ADDED Requirements
 
+### Requirement: Bootstrap without loading generated runtime values
+
+The supported configuration for HTTP and gRPC SHALL be executable for planning from authoritative inputs alone. No import in its runtime dependency closure may require the output being planned. Resolve generated values only for execution after successful generation or freshness checks, by project, binding, protocol and effective root. The public reference syntax remains pending P10.
+
+#### Scenario: The output is missing or not executable
+
+- **WHEN** `generate --check` or `checkProjects` encounters an absent output or an owned output whose old runtime imports no longer resolve
+- **THEN** it reports the affected paths as drift without evaluating that module, writing outputs or caches, contacting a service or falling back to a different root
+- **AND** regeneration from the original sources does not execute old output and still enforces the applicable writer's ownership and integrity checks
+
+#### Scenario: Recover a descriptor-backed client independently
+
+- **WHEN** the original descriptor set and dependencies exist but its generated services and codecs do not, and another binding also lacks output
+- **THEN** selecting the RPC binding alone regenerates its descriptors and codecs without needing the other binding's output; a typed consumer sees its unary and streaming methods after generation
+
+#### Scenario: Resolve one root and one contract identity
+
+- **WHEN** a CLI output override differs from the configured root and `.tinfra` contains another contract for the same name
+- **THEN** planning, checking and execution use only the selected project's effective root and matching binding, with no silent fallback to the other contract, its cached module or declarations
+
+#### Scenario: A real input is missing
+
+- **WHEN** a user module, declared OpenAPI source or required descriptor is missing, or a destination violates ownership or path policy
+- **THEN** the command reports the actual input or destination fault without suppressing module errors, rewriting the configuration or fabricating an empty contract
+
 ### Requirement: Distinguish portable compilation from runtime composition
 
-The proposed `tinfra/codegen` entry SHALL keep offline import, portable contract assembly, artifact planning, writing and drift checks distinct from `http.merge` of executable contracts. User code consuming generated HTTP or gRPC contracts SHALL NOT require the original source framework or a compiler to make a call.
+The code generation capability SHALL keep offline import, portable contract assembly, artifact planning, writing and drift checks distinct from `http.merge` of executable contracts. User code consuming generated HTTP or gRPC contracts SHALL NOT require the original source framework or a compiler to make a call.
 
 #### Scenario: Combine a generated contract with an extra manual operation
 

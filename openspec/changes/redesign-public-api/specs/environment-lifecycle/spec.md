@@ -34,7 +34,7 @@ An environment SHALL compose unique bindings immutably. Plugins, groups, typed s
 
 ### Requirement: Release resources on completion and failure
 
-The session SHALL release every owned acquisition in dependency-safe reverse order and preserve cleanup failures. Acquiring a new branch SHALL register leases before readiness, unwind partial work on failure and never tear down a live prerequisite still owned by another successful or in-flight branch. A failed acquisition SHALL NOT remain a ready entry or a permanently cached failed promise. This requirement does not authorize an automatic retry.
+The session SHALL register owned leases before readiness, release in dependency-safe reverse order and preserve cleanup failures. Failed acquisition SHALL unwind partial work, never expose an unready endpoint, invalidate another live user's lease or silently retry. The choice between rejecting subsequent requests and admitting a new explicit request after confirmed cleanup remains P04.
 
 #### Scenario: A later resource fails
 
@@ -45,7 +45,7 @@ The session SHALL release every owned acquisition in dependency-safe reverse ord
 
 - **WHEN** two workers request the same new node and its readiness fails
 - **THEN** both receive failure, the partial node is cleaned once, and no new acquisition races its cleanup or receives its stale result
-- **AND** an independently successful branch is not destroyed by that rollback
+- **AND** if the session must end, it reports that failure to affected callers before unwinding their leases; a still-running branch never silently loses its dependencies
 
 #### Scenario: A cached resource dies after readiness
 
@@ -175,17 +175,22 @@ The proposed standalone path SHALL resolve typed `get(name)` and `get(names)` ag
 
 ### Requirement: Choose the owner of the environment
 
-The proposed `project.run` SHALL bracket its callback and return its result. `project.start` SHALL subsume `up`, exposing an explicit handle with selected `values`, incremental `get`, idempotent `close()` and `Symbol.asyncDispose`. Both SHALL honor cancellation, support an empty initial selection and avoid implicitly claiming ownership of caller process signals. Managed tests SHALL use the same acquisition rules.
+`project.run` SHALL bracket its callback and return its result. `project.start` SHALL offer one long-lived handle with selected `values`, incremental `get`, idempotent explicit release and `Symbol.asyncDispose`. Both SHALL honor cancellation and an empty initial selection. Managed tests SHALL use the same acquisition rules. Exact release names, low-level paths and process-signal policy remain P06.
 
 #### Scenario: Run a bounded script
 
-- **WHEN** `project.run({ needs: ['api'] }, fn)` succeeds, throws or is aborted
-- **THEN** `fn` gets the selected values and execution context, the scope closes and the value or failure is preserved alongside any cleanup errors
+- **WHEN** `project.run({ needs: ['api'] }, fn)` finishes startup and `fn` returns, throws or is aborted
+- **THEN** `fn` receives the selected values and execution context, the scope closes and the value or failure is preserved alongside any cleanup errors
+
+#### Scenario: Startup fails before the callback
+
+- **WHEN** a required service fails readiness before `project.run` can invoke `fn`
+- **THEN** `fn` is not called, partial owned leases are released and any cleanup failures accompany the acquisition error
 
 #### Scenario: Avoid collisions and duplicate release
 
 - **WHEN** a project has bindings called `get` and `close` and a user closes the handle manually and via `await using`
-- **THEN** `env.values.get` and `env.values.close` remain bindings, the handle methods remain callable, and resources are released only once
+- **THEN** `env.values.get` and `env.values.close` remain bindings, neither shadows a handle operation, and resources are released only once
 
 ### Requirement: Bind managed calls to a test attempt
 
