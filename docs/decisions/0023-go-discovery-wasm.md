@@ -114,11 +114,12 @@ The differential tests compare both loaders in `go test` (existing Gin and Fiber
 - Absolute import paths on broken packages are not rewritten.
 - Cancellation error text differs.
 
-| Platform                                                   | State                                       |
-| ---------------------------------------------------------- | ------------------------------------------- |
-| Linux x64 and Windows x64, Go 1.25.0 and 1.27.4, Node, Bun | CI job `go-wasm` passes (installed tarball) |
-| Linux arm64 and macOS arm64, Go 1.27.4, Node, Bun          | CI job `go-wasm` passes (installed tarball) |
-| macOS x64                                                  | Not configured; had no native package       |
+| Platform                                                   | State                                                            |
+| ---------------------------------------------------------- | ---------------------------------------------------------------- |
+| Linux x64 and Windows x64, Go 1.25.0 and 1.27.4, Node, Bun | CI job `go-wasm` passes (installed tarball)                      |
+| Linux arm64, Go 1.27.4, Node, Bun                          | CI job `go-wasm` passes (installed tarball)                      |
+| macOS arm64, Go 1.27.4, Node, Bun                          | Job `go-wasm` of the daily `nightly.yml` run (installed tarball) |
+| macOS x64                                                  | Not configured; had no native package                            |
 
 ## Limitations
 
