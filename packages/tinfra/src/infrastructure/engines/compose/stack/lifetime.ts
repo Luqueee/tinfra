@@ -2,8 +2,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect, Exit, Result, Scope } from 'effect';
+import { currentOwner, formatOwner } from '../../../../runtime/resources/containers';
 import type { Topology } from '../../../../sources/compose/topology';
 import { argumentsFor, command, override, portNumber } from './cli';
+import { composeReaper } from './reaper';
 
 export interface Running {
   readonly files: readonly string[];
@@ -70,7 +72,9 @@ export async function start(
       if (target) yield* attempt(() => writeFile(target, file.text));
     }
     const extra = join(dir, 'override.yaml');
-    yield* attempt(() => writeFile(extra, override(topology, session)));
+    const reaper = yield* attempt(composeReaper);
+    const owner = formatOwner(yield* attempt(currentOwner));
+    yield* attempt(() => writeFile(extra, override(topology, { session, owner, reaper })));
     state.files.push(extra);
     state.started = true;
     yield* command(

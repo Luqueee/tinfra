@@ -77,7 +77,7 @@ afterAll(() => suite.close());
 
 ### Three ways to define the same infrastructure
 
-Code, Compose (ADR 0013) and existing endpoints are three front ends that produce the same environment description. Existing infrastructure is a borrowed resource (`external({ url })`) that Tinfra never starts, resets or deletes. A conformance test must show that equivalent code and Compose definitions produce the same plan.
+Code, Compose (ADR 0013) and existing endpoints are three front ends that produce the same environment description. Existing infrastructure is a borrowed resource (`external({ url })`) that Tinfra never starts, resets or deletes. A conformance test must show that equivalent code and Compose definitions give the same services, images, ports and environment (ADR 0013, point 8).
 
 ### Packages
 

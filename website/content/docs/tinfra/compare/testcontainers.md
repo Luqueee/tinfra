@@ -18,7 +18,7 @@ The two libraries can work together. Use `testcontainers()` to let Testcontainer
 | Container runtimes             | Docker; [Podman and others](https://node.testcontainers.org/supported-container-runtimes/) with configuration     | `docker()`, `testcontainers()`                                          |
 | Test runner                    | Any; you write setup, often in Vitest [`globalSetup`](https://vitest.dev/config/globalsetup)                      | Adapters for Vitest, `node:test`, `bun:test`                            |
 | Database isolation             | PostgreSQL [snapshot and restore](https://node.testcontainers.org/modules/postgresql/), or one container per test | A copy per test with `isolate`                                          |
-| Cleanup after a killed process | Ryuk                                                                                                              | Ryuk, with `docker()`                                                   |
+| Cleanup after a killed process | Ryuk                                                                                                              | Ryuk, with `docker()` or a Compose file                                 |
 | Typed clients                  | No; use your driver                                                                                               | Contracts and database clients                                          |
 | Network faults                 | [Toxiproxy module](https://node.testcontainers.org/modules/toxiproxy/)                                            | `network()` (preview), HTTP only                                        |
 

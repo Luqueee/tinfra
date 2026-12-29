@@ -544,8 +544,11 @@
       "path": "packages/tinfra/src/infrastructure/engines/compose/stack",
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/compose/stack/index.ts"],
       "allowedModules": [
+        "tinfra/infrastructure/engines/docker/cli",
+        "tinfra/infrastructure/engines/docker/reaper",
         "tinfra/runtime/providers",
         "tinfra/runtime/resources",
+        "tinfra/runtime/resources/containers",
         "tinfra/sources/compose/topology"
       ],
       "effectExecution": true
