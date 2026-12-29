@@ -324,7 +324,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The tarball built on Linux, installed and run where users run it.
+  # The tarball built on Linux, installed and run where users run it. macOS runs daily in nightly.yml.
   go-wasm:
     name: go-wasm (${{ matrix.os }}, Go ${{ matrix.go }})
     needs: go-wasm-package
@@ -333,7 +333,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
         go: ['1.27.4']
         include:
           - os: ubuntu-24.04
