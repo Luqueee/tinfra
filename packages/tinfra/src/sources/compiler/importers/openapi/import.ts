@@ -51,13 +51,13 @@ export async function importCancellableOpenApi(
   );
   // Loaded under its own path, so relative references resolve as they would next to the file.
   if (path.endsWith('.tsp')) await documents.load(path, await compileDocument(path, signal));
-  return importDocuments(path, documents, { ...defaultLimits, ...options.limits });
+  return importDocuments(path, documents, options.limits);
 }
 
 export async function importDocuments(
   path: string,
   documents: DocumentSession,
-  limits: { readonly operations: number; readonly schemas: number } = defaultLimits,
+  limits?: OpenApiImportOptions['limits'],
 ): Promise<PortableHttpContract> {
   const document = await documents.load(path);
   const root = record(document.value, document.id);
@@ -78,12 +78,22 @@ export async function importDocuments(
     schemas: schemas.all(),
     operations,
   };
-  if (operations.length > limits.operations || contract.schemas.length > limits.schemas)
-    throw new Error(
-      `Compiler slice limit exceeded: maximum ${limits.operations} operations and ${limits.schemas} schemas`,
-    );
+  checkSize(
+    { operations: operations.length, schemas: contract.schemas.length },
+    { ...defaultLimits, ...limits },
+  );
   jsonSchemaCodec.bundleSchemas(contract.schemas);
   return contract;
+}
+
+function checkSize(found: typeof defaultLimits, maximum: typeof defaultLimits): void {
+  const raise = (['operations', 'schemas'] as const)
+    .filter((part) => found[part] > maximum[part])
+    .map((part) => `${part}: ${found[part]}`);
+  if (raise.length === 0) return;
+  throw new Error(
+    `Compiler slice limit exceeded: ${found.operations} operations and ${found.schemas} schemas, maximum ${maximum.operations} operations and ${maximum.schemas} schemas. Raise it with \`limits: { ${raise.join(', ')} }\``,
+  );
 }
 
 function validateComponents(value: unknown, documentId: string): void {

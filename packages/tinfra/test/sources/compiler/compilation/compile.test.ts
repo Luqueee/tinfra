@@ -150,7 +150,15 @@ it('allows an in-memory document service in the importer workflow', async () => 
   const document = {
     id: 'memory/api.json',
     path: '/memory/api.json',
-    value: { openapi: '3.1.0', paths: {} },
+    value: {
+      openapi: '3.1.0',
+      paths: Object.fromEntries(
+        Array.from({ length: 21 }, (_, i) => [
+          `/p${i}`,
+          { get: { operationId: `op${i}`, responses: { 200: { description: 'ok' } } } },
+        ]),
+      ),
+    },
   };
   const DocumentTest = Layer.succeed(DocumentService, {
     open: () =>
@@ -163,9 +171,13 @@ it('allows an in-memory document service in the importer workflow', async () => 
       }),
   });
   const result = await Effect.runPromise(
-    Effect.provide(openApiImporter.load({ path: document.path, roots: [] }), DocumentTest),
+    Effect.provide(
+      openApiImporter.load({ path: document.path, roots: [], limits: { operations: 21 } }),
+      DocumentTest,
+    ),
   );
   expect(result.contract.sources[0]?.id).toBe(document.id);
+  expect(result.contract.operations).toHaveLength(21);
 });
 
 it('interrupts a cooperative importer and runs its cleanup', async () => {

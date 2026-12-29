@@ -1,16 +1,15 @@
 import { Effect } from 'effect';
 import { differences, outcomeOf } from './compare';
-import { orderName } from './message';
+import { orderName, unstableMessage } from './message';
 import type { Operations, Reply, Script, Serial } from './model';
 import { call, observe, start, unjudged } from './perform';
 
 /** The two runs of an order start this far apart, so that a date in seconds differs too. */
 const APART_MS = 1050;
 const MIN_JITTER_MS = 4;
-/** How many unstable places to name. */
-const PATHS = 10;
 
 interface Run extends Serial {
+  readonly id: string;
   readonly replies: readonly Reply[];
   readonly durations: readonly number[];
 }
@@ -44,12 +43,13 @@ const oneAfterTheOther = (script: Script, operations: Operations) =>
         unjudged('`read` returned a `Response`, which cannot be compared: return its body.'),
       );
     }
-    const run: Run = { order, outcome: outcomeOf(replies, seen.value), replies, durations };
+    const outcome = outcomeOf(replies, seen.value);
+    const run: Run = { order, outcome, id: round.id, replies, durations };
     return run;
   });
 
 /** Why two runs of the same order cannot be trusted. */
-function unstable({ order, outcome }: Run, again: Run) {
+function unstable({ order, outcome, id }: Run, again: Run) {
   const changed = order.find(
     (name) => outcome.accepted.includes(name) !== again.outcome.accepted.includes(name),
   );
@@ -60,11 +60,7 @@ function unstable({ order, outcome }: Run, again: Run) {
   }
   const found = differences(outcome.read, again.outcome.read);
   if (found.length === 0) return undefined;
-  const paths = found.map(({ path }) => (path ? `\`${path}\`` : 'the whole value'));
-  const place = paths.slice(0, PATHS).join(', ') + (paths.length > PATHS ? ' and more places' : '');
-  return unjudged(
-    `Two runs of ${orderName(order)} differ at ${place} of what \`read\` returns. Leave it out of \`read\`.`,
-  );
+  return unjudged(unstableMessage(order, found, [id, again.id]));
 }
 
 function neverWorks([one, other]: readonly [Run, Run]) {
