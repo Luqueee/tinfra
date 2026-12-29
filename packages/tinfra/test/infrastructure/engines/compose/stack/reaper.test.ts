@@ -5,7 +5,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { composeReaper } from '../../../../../src/infrastructure/engines/compose/stack/reaper';
 
 let root = '';
 const registered: string[] = [];
@@ -30,7 +31,7 @@ afterEach(async () => {
 });
 
 /** Runs the stacks of `owner.ts` against a `docker` that only records its arguments. */
-async function stacks(mode: string, onRun = 'echo reaper') {
+async function stacks(mode: string, onRun = 'echo reaper', topologyEnv = {}) {
   const log = join(root, 'log');
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('no port');
@@ -43,7 +44,15 @@ async function stacks(mode: string, onRun = 'echo reaper') {
   const child = spawn(
     process.execPath,
     [join(import.meta.dirname, 'owner.ts'), mode, 'a', 'b', 'c'],
-    { env: { ...process.env, PATH: `${root}:${process.env.PATH}`, DOCKER_HOST: '' } },
+    {
+      env: {
+        ...process.env,
+        PATH: `${root}:${process.env.PATH}`,
+        DOCKER_HOST: '',
+        DOCKER_CONTEXT: '',
+        TOPOLOGY_ENV: String(new URLSearchParams(topologyEnv)),
+      },
+    },
   );
   const [stdout, stderr] = await Promise.all([
     text(child.stdout),
@@ -71,6 +80,43 @@ describe('the reaper of Compose stacks', () => {
     const run = await stacks('stop', `echo 'no socket' >&2; exit 1`);
     expect(run).toMatchObject({ reapers: 1, ups: 3, warnings: 1 });
     expect(run.stderr).toContain('no socket');
+  });
+
+  it.each(['DOCKER_HOST', 'DOCKER_CONTEXT'])(
+    'does not watch the wrong daemon when the stack has its own %s',
+    async (key) => {
+      const run = await stacks('stop', undefined, { [key]: 'other' });
+      expect(run).toMatchObject({ reapers: 0, ups: 3, warnings: 1 });
+      expect(run.stderr).toContain(key);
+    },
+  );
+
+  it('stops waiting for a Docker that hangs, and removes the reaper that starts too late', async () => {
+    const log = join(root, 'log');
+    await writeFile(
+      join(root, 'docker'),
+      `#!/bin/sh\necho "$1" >> '${log}'\n[ "$1" != run ] || sleep 1\n`,
+    );
+    await chmod(join(root, 'docker'), 0o755);
+    const calls = () => readFile(log, 'utf8').catch(() => '');
+    const warning = vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
+    vi.stubEnv('PATH', `${root}:${process.env.PATH}`);
+    vi.stubEnv('DOCKER_HOST', '');
+    vi.stubEnv('DOCKER_CONTEXT', '');
+    vi.useFakeTimers();
+    try {
+      const reaper = composeReaper({ files: [], env: {}, services: {} });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await reaper).toBeUndefined();
+      expect(warning).toHaveBeenCalledOnce();
+      expect(await calls()).not.toContain('rm');
+      vi.useRealTimers();
+      await vi.waitFor(async () => expect(await calls()).toContain('rm'), { timeout: 5000 });
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      warning.mockRestore();
+    }
   });
 
   it('lets a session be cancelled while it starts, without a warning', async () => {

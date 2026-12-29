@@ -41,19 +41,21 @@ export function portNumber(value: string, service: string, port: number): string
   return match[1];
 }
 
+/** The environment `docker compose` runs with. */
+export function composeEnv(topology: Topology) {
+  return {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    DOCKER_HOST: process.env.DOCKER_HOST,
+    ...topology.env,
+  };
+}
+
 export function command(args: readonly string[], topology: Topology) {
   return Effect.tryPromise({
     try: (signal) =>
       new Promise<string>((resolve, reject) => {
-        const child = spawn('docker', args, {
-          env: {
-            PATH: process.env.PATH,
-            HOME: process.env.HOME,
-            DOCKER_HOST: process.env.DOCKER_HOST,
-            ...topology.env,
-          },
-          signal,
-        });
+        const child = spawn('docker', args, { env: composeEnv(topology), signal });
         let stdout = '';
         let stderr = '';
         child.stdout.on('data', (data: Buffer) => {

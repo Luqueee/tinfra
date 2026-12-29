@@ -1,7 +1,7 @@
 /**
  * A process that starts Compose stacks: `<mode> <session...>`. All sessions but the last start at
  * once, the last one afterwards. `hold` keeps them until it is killed, `stop` stops them, `cancel`
- * cancels them while they start.
+ * cancels them while they start. `TOPOLOGY_ENV` is the environment their `.env` would give, as a query.
  */
 import { start, stop } from '../../../../../src/infrastructure/engines/compose/stack/lifetime';
 import type { Topology } from '../../../../../src/sources/compose/topology';
@@ -11,7 +11,7 @@ const names = ['one', 'two'];
 const text = `services:\n${names.map((name) => `  ${name}:\n    image: busybox:1.36\n    command: ['sleep', '600']\n`).join('')}`;
 const topology: Topology = {
   files: [{ name: 'compose.yaml', text }],
-  env: {},
+  env: Object.fromEntries(new URLSearchParams(process.env.TOPOLOGY_ENV)),
   services: Object.fromEntries(
     names.map((name) => [
       name,

@@ -72,7 +72,7 @@ export async function start(
       if (target) yield* attempt(() => writeFile(target, file.text));
     }
     const extra = join(dir, 'override.yaml');
-    const reaper = yield* attempt(composeReaper);
+    const reaper = yield* attempt(() => composeReaper(topology));
     const owner = formatOwner(yield* attempt(currentOwner));
     yield* attempt(() => writeFile(extra, override(topology, { session, owner, reaper })));
     state.files.push(extra);

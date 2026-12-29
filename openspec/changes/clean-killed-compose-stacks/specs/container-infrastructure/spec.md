@@ -2,7 +2,7 @@
 
 ### Requirement: Remove the Compose stack of a killed run
 
-Before a process starts its first Compose stack, Tinfra SHALL start a reaper that removes the services and the default network of its stacks once the process ends for any reason, including a signal that cannot be caught. One reaper SHALL serve all the stacks of the process. Every service SHALL carry the label `tinfra.owner`. If the reaper cannot start, the stack SHALL start anyway, and Tinfra SHALL emit one warning per process that says that a killed run can leave containers behind, and why.
+Before a process starts its first Compose stack, Tinfra SHALL start a reaper that removes the services and the default network of its stacks once the process ends for any reason, including a signal that cannot be caught. One reaper SHALL serve all the stacks of the process. Every service SHALL carry the label `tinfra.owner`.
 
 #### Scenario: A run is killed
 
@@ -14,7 +14,21 @@ Before a process starts its first Compose stack, Tinfra SHALL start a reaper tha
 - **WHEN** two sessions of one process start their stacks together
 - **THEN** one reaper serves both
 
+### Requirement: Start a Compose stack without a reaper
+
+If the reaper cannot start within 60 seconds, or the stack uses another Docker daemon than the process, the stack SHALL start anyway, and Tinfra SHALL emit one warning per process that says that a killed run can leave containers behind, and why.
+
 #### Scenario: The reaper cannot start
 
 - **WHEN** the Docker daemon is remote or its socket cannot be mounted
 - **THEN** the stack starts and the process warns once
+
+#### Scenario: Docker hangs while the reaper starts
+
+- **WHEN** Docker has not started the reaper after 60 seconds
+- **THEN** the stack starts, the process warns once, and the reaper is removed if it starts later
+
+#### Scenario: The stack uses another Docker daemon
+
+- **WHEN** the `.env` of the Compose file sets a `DOCKER_HOST` that the process does not have
+- **THEN** no reaper watches the wrong daemon, the stack starts and the process warns once
