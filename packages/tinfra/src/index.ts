@@ -2,6 +2,7 @@ export { defineHttpContract, mergeContracts } from './protocols/contracts/http';
 export type { GetOperation, HttpContract } from './protocols/contracts/http';
 export { generated, tinfra } from './runtime';
 export type { ClientFactory, Generated, TinfraSources } from './runtime';
+export type { Runner, RunnerTest, TestContext } from './runtime';
 export type {
   Bindings,
   Handles,
@@ -13,8 +14,6 @@ export type {
   TinfraRegister,
   TinfraTest,
   TinfraTestOptions,
-  Runner,
-  RunnerTest,
   ResourceBinding,
   Scope,
   SessionScope,

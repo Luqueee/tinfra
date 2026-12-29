@@ -1,10 +1,20 @@
 import { afterAll, test } from 'bun:test';
 import type { TestOptions } from 'bun:test';
-import type { Runner } from '../../../environment/types';
+import type { Runner, TestContext } from '../../../environment/types';
 import { readOutputs } from '../outputs';
 
 /** The options of `bun:test` for one test: `timeout`, `retry` and `repeats`. */
 export type BunTestOptions = TestOptions;
+
+type Body = (context?: Partial<TestContext>) => unknown;
+
+/** `bun:test` gives the body no signal, so it comes from the `timeout` of the test, when it has one. */
+const timed =
+  (fn: Body, { timeout = 0 }: BunTestOptions) =>
+  async (): Promise<void> => {
+    const limited = timeout > 0 && Number.isFinite(timeout);
+    await fn(limited ? { signal: AbortSignal.timeout(timeout) } : undefined);
+  };
 
 /** `bun:test` wants a body that returns nothing; ours may return anything. */
 const awaited = (fn: () => unknown) => async (): Promise<void> => {
@@ -21,7 +31,8 @@ const awaited = (fn: () => unknown) => async (): Promise<void> => {
  *
  * @remarks The first test of a file opens its scopes, so it also pays for building the `session` and
  * `suite` values. Needs `bun test --isolate`, which gives each file its own module registry, so each
- * file has its own scopes. Only works when Bun runs the files: it imports `bun:test`.
+ * file has its own scopes. Only works when Bun runs the files: it imports `bun:test`. The `signal` of
+ * a test aborts only when that test sets `timeout`, because Bun does not say when it stops one.
  * @example
  * ```ts
  * // users.test.ts
@@ -37,12 +48,12 @@ const awaited = (fn: () => unknown) => async (): Promise<void> => {
  */
 export const bunTest: Runner<BunTestOptions> = {
   test: Object.assign(
-    (name: string, options: BunTestOptions, fn: () => unknown) => test(name, awaited(fn), options),
+    (name: string, options: BunTestOptions, fn: Body) => test(name, timed(fn, options), options),
     {
-      skip: (name: string, options: BunTestOptions, fn: () => unknown) =>
-        test.skip(name, awaited(fn), options),
-      only: (name: string, options: BunTestOptions, fn: () => unknown) =>
-        test.only(name, awaited(fn), options),
+      skip: (name: string, options: BunTestOptions, fn: Body) =>
+        test.skip(name, timed(fn, options), options),
+      only: (name: string, options: BunTestOptions, fn: Body) =>
+        test.only(name, timed(fn, options), options),
     },
   ),
   afterAll: (fn) => afterAll(awaited(fn)),

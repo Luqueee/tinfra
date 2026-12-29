@@ -9,8 +9,18 @@ import type {
 } from './bindings';
 import type { IntrospectOptions, IntrospectResult } from '../introspect';
 
-/** Declares one test in a runner: its name, the runner's own options and its body. */
-export type RunnerTest<O extends object> = (name: string, options: O, fn: () => unknown) => unknown;
+/** What a test gets besides its bindings, as its second argument. */
+export interface TestContext {
+  /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
+  readonly signal: AbortSignal;
+}
+
+/** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
+export type RunnerTest<O extends object> = (
+  name: string,
+  options: O,
+  fn: (context?: Partial<TestContext>) => unknown,
+) => unknown;
 
 /**
  * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;
@@ -80,10 +90,10 @@ export interface TinfraRegister<B extends Bindings, O extends object> {
   <const N extends readonly Names<B>[]>(
     name: string,
     options: TinfraTestOptions<N, O>,
-    fn: (values: Selected<B, N[number]>) => unknown,
+    fn: (values: Selected<B, N[number]>, context: TestContext) => unknown,
   ): void;
   /** Infer the callback bindings with `tinfra test`, or use the standalone `use` helper. */
-  (name: string, fn: (values: TestBindings<B>) => unknown): void;
+  (name: string, fn: (values: TestBindings<B>, context: TestContext) => unknown): void;
 }
 
 /** `test` of a project: declare tests that use its bindings. `skip` and `only` work as in the runner. */

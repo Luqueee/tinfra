@@ -16,6 +16,7 @@ export type {
   ResourceBinding,
   Runner,
   RunnerTest,
+  TestContext,
   Scope,
   SessionScope,
   StackHandle,

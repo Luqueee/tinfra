@@ -15,6 +15,7 @@ import type {
   SessionOutputs,
   SessionScope,
   SuiteScope,
+  TestContext,
 } from '../types';
 
 /** The part of a `Tinfra` that connects it to a runner: opening the session scope. */
@@ -71,10 +72,16 @@ export function useOf<B extends Bindings>(resources: ReturnType<typeof onDemand>
   return use;
 }
 
+/** The signal is always there, so a test can pass it on without asking which runner it has. */
+const contextOf = ({ signal }: Partial<TestContext> = {}): TestContext => ({
+  signal: signal ?? new AbortController().signal,
+});
+
 async function standalone(
   create: () => ReturnType<typeof onDemand>,
-  fn: (values: never) => unknown,
+  fn: (values: never, context: TestContext) => unknown,
   name: string,
+  context: TestContext,
 ) {
   const resources = create();
   const values = new Proxy(
@@ -90,11 +97,30 @@ async function standalone(
   );
   let failed = true;
   try {
-    await Reflect.apply(fn, undefined, [values]);
+    await Reflect.apply(fn, undefined, [values, context]);
     failed = false;
   } finally {
     await resources.close({ name, failed });
   }
+}
+
+/** Closes the session if it opened; a failure to open was already reported by the tests. */
+async function closeOpened(
+  pending: Promise<{ session: { close(): Promise<void> } }> | undefined,
+): Promise<void> {
+  if (!pending) return;
+  const program = Effect.gen(function* () {
+    const result = yield* Effect.result(
+      Effect.tryPromise({ try: () => pending, catch: (error) => error }),
+    );
+    if (Result.isSuccess(result))
+      yield* Effect.tryPromise({
+        try: () => result.success.session.close(),
+        catch: (error) => error,
+      });
+  });
+  const result = await Effect.runPromise(Effect.result(program));
+  if (Result.isFailure(result)) throw result.failure;
 }
 
 /** Connects a project to a runner; see `Tinfra.test`. */
@@ -109,37 +135,28 @@ export function createTest<B extends Bindings, O extends object>(
     | undefined;
   // Opened by the first test that runs: by then the file has declared every test, so `wanted` is complete.
   const open = () => (opened ??= openScopes(t, () => runner.outputs(), [...wanted]));
-  runner.afterAll(async () => {
-    const pending = opened;
-    if (!pending) return;
-    const program = Effect.gen(function* () {
-      const result = yield* Effect.result(
-        Effect.tryPromise({ try: () => pending, catch: (error) => error }),
-      );
-      if (Result.isSuccess(result))
-        yield* Effect.tryPromise({
-          try: () => result.success.session.close(),
-          catch: (error) => error,
-        });
-    });
-    const result = await Effect.runPromise(Effect.result(program));
-    if (Result.isFailure(result)) throw result.failure;
-  });
+  runner.afterAll(() => closeOpened(opened));
   const register =
     (run: RunnerTest<O>, skipped = false): TinfraRegister<B, O> =>
     <const N extends readonly Names<B>[]>(
       name: string,
-      options: TinfraTestOptions<N, O> | ((values: never) => unknown),
-      fn?: (values: Selected<B, N[number]>) => unknown,
+      options: TinfraTestOptions<N, O> | ((values: never, context: TestContext) => unknown),
+      fn?: (values: Selected<B, N[number]>, context: TestContext) => unknown,
     ) => {
       if (typeof options === 'function') {
-        Reflect.apply(run, undefined, [name, {}, () => standalone(local, options, name)]);
+        const body = (context?: Partial<TestContext>) =>
+          standalone(local, options, name, contextOf(context));
+        Reflect.apply(run, undefined, [name, {}, body]);
         return;
       }
       if (fn === undefined) throw new TypeError('Expected a Tinfra test callback');
       if (!skipped) for (const binding of options.needs) wanted.add(binding);
-      run(name, options, () =>
-        runScoped(async () => (await open()).suite.test(options.needs), fn, name),
+      run(name, options, (context) =>
+        runScoped(
+          async () => (await open()).suite.test(options.needs),
+          (values) => fn(values, contextOf(context)),
+          name,
+        ),
       );
     };
   return Object.assign(register(runner.test), {

@@ -16,6 +16,7 @@ export type {
   TinfraTestOptions,
   Runner,
   RunnerTest,
+  TestContext,
   ResourceBinding,
   Scope,
   SessionScope,
