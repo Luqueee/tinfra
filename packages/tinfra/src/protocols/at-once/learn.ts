@@ -1,8 +1,8 @@
 import { Effect } from 'effect';
 import { differences, outcomeOf } from './compare';
-import { orderName, unstableMessage } from './message';
+import { crashedAloneMessage, orderName, unstableMessage } from './message';
 import type { Operations, Reply, Script, Serial } from './model';
-import { call, observe, start, unjudged } from './perform';
+import { call, crashed, observe, start, unjudged } from './perform';
 
 /** The two runs of an order start this far apart, so that a date in seconds differs too. */
 const APART_MS = 1050;
@@ -72,6 +72,15 @@ function neverWorks([one, other]: readonly [Run, Run]) {
   return unjudged(message, never.cause);
 }
 
+/** A crash without concurrency. If it counted as normal, it would hide every crash at once. */
+function crashesAlone(runs: readonly Run[]) {
+  const [found] = runs.flatMap(({ order, replies }) =>
+    replies.filter((reply) => reply.crashed).map((reply) => ({ order, reply })),
+  );
+  if (!found) return undefined;
+  return crashed(crashedAloneMessage(found.order, found.reply), found.reply.cause);
+}
+
 const median = (values: readonly number[]) => {
   const sorted = values.toSorted((a, b) => a - b);
   const middle = sorted.slice((sorted.length - 1) >> 1, (sorted.length >> 1) + 1);
@@ -89,7 +98,10 @@ export const learn = (script: Script, operations: Operations) =>
     yield* Effect.sleep(APART_MS);
     const second = yield* both;
     const problem =
-      unstable(first[0], second[0]) ?? unstable(first[1], second[1]) ?? neverWorks(first);
+      unstable(first[0], second[0]) ??
+      unstable(first[1], second[1]) ??
+      neverWorks(first) ??
+      (script.allowCrashes ? undefined : crashesAlone([...first, ...second]));
     if (problem) return yield* Effect.fail(problem);
     const durations = [...first, ...second].flatMap((run) => run.durations);
     const learned: Learned = {

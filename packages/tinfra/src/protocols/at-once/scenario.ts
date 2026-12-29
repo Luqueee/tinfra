@@ -1,11 +1,11 @@
 import { Cause, Effect, Exit } from 'effect';
-import { blameCaller, TinfraError } from '../../runtime/resources';
+import { blameCaller } from '../../runtime/resources';
 import { matches, outcomeOf } from './compare';
 import { learn } from './learn';
 import type { Learned } from './learn';
-import { brokenMessage } from './message';
+import { brokenMessage, crashedMessage } from './message';
 import type { AtOnceScenario, Broken, Operations, Reply, Round, Script } from './model';
-import { call, observe, start, unjudged } from './perform';
+import { broken, call, crashed, observe, start, unjudged } from './perform';
 
 const TRIES = 100;
 
@@ -27,7 +27,10 @@ const look = (script: Script, serial: Learned['serial'], round: Round, replies: 
     return { got, cause: undefined, explained: matches(serial, got) };
   });
 
-/** Sends both at once and returns what is wrong, if neither order explains what happened. */
+/**
+ * Sends both at once. Fails if neither order explains what happened, and otherwise returns the
+ * replies that crashed.
+ */
 const attempt = (script: Script, operations: Operations, learned: Learned, number: number) =>
   Effect.gen(function* () {
     const { serial, jitter } = learned;
@@ -44,12 +47,11 @@ const attempt = (script: Script, operations: Operations, learned: Learned, numbe
       again = yield* retry(operations, replies, round);
       left = yield* look(script, serial, round, [...replies, ...again]);
     }
-    if (left.explained) return undefined;
+    if (left.explained) return [...replies, ...again].filter((reply) => reply.crashed);
     const { got, cause } = left;
     const tries = script.tries ?? TRIES;
     const found = { attempt: number, tries, id: round.id, replies, again, got };
-    const message = brokenMessage(serial, found);
-    return new TinfraError('neither_order', message, cause === undefined ? {} : { cause });
+    return yield* Effect.fail(broken(brokenMessage(serial, found), cause));
   });
 
 /** Why there is nothing that can be tried. */
@@ -68,15 +70,20 @@ const judge = (script: Script) =>
     const wrong = unusable(operations, tries);
     if (wrong) yield* Effect.fail(wrong);
     const learned = yield* learn(script, operations);
+    const crashes: (readonly Reply[])[] = [];
     for (let number = 1; number <= tries; number++) {
-      const broken = yield* attempt(script, operations, learned, number);
-      if (broken) yield* Effect.fail(broken);
+      crashes.push(yield* attempt(script, operations, learned, number));
     }
+    const [first] = crashes.flat();
+    if (!first || script.allowCrashes) return;
+    const names = operations.map(([name]) => name);
+    yield* Effect.fail(crashed(crashedMessage(names, crashes), first.cause));
   });
 
 /**
  * Runs two different operations at the same time, and fails when the result is not what one after
- * the other would leave, whichever goes first.
+ * the other would leave, whichever goes first. It also fails when an operation crashes, unless the
+ * scenario has `allowCrashes`.
  *
  * @remarks Preview: its API may change in a minor version.
  * @example

@@ -1479,13 +1479,21 @@ export interface AtOnceScenario<Given = undefined> {
     readonly read: (id: string, data: NoInfer<Given>) => unknown;
     /** How many times to try both at once. Default: 100. */
     readonly tries?: number;
+    /**
+     * An operation crashes when it gets a status of 500 or more, or when `fetch` gets no answer and
+     * throws a `TypeError`. A crash fails the test, even if the result is right. Set `true` if your
+     * application is expected to crash, for example on a conflict. A crash is then a refusal like
+     * any other. Default: `false`.
+     */
+    readonly allowCrashes?: boolean;
     /** Stops the attempts, for example when the test times out. */
     readonly signal?: AbortSignal;
 }
 
 /**
  * Runs two different operations at the same time, and fails when the result is not what one after
- * the other would leave, whichever goes first.
+ * the other would leave, whichever goes first. It also fails when an operation crashes, unless the
+ * scenario has `allowCrashes`.
  *
  * @remarks Preview: its API may change in a minor version.
  * @example
@@ -4616,7 +4624,7 @@ export declare function reapOrphans(runtime: ContainerRuntime, options: {
  * `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
  * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
  * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
- * `network_busy`, `scenario_failed`, `fragile` and `neither_order`.
+ * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`.
  */
 export declare class TinfraError extends Error {
     readonly code: string;
