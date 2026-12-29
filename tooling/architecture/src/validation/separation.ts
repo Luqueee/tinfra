@@ -4,7 +4,15 @@ import path from 'node:path';
 import { isRegularFile, listDirectory, realPath } from './registry/files';
 import type { Diagnostic, Registry } from './registry/model';
 
-const skipped = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.turbo']);
+const skipped = new Set([
+  '.git',
+  '.worktree',
+  'node_modules',
+  'dist',
+  'build',
+  'coverage',
+  '.turbo',
+]);
 const sourceExtensions = new Set(['.ts', '.tsx', '.mts', '.cts']);
 const astroDeclarations = ['website/.astro/types.d.ts', 'website/.astro/content.d.ts'];
 export const rootTestCategories = ['generation', 'projects', 'http', 'distribution'];

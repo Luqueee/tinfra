@@ -4,6 +4,7 @@ import type { Diagnostic } from '../registry/model';
 
 const skipped: Record<string, true> = {
   '.git': true,
+  '.worktree': true,
   node_modules: true,
   dist: true,
   build: true,

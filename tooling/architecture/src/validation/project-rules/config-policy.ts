@@ -4,6 +4,7 @@ import type { Diagnostic, Registry } from '../registry/model';
 
 const ignored: Record<string, true> = {
   '.git': true,
+  '.worktree': true,
   node_modules: true,
   dist: true,
   build: true,
