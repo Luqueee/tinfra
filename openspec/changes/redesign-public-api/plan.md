@@ -1373,6 +1373,105 @@ D23 replaces the provisional erased type import. The source declaration is the o
 
 One canonical target per capability. Migrate handwritten callers, generators, type assertions, fixtures, benchmarks, examples, READMEs and website together with the affected surface in each future phase. Under §21.3, a breaking release before 1.0 requires at least the reviewed minor bump; after 1.0 use SemVer. Include behavioral and inference changes, not just removed lines. Never accept generated API baselines to silence a check. No version bump, publication or collateral edits belong to this planning change.
 
+## Parallel review plan
+
+**Design review only.** The decision register and P/Q sections above own scope and approval. D01–D23 stand; P07–P09 are conceptually approved and P10 is resolved. P01–P06, P11 and Q01–Q06 are still open. Keep the 11 implementation phases and their tasks below separate. Quoted checklists track review work, not OpenSpec implementation progress. Do not remove the quote prefix when checking a review item.
+
+### Coordination
+
+Only A is being investigated. A–E can be assigned independently, not automatically started. F can collect constraints in parallel; it cannot settle migration until the final inventory. Name the person taking each unassigned row before work starts. One editor consolidates the findings in this PR. Only the maintainer decides; no review, checkbox, green check or working prototype by itself promotes a P, closes a Q or authorizes implementation.
+
+| Review                          | Responsible                      | Status                    | Independent work                                   | Inputs to consolidate                                        | Phases citing these IDs         |
+| ------------------------------- | -------------------------------- | ------------------------- | -------------------------------------------------- | ------------------------------------------------------------ | ------------------------------- |
+| A · Q04                         | API reviewer (current assistant) | In review, first priority | Failures, reports and authorization                | B's failure cases, C's evidence limits, D's exhaustion rules | 4–9, 11                         |
+| B · Q02, P04–P06                | Unassigned                       | Not started               | Execution, runner and resource ownership           | A's failure model and D's timings                            | 2–3                             |
+| C · Q03                         | Unassigned                       | Not started               | Attribution, injection and recovery                | A's partial evidence and cleanup model, D's budgets          | 6–7, 11                         |
+| D · Q05                         | Unassigned                       | Not started               | Limits and measurement design                      | Workloads from B, C and E before defaults                    | 4, 6–7, 11                      |
+| E · Q01 inventory, P01–P03, P11 | Unassigned                       | Not started               | Names, owners, installation and migration spelling | A–D declarations before final Q01 audit                      | 1–2, 4–5, 8–10                  |
+| F · Q06                         | Unassigned                       | Not started               | Consumer and policy inventory                      | E, final Q01 and remaining policy conflicts                  | 1; migration affects all phases |
+| Integration                     | PR editor (current assistant)    | Waiting for inputs        | Collect links and open issues                      | A–D joint case, then E/Q01, then F/Q06                       | 1–11                            |
+
+**How to hand off.** Work read-only against an identified revision; use the same orders, accounts and database project where relevant. Return a short, linked proposal by ID: source and requirement references, recommended decision, trade-off and alternative, consumer example, counterexample, remaining validation and affected phases. Distinguish current behavior, target, external evidence and hypotheses. Flag conflicts with accepted ADRs, canonical specs, active changes and approval policies. Send intermediate evidence immediately: the inputs above block final alignment, not first drafts.
+
+**Review exit:** attach the promised deliverables, cross-review dependencies and unresolved cases to the row or PR. Record what changed, who owns the next decision and how to verify it. Check only completed review work. A rejected or deferred option stays visible with its reason. For each explicit approval, record the maintainer's decision and reference separately, then update the register, affected deltas, examples, migration advice and verification gates together. Return any new conflict to the affected owner rather than choosing an implicit default.
+
+### A · Errors, reports and authorization (Q04)
+
+> - [ ] **A1** Inventory public error classes, codes, non-Error throws and report consumers including `Fragile`. Map each to its proposed treatment, caller action and TypeScript narrowing. Include managed runners, generated clients, Kit and extension boundaries, not only the SDK root.
+> - [ ] **A2** Compare invalid configuration, a failed assertion, incomplete evidence, cancellation, timeout, lost transport and cleanup failure. Preserve the primary cause, the test call site and multiple release failures. Show partial versus absent responses under P08, and what happens if cleanup fails after a successful operation.
+> - [ ] **A3** Render one failure through SDK catch, CLI and a versioned report. Identify stable fields, truncation and omission, handling of nested, cyclic and non-serializable causes and a negative example for credential, body or stack leakage. Distinguish transient evidence from logs, traces and persisted reports.
+> - [ ] **A4** Classify owned, borrowed and unknown targets against §11. Distinguish authored callbacks from generated actions and infrastructure management. Show who can authorize what, how scope and budgets are checked before any action, and how denial or missing evidence reaches the caller.
+
+**Return:** error/outcome and authorization tables, a minimal typed consumer, a redacted report with equivalent CLI output and the remaining name and guarantee decisions. Reconcile failure precedence with B and evidence loss with C before closure.
+
+### B · Execution and resource ownership (Q02, P04–P06)
+
+> - [ ] **B1 · Q02** Trace CLI, direct and third-party runner startup, attach, readiness, acquisition, cancellation and shutdown. Specify the minimum versioned request and error response, token delivery, host loss and `onReady` for an empty host. Keep coordination data distinct from live clients and credentials.
+> - [ ] **B2 · P04** Compare confirmed rollback with uncertain ownership when two workers request the same resource. Identify cleanup ownership, failed-flight eviction, when an explicit request is safe and when the session must end. Preserve independent acquisition, no implicit retries and no reuse of unready resources.
+> - [ ] **B3 · P05** Separate `--only` / SDK `only`, D23 artifact preparation, on-demand acquisition and possible preload. Compare cold start, first use, runner deadlines and cancellation for Node, Bun and Vitest.
+> - [ ] **B4 · P06** Compare minimum advanced runtime controls, direct runner ownership, process interruption and cleanup. Separate client disposal, service shutdown and environment release; cover failures before and after the callback starts.
+
+**Return:** one lifecycle diagram, a failure/ownership table and a runner comparison. Send failure cases to A and startup scenarios to D. Reconcile with the incremental host, not a second runtime.
+
+### C · Evidence and fault lifecycle (Q03)
+
+> - [ ] **C1** Define observation boundaries and attribution across pages, redirects and frames without propagated IDs. Cover zero, multiple and ambiguous matches; distinguish page status, network status, cache, revalidation and worker provenance.
+> - [ ] **C2** Compare selector forms, activation and consumption without reopening P07–P09. Trace restoration failure, cancellation during capture, an unaffected control request and what prevents reuse of a compromised route. Carry the unchanged four process/container combinations and concurrent isolation into validation, not assumed results.
+> - [ ] **C3** Separate Chromium evidence from remaining Playwright/Puppeteer, CDP/BiDi, Firefox and WebKit checks. Mark each scenario demonstrated, unsupported or awaiting validation; cite the independent replay discrepancy and distinguish evidence gaps from unsupported behavior.
+
+**Return:** an evidence matrix, minimal selector example and cases where attribution or isolation cannot be guaranteed. Send partial evidence to A and capture workloads to D.
+
+### D · Limits and product boundaries (Q05)
+
+> - [ ] **D1** Inventory units, budgets, clock semantics, polling, maximum candidates, startup time, editor latency and per-worker capture memory. Separate retained evidence from transient allocation, queues and decoding. Respect existing hard limits and report exhaustion separately from assertion failure.
+> - [ ] **D2** Define repeatable cold/warm, single/parallel and small/large workloads. Include failed acquisitions, passive capture and D23 large-contract completion. State what is measured, exhaustion behavior and missing labs. Leave unsupported numbers open.
+> - [ ] **D3** Separate TCP adapters, shrinking, persistent replay, combined faults, event protocols, sequence generation and alternative cleanup strategies from approved work. A proposed budget does not authorize a capability.
+
+**Return:** a limits table with rationale, evidence, exhaustion behavior and outstanding measurements. Flag interactions with B and C without blocking initial drafts; request E's installation and editor workloads before recommending defaults.
+
+### E · Public surface and installation (Q01 inventory, P01–P03, P11)
+
+> - [ ] **E1 · Q01** Inventory exports, reachable types, helpers, augmentation owners and consumers. Track current import, proposed owner, visibility, migration and unresolved dependencies. Include generated types, `TinfraSources`, `WebModels`, `StreamCallError`, advanced graph, diagnostic, component, workspace, browser and storage types. Separate package exports from D23 consumer files.
+> - [ ] **E2 · P01** Review the six root values and seven proposed domain entries. Compare generic `open(resource)` with `network.open()` for standalone and composed resources. Recommend one spelling. Check SDK/CLI/Kit, runners, installed reports and the allowed dependency graph.
+> - [ ] **E3 · P02** Distinguish installation from lazy evaluation. Compare clean installs, first use and missing dependency diagnostics. Preserve installed built-ins unless a policy change receives separate approval. Send cold-start and editor workloads to D.
+> - [ ] **E4 · P03** Limit this review to plugin `use`, importer and prefixed-project `include`, and `value` argument order and disposer inference. Cross-check ADRs 0012 and 0013 without reopening the approved resource configuration model.
+> - [ ] **E5 · P11** Compare migration mode names against D11 for an external migrator that owns history, locking and replay safety. Do not imply Tinfra verifies that history.
+
+**Return:** a provisional export map and a compact before/after example for each pending spelling. Keep Q01 open until the cross-domain audit.
+
+### F · Distribution and migration (Q06)
+
+> - [ ] **F1** Identify preview consumers, examples, generated artifacts, integrations and policies. Distinguish checked-out behavior, the published package at review time and the `0.10.0` prototype baseline. Do not infer a production user population from fixtures.
+> - [ ] **F2** After inventory stabilization, propose release boundaries and a removal point per preview surface. Show clean installs, upgrades, regeneration, drift checks, breaking changes, policy amendments and separate approvals. Include existing overlapping release deltas and §21.3 compatibility obligations.
+> - [ ] **F3** Distinguish migration guidance from proposals for a migration tool, compatibility layer, release or stability designation. None is automatically authorized.
+
+**Return:** a migration matrix by consumer and release boundary. Leave dates, versions and release authority open until explicitly agreed.
+
+### Integration and handoff
+
+> - [ ] **I1 · A–D** Reconcile a single checkout case: the server commits, the reply is lost and cleanup fails. Check authorization, fault evidence, observable state, deadlines, cancellation, caller-visible errors and safe reporting together. Require a consistent verdict, not four disconnected examples.
+> - [ ] **I2 · E + A–D** Complete Q01 using E and the declarations returned by A–D. Walk through a first test, a multi-service test and an advanced consumer. Check every reachable type, import, alias and migration against the proposed owners. Record remaining conflicts.
+> - [ ] **I3 · F + final Q01** Reconcile Q06 and the final inventory. For each unresolved ID name the exact decision or missing evidence, next reviewer and affected phases. Identify required ADR, registry, generated-artifact policy and release reviews separately from production validation. Do not treat resolved P10 as proof of the integrated writer, watch mode or custom resolvers.
+> - [ ] **I4 · PR editor** Review the scoped diff, validate the proposal and synchronize this PR description after consolidation. Verify that implementation work has not started. Obtain separate authorization for implementation, canonical synchronization, archive and release.
+
+### Index of explicit phase dependencies
+
+The contracts below remain authoritative. This is a reverse index of **unresolved IDs explicitly cited**, not a new order or permission to implement. Cross-review inputs (for example Q04 findings for B's phase 3 errors) do not silently become additional phase contracts.
+
+| Future implementation phase | Pending items cited |
+| --------------------------- | ------------------- |
+| 1 · Public entries          | P01, P02, Q01, Q06  |
+| 2 · Composition             | P01, P03–P06, P11   |
+| 3 · Shared infrastructure   | P04–P06, Q02        |
+| 4 · HTTP                    | P01, Q01, Q04, Q05  |
+| 5 · gRPC                    | Q01, Q04            |
+| 6 · Checks                  | Q03–Q05             |
+| 7 · Concurrency             | Q03–Q05             |
+| 8 · Data access             | P01, Q01, Q04       |
+| 9 · Key-value and messaging | Q01, Q04            |
+| 10 · Browser sessions       | P01, P02, Q01       |
+| 11 · Browser exchanges      | Q03–Q05             |
+
 ## Implementation gates
 
 Every phase below is **pending**. Obtain explicit authorization before starting implementation and resolve the phase's blocking P/Q items first. Stop for review after each phase. Existing architecture, dependency, lint, cancellation, ownership, hardening and release policies apply. The plan does not authorize an exception to ADRs 0003–0006, 0012–0013, 0024 or the Tinfra specification. Review an amendment first where required.
