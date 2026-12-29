@@ -53,17 +53,17 @@ jobs:
               scope=$(bash "$RUNNER_TEMP/ci-scope.sh" < "$RUNNER_TEMP/changed-paths") || scope=full
               # `texts` is for pull requests only: pushes to main run everything.
               if [[ "$scope" != docs && ! ( "$scope" == texts && "$EVENT" == pull_request ) ]]; then scope=full; fi
-              # Only texts since the last green commit of this PR need no more than `texts` either.
-              if [[ "$scope" == full && "$EVENT" == pull_request ]] &&
-                 git show "$BASE:tooling/architecture/src/validation/project-rules/ci-green-scope.sh" > "$RUNNER_TEMP/ci-green-scope.sh"; then
-                scope=$(bash "$RUNNER_TEMP/ci-green-scope.sh" "$RUNNER_TEMP/ci-scope.sh" "$HEAD") || scope=full
-                if [[ "$scope" != texts ]]; then scope=full; fi
-              fi
               # Pushes to main always run go-wasm, in case the path list misses an indirect input.
               if [[ "$EVENT" == pull_request ]] &&
                  git show "$BASE:tooling/architecture/src/validation/project-rules/go-wasm-scope.sh" > "$RUNNER_TEMP/go-wasm-scope.sh"; then
                 go_wasm=$(bash "$RUNNER_TEMP/go-wasm-scope.sh" < "$RUNNER_TEMP/changed-paths") || go_wasm=true
                 if [[ "$go_wasm" != false ]]; then go_wasm=true; fi
+              fi
+              # Only texts since the last commit of this PR that passed everything need no more than `texts` either.
+              if [[ "$scope" == full && "$EVENT" == pull_request ]] &&
+                 git show "$BASE:tooling/architecture/src/validation/project-rules/ci-green-scope.sh" > "$RUNNER_TEMP/ci-green-scope.sh"; then
+                scope=$(GO_WASM="$go_wasm" bash "$RUNNER_TEMP/ci-green-scope.sh" "$RUNNER_TEMP/ci-scope.sh" "$HEAD") || scope=full
+                if [[ "$scope" != texts ]]; then scope=full; fi
               fi
             fi
           fi

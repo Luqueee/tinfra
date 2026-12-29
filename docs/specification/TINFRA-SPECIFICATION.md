@@ -1110,7 +1110,7 @@ Use root scripts as the repository's internal development interface. Commands be
 | `release.yml`       | Reviewed versioning, build, verify and publish                                                                                       |
 | `nightly.yml`       | Later: complete expensive suites and compatibility checks                                                                            |
 
-A pull request that changes only texts, in full or since its last green run, runs the checks that read them instead of the whole of `ci.yml` ([CI scopes](../../tooling/architecture/README.md)).
+A pull request that changes only texts, in full or since its last commit that passed the full checks, runs the checks that read them instead of the whole of `ci.yml` ([CI scopes](../../tooling/architecture/README.md)).
 
 Provide a stable required aggregate check; ensure conditional jobs do not bypass required validation or leave status permanently pending. Initially run complete fast checks for every PR; enable affected-only execution after proving conservative graph selection. Changes to toolchain, lockfile, checker, policy, build config or shared contracts invalidate affected-only assumptions. Full suites run regularly and before release. CI should use pinned tools/actions, least-privilege tokens, concurrency cancellation for superseded runs, timeouts, explicit artifacts and deterministic cache keys. Caches are accelerators, not sources of truth. Avoid privileged execution of untrusted fork PRs. Infrastructure tests need isolated resources and cleanup even on failure. Failure artifacts should be redacted and bounded.
 

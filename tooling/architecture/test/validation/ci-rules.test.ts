@@ -88,69 +88,95 @@ describe('ci-scope.sh', () => {
 });
 
 /** A workflow run, as GitHub lists it. */
-const run = (sha: string, repo = 'tinfra-dev/tinfra', pulls = [7]) => ({
+const run = (
+  sha: string,
+  repo = 'tinfra-dev/tinfra',
+  pulls = [7],
+  passed = ['integration', 'go-wasm package'],
+) => ({
+  passed,
   head_sha: sha,
   head_repository: { full_name: repo },
   pull_requests: pulls.map((number) => ({ number })),
 });
 
+const roots: string[] = [];
+
+/** A repository to commit to, and the selection with a `gh` that answers the given workflow runs. */
+async function pullRequest() {
+  const root = await tempDir('tinfra-ci-green-');
+  roots.push(root);
+  await makeDirectory(join(root, 'bin'));
+  await Bun.write(
+    join(root, 'bin/gh'),
+    [
+      '#!/bin/sh',
+      'case "$*" in',
+      '*/jobs*) id="${2#*/runs/}"; cat "$GH_ROOT/jobs-${id%%/*}.json" ;;',
+      '*) cat "$GH_ROOT/runs.json"; exit "$GH_EXIT" ;;',
+      'esac',
+      '',
+    ].join('\n'),
+  );
+  await Bun.$`chmod +x ${join(root, 'bin/gh')}`;
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'ci',
+    GIT_AUTHOR_EMAIL: 'ci@localhost',
+    GIT_COMMITTER_NAME: 'ci',
+    GIT_COMMITTER_EMAIL: 'ci@localhost',
+  };
+  const repo = join(root, 'repo');
+  await makeDirectory(repo);
+  const git = (...args: string[]) => Bun.$`git ${args}`.cwd(repo).env(env).text();
+  await git('init', '--quiet');
+
+  async function commit(files: Record<string, string>): Promise<string> {
+    for (const [file, text] of Object.entries(files)) await Bun.write(join(repo, file), text);
+    await git('add', '--all');
+    await git('commit', '--quiet', '-m', 'change');
+    return (await git('rev-parse', 'HEAD')).trim();
+  }
+
+  async function select(runs: ReturnType<typeof run>[], exit = 0, analyzer = 'false') {
+    const listed = runs.map((entry, id) => ({ ...entry, id }));
+    await Bun.write(join(root, 'runs.json'), JSON.stringify({ workflow_runs: listed }));
+    for (const { id, passed } of listed) {
+      const jobs = ['scope', 'browser', 'integration', 'go-wasm package'].map((name) => ({
+        name,
+        conclusion: name === 'scope' || passed.includes(name) ? 'success' : 'skipped',
+      }));
+      await Bun.write(join(root, `jobs-${id}.json`), JSON.stringify({ jobs }));
+    }
+    const result = Bun.spawnSync(
+      ['bash', resolve(rules, 'ci-green-scope.sh'), resolve(rules, 'ci-scope.sh'), 'HEAD'],
+      {
+        cwd: repo,
+        env: {
+          ...env,
+          PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`,
+          GH_ROOT: root,
+          GH_EXIT: String(exit),
+          REPO: 'tinfra-dev/tinfra',
+          HEAD_REPO: 'tinfra-dev/tinfra',
+          HEAD_REF: 'feature',
+          PR: '7',
+          GO_WASM: analyzer,
+        },
+      },
+    );
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    return result.stdout.toString().trim();
+  }
+  return { commit, select };
+}
+
 describe('ci-green-scope.sh', () => {
-  const roots: string[] = [];
   afterEach(async () => {
     for (const root of roots.splice(0)) await removeTree(root);
   });
-
-  /** A repository to commit to, and the selection with a `gh` that answers the given workflow runs. */
-  async function pullRequest() {
-    const root = await tempDir('tinfra-ci-green-');
-    roots.push(root);
-    await makeDirectory(join(root, 'bin'));
-    await Bun.write(join(root, 'bin/gh'), '#!/bin/sh\ncat "$GH_RUNS"\nexit "$GH_EXIT"\n');
-    await Bun.$`chmod +x ${join(root, 'bin/gh')}`;
-    const env = {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: '/dev/null',
-      GIT_CONFIG_NOSYSTEM: '1',
-      GIT_AUTHOR_NAME: 'ci',
-      GIT_AUTHOR_EMAIL: 'ci@localhost',
-      GIT_COMMITTER_NAME: 'ci',
-      GIT_COMMITTER_EMAIL: 'ci@localhost',
-    };
-    const repo = join(root, 'repo');
-    await makeDirectory(repo);
-    const git = (...args: string[]) => Bun.$`git ${args}`.cwd(repo).env(env).text();
-    await git('init', '--quiet');
-
-    async function commit(files: Record<string, string>): Promise<string> {
-      for (const [file, text] of Object.entries(files)) await Bun.write(join(repo, file), text);
-      await git('add', '--all');
-      await git('commit', '--quiet', '-m', 'change');
-      return (await git('rev-parse', 'HEAD')).trim();
-    }
-
-    async function select(runs: unknown[], exit = 0): Promise<string> {
-      await Bun.write(join(root, 'runs.json'), JSON.stringify({ workflow_runs: runs }));
-      const result = Bun.spawnSync(
-        ['bash', resolve(rules, 'ci-green-scope.sh'), resolve(rules, 'ci-scope.sh'), 'HEAD'],
-        {
-          cwd: repo,
-          env: {
-            ...env,
-            PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`,
-            GH_RUNS: join(root, 'runs.json'),
-            GH_EXIT: String(exit),
-            REPO: 'tinfra-dev/tinfra',
-            HEAD_REPO: 'tinfra-dev/tinfra',
-            HEAD_REF: 'feature',
-            PR: '7',
-          },
-        },
-      );
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
-      return result.stdout.toString().trim();
-    }
-    return { commit, select };
-  }
 
   it('selects texts when only texts changed since the last green commit of this PR', async () => {
     const { commit, select } = await pullRequest();
@@ -178,6 +204,22 @@ describe('ci-green-scope.sh', () => {
     for (const sha of ['HEAD~1', green.slice(0, 12), `${green}\n${green}`, '0'.repeat(40)])
       expect(await select([run(sha)])).toBe('full');
     expect(await select([run(green)], 1)).toBe('full');
+  });
+
+  it('ignores a green run that skipped the full checks', async () => {
+    const { commit, select } = await pullRequest();
+    const checked = await commit({ 'packages/a.ts': '1' });
+    const short = await commit({ 'docs/a.md': 'a' });
+    await commit({ 'docs/a.md': 'b' });
+    const skipped = run(short, 'tinfra-dev/tinfra', [7], []);
+    // Alone, as after a pull request changes its base branch, it proves nothing.
+    expect(await select([skipped])).toBe('full');
+    expect(await select([skipped, run(checked)])).toBe('texts');
+    // The same for the Go analyzer, which has a scope of its own.
+    const withoutGo = run(checked, 'tinfra-dev/tinfra', [7], ['integration']);
+    expect(await select([withoutGo])).toBe('texts');
+    expect(await select([withoutGo], 0, 'true')).toBe('full');
+    expect(await select([run(checked)], 0, 'true')).toBe('texts');
   });
 
   it('runs full checks after reverting a CI change that had a green run', async () => {
