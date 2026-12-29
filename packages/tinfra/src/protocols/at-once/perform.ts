@@ -45,7 +45,12 @@ export const call = ([name, operation]: Operations[number], { id, data }: Round)
       const seen = answerOf(await operation(id, data));
       if (!(seen instanceof Response)) return { name, ok: true, crashed: false, said: 'got ok' };
       // Frees the connection without cutting an application that is still answering.
-      if (!seen.bodyUsed) await seen.arrayBuffer();
+      if (!seen.bodyUsed) {
+        await seen.arrayBuffer().catch((error: unknown) => {
+          // A crash stays a crash when its body does not arrive.
+          if (seen.status < 500) throw error;
+        });
+      }
       return { name, ok: seen.ok, ...statusOf(seen) };
     } catch (error) {
       return { name, ok: false, ...thrown(error, id), cause: error };

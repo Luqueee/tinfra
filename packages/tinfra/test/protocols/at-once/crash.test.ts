@@ -56,6 +56,17 @@ function flaky(failing: {
   };
 }
 
+const cut = () =>
+  new ReadableStream({ start: (body) => body.error(new Error('the body was cut')) });
+
+it('counts a 500 whose body does not arrive', async () => {
+  const app = counter((attempt) =>
+    attempt > 0 ? new Response(cut(), { status: 500 }) : answer(409),
+  );
+  const error = await failure(atOnce({ ...app, tries: 2 }));
+  expect(error.message).toContain('change source: got 500, in 2 of 2 attempts');
+});
+
 describe.concurrent('atOnce, when an operation crashes at once', () => {
   it('fails after all attempts, and says in how many it crashed', async () => {
     const { count, scenario } = counted(unlocked());
