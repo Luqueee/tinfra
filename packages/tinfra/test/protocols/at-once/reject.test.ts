@@ -75,6 +75,13 @@ describe.concurrent('atOnce', () => {
     expect(error.cause).toBe(boom);
   });
 
+  it('keeps the words of an error whose response is `ok`', async () => {
+    const boom = Object.assign(new Error('not valid JSON'), { response: new Response('<html>') });
+    const run = { first: from(1, boom), second: () => {} };
+    const error = await failure(atOnce({ ...nothing, run }));
+    expect(error.message).toContain('threw: not valid JSON');
+  });
+
   it.each([
     ['given', 1],
     ['read', 1],

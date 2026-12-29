@@ -97,6 +97,101 @@ export function page({ merges }: { readonly merges: boolean }): Creating<Page> {
   };
 }
 
+/** `given` runs this many times while `atOnce` learns the two orders. Attempts start at 1. */
+const LEARNING = 4;
+
+function unset() {}
+
+/** `Promise.withResolvers`, which the configured `lib` does not declare. */
+function deferred() {
+  let resolve = unset;
+  const promise = new Promise<void>((settle) => {
+    resolve = () => settle();
+  });
+  return { promise, resolve };
+}
+
+export interface Counter {
+  readonly attempt: number;
+  readonly first: { readonly promise: Promise<void>; readonly resolve: () => void };
+  source: string;
+  identifier: string;
+}
+
+/** At once, the change that is not `first` waits for the one that is. No attempt depends on luck. */
+async function inTurn(data: Counter, first: boolean, change: () => Response) {
+  if (data.attempt > 0 && !first) await data.first.promise;
+  const answer = change();
+  data.first.resolve();
+  return answer;
+}
+
+/**
+ * The source of a counter cannot change after its identifier: `refusal` answers that. At once, the
+ * source arrives second in the attempts that `late` accepts.
+ */
+export function counter(
+  refusal: (attempt: number, id: string) => Response,
+  late = (attempt: number) => attempt <= 39,
+): Creating<Counter> {
+  let rounds = 0;
+  return {
+    given: () => ({
+      attempt: ++rounds - LEARNING,
+      first: deferred(),
+      source: 'a',
+      identifier: 'x',
+    }),
+    run: {
+      'change source': (id, data) =>
+        inTurn(data, !late(data.attempt), () => {
+          if (data.identifier !== 'x') return refusal(data.attempt, id);
+          data.source = 'b';
+          return new Response();
+        }),
+      'change identifier': (_, data) =>
+        inTurn(data, late(data.attempt), () => {
+          data.identifier = 'y';
+          return new Response();
+        }),
+    },
+    read: (_, { source, identifier }) => ({ source, identifier }),
+  };
+}
+
+interface Seat {
+  readonly attempt: number;
+  readonly asked: Set<string>;
+  owner?: string;
+}
+
+/**
+ * One seat for two people. Sent at once, both are first told `busy` and nothing happens, so both
+ * are sent again: `ana books` gets the seat and `leo books` is told `taken`.
+ */
+export function seat(answer: { readonly busy: number; readonly taken: number }): Creating<Seat> {
+  let rounds = 0;
+  const book = (data: Seat, name: string) => {
+    if (data.attempt > 0 && !data.asked.has(name)) {
+      data.asked.add(name);
+      return new Response(null, { status: answer.busy });
+    }
+    if (data.owner === undefined) {
+      data.owner = name;
+      return new Response();
+    }
+    return new Response(null, { status: data.attempt > 0 ? answer.taken : 409 });
+  };
+  return {
+    given: () => ({ attempt: ++rounds - LEARNING, asked: new Set<string>() }),
+    run: {
+      'ana books': (_, data) => book(data, 'ana'),
+      'leo books': (_, data) => book(data, 'leo'),
+    },
+    read: (_, data) => data.owner,
+  };
+}
+
 /** Adds to a total, and answers `status` to whoever arrives while another addition runs. */
 export function total(crowding: {
   readonly status: number;

@@ -20,9 +20,9 @@ describe.concurrent('atOnce, when one operation is refused', () => {
     await expect(atOnce({ ...scenario, tries: 3 })).resolves.toBeUndefined();
   });
 
-  it('passes a crash that did no damage', async () => {
+  it('passes a crash that did no damage, when the scenario allows crashes', async () => {
     await expect(
-      atOnce({ ...total({ status: 500, applies: false }), tries: 3 }),
+      atOnce({ ...total({ status: 500, applies: false }), tries: 3, allowCrashes: true }),
     ).resolves.toBeUndefined();
   });
 

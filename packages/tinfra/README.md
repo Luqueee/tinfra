@@ -305,7 +305,9 @@ test('a team keeps one member', async ({ signal }) => {
 
 - `given` creates the data of each attempt. An operation is any function; it is refused when it throws or returns a `Response`, or the answer of a typed client, that is not `ok`.
 - `read` returns what a user can see afterwards. It is called as soon as both operations have answered: **if your application finishes work later, `read` must wait for it**, or what that work breaks is not seen. Leave out dates and new identifiers, and return lists in a fixed order. The `id` of the attempt may stay.
-- Each order is tried twice, then both at once up to `tries` (100) times. A refused operation is sent once more, so a conflict that works on a second try passes. So does a 500 that left no damage, when the second answer leads to what one of the orders leaves.
+- Each order is tried twice, then both at once up to `tries` (100) times. A refused operation is sent once more, so a conflict that works on a second try passes.
+- An operation crashes when it gets a status of 500 or more, or when `fetch` gets no answer and throws a `TypeError`. **A crash fails the test**, even if the result is right. The attempts go on after a crash, so the message can say how often it happened. If your application is expected to crash, for example on a conflict, set `allowCrashes: true`.
+- A client with its own kind of response, such as axios, must return a `Response` with the status that it got. Otherwise the status is not seen.
 - Passing does not prove that there are no defects: it says that those attempts, with these two operations and this data, matched an order on this machine. It is the wrong tool when your application is not meant to behave as if one had happened after the other. Attempts leave their data behind.
 
 </details>

@@ -131,7 +131,35 @@ read: async (id) => (await fetch(`${baseUrl}/teams/${id}/members`)).json(),
 
 ## Refused operations
 
-An application may protect itself by refusing one of the two. That passes when one order refuses the same operation and leaves the same result. If a result matches neither order and an operation was refused, Tinfra sends that operation once more and reads again. So a 409 that works on the second try passes. So does a 500 that left no damage, when the second answer leads to what one of the orders leaves: the test does not report that 500.
+An application may protect itself by refusing one of the two. That passes when one order refuses the same operation and leaves the same result. If a result matches neither order and an operation was refused, Tinfra sends that operation once more and reads again. So a 409 that works on the second try passes.
+
+## Crashes
+
+A crash is not a normal refusal: the application did not expect what happened. An operation crashes when:
+
+- it gets a status of 500 or more, returned or in the `response` of a thrown error, as the typed client throws. If your code throws an error of its own, put the `Response` in its `response`;
+- or it throws a `TypeError`, which `fetch` throws when there is no answer.
+
+A crash fails the test with `operation_crashed`, even if the result is what one of the orders leaves. The attempts go on after a crash, so the message can say how often it happened. A result that neither order leaves still stops at once with `neither_order`.
+
+```text title="Output"
+Sent at once, the application crashed, although each result is what one of the orders leaves:
+  change source: got 500, in 39 of 100 attempts
+If you expect this, set `allowCrashes: true`.
+```
+
+An operation that crashes in one of the two orders, one after the other, fails before anything is sent at once. One that is refused or crashes in both orders rejects with `scenario_failed`.
+
+If your application is expected to crash, for example on a conflict, set `allowCrashes: true` in the scenario. A crash is then a refusal like any other.
+
+Some clients, such as axios, have their own kind of response. Tinfra does not see the status in it. Return a `Response` with that status:
+
+```ts
+'ana leaves': async (id) => {
+  const { status } = await api.delete(`/teams/${id}/members/ana`, { validateStatus: () => true });
+  return new Response(null, { status });
+},
+```
 
 ## When to use `survives()` instead
 

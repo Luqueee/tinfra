@@ -1,6 +1,6 @@
 # Fail when the application crashes at once
 
-Status: proposed. Nothing is implemented. The maintainer has to answer the five decisions first, because this changes which tests pass.
+Status: approved on 2026-12-29. The maintainer approved the five recommendations.
 
 ## Scope and decisions
 
@@ -36,7 +36,7 @@ The case that decision 4 protects, an application that answers 500 on a conflict
 | C. Warn and pass                                       | pass, with a warning                    | fails             | no change    | Needs new API or output that depends on the runner. Few people read warnings of a green test. |
 | D. Fail, unless the scenario says `allowCrashes: true` | fail                                    | fails             | no change    | One new optional field.                                                                       |
 
-### Decisions for the maintainer
+### Decisions
 
 1. **Which option.** Recommended: D. A 5xx says that the application did not expect what happened. Who expects it can write it down, and the test then says so to the next reader.
 2. **Finish the attempts before failing for a crash.** Recommended: yes. In `same-identifier` the crash happens in 79% to 85% of the attempts and the duplicate in 15% to 21%. Stopping at the first crash would hide the worse defect behind the smaller one. So `atOnce` remembers the crashes and goes on; a result that neither order leaves still stops at once and wins. The message can then say how often it happened: `39 of 100 attempts`. It costs the seconds that a passing test costs today.
@@ -82,10 +82,10 @@ If you expect this, set `allowCrashes: true`.
 
 **Tests:** in `packages/tinfra/test/protocols/at-once/`, against small applications, each defect beside its corrected version.
 
-- [ ] 1.1 Record the answers to the five decisions here.
-- [ ] 1.2 Tell a crash from a refusal in `perform.ts`, also when the operation throws.
-- [ ] 1.3 Count the crashes of all attempts, let `neither_order` win, and fail with the count at the end.
-- [ ] 1.4 Fail before trying when one order crashes, and keep `scenario_failed` when both do.
-- [ ] 1.5 `allowCrashes` gives back today's behavior.
-- [ ] 1.6 Update the README, the guide, the API report and the changeset; run `bun run verify:fast`, `bun run verify:docs` and `bun run test:distribution`.
+- [x] 1.1 Record the answers to the five decisions here.
+- [x] 1.2 Tell a crash from a refusal in `perform.ts`, also when the operation throws.
+- [x] 1.3 Count the crashes of all attempts, let `neither_order` win, and fail with the count at the end.
+- [x] 1.4 Fail before trying when one order crashes, and keep `scenario_failed` when both do.
+- [x] 1.5 `allowCrashes` gives back today's behavior.
+- [x] 1.6 Update the README, the guide, the API report and the changeset; run `bun run verify:fast`, `bun run verify:docs` and `bun run test:distribution`.
 - [ ] 1.7 Run the ten pairs of `api-db` with the packed `tinfra` before and after the fix of the counter: red with 500 before, green after, and the other nine unchanged.

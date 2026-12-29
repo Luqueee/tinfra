@@ -1,10 +1,11 @@
 import { inspect, stripVTControlCharacters } from 'node:util';
 import { closest, ID } from './compare';
 import type { Difference } from './compare';
-import type { Broken, Outcome, Serial } from './model';
+import type { Broken, Outcome, Reply, Serial } from './model';
 
 const SHOWN = 200;
 const LINES = 10;
+const ALLOW = 'If you expect this, set `allowCrashes: true`.';
 
 /** The id is replaced first: cutting could leave a part of it. */
 function clean(text: string, id: string): string {
@@ -27,6 +28,26 @@ const first = (lines: readonly string[]) =>
 
 export const orderName = (order: readonly string[]) =>
   order.map((name) => `\`${name}\``).join(' then ');
+
+export const crashedAloneMessage = (order: readonly string[], { name, said }: Reply) =>
+  `\`${name}\` crashed in ${orderName(order)}, without sending both at once. It ${said}.\n${ALLOW}`;
+
+/** `crashes` has, for each attempt, the replies that crashed in it. */
+export function crashedMessage(
+  names: readonly string[],
+  crashes: readonly (readonly Reply[])[],
+): string {
+  const lines = names.flatMap((name) => {
+    const found = crashes.flatMap((replies) => replies.find((reply) => reply.name === name) ?? []);
+    const [one] = found;
+    return one ? [`  ${name}: ${one.said}, in ${found.length} of ${crashes.length} attempts`] : [];
+  });
+  return [
+    'Sent at once, the application crashed, although each result is what one of the orders leaves:',
+    ...lines,
+    ALLOW,
+  ].join('\n');
+}
 
 /** Where two runs of the same order differ in what `read` returned. Each run has its own id. */
 export function unstableMessage(

@@ -16,6 +16,13 @@ export interface AtOnceScenario<Given = undefined> {
   readonly read: (id: string, data: NoInfer<Given>) => unknown;
   /** How many times to try both at once. Default: 100. */
   readonly tries?: number;
+  /**
+   * An operation crashes when it gets a status of 500 or more, or when `fetch` gets no answer and
+   * throws a `TypeError`. A crash fails the test, even if the result is right. Set `true` if your
+   * application is expected to crash, for example on a conflict. A crash is then a refusal like
+   * any other. Default: `false`.
+   */
+  readonly allowCrashes?: boolean;
   /** Stops the attempts, for example when the test times out. */
   readonly signal?: AbortSignal;
 }
@@ -28,6 +35,7 @@ export interface Script {
   readonly run: Readonly<Record<string, Script['read']>>;
   read(id: string, data: unknown): unknown;
   readonly tries?: number;
+  readonly allowCrashes?: boolean;
 }
 
 export type Operations = readonly (readonly [name: string, operation: Script['read']])[];
@@ -42,6 +50,8 @@ export interface Round {
 export interface Reply {
   readonly name: string;
   readonly ok: boolean;
+  /** The application failed: a status of 500 or more, or no answer. */
+  readonly crashed: boolean;
   /** `got 200`, `got ok` or `threw: ...`. */
   readonly said: string;
   readonly cause?: unknown;
