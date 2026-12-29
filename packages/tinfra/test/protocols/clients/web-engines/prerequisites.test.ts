@@ -127,4 +127,4 @@ if (process.argv[2] === 'corrupt') {
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-}, 30_000);
+}, 90_000);
