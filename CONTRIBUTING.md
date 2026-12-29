@@ -55,7 +55,7 @@ Keep pull requests focused. Describe behavioral and API changes, the checks you 
 
 For the sandboxed external project runner, see the [external tooling README](tooling/external/README.md).
 
-Pull requests use **squash and merge**. GitHub deletes eligible source branches automatically; delete them manually when it cannot. CI skips dependency installation and code checks only for allowlisted documentation-only changes. Package READMEs, policies, specifications, code and mixed changes run the full checks, as does the weekly run.
+Pull requests use **squash and merge**. GitHub deletes eligible source branches automatically; delete them manually when it cannot. CI skips dependency installation and code checks only for allowlisted documentation-only changes. In a pull request, changes to texts only (also since the last commit that passed the full checks) run the website build, `verify:checks` and the architecture tests. Package READMEs, policies, code and mixed changes run the full checks, as do the weekly run and any push to `main` beyond that allowlist. See [CI scopes](tooling/architecture/README.md).
 
 ## Project resources
 

@@ -19,6 +19,9 @@ jobs:
     name: scope
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       go_wasm: ${{ steps.scope.outputs.go_wasm }}
@@ -33,6 +36,11 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           scope=full
           go_wasm=true
@@ -43,12 +51,19 @@ jobs:
                (git show "$BASE:tooling/architecture/src/validation/project-rules/ci-scope.sh" > "$RUNNER_TEMP/ci-scope.sh" ||
                 git show "$BASE:tooling/architecture/src/policies/ci-scope.sh" > "$RUNNER_TEMP/ci-scope.sh"); then
               scope=$(bash "$RUNNER_TEMP/ci-scope.sh" < "$RUNNER_TEMP/changed-paths") || scope=full
-              if [[ "$scope" != docs ]]; then scope=full; fi
+              # `texts` is for pull requests only: pushes to main run everything.
+              if [[ "$scope" != docs && ! ( "$scope" == texts && "$EVENT" == pull_request ) ]]; then scope=full; fi
               # Pushes to main always run go-wasm, in case the path list misses an indirect input.
               if [[ "$EVENT" == pull_request ]] &&
                  git show "$BASE:tooling/architecture/src/validation/project-rules/go-wasm-scope.sh" > "$RUNNER_TEMP/go-wasm-scope.sh"; then
                 go_wasm=$(bash "$RUNNER_TEMP/go-wasm-scope.sh" < "$RUNNER_TEMP/changed-paths") || go_wasm=true
                 if [[ "$go_wasm" != false ]]; then go_wasm=true; fi
+              fi
+              # Only texts since the last commit of this PR that passed everything need no more than `texts` either.
+              if [[ "$scope" == full && "$EVENT" == pull_request ]] &&
+                 git show "$BASE:tooling/architecture/src/validation/project-rules/ci-green-scope.sh" > "$RUNNER_TEMP/ci-green-scope.sh"; then
+                scope=$(GO_WASM="$go_wasm" bash "$RUNNER_TEMP/ci-green-scope.sh" "$RUNNER_TEMP/ci-scope.sh" "$HEAD") || scope=full
+                if [[ "$scope" != texts ]]; then scope=full; fi
               fi
             fi
           fi
@@ -59,7 +74,7 @@ jobs:
   verify:
     name: verify
     needs: scope
-    if: needs.scope.outputs.scope == 'full'
+    if: needs.scope.outputs.scope == 'full' || needs.scope.outputs.scope == 'texts'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -85,7 +100,13 @@ jobs:
       - run: bun run verify:checks
       # CI=false: @effect/vitest reads `it.only` eagerly, which `bun test` rejects when CI is set.
       # Half the cores: several tests start CPU-heavy processes of their own and time out when oversubscribed.
-      - run: >-
+      - if: needs.scope.outputs.scope == 'texts'
+        name: Test the architecture rules, which read the texts
+        run: bun test tooling/architecture --timeout=30000
+        env:
+          CI: 'false'
+      - if: needs.scope.outputs.scope == 'full'
+        run: >-
           bun test
           --parallel=$(( $(nproc) / 2 > 0 ? $(nproc) / 2 : 1 ))
           --timeout=30000
@@ -200,6 +221,37 @@ jobs:
       - name: Test concurrent Go billing with isolated PostgreSQL
         working-directory: examples/go-checkout
         run: node --test go-test.test.ts
+      # CI=false: @effect/vitest reads `it.only` eagerly, which `bun test` rejects when CI is set.
+      - run: >-
+          bun test
+          tests/http/go-consumer tests/generation/fiber tests/projects
+          packages/tinfra/test/sources/ts
+        env:
+          CI: 'false'
+      - name: Upload external diagnostics
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-external-results
+          path: build/external-results/*/*/result.json
+          if-no-files-found: ignore
+          retention-days: 1
+
+  analyzer:
+    name: analyzer
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          # `go.*`, for a cache of its own: `distribution` saves the `go.sum` key without these builds.
+          cache-dependency-path: packages/tinfra/analyzer/go.*
       - name: Go static checks
         working-directory: packages/tinfra/analyzer
         run: |
@@ -238,21 +290,6 @@ jobs:
         run: |
           TINFRA_GO_CONSUMER_BIN="$TINFRA_GO_125" go test -mod=readonly -count=1 ./...
           TINFRA_GO_CONSUMER_BIN="$TINFRA_GO_128" go test -mod=readonly -count=1 ./...
-      # CI=false: @effect/vitest reads `it.only` eagerly, which `bun test` rejects when CI is set.
-      - run: >-
-          bun test
-          tests/http/go-consumer tests/generation/fiber tests/projects
-          packages/tinfra/test/sources/ts
-        env:
-          CI: 'false'
-      - name: Upload external diagnostics
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: integration-external-results
-          path: build/external-results/*/*/result.json
-          if-no-files-found: ignore
-          retention-days: 1
 
   distribution:
     name: distribution
