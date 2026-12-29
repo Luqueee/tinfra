@@ -45,7 +45,8 @@ import type {
   StackUse,
 } from './types';
 import type { BindingOptions, FactoryBindingOptions, Tinfra, WebBindingMetadata } from './types';
-import { introspectWithHost, type IntrospectOptions, type IntrospectResult } from './introspect';
+import { introspectWithHost, schemaOf } from './introspect';
+import type { IntrospectOptions, IntrospectResult } from './introspect';
 import { createTest, runStack, upStack } from './runner';
 import type { TinfraTest, Runner } from './types';
 
@@ -245,9 +246,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
   }
 
   async introspect(name: Names<B>, options: IntrospectOptions): Promise<IntrospectResult> {
-    const source = environment(this.#state)[name]?.schema;
-    if (!source)
-      throw new TinfraError('missing_schema', `"${name}" is not a resource that offers a schema`);
+    const source = schemaOf(name, environment(this.#state)[name]);
     // Reads the shared resource: an isolated copy and its migration would be wasted work.
     const shared = new Root(withoutIsolation(this.#state));
     return introspectWithHost(source, { name, ...options }, () =>

@@ -115,6 +115,8 @@ Run one after the other, the second member to leave is refused. Run together wit
 | `tries`          | How many times to send both at once, 100 by default                                                                                                  |
 | `signal`         | Stops the attempts, for example on a test timeout                                                                                                    |
 
+Point it at an application whose data you can throw away. With the default `tries`, a full run sends each operation more than 100 times, nothing removes what `given` creates, and Tinfra cannot tell which system your functions call.
+
 Each run gets a new `id`, so it can have data of its own. Tinfra runs each order twice, one operation after the other, and then sends both at once up to `tries` times, stopping at the first result that neither order explains. A full run takes several seconds with a slow application, so give the test a timeout that fits all of it.
 
 ## Choose what `read` returns
