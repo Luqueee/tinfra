@@ -1,11 +1,13 @@
 import { after, test } from 'node:test';
 import type { TestOptions } from 'node:test';
-import type { Runner } from '../../../environment/types';
+import type { Runner, TestContext } from '../../../environment/types';
 import { readOutputs } from '../outputs';
 
+type Body = (context?: Partial<TestContext>) => unknown;
+
 /** `node:test` wants a body that returns nothing; ours may return anything. */
-const awaited = (fn: () => unknown) => async (): Promise<void> => {
-  await fn();
+const awaited = (fn: Body) => async (context?: Partial<TestContext>) => {
+  await fn(context);
 };
 
 /**
@@ -34,12 +36,10 @@ const awaited = (fn: () => unknown) => async (): Promise<void> => {
  */
 export const nodeTest: Runner<TestOptions> = {
   test: Object.assign(
-    (name: string, options: TestOptions, fn: () => unknown) => test(name, options, awaited(fn)),
+    (name: string, options: TestOptions, fn: Body) => test(name, options, awaited(fn)),
     {
-      skip: (name: string, options: TestOptions, fn: () => unknown) =>
-        test.skip(name, options, awaited(fn)),
-      only: (name: string, options: TestOptions, fn: () => unknown) =>
-        test.only(name, options, awaited(fn)),
+      skip: (name: string, options: TestOptions, fn: Body) => test.skip(name, options, awaited(fn)),
+      only: (name: string, options: TestOptions, fn: Body) => test.only(name, options, awaited(fn)),
     },
   ),
   afterAll: (fn) => after(awaited(fn)),

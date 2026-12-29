@@ -38,8 +38,14 @@ export declare const nodeTest: Runner<TestOptions>;
 /** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
 export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
-/** Declares one test in a runner: its name, the runner's own options and its body. */
-export type RunnerTest<O extends object> = (name: string, options: O, fn: () => unknown) => unknown;
+/** What a test gets besides its bindings, as its second argument. */
+export interface TestContext {
+    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
+    readonly signal: AbortSignal;
+}
+
+/** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
+export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: Partial<TestContext>) => unknown) => unknown;
 
 /**
  * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;

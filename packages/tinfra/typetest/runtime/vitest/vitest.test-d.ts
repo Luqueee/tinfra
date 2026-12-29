@@ -33,6 +33,14 @@ test('infers callback bindings', ({ db, length }) => {
   expectTypeOf(length).toEqualTypeOf<number>();
 });
 
+test('gets the signal of the test', { needs: ['db'] }, (_, { signal }) => {
+  expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
+});
+test('gets the signal without options', ({ db }, { signal }) => {
+  expectTypeOf(db.url).toEqualTypeOf<string>();
+  expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
+});
+
 test('resolves a typed binding or an ordered tuple', async ({ use }) => {
   expectTypeOf(await use('length')).toEqualTypeOf<number>();
   const [length, db] = await use(['length', 'db']);

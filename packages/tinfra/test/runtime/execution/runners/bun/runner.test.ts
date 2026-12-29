@@ -1,7 +1,9 @@
+import { once } from 'node:events';
 import { afterAll, afterEach, expect, it } from 'bun:test';
 import { bunTest } from '../../../../../src/runtime/execution/runners/bun';
 
 const ran: string[] = [];
+const signals: (AbortSignal | undefined)[] = [];
 
 // The adapter declares real `bun:test` tests: if it swapped the arguments, none of these would run.
 bunTest.test('runs the body with the options after it', { timeout: 1_000, retry: 1 }, async () => {
@@ -12,11 +14,25 @@ bunTest.test('runs the body with the options after it', { timeout: 1_000, retry:
 bunTest.test.skip('does not run a skipped test', {}, () => {
   ran.push('skipped');
 });
+bunTest.test('aborts when the timeout of the test passes', { timeout: 500 }, (context) => {
+  signals.push(context?.signal);
+});
+bunTest.test('accepts a timeout that never passes', { timeout: Infinity }, (context) => {
+  signals.push(context?.signal);
+});
 bunTest.afterAll(() => {
   ran.push('afterAll');
 });
 afterAll(() => {
   expect(ran).toEqual(['test', 'afterAll']);
+});
+
+it('gives a signal only to a test with a timeout, and aborts it then', async () => {
+  const [limited, unlimited] = signals;
+  expect(unlimited).toBeUndefined();
+  if (!limited) throw new Error('Expected a signal');
+  if (!limited.aborted) await once(limited, 'abort');
+  expect(limited.reason).toMatchObject({ name: 'TimeoutError' });
 });
 
 afterEach(() => {

@@ -1,15 +1,17 @@
 import { external } from '../../../src';
 import { expect, it, vi } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
-import type { Runner } from '../../../src/runtime/environment';
+import type { Runner, TestContext } from '../../../src/runtime/environment';
 
 const t = tinfra.bind('db', external({ url: 'postgres://db' }));
 
 /** A runner that records its calls and runs the file by hand, like a real one does. */
+type Body = (context?: Partial<TestContext>) => unknown;
+
 function fake(outputs: ReturnType<Runner['outputs']>) {
-  const tests: { name: string; options: object; fn: () => unknown; kind: string }[] = [];
+  const tests: { name: string; options: object; fn: Body; kind: string }[] = [];
   const hooks: { after?: () => unknown } = {};
-  const declare = (kind: string) => (name: string, options: object, fn: () => unknown) => {
+  const declare = (kind: string) => (name: string, options: object, fn: Body) => {
     tests.push({ name, options, fn, kind });
   };
   const runner: Runner<{ timeout?: number }> = {
@@ -34,6 +36,19 @@ it('opens only what the declared tests need, once per file, and hands each test 
   await tests[0]?.fn();
   await hooks.after?.();
   expect(seen).toEqual(['postgres://shared']);
+});
+
+it('passes the signal of the runner on, or one that never aborts', async () => {
+  const { runner, tests } = fake({ db: { url: 'x' } });
+  const test = t.test(runner);
+  const seen: AbortSignal[] = [];
+  test('explicit', { needs: ['db'] }, (_, { signal }) => seen.push(signal));
+  test('on demand', (_, { signal }) => seen.push(signal));
+  const { signal } = new AbortController();
+  for (const { fn } of tests) await fn({ signal });
+  expect(seen).toEqual([signal, signal]);
+  for (const { fn } of tests) await fn();
+  expect(seen.slice(2).map(({ aborted }) => aborted)).toEqual([false, false]);
 });
 
 it('fails with a clear message outside tinfra test', async () => {

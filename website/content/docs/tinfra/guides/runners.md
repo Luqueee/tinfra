@@ -81,6 +81,23 @@ bun test v1.5.0 (9749a871a)
 …
 ```
 
+## Stop work when a test times out
+
+A runner that stops a slow test does not stop what the test started. Each test gets a `signal` in its second argument, separate from the bindings. Pass it to what can be cancelled, such as `fetch`, [`atOnce`](/guides/concurrent-operations) or [`survives`](/guides/network-failures):
+
+```ts
+test('downloads the report', { needs: ['api'], timeout: 2_000 }, async ({ api }, { signal }) => {
+  const response = await fetch(`${api.url}/report`, { signal });
+  assert.equal(response.status, 200);
+});
+```
+
+| Runner | When `signal` aborts                                                                                       |
+| ------ | ---------------------------------------------------------------------------------------------------------- |
+| Vitest | When Vitest stops the test                                                                                 |
+| Node   | When Node stops the test, and also after it ends                                                           |
+| Bun    | When the `timeout` of that test passes. Without one it never aborts, because Bun does not provide a signal |
+
 ## Start a project from a script
 
 Use `start` when you want the services without a test runner, for example to try a request by hand. It acquires the names you list and their dependencies. `await using` releases them when the script leaves that scope.

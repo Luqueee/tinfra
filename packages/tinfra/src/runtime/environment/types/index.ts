@@ -29,6 +29,7 @@ export type {
   WebBindingMetadata,
 } from './options';
 export type {
+  TestContext,
   TinfraRegister,
   TinfraTest,
   TinfraTestOptions,
