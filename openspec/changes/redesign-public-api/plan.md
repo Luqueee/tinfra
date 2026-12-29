@@ -36,11 +36,13 @@ The goal is to make the first test natural without coupling the core to every fu
 | D20 | Conceptually approved: `page.observe` for one descriptor or a named map, one action, shared HTTP validation without another request.                                              | [Browser](specs/web-driver/spec.md), [HTTP](specs/http-client/spec.md)                                                                                                                                                                             |
 | D21 | Conceptually approved: attributable passive evidence, typed `source` and `networkStatus`, Chromium CDP inside the adapter, optional managed-route evidence.                       | [Browser](specs/web-driver/spec.md), [HTTP](specs/http-client/spec.md), [checks](specs/behavior-checks/spec.md), [network](specs/network-survival/spec.md)                                                                                         |
 | D22 | Conceptually approved: separate body, retention and transient capture bounds, worker-first budgets and private diagnostics. Capability proof is pending.                          | [Browser](specs/web-driver/spec.md), [checks](specs/behavior-checks/spec.md)                                                                                                                                                                       |
+| D23 | Agreed: discover without starting services, compile authoritative inputs and expose one typed project plus independent, executable contracts.                                     | [Compilation](specs/contract-compilation/spec.md), [projects](specs/local-projects/spec.md), [HTTP](specs/http-client/spec.md), [gRPC](specs/grpc-client/spec.md)                                                                                  |
 | P07 | Conceptually approved: concrete HTTP faults require `once()` or `always()`; `during` scopes activation.                                                                           | [Network](specs/network-survival/spec.md)                                                                                                                                                                                                          |
 | P08 | Conceptually approved: `retryOnce` inspects a discriminated attempt; transport, cancellation and programming errors are distinct.                                                 | [Network](specs/network-survival/spec.md), [checks](specs/behavior-checks/spec.md)                                                                                                                                                                 |
 | P09 | Conceptually approved: compare under equivalent observed conditions, or report insufficient evidence rather than a race.                                                          | [Concurrency](specs/concurrent-operations/spec.md)                                                                                                                                                                                                 |
+| P10 | **Resolved**: no generated dependencies in the configuration, project-local types, independent generation and one public import per contract.                                     | [D23](#d23--discover-and-generate-without-a-bootstrap-cycle), [compilation](specs/contract-compilation/spec.md), [projects](specs/local-projects/spec.md)                                                                                          |
 
-Decision IDs are stable. D01–D22 and P07–P09 are conceptual agreements, not approval of implementation, reports or policy changes. P01–P06 (P03 narrowed below), P10 and P11 remain pending. Q items are open questions, not defaults. Resolve pending spellings before making them acceptance conditions. Web design is included; the two independent prototypes are evidence, not shipped capabilities or permission to weaken canonical limits.
+Decision IDs are stable. D01–D23 and P07–P10 are conceptual agreements, not approval of implementation, reports or policy changes. P01–P06 (P03 narrowed below) and P11 remain pending. Q items are open questions, not defaults. Resolve pending spellings before making them acceptance conditions. The independent browser and generation experiments are evidence, not shipped capabilities or permission to weaken canonical limits.
 
 ### Conflicts to settle before any cutover
 
@@ -54,7 +56,7 @@ Decision IDs are stable. D01–D22 and P07–P09 are conceptual agreements, not 
 | Canonical fixture inference is opt-in. The active `default-test-inference` change and the current `testing()` implementation default to file-based inference. `give-tests-a-signal` models runner signals.                                                                               | D03–D04 replace **both** startup selection strategies. Only test callback parameters are inspected. Value dependencies and resource edges stay explicit. A client's private lifetime signal supplements, not mutates, the runner signal.                         |
 | `atOnce` can repair an unexplained outcome by resending it. `survives` mutates `example`, resends and polls implicitly. `fail-on-crashes-*`, `point-errors-at-the-test` and `clarify-error-values` refine the branch beyond the canonical specs.                                         | D07–D08 remove hidden writes and mutations, preserve crash evidence and user call sites, and never count missed faults as passes. P08 replaces the blanket `TypeError` heuristic, not the protection against unexpected crashes.                                 |
 | Earlier examples used `retryOnce(result)`, unspecified frequency and healthy serial controls for a delayed pair.                                                                                                                                                                         | P07–P09 supersede those examples. Use explicit frequency, typed attempt evidence and comparable adverse controls. A healthy resilience baseline does not replace a concurrency reference.                                                                        |
-| A configuration that imports its generated contract as a value cannot load when that file is missing or stale.                                                                                                                                                                           | D05 requires independent source planning and late runtime resolution. P10 proposes a public spelling; the clean-checkout guarantee does not depend on its approval.                                                                                              |
+| A configuration that imports its own output cannot reliably bootstrap. Even an erased import fixes a type path that can disagree with the selected root.                                                                                                                                 | P10 is resolved by D23. Only downstream consumers depend on generated entries. The configuration remains independently loadable and type-checkable.                                                                                                              |
 | [ADR 0013](../../../docs/decisions/0013-infrastructure-importers-and-database-types.md) limits generated data operations to fixtures and assertions.                                                                                                                                     | Keep that boundary. D15 adds a separate explicit SQL capability for queries a small table API cannot express. It is not a read-only guarantee, a query builder or a generic command port.                                                                        |
 | [ADR 0020](../../../docs/decisions/0020-mongodb-resource-and-pubsub.md) uses filter-based document `get`, string messages and one iterator. Preview code also converts BSON IDs to strings.                                                                                              | D14 distinguishes identity from first match; D17 keeps strings by default and adds safe one-message waits to the same reader. Review the ADRs before cutover, preserving ownership and lazy drivers.                                                             |
 | An earlier checkout reader filtered both tables by the expected key. A join also misses an unlinked invoice.                                                                                                                                                                             | D16 replaces both patterns. A new check ID is not a clean database. Preserve whole-table evidence even across healthy controls, retries and later cases.                                                                                                         |
@@ -68,17 +70,17 @@ Reconcile the named active deltas under `openspec/changes/` against the then-cur
 
 The roles and separation are agreed. **P01:** the exact paths, root inventory, augmentation owners and standalone opening spelling are illustrative throughout this plan until approved. Existing runner paths are retained. The final target is not a decision about temporary compatibility in 0.x (Q06).
 
-| Entry                                                  | Who imports it and why                                                  | Representative target names                                                                                                          |
-| ------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `tinfra`                                               | Compose an environment, refer to outputs, handle cross-cutting failures | `tinfra`, `ref`, `template`, `TinfraError`, `ResourceError`, `CycleError`; shared composition types; see P01                         |
-| `tinfra/resources`                                     | Declare what should exist                                               | `service`, `job`, `container`, `external`, `compose`, `network`, `postgres`, `mysql`, `mongo`, `redis`, `valkey`, `dragonfly`        |
-| `tinfra/engines`                                       | Choose an execution implementation                                      | `docker`, `testcontainers`, `playwright`, `puppeteer` as values implementing distinct ports, not a universal engine interface        |
-| `tinfra/protocols`                                     | Interact with an endpoint, define a contract or serve a peer            | `http`, `grpc`, `web`, data client contracts and interaction types                                                                   |
-| `tinfra/checks`                                        | Express properties and interpret evidence                               | `check`, scenario, outcome, error and report types                                                                                   |
-| `tinfra/codegen`                                       | Work directly with sources, portable contracts and owned artifacts      | `importOpenApi`, `importDescriptorSet`, `mergeContracts`, `generateClient`, `generateOpenApi`, planning, checking and writing        |
-| `tinfra/adapters`                                      | Implement an existing port and prove conformance                        | `defineContainerResource`, `defineRelationalDriver`, `defineSourceAdapter`, conformance suites, capability contracts                 |
-| `tinfra/project`                                       | Automate a configured project or the actions behind the CLI             | `inspect`, `addProject`, `generateProjects`, `checkProjects`, `testProjects`, `cleanProjects`, `doctorProjects`, `introspectProject` |
-| `tinfra/vitest`, `tinfra/node-test`, `tinfra/bun-test` | Connect an installed/native runner without loading the others           | `vitest`, `nodeTest`, `bunTest`                                                                                                      |
+| Entry                                                  | Who imports it and why                                                  | Representative target names                                                                                                     |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `tinfra`                                               | Compose an environment, refer to outputs, handle cross-cutting failures | `tinfra`, `ref`, `template`, `TinfraError`, `ResourceError`, `CycleError`; shared composition types; see P01                    |
+| `tinfra/resources`                                     | Declare what should exist                                               | `service`, `job`, `container`, `external`, `compose`, `network`, `postgres`, `mysql`, `mongo`, `redis`, `valkey`, `dragonfly`   |
+| `tinfra/engines`                                       | Choose an execution implementation                                      | `docker`, `testcontainers`, `playwright`, `puppeteer` as values implementing distinct ports, not a universal engine interface   |
+| `tinfra/protocols`                                     | Interact with an endpoint, define a contract or serve a peer            | `http`, `grpc`, `web`, data client contracts and interaction types                                                              |
+| `tinfra/checks`                                        | Express properties and interpret evidence                               | `check`, scenario, outcome, error and report types                                                                              |
+| `tinfra/codegen`                                       | Work directly with sources, portable contracts and owned artifacts      | `importOpenApi`, `importDescriptorSet`, `mergeContracts`, `generateContract`, `generateOpenApi`, planning, checking and writing |
+| `tinfra/adapters`                                      | Implement an existing port and prove conformance                        | `defineContainerResource`, `defineRelationalDriver`, `defineSourceAdapter`, conformance suites, capability contracts            |
+| `tinfra/project`                                       | Automate a configured project or the actions behind the CLI             | `discover`, `generate`, `checkGenerated`, `introspect`, `testProjects`, `cleanProjects`, `doctorProjects`                       |
+| `tinfra/vitest`, `tinfra/node-test`, `tinfra/bun-test` | Connect an installed/native runner without loading the others           | `vitest`, `nodeTest`, `bunTest`                                                                                                 |
 
 Keep `@tinfra/cli` as command implementation, the matching launcher in `tinfra`, `@tinfra/kit` as an SDK consumer and `@tinfra/workspaces` as the existing separate workspace runtime distribution. No new npm package or vendor entry is requested. Review those packages' remaining surfaces separately. The table assigns responsibility, not every existing low-level helper a permanent public home.
 
@@ -169,6 +171,8 @@ const withSql = project.value(
 ```
 
 ### D03 — One acquisition model, three owners
+
+This example uses D02's handwritten inputs. For a project with generated clients, import the single typed `project` from D23 instead. Neither fixture selection nor the runner call changes.
 
 ```ts
 import { vitest } from 'tinfra/vitest';
@@ -367,17 +371,16 @@ The trailing bytes exercise the second decode in [Go's parser](../../../examples
 **Generation from a clean checkout.** The current [configuration loader](../../../packages/tinfra/src/project/config/load.ts) executes the trusted configuration through [Vite](../../../packages/tinfra/src/project/config/file.ts) before [planning](../../../packages/tinfra/src/project/generation/context.ts). A static value import of a generated module, even through a helper, can stop `generate`, `--check` and `test --generate` before any source is selected. The [methods test](../../../tests/projects/methods/methods.test.ts) switches configurations and the [external runner](../../../tooling/external/src/runner/generation.ts) temporarily strips the import. Neither workaround is the intended consumer workflow. Committing generated files alone does not solve regeneration after deletion or an incompatible upgrade.
 
 1. Load a single unchanged configuration from authoritative inputs: source declarations, local documents, framework source or a complete local descriptor set, plus handwritten code. Declare the managed client **without a runtime dependency on generated outputs**. Do not require resolving those modules even for an unselected binding. Do not assume a literal dynamic import is invisible to a bundler.
-2. Resolve one project and effective output root (command override, project configuration, then `.tinfra`). Plan from sources. `generate` emits owned types, validators and metadata; `generate --check` and SDK checks compare data without evaluating generated code or writing. Missing or stale output is drift, not a configuration import failure. Real configuration errors, missing sources and ownership conflicts remain errors. No temporary edits, empty stubs, broad module-error catches, live introspection or hidden generation.
+2. Resolve one project and effective output root (command override, project configuration, then `.tinfra`). Plan from sources. `generate` emits owned ESM, declarations, validators and metadata; `generate --check` and SDK checks compare data without evaluating generated code or writing project outputs or caches. Missing or stale output is drift, not a configuration import failure. Real configuration errors, missing sources and ownership conflicts remain errors. No temporary edits, empty stubs, broad module-error catches, live introspection or hidden generation.
 3. Generate before consumer type checking on a fresh checkout. Ordinary managed tests validate freshness before acquisition. `test --generate` completes generation before acquisition and stops on failure. Only execution resolves the selected contract or descriptors in the worker by project, binding, protocol and effective root, then uses the common `http.bind` or `grpc.bind` behavior. Never reuse stale cached modules across regeneration. Direct imports of ready contracts remain valid in downstream consumers and manual contracts remain independent.
 
-**P10 — illustrative syntax only.** An erased type query can preserve the generated shape while a deferred factory obtains the runtime artifact from the binding plan, not the type path. This proposal is for the default output root. A type-only import by itself cannot create a runtime client.
+**P10 — resolved.** Associate the client with its binding's authoritative `source`, not a caller-chosen generic, a generated file import or a package-wide type registry. D23 defines the consumer entries, selection and CI behavior.
 
 ```ts
 // tinfra.config.ts: identical before generation, after generation and after deletion.
 import { tinfra } from 'tinfra';
 import { service } from 'tinfra/resources';
 import { http } from 'tinfra/protocols';
-import type { contract } from './.tinfra/api/contract';
 
 const api = service({
   command: ['node', 'server.js'],
@@ -386,15 +389,15 @@ const api = service({
 });
 export default tinfra.bind('api', api, {
   source: { kind: 'openapi', files: ['openapi.yaml'] },
-  client: http.bindGenerated<typeof contract>(),
+  client: http.bindGenerated(),
 });
 ```
 
-`http.bindGenerated` is a candidate, not an approved export. The config transpilation path must erase type-only edges without first requiring `tsc` or a generated module. For a non-default root, TypeScript resolution must agree with the consumed output; a CLI override does not retarget a literal type import. Validate root changes and binding identity before approving P10. If this spelling cannot guarantee alignment, prefer a generated project-local type association over unchecked generics. The same separation applies to gRPC, with explicit security and descriptor selection; the next example is a downstream consumer of already generated code.
+For a local descriptor set the corresponding declaration is `source: { kind: 'protobuf', descriptor: 'proto/service.binpb' }` with `client: grpc.bindGenerated({ service: 'fixture.Tree', security })`. Check the exact service against the input set, retain its wire identity and require explicit transport security. A missing descriptor is an input error. By contrast, the next example uses a service descriptor supplied independently of the project, not a deep import from Tinfra's output.
 
 ```ts
 import { grpc } from 'tinfra/protocols';
-import { Tree } from './generated/service_pb';
+import { Tree } from './tree-descriptor.js';
 
 const security = { kind: 'insecure' } as const; // Explicit local test transport only.
 await using tree = grpc.client({ baseUrl: 'http://127.0.0.1:50051', service: Tree, security });
@@ -1177,6 +1180,107 @@ Both adapters observed HTTP/1.1, locally trusted HTTPS and HTTP/2, finite chunke
 
 **Independent replay caveat.** During a later clean-environment reproduction of PoC 1, Chrome 145 also reported `net::ERR_ABORTED` on some streamed responses at the 64 KiB boundary even though the page received the bytes. The SDK and proxy-assisted observations rejected those incomplete exchanges. Keep the discrepant results separate from the original measurements; investigate timing and engine/version sensitivity before claiming conformance. Never turn a network failure into a valid response just to match the DOM.
 
+### D23 — Discover and generate without a bootstrap cycle
+
+**P10 is resolved.** The configuration describes what to compile. A consumer imports what was compiled. That dependency never runs backwards, including through an adapter, transformer or helper. A manual project needs no generation. A generated project needs neither a second registry maintained by the author nor an import from the output in `tinfra.config.ts`, even for types.
+
+#### From evidence to a contract
+
+Keep [§§6.1–6.4](../../../docs/specification/TINFRA-SPECIFICATION.md#6-declaration-contract-compilation-and-linking) and [ADR 0005](../../../docs/decisions/0005-extensible-compiler.md): import into a protocol-specific portable representation, transform explicitly, validate again, plan owned artifacts, then check or write. A factory with local callbacks is not serializable just because its TypeScript shape is known. A transformation preserves provenance, validates IDs, references and wire constraints and fails on conflicts; never silently relax validation, mutate upstream documents or rename an operation on collision.
+
+| Authoritative input | Intended project declaration and limits                                                                                                                                                                                                                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAPI             | `source: { kind: 'openapi', files: ['contracts/orders.yaml', 'contracts/refunds.yaml'], roots: ['contracts'] }`. Resolve paths from the owning configuration. Merge disjoint operations, qualify shared schemas by document and reject collisions. Preserve explicit limits and diagnostics for intentionally ignored fields.          |
+| TypeSpec            | `source: { kind: 'typespec', entry: 'main.tsp' }`. Expose the actual input format, reuse the in-memory OpenAPI 3.1 importer. Use trusted, locally resolved tools, not downloads. Keep the supported single, unversioned service limit until extended and tested.                                                                       |
+| Protobuf            | `source: { kind: 'protobuf', descriptor: 'proto/service.binpb' }`. Consume a complete `FileDescriptorSet`. Regenerate it with the project's pinned tool before checking upstream `.proto` drift; the same descriptor bytes cannot reveal an unbuilt source change.                                                                     |
+| Framework source    | `source: { kind: 'express', root: '.', entry: 'server.ts', operations: [{ id: 'list', method: 'GET', path: '/items' }] }`. Use one selection vocabulary across Express, Fastify, Gin and Fiber. Keep each adapter's actual static evidence limits. Omitting the list is safe only when the adapter can prove an unambiguous selection. |
+
+Always show the method. Expand any provable selection into concrete IDs, methods and paths before analysis. Replacing the legacy optional method and implicit POST, accepting omitted lists or extending an adapter's supported subset requires reconciliation with [ADR 0006](../../../docs/decisions/0006-http-methods-and-parameters.md), ADR 0007 and [source discovery](../../specs/source-discovery/spec.md) before cutover. A candidate with an unproven response is not a typed operation. Surface its location, evidence and limitation. Do not silently drop it, guess `any`, or execute the application to improve coverage.
+
+`discover` reports candidates and diagnostics for review without editing the configuration. An extension supplies a non-conflicting kind, version, option decoder, discovery and a sound fingerprint or no cache. Reuse an existing protocol generator for another language. Prove supported and unsupported inputs with conformance cases. Do not add a framework package, command branch, public entry or runtime dependency per reader. Preserve D15's explicit live introspection and D19's distinction between static web generation and consented observation.
+
+Under D01/P01, `tinfra/codegen` handles portable `mergeContracts` and independent emission, not a configured workspace. `tinfra/adapters` is for port authors. `tinfra/project` owns project operations; the CLI renders their progress, structured diagnostics and exit outcome per [ADR 0024](../../../docs/decisions/0024-command-operations-in-the-sdk.md). Illustrative spellings: `discover({ target: 'orders' })` ↔ `tinfra discover orders`, `generate({ target: 'orders' })` ↔ `tinfra generate orders`, `checkGenerated({ target: 'orders' })` ↔ `tinfra generate orders --check`. Resolve the project by its config location, not the target's short name. The SDK returns drift as data; the CLI fails on drift and distinguishes invalid inputs from unverified live evidence. No second compiler or transport in Kit or the CLI.
+
+#### One project, one import per contract
+
+The effective root is the command override, configured root or `.tinfra`, in that order. Emit executable ESM with matching declarations throughout the dependency chain. These are **consumer files** in the project, not additional `tinfra` package exports.
+
+| Public entry                                         | Named export | Responsibility                                                                                                                                                           |
+| ---------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<root>/project.mjs` + `project.d.mts`               | `project`    | One typed view of the original project for `test`, `start` and `run`. No contract re-exports.                                                                            |
+| `<root>/contracts/<binding>.mjs` + matching `.d.mts` | `contract`   | One independently importable HTTP operation set or gRPC descriptors per binding, without loading the configuration, a driver, compiler or service. No project re-export. |
+
+A relative import suffices. For example, a test beside the configuration imports `{ project }` from `./.tinfra/project.mjs` and `{ contract as orders }` from `./.tinfra/contracts/orders.mjs`. No generated `index`, client table, schema namespace, manifest or private file is a second public route to that contract. A binding named `project` cannot shadow the project entry.
+
+An author can shorten the **same paths** with a package's native `imports` map. Never reserve or replace `#project`, edit existing mappings during generation, require a second TypeScript configuration or install a resolver. Give another project its own root and, if desired, prefix.
+
+```json
+{
+  "imports": {
+    "#shop": "./.tinfra/project.mjs",
+    "#shop/*": "./.tinfra/contracts/*.mjs"
+  }
+}
+```
+
+The following proposed storefront has two generated services and a test-isolated database with a known schema. Its contracts are the lab's example shapes, not a description of Go checkout. The client API is D05, not the 0.10.0 lab syntax.
+
+```ts
+import { expect } from 'vitest';
+import { vitest } from 'tinfra/vitest';
+import { project } from '#shop';
+
+const test = project.test(vitest);
+test('stores an order for the current customer', async ({ orders, accounts, db }) => {
+  const user = await accounts.client.getMe.call();
+  const order = await orders.client.createOrder.call({ body: { totalCents: 4200 } });
+  expect(order.customer.name).toBe(user.login);
+  expect(await db.client.count('orders')).toBe(1);
+});
+```
+
+Generate `orders` and `accounts` in either order. The same `project.test()` offers every declared resource and preserves manual types, primary and named clients, output types, scopes and runner options. Separate names with the same operation ID stay separate. No per-service test builder, repeated `bind`, manual intersection, global declaration merging or `needs` just to recover inference. D03 still selects actual resources; type visibility never starts them. Use `include(prefix, project)` only to compose different projects, not to recombine outputs of one project.
+
+```ts
+import { contract as orders } from '#shop/orders';
+import { http } from 'tinfra/protocols';
+
+const extended = http.merge(orders, health);
+const lost = http
+  .faults(net)
+  .loseReply({
+    service: 'orders',
+    operation: orders.createOrder,
+    status: 201,
+  })
+  .once();
+const placed = await page.observe(orders.createOrder, pay);
+const id = placed.expectStatus(201).data.orderId;
+```
+
+These are independent uses of the same descriptor. `pay` performs one action; observation sends nothing. Declaring `lost` does not activate it. D07/P07 still require `during`, a compatible authorized route and proof of application. A contract identifies a method and route pattern, not a particular origin, proxy or tab. Require explicit disambiguation; never treat an ID or a matching HTTP status alone as correlation. Preserve manual merge collision checks and D20's evidence limits.
+
+#### Partial generation and a fresh checkout
+
+- **No output yet.** The source-only configuration and handwritten clients load and type-check. The editor knows the declared graph there, not the operations of an unread document. A test importing a missing public entry can show the native missing-module diagnostic (`TS2307` in the probe). Tinfra names the project, target, effective path and exact generation command in its own diagnostic. No editor plugin, stub, install hook, hidden service or catch-all import fallback.
+- **First target.** `tinfra generate orders` emits its contract, required generator dependencies and the typed project view. Then `tinfra test --only=orders …` can run the relevant tests without `accounts` inputs, runtime files or declarations. An ungenerated client offers no invented methods; selecting it reports how to generate it. Its resource name is still known. A test that genuinely consumes both clients needs both generated. Selecting a file does not exempt other files from a user's whole-workspace `tsc`.
+- **More targets.** `tinfra generate accounts` adds the second client's types to that same view. A viable design is to assemble isolated type contributions keyed by project, binding and protocol, preserving compatible siblings without hard imports into their generated modules. Refuse lost updates on competing writes. Do not execute, repair, remove or certify unrelated outputs. A last-generated type is not proof of freshness. Rebuild the view deterministically on complete generation; remove obsolete entries only with ownership evidence.
+- **Selection and execution.** Check all targets by default. Apply an explicit target or `--only` consistently in CLI and SDK before checking unrelated sources. Follow explicit generator dependencies, not every runtime `ref`. A test importing a separate contract directly must include its target in preparation or generate and check it separately. Neither that import nor `--only` requests acquisition. Ordinary managed runs check the selected artifacts before acquisition. `test --generate` prepares them before loading dependent tests. No fixture pre-scan or eager host acquisition. Editing, deleting or renaming an operation updates completions and validators after regeneration, without changing config or test imports.
+- **Root and identity.** Match project, binding, protocol, effective root and artifact revision before use. Reject competing project owners of one destination. Protect digests and symlink boundaries. `--output` cannot redirect a static editor import. Use that root's public path or an explicitly configured profile shared by TypeScript, runner and runtime. Fail with the conflicting destinations before using a stale alternative. A fresh worker after generation avoids cached transitive modules; versioning just the top import URL does not. Validate long-lived SDK and watch processes separately.
+- **CI.** With committed deterministic outputs and manifest (the §6.4 default), install pinned dependencies and prepare upstream inputs, then run `tinfra generate --check` **before** any regeneration, followed by type-check and tests. This gives immediate editor types after install. With explicitly untracked output, run `tinfra generate` before `tsc --noEmit` and tests on every clean checkout. Checking just-written files tests consistency, not drift against a reviewed revision. Deleting all generated output must be recoverable by the same command with unchanged inputs. Keep caches out of version control; record the artifact policy in an ADR before implementation.
+
+**Cache correctness.** The [current OpenAPI fingerprint](../../../packages/tinfra/src/project/generation/adapters.ts) filters directory names and extensions, unlike the [document resolver](../../../packages/tinfra/src/sources/compiler/documents/load.ts). Reimport the actual reachable local graph on both check and generation, including transitive and shared `$ref`s, without a directory discovery cache. Resolve root authorization on every read. No extension list, timestamp, former canonical path or previous set of hashes proves the graph unchanged. A future optimization may cache emission from verified inputs, not relax this rule. Other adapters must account for resolution, content, options, tool/plugin versions and all relevant dependencies or disable reuse. Check without evaluating prior outputs, writing project artifacts or refreshing a discovery cache. Do not claim that trusted configuration loaders perform no transient filesystem I/O.
+
+#### P10 experiments — evidence, not implementation acceptance
+
+Independent lab, `tinfra@0.10.0`, TypeScript 6.0.3 (Bundler and NodeNext), Node 26.15.0, Bun 1.5.0, Vitest 5.1.2. Additional checks on Node 24.21.0 covered selected execution and compiled RPC. These were isolated consumer runs, not changes to this repository.
+
+- **HTTP:** 22 groups passed from a source-only copy and lockfile with `npm ci`, no generated files, caches or consumer `tsconfig`. Two projects called a service `api`; composing them preserved both clients. Named output profiles ran the same tests on all three runners. Each TypeScript mode rejected 11 incorrect uses per profile. Collision probes showed TypeScript `paths` and Vite aliases can shadow package imports. A new process saw a renamed operation while a query on the top-level module alone retained the old nested import.
+- **Selection:** the released `test --only=api` failed on an unrelated missing input. `testProjects({ project: 'api', only: ['api'], … })` ran that same Node test. The external harness isolated even malformed unselected declarations. Its per-binding project exports and duplicate contract paths are **not** the final layout. A separate language-service model used the emitted client types with one three-binding `project.test()` in both resolution modes: no entry gave a missing-module diagnostic, partial generation offered all three resource names but no absent client, and both clients completed independently after generation. This does not prove a production incremental writer or live editor refresh.
+- **Operations:** external glue over the real manifest and clients reused a generated operation in a manual merge, a scoped proxy and a Playwright observation on Chrome 154. The origin returned 201, the page received 502 once and the next request received 201. Two matches, no match and a malformed 201 were rejected with no replay. This was not a new proof of D20–D22, retry idempotency or production capture bounds.
+- **gRPC:** 15 blocks passed, including regeneration from a real descriptor, 14 negative type cases per mode and root, and compiled unary, server-streaming, client-streaming and bidirectional calls on Node. The compiled calls also ran on Bun and Vitest. Node's direct TypeScript loading failed on missing `.js` siblings and a non-erasable enum; a consumer compilation was required in the experiment. D23 places that responsibility on generation, not users.
+- **Cache:** the fresh-import path matched cold regeneration in 11/11 controlled cases. The released cache missed seven changes or input errors, including a same-size, same-mtime transitive edit through `user.schema`, reference removal or redirection, a missing document, a path leaving the root, a retargeted alias and a dependency under `node_modules`. Rehashing only the old canonical files also missed alias changes. `--check` left outputs and discovery caches untouched; Vite could change the timestamp of its empty temporary directory.
+
 ## Proposals awaiting maintainer approval
 
 These are recommendations, **not additional accepted requirements**. Close the relevant rows before implementing the dependent phase. Do not maintain competing spellings as public aliases.
@@ -1189,7 +1293,6 @@ These are recommendations, **not additional accepted requirements**. Close the r
 | P04 | Evict a failed flight after cleanup and permit a fresh explicit request only after confirmed rollback in a healthy session.                                                                                                                                                                                                               | Choose recovery versus ending a session when ownership is uncertain. No implicit retry or reuse of an unready resource is permitted either way.                                                                              |
 | P05 | Consider explicit cold-start preload, possibly `configure({ testing: { preload: ['db'] } })`, rather than the old `testing({ inferNeeds })` switch.                                                                                                                                                                                       | The existing `--only` / SDK `only` restriction still applies. Decide whether it also preloads, whether group defaults are useful, and how startup deadlines interact with runners.                                           |
 | P06 | Advanced controls under `project.runtime`, unified `close()` for environment handles, and explicit process-interruption management.                                                                                                                                                                                                       | Review `host`, `session`, `withSession`, `plan`, `select`, failure/keep options, direct runner mode and process-signal behavior. Do not conflate client disposal, service stop and environment ownership.                    |
-| P10 | Use a deferred, binding-relative client factory with an erased type reference for generated HTTP and gRPC contracts.                                                                                                                                                                                                                      | Approve the public spelling and type association only after proving clean bootstrap, root overrides, identity safety and regeneration across supported loaders. The behavior in D05 is required regardless of syntax.        |
 | P11 | Pending naming only: `mode: 'versioned'` was suggested for explicit persistent-target migration.                                                                                                                                                                                                                                          | Do not imply Tinfra verifies versioning, locking or replay safety. The responsibility boundary is agreed in D11; no spelling is mandatory until approved.                                                                    |
 
 ## Conceptually approved refinements
@@ -1224,6 +1327,10 @@ Do not consult the predicate for unknown errors, programming faults, assertions,
 
 For sustained 100 ms latency, run both serial orders twice and the requested pairs with that same plan, resetting state for each. A separate healthy smoke test may expose a system already broken, but is not a substitute for comparable references. For one-shot loss the first eligible call might belong to A in one order and B in the other. Compare only when the observed target and effects support the comparison. Missing attribution, an unstable control or an ambiguous write must not become a fabricated business refusal or a race verdict. State the reason for insufficient evidence. A separately established invariant violation still fails. For exact sequencing prefer ordinary assertions inside `during`; a single outer activation does not magically rearm a consumed one-shot for every control. See [Lincheck](https://kotlinlang.org/docs/lincheck-results-validation.html) and [Porcupine](https://github.com/anishathalye/porcupine) for the distinction between observed executions and a supplied model.
 
+### P10 — Resolved: generated contract association
+
+D23 replaces the provisional erased type import. The source declaration is the only input the author maintains. The typed project and pure per-binding contracts are outputs. Validate the integrated implementation in phases 4–5; this decision does not close Q01, Q04 or Q05.
+
 ## Open questions and validation boundaries
 
 - **Q01 — Exact type and entry inventory.** Where should advanced graph, diagnostic, component, workspace, browser and storage helpers live or become internal? Which declarations own `TinfraSources` and `WebModels`, generated schema references, `StreamCallError` and other reachable types? Map the existing reports and consumers before removal. Agreement on a domain is not a symbol-by-symbol approval.
@@ -1247,7 +1354,9 @@ For sustained 100 ms latency, run both serial orders twice and the requested pai
 | `({ use })`, options requiring `needs`, `testing({ inferNeeds })`, static runner plans                                                             | First argument is bindings only. Use `({}, { get })` for dynamic access, optional `needs` for unsupported signatures, no fixture loaders. Migrate custom runner adapters and explicit pre-acquisition settings under P05.          |
 | `defineHttpContract` / `createHttpClient`, `params`, `response`, string-first calls and `raw`                                                      | `http.define` / `http.client`, `input.path`, `responses`, `client.operation.call/result/exchange`; use `http.transport(client)` for arbitrary requests. Only `exchange` may skip request schema validation.                        |
 | Standalone generated `client.op(input)` returning data, `client.result.op`, `client.raw.op`; project `client.op(input, signal)` returning evidence | Generate one executable contract. Select `.call`, `.result` or `.exchange` intentionally; use structured locations and options. A mechanical rename can change negative-test semantics.                                            |
-| Configuration imports the value it generates                                                                                                       | Migrate that edge to a deferred reference (P10 syntax pending). Keep `source` authoritative. Fresh generation and regeneration must use the same final configuration without editing it between runs.                              |
+| Configuration imports generated values or their types; tests reach into generated clients or registries                                            | Keep `source` and a deferred binding in the configuration. Generate the project view and pure contracts. Migrate imports and CI together; no `#project` reservation, old paths, duplicate re-exports or consumer compilation.      |
+| Extension-based TypeSpec, `descriptor.path`, mixed singular/plural operation selection, implicit POST                                              | Migrate source discriminants and explicit operation lists under the reviewed adapter policy. Prepare descriptors separately. Regenerate from trusted inputs; invalidate old cache entries and review the new manifest.             |
+| A resource-only filter that checks every source, or a CLI override with an unchanged import pointing elsewhere                                     | Select the required preparation targets, use the matching public entry and compare declarations with runtime resolution. Keep independent projects in distinct roots.                                                              |
 | Manual `rpc.bind(method)` and generated `client['pkg.Service'].method`                                                                             | Prefer service descriptors and local aliases with `method.call/result` or `method.open`. Preserve explicit transport security, stream cleanup and advanced descriptor lookup.                                                      |
 | `await network()`, `net.survives`, `atOnce`, `SurvivalScenario`, `AtOnceScenario`, `SurvivalReport` / `Fragile`                                    | Acquire a declaration. Split duplicate checks, fault discovery, targeted injections and pair comparison. Update scenario types and consumers of thrown errors or the former `void` return; exact public report taxonomy Q04.       |
 | Positional `given/run/check/read`, `example`, `variants`, `changes`, `seed`, `tries`, `patience`, `allowCrashes`                                   | Context objects, `verify` vs `read`, `input`, `cases`, explicit `vary: { count, seed }`, `attempts`, `check.eventually` with units, explicit error policy. No hidden resend, mutation or blanket crash exemption.                  |
@@ -1306,23 +1415,26 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 ## Phase 4: Unify HTTP contracts and generated consumers
 
-**Contracts:** D05–D06, P10, Q01 and Q04. Runtime operations, transport escape and generated artifact semantics change together.
+**Contracts:** D05–D06, D23 and resolved P10; P01/Q01, Q04–Q05 and required ADR reviews still apply. Runtime operations, transport escape and generated artifact semantics change together.
 
 **Tests:** `packages/tinfra/{test,typetest}/protocols`, `packages/tinfra/test/project/generation`, `tests/http`, `tests/generation`, OpenAPI consumer, HTTP and Go checkout examples.
 
 - [ ] 4.1 Define and merge executable contracts, expose operation-first clients and scoped views, replace generated facades and migrate callers, fixtures, docs and reports together.
 - [ ] 4.2 Cover status-specific narrowing, duplicate IDs, optional/transformed schemas, 204, malformed JSON with a valid key, bounded evidence, credentials, wrong origins and cancellation. Type-test all three input arities, invalid inputs, literal and widened bypass flags and variables; preserve wire safety.
 - [ ] 4.3 Replace two-stage config fixtures with unchanged final configs. Exercise clean generation, deletion, stale incompatible outputs, overrides, unrelated bindings, missing source and ownership refusal through SDK/CLI, `--check`, ordinary tests and `test --generate`. Remove temporary config rewrites. Verify declarations and runtime agree after regeneration.
-- [ ] 4.4 Run the phase gates. Measure large-contract type checking, completions and first-client startup before freezing signatures.
+- [ ] 4.4 Prove one project view with orders, accounts, a database and named clients. Exercise both generation orders, competing writers, absent or broken siblings, full rebuild, `--only`, direct contracts without services, two projects sharing `api` and actual editor completions before and after regeneration. Keep the test and configuration unchanged.
+- [ ] 4.5 Verify discovery parity, adapter conformance and limitations, transformations with provenance, transitive reference changes (including the eleven cache cases), ownership and stale cache rejection. Test both CI policies, mismatched aliases, root changes, SDK reuse and fresh workers under watch. Include Node, Bun, Vitest, Bundler and NodeNext without custom loaders or an extra consumer tsconfig.
+- [ ] 4.6 Run the phase gates. Measure large-contract type checking, completions, cold import and first-client startup before freezing signatures.
 
 ## Phase 5: Use the same descriptor-driven gRPC surface everywhere
 
-**Contracts:** D05–D06, P10, Q01 and Q04. Service aliases and status evidence must preserve actual Protobuf identities.
+**Contracts:** D05–D06, D23 and resolved P10; Q01 and Q04. Service aliases and status evidence must preserve actual Protobuf identities.
 
 **Tests:** RPC client/server and descriptor-generation tests, installed consumer typetests, unary and all three streaming modes.
 
 - [ ] 5.1 Wire service descriptors, generated codecs and managed factories to the same runtime; migrate examples and reports. Repeat the clean-checkout and regeneration gates with an existing descriptor set and no generated modules. Retain TLS, explicit local insecurity, Unix sockets and server handlers.
-- [ ] 5.2 Run the phase gates with 64-bit, presence, oneof, status-with-invalid-bytes, half-close, terminal trailers, unread cancellation, simultaneous tests and no late rejections or cross-test channel closure.
+- [ ] 5.2 Run generated ESM with no consumer transpilation. Check every transitive import and declaration, including enums, all four method kinds, invalid inputs, alternate roots and an unrelated missing HTTP source. Prove installed CLI/SDK parity and automatic selection through all three runners.
+- [ ] 5.3 Run the phase gates with 64-bit, presence, oneof, status-with-invalid-bytes, half-close, terminal trailers, unread cancellation, simultaneous tests and no late rejections or cross-test channel closure.
 
 ## Phase 6: Observe repeated actions and directed failures
 
@@ -1348,7 +1460,7 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 ## Phase 8: Read and prepare real rows and documents
 
-**Contracts:** D14–D16, subject to P01/Q01 owners, Q04 diagnostics and review against ADRs 0013/0020. Resolve the generated database reference independently of P10's spelling.
+**Contracts:** D14–D16, subject to P01/Q01 owners, Q04 diagnostics and review against ADRs 0013/0020. Resolve live schema ownership separately; P10 does not fold introspection into static generation.
 
 **Tests:** `packages/tinfra/{test,typetest}/runtime`, infrastructure driver suites, CLI/SDK consumers, `examples/{database,mysql,go-checkout}` and MongoDB integrations.
 

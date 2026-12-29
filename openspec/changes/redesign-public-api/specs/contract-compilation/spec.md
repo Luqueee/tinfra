@@ -1,4 +1,4 @@
-# Proposed 1.0 delta: generated contracts ([D01, D05](../../plan.md), ADRs 0003, 0005–0006, 0018–0019)
+# Proposed 1.0 delta: generated contracts ([D01, D05, D23](../../plan.md), ADRs 0003, 0005–0007, 0018–0019)
 
 ## MODIFIED Requirements
 
@@ -18,7 +18,7 @@ The generator SHALL turn a portable contract into typed metadata and validators 
 
 ### Requirement: Generate contracts for source-backed bindings
 
-`source` SHALL remain authoritative for generation and drift checks. Emit `<effective-output-root>/<name>/contract.ts` for HTTP (`.tinfra` by default) and any configured, project-owned OpenAPI output. OpenAPI output requires a source. The generated contract SHALL work with `http.bind` once available, without requiring an eager import in the configuration that generates it. Handwritten destinations and symbolic links SHALL NOT be replaced.
+`source` SHALL remain authoritative for generation and drift checks. Publish each HTTP binding's public contract module under the effective output root (`.tinfra` by default) and any configured, project-owned OpenAPI output, which requires a source. Other emitted files, including any `contract.ts`, are internal. The contract SHALL work with `http.bind` without the generating configuration importing it. Handwritten destinations and symbolic links SHALL NOT be replaced.
 
 #### Scenario: Check a source-backed binding
 
@@ -33,8 +33,8 @@ The generator SHALL turn a portable contract into typed metadata and validators 
 #### Scenario: Generate from the final configuration on a clean checkout
 
 - **WHEN** the committed configuration already declares the source and its managed client, local source inputs are present, and neither generated files nor caches exist
-- **THEN** `tinfra generate api` and the equivalent SDK operation can produce the HTTP contract without configuration edits, stubs, a previous build or a running service
-- **AND** the same configuration type-checks after generation and exposes the inferred operations and validators
+- **THEN** the configuration loads and type-checks as written, and `tinfra generate api` and the equivalent SDK operation can produce the HTTP contract without configuration edits, stubs, a previous build or a running service
+- **AND** after generation, consumers see the inferred operations and validators
 
 #### Scenario: Delete and regenerate with no edits
 
@@ -65,11 +65,67 @@ From supported portable contracts, the generator SHALL produce typed service and
 - **WHEN** an owned generated binding is missing, edited or differs from the planned output
 - **THEN** check mode reports drift without rewriting files
 
+### Requirement: Generate a project contract from OpenAPI documents
+
+A binding SHALL accept `source: { kind: 'openapi', files, roots?, ignore?, limits? }`, and `tinfra generate` SHALL import each file as an OpenAPI document under the roots, join them into one contract, and write and check the binding's public contract module like any discovered source. OpenAPI sources SHALL NOT reuse a directory-fingerprint discovery cache: generation and checks SHALL each import the document graph reachable from `files` at that moment, under the same rules.
+
+#### Scenario: Several documents, one binding
+
+- **WHEN** a source lists several files that reference a common document
+- **THEN** their operations and schemas make one contract, and a shared schema or document counts once
+
+#### Scenario: A name or content clash
+
+- **WHEN** two documents define the same operation id, or one schema id with different content
+- **THEN** generation fails naming both documents
+
+#### Scenario: Stale after a referenced document changes
+
+- **WHEN** a document under the roots that the files reference changes
+- **THEN** `generate --check` reports the contract as stale
+
+#### Scenario: Reject what the source does not ignore
+
+- **WHEN** a document carries `security`, response headers or `x-*` and the source does not list them in `ignore`
+- **THEN** generation fails naming the file and the unsupported field
+
+#### Scenario: A reachable input changes without an obvious trace
+
+- **WHEN** a transitively referenced document changes, whatever its file extension, or a referenced symbolic link is redirected to different content, even with unchanged size and modification time
+- **THEN** the next check reports the contract as stale and the next generation emits the new content
+
+#### Scenario: A referenced path is no longer valid
+
+- **WHEN** a referenced document is missing or now resolves outside the roots
+- **THEN** generation and checks fail naming it instead of using an earlier cached contract
+
 ## ADDED Requirements
 
 ### Requirement: Bootstrap without loading generated runtime values
 
-The supported configuration for HTTP and gRPC SHALL be executable for planning from authoritative inputs alone. No import in its runtime dependency closure may require the output being planned. Resolve generated values only for execution after successful generation or freshness checks, by project, binding, protocol and effective root. The public reference syntax remains pending P10.
+The configuration SHALL load and type-check from authoritative inputs alone: a generated HTTP or gRPC client is declared relative to its binding, with no generated import or caller-supplied type argument. Managed execution SHALL resolve generated values only after successful generation or freshness checks, by project, binding, protocol and effective root (D23, resolved P10).
+
+#### Scenario: Declare a generated client
+
+- **WHEN** a configuration declares generated clients, illustratively with `http.bindGenerated()` and `grpc.bindGenerated({ service, security })`
+- **THEN** it loads and type-checks before anything is generated; these spellings are not final
+
+#### Scenario: Regenerate after a contract change
+
+- **WHEN** contracts are generated or regenerated from changed sources
+- **THEN** compatible uses need no source edit
+- **AND** former uses of a removed operation become invalid, with no compatibility alias
+
+#### Scenario: Type-check a clean clone
+
+- **WHEN** a clone without generated files loads and type-checks the configuration, then type-checks or runs a test that imports a generated contract
+- **THEN** the configuration passes, while the test reports the native TypeScript or runtime missing-module error, and editors offer only declarations that exist
+- **AND** after `tinfra generate`, type checking of the unchanged test passes
+
+#### Scenario: An entry was removed or renamed
+
+- **WHEN** a Tinfra command needs a public entry that was deleted, or whose binding was renamed since generation
+- **THEN** its own diagnostic names the project, binding, expected path and exact generation command, rather than only a module-resolution error, and creates no stub
 
 #### Scenario: The output is missing or not executable
 
@@ -82,15 +138,125 @@ The supported configuration for HTTP and gRPC SHALL be executable for planning f
 - **WHEN** the original descriptor set and dependencies exist but its generated services and codecs do not, and another binding also lacks output
 - **THEN** selecting the RPC binding alone regenerates its descriptors and codecs without needing the other binding's output; a typed consumer sees its unary and streaming methods after generation
 
+#### Scenario: A real input is missing
+
+- **WHEN** a user module, declared OpenAPI source or required descriptor is missing, or a destination violates ownership or path policy
+- **THEN** the command reports the actual input or destination fault without suppressing module errors, rewriting the configuration or fabricating an empty contract
+
+### Requirement: Publish generated results through stable modules
+
+For each project, generation SHALL publish under its effective output root one public project module, `project.mjs` exporting `project`, and one public entry per contract binding, `contracts/<binding>.mjs` exporting `contract`, as ESM with matching `.d.mts`. Tinfra SHALL NOT claim `#project`, offer other public routes by default or require importing other generated files. These are protected owned outputs of authoritative sources.
+
+#### Scenario: Import the project and one contract
+
+- **WHEN** a consumer that optionally maps `#shop` to the project module and `#shop/*` to the contract modules writes `import { project } from '#shop'` and `import { contract as orders } from '#shop/orders'`
+- **THEN** both resolve to the public modules of the effective root with their declarations
+- **AND** `project` covers every declared resource with the typed clients and applications available for them, and its module offers no `contract` export
+- **AND** a consumer without aliases can import the same two module files by path
+
+#### Scenario: Consume from an installed project
+
+- **WHEN** the public modules, their declarations and everything they import transitively are used under the supported Node, Bun and Vitest versions and type-checked with `Bundler` and `NodeNext` resolution
+- **THEN** they work without consumer compilation, another `tsconfig` or a loader
+
+#### Scenario: Keep other files under the root
+
+- **WHEN** a file Tinfra does not own exists beside the public modules
+- **THEN** generation does not replace it; owning the public modules grants no right to other files under the root
+
+#### Scenario: Reject invalid use from declarations
+
+- **WHEN** an installed consumer passes invalid operation input or reads an undeclared status under `Bundler` or `NodeNext` resolution
+- **THEN** type checking rejects it rather than degrading to an untyped value
+
+#### Scenario: Reuse a pure contract
+
+- **WHEN** a test uses `orders` with `http.merge`, or selects one of its operations for `page.observe` or `http.faults`
+- **THEN** the declared statuses and types are reused, and importing the contract acquires no resource and loads no application code or configuration
+- **AND** where the operation alone does not identify one route, the author states it explicitly; none is guessed
+
+### Requirement: Isolate bindings in generated modules
+
+Generated runtime values and types SHALL be associated per binding and its dependencies, without a global registry. Unrelated absent or broken output SHALL NOT break loading or type-checking the project module, and generating a selection SHALL write only the selected outputs and the project view. Concurrent generations SHALL NOT lose each other's entries.
+
+#### Scenario: Generate one binding beside a broken one
+
+- **WHEN** `api` is generated while `billing`'s output is absent or broken
+- **THEN** the project module and `api` load and type-check without requiring `billing`'s files, directly or transitively
+- **AND** those files are neither rewritten nor revalidated, and their older types are not treated as current
+
+#### Scenario: Rebuild on complete generation
+
+- **WHEN** complete generation runs after a binding was removed or renamed
+- **THEN** the project view is rebuilt from the declarations without the former entry
+
+#### Scenario: A binding was never generated
+
+- **WHEN** selective generation leaves `billing` without a contract or types
+- **THEN** the project view exposes no typed, invented or permissive `billing` operation
+
+#### Scenario: Generate selections at the same time
+
+- **WHEN** `api` and `billing` are generated concurrently and both succeed
+- **THEN** the resulting project view contains both
+
+#### Scenario: Two projects use the same binding name
+
+- **WHEN** two projects in one package, each with its own output root, declare `api` with different contracts
+- **THEN** each project's modules keep their own types and neither replaces the other's outputs
+
+#### Scenario: Two projects claim the same view
+
+- **WHEN** two projects resolve to the same output root and would write its project module
+- **THEN** preflight rejects the conflict naming both owners and overwrites nothing
+
+### Requirement: Keep one output root and contract identity
+
+A selected `--output` root SHALL apply to every step of the command, including declarations, checks and execution. Execution SHALL accept only modules of the expected project, binding, protocol and root and fail closed otherwise. A process SHALL NOT use a stale cached ESM module, direct or transitive, after regeneration.
+
+#### Scenario: Override the output root for one command
+
+- **WHEN** `--output` selects a root other than the one package aliases, an editor or `tsc` resolve
+- **THEN** the command does not promise to retarget those aliases or resolutions
+
 #### Scenario: Resolve one root and one contract identity
 
 - **WHEN** a CLI output override differs from the configured root and `.tinfra` contains another contract for the same name
 - **THEN** planning, checking and execution use only the selected project's effective root and matching binding, with no silent fallback to the other contract, its cached module or declarations
 
-#### Scenario: A real input is missing
+#### Scenario: An alias still points to another root
 
-- **WHEN** a user module, declared OpenAPI source or required descriptor is missing, or a destination violates ownership or path policy
-- **THEN** the command reports the actual input or destination fault without suppressing module errors, rewriting the configuration or fabricating an empty contract
+- **WHEN** a package alias or condition, a `tsconfig` `paths` entry or a Vite alias resolves a public import outside the selected root
+- **THEN** the managed run fails before acquiring resources and names the conflicting destinations
+
+#### Scenario: Regenerate inside a live process
+
+- **WHEN** a module imported by a contract changes through regeneration after the process already loaded it
+- **THEN** the process loads the new graph or fails asking for a new process, without executing the old module as the new contract
+
+### Requirement: Review sources uniformly before emission
+
+Each source SHALL declare its format explicitly. Framework adapters SHALL analyze a concrete selection of operation IDs, methods and paths; a project MAY omit the list only if the adapter can derive that complete selection without ambiguity. External adapters SHALL extend the same port with the same guarantees. P01 and P03 still govern their spelling decisions.
+
+#### Scenario: Keep the canonical selection limits
+
+- **WHEN** a framework source omits a method or the operation list
+- **THEN** no evidence limit is relaxed, and the canonical selection rules and optional method with its `POST` default (ADRs 0006–0007, source discovery) hold until reviewed and amended
+
+#### Scenario: Diagnose a selected operation
+
+- **WHEN** static discovery, used without a project or running application, cannot prove a selected operation's schema
+- **THEN** it reports a diagnostic naming the source, the operation where known and the unsupported or unproven construct, and returns no permissive contract
+
+#### Scenario: Transform before emission
+
+- **WHEN** a transformation of the portable contract is applied before emission
+- **THEN** generation and checks apply it identically, preserve provenance and validate its result like an import
+
+#### Scenario: A transformation breaks the contract
+
+- **WHEN** a transformation yields duplicate operation IDs or otherwise invalid portable data
+- **THEN** generation and checks fail with a diagnostic and no output is written
 
 ### Requirement: Distinguish portable compilation from runtime composition
 

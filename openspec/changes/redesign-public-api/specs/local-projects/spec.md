@@ -1,4 +1,4 @@
-# Proposed 1.0 delta: managed execution ([D03–D04, pending P05](../../plan.md), ADRs 0012, 0024)
+# Proposed 1.0 delta: managed execution ([D03–D04, D23, pending P05](../../plan.md), ADRs 0012, 0024)
 
 ## MODIFIED Requirements
 
@@ -93,6 +93,41 @@
 - **WHEN** a statically known URL reference is supplied as a listening port
 - **THEN** TypeScript rejects it and equivalent invalid dynamic input fails before spawn
 
+### Requirement: Generate and check project clients
+
+`tinfra generate` SHALL prepare every configured source-backed binding by default, or only the selected one, without starting services. `tinfra generate --check` SHALL regenerate the same selection in memory and report missing or changed files without writing project outputs or caches or evaluating generated code. SDK equivalents SHALL behave identically.
+
+#### Scenario: Gate committed outputs in CI
+
+- **WHEN** a project commits its generated outputs
+- **THEN** CI runs `--check` before any regeneration, then type checking and tests
+- **AND** checking just-written files is not drift evidence against a reviewed revision
+
+#### Scenario: Leave outputs untracked
+
+- **WHEN** a project intentionally does not commit generated outputs
+- **THEN** it generates before type checking and tests, and `--check` does not generate to compensate
+
+#### Scenario: Check a project in CI
+
+- **WHEN** a project's generated client file is missing or stale
+- **THEN** check mode fails and lists the affected files, saying which are missing or changed, without rewriting them
+
+#### Scenario: Generate a source-backed binding
+
+- **WHEN** a `tinfra` object binding declares a source
+- **THEN** generation writes its contract module, declarations, the project module and any configured OpenAPI output, and check mode reports any of them if missing or stale without writing; discovery caches are separate from generated artifacts
+
+#### Scenario: Protect an OpenAPI output
+
+- **WHEN** a configured OpenAPI output is outside the project, is a symbolic link, or an existing file lacks the generated-by-Tinfra header
+- **THEN** generation refuses it rather than overwriting a handwritten or external file; output directories that resolve through symbolic links are rejected on write
+
+#### Scenario: Cache source discovery
+
+- **WHEN** an adapter provides a fingerprint that covers every input able to change its result, and none has changed
+- **THEN** generation may reuse its discovery cache; an adapter that cannot establish this returns `undefined` and is analyzed again
+
 ### Requirement: Execute a project
 
 `tinfra test` SHALL host one incremental infrastructure session per managed run, serve authorized requests on demand and release shared resources at run end. Launcher and SDK SHALL use one engine. Workers instantiate local values, clients and shorter scopes from re-imported configuration. Only authorized serializable outputs, endpoint descriptions and coordination data cross the boundary; never proxy controllers or live transports.
@@ -129,7 +164,7 @@
 
 ### Requirement: Select the resources a test run acquires
 
-Selection SHALL be driven by the tests that actually run. Inferred first-parameter keys, explicit `needs` and dynamic `get` SHALL converge on the same authorization, graph and scoped acquisition mechanism. No Tinfra file pre-analysis, callback rewriting, temporary loader or runner transform SHALL be required for fixture selection. An explicit `--only` or SDK `only` restriction SHALL NOT be bypassed by any of these paths. Unknown names SHALL be rejected before acquiring the invalid selection.
+Acquisition SHALL be driven by the tests that actually run. Inferred first-parameter keys, explicit `needs` and dynamic `get` SHALL converge on the same authorization, graph and scoped acquisition mechanism. No Tinfra file pre-analysis, callback rewriting, temporary loader or runner transform SHALL be required for fixture selection. An explicit `--only` or SDK `only` restriction SHALL NOT be bypassed by any of these paths. Unknown names SHALL be rejected before acquiring the invalid selection.
 
 #### Scenario: Host a subset
 
@@ -179,12 +214,13 @@ Selection SHALL be driven by the tests that actually run. Inferred first-paramet
 
 ### Requirement: Resolve generated clients after source planning
 
-Project commands SHALL load the same source declarations on a clean checkout and on subsequent runs. `test --generate` SHALL complete generation before acquisition or loading generated clients. Ordinary managed tests SHALL check freshness without generating. Neither path SHALL require rewriting the configuration, registering an untyped placeholder or evaluating an obsolete generated client to discover its source.
+Project commands SHALL load the same source declarations before and after generation. `test --generate` SHALL complete generation before collection and acquisition; ordinary managed tests SHALL check freshness before acquisition without generating. Preparation SHALL cover the whole project unless `--only` or SDK `only` limits it. A missing or stale selected binding SHALL fail with an actionable diagnostic before its service is acquired.
 
 #### Scenario: Start with no client artifacts
 
 - **WHEN** `tinfra test --generate` starts from the committed configuration with no generated outputs
-- **THEN** generation runs before resources or tests and the selected client uses the newly generated contract; the SDK path with generation enabled behaves identically
+- **THEN** generation runs before test collection, resources or loading generated clients, tests can import the public modules and the selected client uses the newly generated contract; the SDK path with generation enabled behaves identically
+- **AND** no configuration rewrite, untyped placeholder or evaluation of an obsolete client is needed to discover the source
 
 #### Scenario: Check before starting
 
@@ -195,6 +231,38 @@ Project commands SHALL load the same source declarations on a clean checkout and
 
 - **WHEN** a writer fails after an earlier binding was generated
 - **THEN** the project reports completed and failed destinations, starts no test resources and does not load an older contract as a substitute
+
+#### Scenario: Run only part of the project
+
+- **WHEN** `--only=api` is used, with or without `--generate`, while the source of an unrelated `billing` binding is missing or invalid
+- **THEN** `api`, the bindings it needs and the sources those declarations use directly are prepared or checked and run, and `billing`'s source and outputs are neither read, written nor checked
+- **AND** the scope acquires nothing ahead of demand, reading a source does not acquire its service, and resource references or startup ordering do not become generator dependencies, which remain explicit
+
+#### Scenario: A test imports a contract outside the selection
+
+- **WHEN** a test run with `--only=api` imports `billing`'s pure contract
+- **THEN** `billing`'s service is not acquired for that import, and preparing or verifying the contract requires selecting it or running generation or check for it
+- **AND** the command does not analyze test files before collection to infer modules, nor claim to have checked the unselected contract
+
+### Requirement: Offer one project view to tests
+
+The generated `project` SHALL give tests one view of its declared graph: `project.test(runner)` covers every declared binding, such as `api`, `billing` and `db`, without manually merging views of the same project or adding `needs`. Selection and acquisition rules are unchanged, and using the shared view SHALL NOT require checking unrelated bindings' signatures. `include` composes distinct projects only.
+
+#### Scenario: Add generated bindings one at a time
+
+- **WHEN** `db` is declared manually, another binding's output is invalid, and `orders` and `accounts` are generated separately, in either order
+- **THEN** the unchanged configuration and `project.test` expose the same resource names, and each generated binding gains its own completions and types without mixing operations or touching another binding's files
+- **AND** a binding left out of generation offers no invented methods
+
+#### Scenario: Test a whole project
+
+- **WHEN** a generated project is opened with `const test = project.test(vitest)` and a test destructures `{ api, billing, db }`
+- **THEN** each binding has its own inferred type and only the requested bindings and their prerequisites are acquired
+
+#### Scenario: Compose distinct projects
+
+- **WHEN** two distinct projects that each declare `api` are composed with `include` under different names
+- **THEN** each `api` keeps the contract and types of its own project
 
 ### Requirement: Keep managed coordination local and scoped
 
