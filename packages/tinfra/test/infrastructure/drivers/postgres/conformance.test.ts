@@ -57,7 +57,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => {
   await client?.end();
-  if (container) docker('rm', '-f', container);
+  if (container) docker('rm', '-f', '-v', container);
 });
 
 describe('PostgreSQL against a real server', () => {

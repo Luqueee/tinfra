@@ -68,7 +68,7 @@ beforeAll(async () => {
 }, 180_000);
 afterAll(async () => {
   await client?.end();
-  if (container) docker('rm', '-f', container);
+  if (container) docker('rm', '-f', '-v', container);
 });
 
 describe('MySQL against a real server', () => {

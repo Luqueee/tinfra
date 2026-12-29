@@ -41,7 +41,7 @@ describe.each(servers)('$name against a real server', ({ image, args }) => {
     await ready(outputs['url']);
   }, 120_000);
   afterAll(() => {
-    if (container) docker('rm', '-f', container);
+    if (container) docker('rm', '-f', '-v', container);
   });
 
   // The checks are listed when the file loads, before the server exists: they read `outputs` later.

@@ -45,7 +45,7 @@ describe('MongoDB against a real server', () => {
     await ready(outputs['url']);
   }, 120_000);
   afterAll(() => {
-    if (container) docker('rm', '-f', container);
+    if (container) docker('rm', '-f', '-v', container);
   });
 
   for (const check of runDocumentDriverConformance(mongoDriver, {
