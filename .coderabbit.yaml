@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit gives a second opinion and never blocks a merge. It reads AGENTS.md by default.
+reviews:
+  profile: quiet
+  request_changes_workflow: false
+  # Pull request descriptions are written by their author.
+  high_level_summary: false
+  poem: false
+  auto_review:
+    # One review per pull request: the open source plan limits reviews per hour. Ask again with `@coderabbitai review`.
+    auto_incremental_review: false
+  path_filters:
+    - '!**/etc/*.md'
+    - '!**/generated/**'
+    - '!docs/engineering/**/*-api-candidate/**'
+    - '!openspec/changes/archive/**'
+    - '!.changeset/**'
+  path_instructions:
+    - path: 'packages/*/src/**'
+      instructions: |
+        Formatting, naming, imports, file sizes and module dependencies are checked in CI: do not comment on them.
+        Report only what can fail for a user, with the steps that make it fail. Look for:
+        - containers, processes, connections or temporary files that are not released after an error, a cancellation or a killed run;
+        - an AbortSignal that does not reach the work it should stop;
+        - shared state that two tests or two sessions running at the same time can break;
+        - a borrowed resource that Tinfra changes;
+        - an error that hides its cause or shows a secret.
+    - path: '{packages/*/test,tests}/**'
+      instructions: |
+        Report tests that would still pass if the behavior they name were broken, and tests that depend on timing or on another test.
+    - path: '{website/content,docs,openspec}/**'
+      instructions: |
+        Report statements that the code does not support and examples that do not run. Do not comment on style.
