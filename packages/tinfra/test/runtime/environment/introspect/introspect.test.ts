@@ -74,6 +74,20 @@ it('Tinfra.introspect reads a bound resource that offers a schema and refuses on
   await expect(t.introspect('plain', { dir })).rejects.toThrow('offers a schema');
 });
 
+it.each([false, true])('never migrates a borrowed database (check: %s)', async (check) => {
+  const migrated = join(dir, 'migrated');
+  const script = `require('node:fs').writeFileSync(${JSON.stringify(migrated)}, '')`;
+  const migrate = [process.execPath, '-e', script];
+  const t = tinfra.bind('db', {
+    ...external({ url: 'postgres://staging' }),
+    schema: { ...source, migrate },
+  });
+  await expect(t.introspect('db', { dir, check })).rejects.toThrow(
+    '"db" is borrowed and Tinfra must not migrate it',
+  );
+  await expect(readFile(migrated)).rejects.toThrow('ENOENT');
+});
+
 it('keeps an owned resource until the schema has been read, then releases it', async () => {
   const order: string[] = [];
   const owned = {
