@@ -61,7 +61,7 @@ async function stacks(mode: string, onRun = 'echo reaper', topologyEnv = {}, env
     once(child, 'exit'),
   ]);
   const calls = (await readFile(log, 'utf8')).split('\n');
-  const contexts = (await readFile(`${log}.contexts`, 'utf8')).trim().split('\n');
+  const contexts = (await readFile(`${log}.contexts`, 'utf8')).slice(0, -1).split('\n');
   return {
     stdout,
     stderr,
