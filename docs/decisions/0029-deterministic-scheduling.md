@@ -1,6 +1,6 @@
 # 0029 — Deterministic scheduling
 
-Status: accepted.
+Status: withdrawn. The kernel was removed on 2026-12-29; see [Outcome](#outcome). The rest of this record is kept as it was written.
 
 ## Context
 
@@ -46,3 +46,18 @@ The kernel therefore stays internal and unused. Extend it only for a bug that ca
 - A circular wait and a slow call look the same from outside. Both are reported as `stalled`, never as a deadlock.
 - The number of orders grows very fast: 3 actors with 5 operations each have 756,756. An exploration that stops at its limit proves nothing about the rest.
 - Persisted traces, public API, resources, virtual time, faults and external participants each need their own change. The specification defers broad fault injection (§1.3) and reserves `tinfra replay` for recorded inputs (§4.6), so those changes must resolve both first.
+
+## Outcome
+
+`atOnce()` shipped after this decision. It repeats two operations at the same time and compares what they leave with both orders, without a proxy or `step`. The one need left for the kernel was to check a fix against every order. A second trial, on 2026-12-29, put both tools on five known concurrency bugs of the same Go service. The rule was fixed before running it: keep the kernel only if it accepts every correct fix, locks included, and also rejects a wrong fix that `atOnce` lets through in at least 4 of 5 runs.
+
+| Versions        | Kernel                                 | `atOnce`, 5 runs each |
+| --------------- | -------------------------------------- | --------------------- |
+| 4 correct fixes | all accepted, with every order visited | all accepted          |
+| 8 wrong fixes   | all rejected                           | all rejected, always  |
+
+- **Locks were solved.** With about 150 more lines in the kernel, the controls that used to stall visited every order.
+- **It added nothing to the verdicts.** So it is removed, and the later phases (saved traces, public API, resources, virtual time, faults) are dropped.
+- **What this does not prove.** The wrong fixes were written by us, for one service and with two requests each. A fix with a much narrower race could still pass `atOnce`. A real one that does is the reason to reopen this decision.
+
+The code is in the history up to `dbc42d92`, under `packages/tinfra/src/runtime/simulation`. `runtime/resources/containers` stays where it is.

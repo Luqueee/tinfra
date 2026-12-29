@@ -63,7 +63,6 @@
         "tinfra/runtime/execution/graph",
         "tinfra/runtime/execution",
         "tinfra/runtime/resources/containers",
-        "tinfra/runtime/simulation",
         "tinfra/project",
         "tinfra/project/launcher",
         "tinfra/project/setup",
@@ -636,14 +635,6 @@
         "tinfra/runtime/execution/graph",
         "tinfra/runtime/resources"
       ],
-      "effectExecution": true
-    },
-    {
-      "id": "tinfra/runtime/simulation",
-      "package": "tinfra",
-      "path": "packages/tinfra/src/runtime/simulation",
-      "entryPoints": ["packages/tinfra/src/runtime/simulation/index.ts"],
-      "allowedModules": [],
       "effectExecution": true
     },
     {
