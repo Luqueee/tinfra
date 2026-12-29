@@ -1,4 +1,4 @@
-export { TinfraError } from './errors';
+export { blameCaller, TinfraError } from './errors';
 export { missingBinaries, requireBinaries } from './requirements';
 export type { MissingBinary } from './requirements';
 export {

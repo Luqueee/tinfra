@@ -11,6 +11,10 @@ describe.concurrent('atOnce', () => {
     expect(error.message).toContain('leo leaves: got 200');
     expect(error.message).toContain('`leo leaves` is refused in that order');
     expect(error.message).toContain("value: expected [ 'leo' ], got []");
+    expect(error.message).not.toContain('`read` returned');
+    const [message, trace] = error.stack?.split(error.message) ?? [];
+    expect(message).toBe('TinfraError: ');
+    expect(trace).toMatch(/^\n +at .*verdict\.test\.ts/);
   });
 
   it('passes when the application protects the rule', async () => {

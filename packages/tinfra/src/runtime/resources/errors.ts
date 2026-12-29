@@ -23,3 +23,19 @@ export class TinfraError extends Error {
     this.name = 'TinfraError';
   }
 }
+
+/**
+ * Remembers who called `entry`, and returns what makes a `TinfraError` point there. The trace of an
+ * error made inside an Effect only shows Tinfra. Call it before the first `await` of `entry`.
+ */
+export function blameCaller(entry: (...args: never[]) => unknown): (error: unknown) => unknown {
+  const called = { stack: '' };
+  Error.captureStackTrace(called, entry);
+  return (error) => {
+    if (error instanceof TinfraError) {
+      const frames = called.stack.split('\n').slice(1);
+      error.stack = [`${error.name}: ${error.message}`, ...frames].join('\n');
+    }
+    return error;
+  };
+}
