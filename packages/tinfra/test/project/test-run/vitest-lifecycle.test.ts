@@ -4,9 +4,9 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { tinfra } from '../../src/runtime/environment';
-import { runTinfra } from '../../src/project/test-run/command';
-import { vitestRequire } from '../../src/project/test-run/launchers/vitest/launch';
+import { tinfra } from '../../../src/runtime/environment';
+import { runTinfra } from '../../../src/project/test-run/command';
+import { vitestRequire } from '../../../src/project/test-run/launchers/vitest/launch';
 
 async function waitForFile(file: string) {
   const deadline = Date.now() + 10_000;
