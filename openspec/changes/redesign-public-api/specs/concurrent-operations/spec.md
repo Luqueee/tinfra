@@ -135,7 +135,32 @@ When an operation crashes in either order, `check.concurrency` SHALL stop learni
 - **THEN** `check.concurrency` rejects with `operation_crashed` and names that order, without trying both at once
 - **AND** it does so even if the remaining state matches an ordinary refusal, and no race is inferred
 
+### Requirement: Tell a crash from a refusal
+
+An operation SHALL count as crashed when it returns a status of 500 or more, or throws an error whose `response` is a `Response` with such a status. A refused or lost connection, told by the adapter's error code, is neither a crash nor a refusal: the check SHALL reject and name that code. A `TypeError` without a `response` or such a code SHALL also make it reject, reported as itself. Any other thrown error SHALL be a refusal.
+
+#### Scenario: The connection closes
+
+- **WHEN** the application closes the connection of one operation and the adapter reports `connection_lost`
+- **THEN** the check rejects with `CheckError` naming the operation and `connection_lost`, not a crash
+
+#### Scenario: A client that throws its own error
+
+- **WHEN** an operation throws an error that is not a `TypeError` and has no `Response`
+- **THEN** it counts as a refusal
+
+#### Scenario: An application that answers 500 by design
+
+- **WHEN** the `run` of an operation turns the 500 that its author expects into a result with status 409
+- **THEN** it counts as a refusal, and no option of the check does this for the author
+
 ## REMOVED Requirements
+
+### Requirement: Accept crashes that the user expects
+
+**Reason:** `allowCrashes` hid every crash of the scenario, also the ones nobody expected.
+
+**Migration:** Delete `allowCrashes`. If an operation answers 500 by design, turn that answer into a refusal inside its `run`, for example a result with status 409.
 
 ### Requirement: Allow a refusal that a retry solves
 

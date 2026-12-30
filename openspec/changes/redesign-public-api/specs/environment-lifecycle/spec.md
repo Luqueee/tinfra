@@ -314,6 +314,15 @@ The environment SHALL offer `bunTest` from `tinfra/bun-test`, a `Runner` over `b
 - **WHEN** a file whose `bunTest` tests declare `needs` runs with plain `bun test`, outside `tinfra test`
 - **THEN** the file owns what it opens, as `Integrate test runners` defines, and releases it at its end
 
+### Requirement: Validate the deadline of a check before starting
+
+`expect.timeoutMs`, when present, SHALL be a positive integer number of milliseconds no larger than 2147483647 (the longest delay a Node timer supports). Planning an acquisition SHALL fail with a `TinfraError` coded `invalid_binding` that names the binding when it is not, before any resource of that acquisition is started.
+
+#### Scenario: An invalid deadline
+
+- **WHEN** `expect.timeoutMs` is `0`, negative, fractional, `NaN` or infinite
+- **THEN** the first request that needs the binding fails with `invalid_binding` naming it, and that request started nothing
+
 ## ADDED Requirements
 
 ### Requirement: Name composition by what it adds

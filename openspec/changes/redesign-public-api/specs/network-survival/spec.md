@@ -138,7 +138,7 @@ Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run
 #### Scenario: What a crash is
 
 - **WHEN** `run` returns a status of 500 or more, or throws an error whose `response` is a `Response` with such a status, also on an authorized retry
-- **THEN** that client crashed; any other thrown error, a bare `TypeError` included, is reported as itself and never counted as a refusal, and a refused or lost connection is told only by the adapter's error code
+- **THEN** that client crashed; any other thrown error, a bare `TypeError` included, is reported as itself and never counted as a refusal, and a refused or lost connection, told only by the adapter's error code, makes `check.idempotency` reject and name that code
 
 #### Scenario: A crash and a failed check
 
@@ -148,7 +148,7 @@ Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run
 #### Scenario: A crash that is expected
 
 - **WHEN** an application answers 500 by design and `verify` holds
-- **THEN** the concurrent mode still fails, because no blanket `allowCrashes` exempts it
+- **THEN** the concurrent mode still fails, because no `allowCrashes` exempts it, unless the author's `run` turns that 500 into a refusal such as a result with status 409
 
 #### Scenario: A service is unreachable
 

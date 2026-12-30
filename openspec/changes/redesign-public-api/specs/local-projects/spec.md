@@ -286,6 +286,25 @@ Tinfra SHALL apply the inference rules to direct `t.test(runner)(...)` registrat
 - **WHEN** a selected direct registration declares or infers a binding
 - **THEN** Tinfra hosts the binding and passes it to the test as for a registration through a local variable
 
+### Requirement: Fail early when a declared executable is missing
+
+Before any resource of an acquisition starts, the `requires` of every service that it is going to start SHALL be checked. When any executable is missing, the acquisition SHALL fail without acquiring or spawning anything, with a `TinfraError` with code `missing_binary` that lists every missing executable with its service and `hint`. Resources of earlier acquisitions MAY already be running.
+
+#### Scenario: Every executable is found
+
+- **WHEN** an acquisition starts a service whose `requires` are all on its `PATH`
+- **THEN** it starts normally
+
+#### Scenario: Executables are missing
+
+- **WHEN** a request needs bindings that declare several missing executables
+- **THEN** that request acquires no resource and spawns no process, and the failure names each service and executable with its `hint`
+
+#### Scenario: Another test already started its resources
+
+- **WHEN** one test is using its database and another requests a service whose executable is missing
+- **THEN** only the second request fails, and the database is released as usual
+
 ## ADDED Requirements
 
 ### Requirement: Resolve generated clients after source planning

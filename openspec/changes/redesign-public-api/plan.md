@@ -1410,9 +1410,9 @@ export const project = tinfra({ limits: { maxScenarios: 50, timeoutMs: 60_000 } 
 
 Still to be measured and proposed before their phases: default values for the cleanup deadline, exploration limits and the body copy that `when` reads. `when` with faults that act before forwarding has not been tried.
 
-### Critical defect — Vitest false positives, independent correction pending
+### Critical defect — Vitest false positives, corrected separately
 
-**Release-critical; not fixed by this PR.** The separate correction is [#285](https://github.com/tinfra-dev/tinfra/pull/285). It leaves two related paths open: a `vitest.config.*` that exits while Tinfra plans the run, and `process.exit(0)` inside `node:test` or `bun:test`. In the [launcher at the reviewed revision](https://github.com/tinfra-dev/tinfra/blob/06b6487ab83e8139a8309ded2b0b21c71f4c37d6/packages/tinfra/src/project/test-run/launchers/vitest/launch.ts#L96-L163), a truthiness check drops falsy rejections; a child can exit zero without confirming the outcome. Execution and shutdown can both fail. This can produce a green run with no test body executed. The correction stays apart from the 1.0 migration.
+**Release-critical; fixed for 0.11 by [#285](https://github.com/tinfra-dev/tinfra/pull/285), not by this PR.** It leaves two related paths open: a `vitest.config.*` that exits while Tinfra plans the run, and `process.exit(0)` inside `node:test` or `bun:test`. In the [launcher at the reviewed revision](https://github.com/tinfra-dev/tinfra/blob/06b6487ab83e8139a8309ded2b0b21c71f4c37d6/packages/tinfra/src/project/test-run/launchers/vitest/launch.ts#L96-L163), a truthiness check drops falsy rejections; a child can exit zero without confirming the outcome. Execution and shutdown can both fail. This can produce a green run with no test body executed. The correction stays apart from the 1.0 migration.
 
 Require regression cases for config, reporter, test, abort and shutdown, including `undefined`, `null`, `false`, zero, empty string and `NaN`; exercise failed execution plus failed cleanup, premature exit, malformed, missing, oversized or duplicate messages, lost IPC, nonzero exit after apparent success and a hung close. Success requires positive evidence of completed work **and** confirmed cleanup **and** a normal successful exit. Preserve earlier failures when a later message is missing. Do not make a polling workaround, wholesale listener removal, raw stack transport or a prototype grace period part of the contract.
 
@@ -1474,11 +1474,12 @@ These rules fit §21.3: a breaking change before 1.0 needs at least a minor vers
 | SDK function behind `tinfra discover <binding>`                                                          | Phase 4                     |
 | Default cleanup deadline, exploration limits and body copy that `when` reads                             | Before the phase using each |
 | Wait before 1.0                                                                                          | After 0.12                  |
-| When to check deadlines and missing executables, now that resources start on demand                      | Before phase 2              |
-| What a check does with an application that answers 500 by design, once `allowCrashes` is gone            | Before phase 6              |
-| Whether a connection that the application closes fails a check, and under which name                     | Before phase 6              |
 
-Until the last three are decided, these current requirements keep their text although the redesign affects them: "Fail early when a declared executable is missing", "Validate the deadline of a check before starting", "Tell a crash from a refusal" and "Accept crashes that the user expects".
+**Approved after the specs were brought up to date:**
+
+- **An application that answers 500 by design.** Nothing replaces `allowCrashes`. The author turns that answer into a refusal inside `run`, so no option can hide a real crash.
+- **A connection that the application closes.** The check still fails, but reports `connection_lost` instead of a crash.
+- **Missing executables and invalid deadlines.** Each group of resources is checked just before it starts. The error can arrive while the resources of other tests are running; `tinfra doctor` checks every executable without starting anything.
 
 ## Breaking changes and consumer migration
 
