@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.11.0
+
+### Minor Changes
+
+- Tests with `atOnce()` that pass today can fail after this update, because a crash now fails the test unless the scenario has `allowCrashes: true`. A crash is a status of 500 or more, returned or in the `response` of a thrown error, or a `TypeError`, which `fetch` throws when there is no answer. Before, a crash passed when the result was what one order leaves. Now `atOnce()` rejects with `operation_crashed`, and the message says which operation crashed and how often.
+- Tests with `survives()` that pass today can fail after this update, unless the scenario says `allowCrashes: true`. With two clients at once, a status of 500 or more, a closed connection or a thrown error with such a `response` now breaks the attempt, also when `check` holds. A small change that makes `run` throw an error with a status of 500 or more, such as `HttpStatusError`, now breaks too, and `allowCrashes` does not change that. Attempts with a broken call are as before.
+- Tests declared with `t.test(runner)` get a `signal` in their second argument: `async ({ api }, { signal }) => …`. It aborts when the runner stops the test, so you can pass it to `fetch`, `atOnce()` or `survives()`. With `bun:test` it aborts when the `timeout` of that test passes.
+- `atOnce()` and `survives()` now see a refusal that a typed client reports without throwing, as `client.result()`, `client.raw()` and generated clients do. Before, a 4xx or 5xx returned that way counted as accepted, so a test could pass although the application had refused every request.
+
+### Patch Changes
+
+- `introspect` no longer runs a migration on a borrowed database, such as one made from `external()`. It rejects and asks you to migrate it yourself.
+- `capAdd` and `capDrop` now reject names with the `CAP_` prefix, as documented. Write `NET_ADMIN` instead of `CAP_NET_ADMIN`.
+- A failing cleanup no longer hides why a test or `run` failed. Before, you only saw the cleanup error. Now you get both: your error first, then the cleanup one.
+- When two runs of an order differ, `atOnce()` now shows both values and also tells you to check `given`. When an OpenAPI document is over the slice limit, the error says how many operations and schemas it has and which `limits` to pass.
+- When `atOnce()` or `survives()` fails, the error now points at the line of your test instead of at the inside of Tinfra. `atOnce()` also shows what `read` returned when only what was accepted differs.
+- `tinfra generate` now stops before writing anything when a `contract.ts` was written by hand. Before, it could write the files of earlier bindings and then fail.
+- If a run that uses a Compose file is killed, its containers and network are now removed within seconds. Before, they stayed running and `tinfra clean` did not find them. Tinfra starts a small container (`testcontainers/ryuk`) for this, as `docker()` already does; if it cannot start, you get a warning and your stack starts anyway.
+
+  Compose files now also start in the Docker that `DOCKER_CONTEXT` and `DOCKER_CONFIG` select. Before, only `DOCKER_HOST` was used.
+
+- A component that reports wrong outputs no longer shows their values in the error. Before, a password could appear in the log at the end of the message. Now it reads `[redacted]`. Values shorter than 4 characters, and those of a reply that Tinfra cannot read, are still not hidden.
+- `sshDocker` no longer leaves a service running on your server when `ssh` is cut or the start is cancelled while the container is being created or started. Tinfra now removes that container. If you cancel while the image is still downloading, a stopped container may be left; it has the label `tinfra.workspace=ssh-docker`.
+- Errors of `sshDocker` no longer contain the command that ran on the host, which includes the values of `env`. This happened when `ssh` failed without a message of its own and when a start was cancelled.
+- `tinfra test` with Vitest could pass although the run had failed: a reporter or a shutdown step threw an empty value such as `undefined` or `0`, a global setup exited the process early, or the error message was very large. It now passes only after Vitest reports success, and otherwise fails and says why. When both the run and the shutdown fail, you see both errors.
+
 ## 0.10.0
 
 ### Minor Changes
