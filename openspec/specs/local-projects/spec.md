@@ -545,11 +545,11 @@ With `--logs <dir>`, `tinfra test` SHALL also write what the test runner printed
 
 ### Requirement: Redact secrets in kept logs
 
-`--redact <NAME>,...` SHALL be accepted only next to `--logs`, and each name SHALL be a valid environment variable name, or the usage is printed and nothing starts. Every file written to `<dir>/<run id>/`, the service and job logs and `test.log`, SHALL have the value of each named environment variable of the `tinfra` process replaced by `<NAME>`. A value SHALL NOT be written to any file, message or error. Without `--redact` no redaction SHALL run.
+`--redact <NAME>,...` SHALL be accepted only next to `--logs`, and each name SHALL be a valid environment variable name, or the usage is printed and nothing starts. Every file written to `<dir>/<run id>/` SHALL have each literal value of 8 characters or more of a named environment variable of the `tinfra` process replaced by `<NAME>`. No warning or error SHALL show a value. Console output is not redacted. Without `--redact` no redaction SHALL run.
 
 #### Scenario: A secret is printed by a service and by a test
 
-- **WHEN** `tinfra test --logs logs --redact API_TOKEN` runs and `API_TOKEN` is printed by a service and a test
+- **WHEN** `tinfra test --logs logs --redact API_TOKEN` runs and `API_TOKEN`, a value of 8 characters or more, is printed by a service and a test
 - **THEN** the value appears in no file of `logs/<run id>/` and `<API_TOKEN>` appears in the service log and in `test.log`, while the console shows the output as printed
 
 #### Scenario: A redaction without a folder
@@ -629,5 +629,5 @@ The CLI SHALL map `component {build,lock,verify,pack}` and `cache {list,pull,ver
 
 #### Scenario: Explicit maintenance
 
-- **WHEN** a user lists entries, removes a specific digest and runs `tinfra cache prune --older-than 30d`
+- **WHEN** a user lists entries, removes a specific digest and runs `tinfra cache prune --older-than 30`
 - **THEN** the CLI reports the same removed and protected entries as the programmatic operations on equivalent stores

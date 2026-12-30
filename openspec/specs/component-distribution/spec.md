@@ -160,7 +160,7 @@ An SDK release MUST NOT reference a component until that component's release is 
 
 ### Requirement: Components conform in isolation
 
-Every first-party component SHALL pass `runComponentConformance` on its packed archive before release, and external authors SHALL be able to run the same check. It SHALL verify the archive against its descriptor, licenses and notices, and load the entry on each declared runtime from a temporary directory with only its own files, loopback network only and auto-install disabled.
+Every first-party component SHALL pass `runComponentConformance` on its packed archive before release, and external authors SHALL be able to run the same check. It SHALL verify the archive against its descriptor, licenses and notices, and load the entry on each declared runtime from a temporary directory with only its own files, network calls limited to loopback and auto-install disabled. The network limit finds accidents, it is not a sandbox, and `Bun.fetch` is not checked.
 
 #### Scenario: Hidden dependency
 

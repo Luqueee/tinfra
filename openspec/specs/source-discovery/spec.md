@@ -409,7 +409,7 @@ A selected Fiber registration reached through registration functions, or the cal
 
 ### Requirement: Ignore effect-only Fiber context helpers
 
-A Fiber handler MAY pass its context to a non-generic function of the same module (at most three levels of forwarding, no recursion) that returns nothing and uses the context only for `Set`, `Append`, `Locals(key, value)` or for calls to other effect-only helpers. A call statement to it SHALL NOT change the contract.
+A Fiber handler MAY pass its context to a non-generic function of the same module (a chain of at most three such functions, no recursion) that returns nothing and uses the context only for `Set`, `Append`, `Locals(key, value)` or for calls to other effect-only helpers. A call statement to it SHALL NOT change the contract.
 
 #### Scenario: Effect-only helper
 

@@ -327,7 +327,7 @@ A `Tinfra` description SHALL offer `pipe(fn)`, which calls `fn` exactly once, sy
 
 ### Requirement: Report a failed expectation without hiding the cause
 
-A `used` that returns `false` or rejects SHALL fail with a `TinfraError` coded `expectation_failed` whose message names the binding and includes `reason`; a rejection SHALL be its `cause`. Several failures SHALL be one `AggregateError`. Tinfra SHALL NOT print the outputs of the resource. When the scope closes with `failed: true`, including when `tinfra test` fails, the checks SHALL NOT run.
+A `used` that returns `false` or rejects SHALL fail with a `TinfraError` coded `expectation_failed` whose message names the binding and includes `reason`; a rejection SHALL be its `cause`. Several failures SHALL be one `AggregateError`; `run`, `up` and tests without `needs` wrap even one in it. Tinfra SHALL NOT print the outputs of the resource. When the scope closes with `failed: true`, including when `tinfra test` fails, the checks SHALL NOT run.
 
 #### Scenario: The message names the binding
 
@@ -398,8 +398,8 @@ The environment SHALL offer `bunTest` from `tinfra/bun-test`, a `Runner` over `b
 
 #### Scenario: Run a Bun test file directly
 
-- **WHEN** a file that uses `bunTest` runs with plain `bun test`, outside `tinfra test`
-- **THEN** it fails because the managed session outputs are unavailable
+- **WHEN** a file whose `bunTest` tests declare `needs` runs with plain `bun test`, outside `tinfra test`
+- **THEN** those tests fail because the managed session outputs are unavailable
 
 ### Requirement: Run a project outside a test runner
 

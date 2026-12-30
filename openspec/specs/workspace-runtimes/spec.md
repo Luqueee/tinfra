@@ -152,11 +152,16 @@ The `microsandbox` SDK SHALL be an optional peer loaded only when a workspace st
 
 ### Requirement: Clean up Microsandbox workspaces
 
-Releasing a `microsandbox` workspace SHALL stop and remove its microVM and confirm the removal. A microVM that exits while the workspace is held SHALL fail the workspace. A failed or cancelled start SHALL remove what it created and report every failure. Every microVM SHALL carry a name with the `tinfra-` prefix so leftovers after a crash can be found.
+Releasing a `microsandbox` workspace SHALL stop and remove its microVM and confirm the removal. A microVM that stops, or whose service exits, while the workspace is held SHALL fail the workspace. A failed or cancelled start SHALL remove what it created and report every failure. Every microVM SHALL carry a name with the `tinfra-` prefix so leftovers after a crash can be found.
 
 #### Scenario: The microVM exits
 
 - **WHEN** the microVM stops while the workspace is held
+- **THEN** the workspace reports a failure and the session releases it
+
+#### Scenario: The service exits
+
+- **WHEN** the command the microVM runs ends while the workspace is held and the microVM keeps running
 - **THEN** the workspace reports a failure and the session releases it
 
 #### Scenario: Starting is cancelled

@@ -289,7 +289,7 @@ Container paths in `binds` and `volumes` MUST be absolute, MUST NOT contain `:` 
 
 ### Requirement: Refuse ports on the host network in conformance
 
-`runContainerConformance` SHALL require a runtime to refuse `ports` together with `network: 'host'` before it creates a container.
+`runContainerConformance` SHALL require a runtime to reject `ports` together with `network: 'host'` and to leave no container behind. The check cannot tell a rejection before creation from a container that the runtime creates and then removes.
 
 #### Scenario: Runtime accepts ports on the host network
 
@@ -307,11 +307,11 @@ The Docker API and Testcontainers engines SHALL ask the builder to remove the in
 
 ### Requirement: Remove the Compose stack of a killed run
 
-Before a process starts its first Compose stack, Tinfra SHALL start a reaper that removes the services and the default network of its stacks once the process ends for any reason, including a signal that cannot be caught. One reaper SHALL serve all the stacks of the process. Every service SHALL carry the label `tinfra.owner`.
+Before a process starts its first Compose stack, Tinfra SHALL start a reaper that removes the services and the default network of the stacks it watches once the process ends for any reason, including a signal that cannot be caught. One reaper SHALL serve all the stacks of the process. Every service SHALL carry the label `tinfra.owner`.
 
 #### Scenario: A run is killed
 
-- **WHEN** a process that holds a Compose stack is killed with `kill -9`
+- **WHEN** a process that holds a Compose stack watched by a reaper is killed with `kill -9`
 - **THEN** within seconds no container and no network of that stack remains, without another run
 
 #### Scenario: Two stacks start at the same time

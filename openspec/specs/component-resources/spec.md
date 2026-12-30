@@ -59,7 +59,7 @@ A component resource SHALL support `fresh: 'test'` and `fresh: 'suite'` with the
 
 ### Requirement: Versioned and bounded child protocol
 
-The provider and the component process SHALL exchange one start message and one `ready` or `failed` reply over protocol version 1. A reply and the retained process output SHALL each be bounded to 64 KiB, and the wait for the reply to at most 30 seconds. An unsupported version, or a malformed, oversized or second message, MUST fail the resource and terminate the process.
+The provider and the component process SHALL exchange one start message and one `ready` or `failed` reply over protocol version 1. A reply and the retained process output SHALL each be bounded to 64 KiB, and the wait for the reply to at most 30 seconds. An unsupported version, or a malformed, oversized or second message, MUST fail the resource and terminate the process. The entry SHALL export `protocol = 1` and `start({ directory, inputs, signal })`, which returns `{ outputs, stop? }`.
 
 #### Scenario: Version mismatch
 
@@ -78,7 +78,7 @@ The provider and the component process SHALL exchange one start message and one 
 
 ### Requirement: Local launch adapter for trusted components
 
-Component processes SHALL run on the local host, outside the test process, under the current Node or Bun runtime when the component declares it, else the other one from `PATH`. Only a file of a verified component SHALL be launched, without shell interpretation, with its own `HOME` and temporary directory, and without resolving packages outside the component or installing any.
+Component processes SHALL run on the local host, outside the test process, under the current Node or Bun runtime when the component declares it, else the other one from `PATH`. Only a file of a verified component SHALL be launched, without shell interpretation, with its own `HOME` and temporary directory, and without installing packages. It imports only runtime built-ins and component files by relative path: an import by package name is refused.
 
 #### Scenario: The test blocks its event loop
 
@@ -92,7 +92,7 @@ Component processes SHALL run on the local host, outside the test process, under
 
 ### Requirement: Ready only when the own endpoint serves
 
-A component resource SHALL become ready only after its process reports exactly the declared outputs, any `url` output points at loopback, and the readiness check passes (`tcp` by default, `http` or a `probe`) within `ready.timeoutMs` (default 30 seconds). Dependents MUST NOT start earlier.
+A component resource SHALL become ready only after its process reports exactly the declared outputs, any `url` output points at loopback, and the readiness check passes (`tcp` by default, `http` or a `probe`) within `ready.timeoutMs` (default 30 seconds). Dependents MUST NOT start earlier. Tinfra does not yet check that the `url` belongs to the launched process.
 
 #### Scenario: Readiness deadline
 

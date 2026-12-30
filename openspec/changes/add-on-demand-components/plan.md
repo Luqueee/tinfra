@@ -2,7 +2,7 @@
 
 ## Scope and decisions
 
-**Synced on 2026-12-30.** The requirements of phases 1 to 5 are already in `openspec/specs/`, corrected against the code; the text there wins over the deltas of this change. Only the eight requirements about PGlite and Valkey WASM (phases 6 and 7) are pending in `component-resources`. When they are done, sync only those.
+**Synced on 2026-12-30.** The requirements of phases 1 to 5 are already in `openspec/specs/`, corrected against the code; the text there wins over the deltas of this change. Only the eight requirements about PGlite and Valkey WASM (phases 6 and 7) are pending in `component-resources`. When they are done, sync only those. Also pending: one condition of "Ready only when the own endpoint serves". Tinfra does not check that the `url` belongs to the process it launched, so a `url` of another loopback service can pass. The main spec says so.
 
 **Proposed, not approved.** A user should be able to bind a local service without installing its engine, and an author should be able to ship one without publishing another npm package. Pay for the selected files once per user and content identity. Share verified bytes, never live servers or database state. Keep `tinfra`, `@tinfra/kit`, `@tinfra/cli` and `@tinfra/workspaces` as the four publication units.
 

@@ -8,7 +8,7 @@ Define how a key-value store plugs into Tinfra, as a family of adapters beside t
 
 ### Requirement: Implement a key-value driver as a specification
 
-A key-value technology SHALL be a specification of Promise operations: `connect`, `close`, `get`, `set`, `delete`, `exists`, `scan`, `ttl`, `select` for numbered databases, and `publish`, `channels` and `subscribe` for publish/subscribe. Tinfra SHALL validate every argument once, in the client, before any driver call, close each connection once, and run lifecycle with Effect inside the core. No Effect type SHALL appear in an exported signature, and only `connect` SHALL receive an `AbortSignal`.
+A key-value technology SHALL be a specification of Promise operations: `connect`, `close`, `get`, `set`, `delete`, `exists`, `scan` and `ttl`, plus the optional `select`, `publish`, `channels` and `subscribe`. Tinfra SHALL validate every argument once, in the client, before any driver call, close each connection once, and run lifecycle with Effect inside the core. No Effect type SHALL appear in an exported signature, and only `connect` SHALL receive an `AbortSignal`.
 
 #### Scenario: Use a driver that is not Redis
 
@@ -87,7 +87,7 @@ Each key-value driver folder SHALL contain exactly `index.ts`, `driver.ts`, `err
 
 ### Requirement: List keys within a bound
 
-`keys(pattern?, { limit?, partial? })` SHALL never return more than `limit` keys that match the glob pattern, in the store's own order; `limit` is a whole number of at least 1 and is 1000 by default. The pattern SHALL be validated as `count` validates it. The client SHALL ask the driver for at most `limit + 1` keys, and the driver SHALL stop reading once it has them, so no `keys` call loads an unbounded scan.
+`keys(pattern?, { limit?, partial? })` SHALL never return more than `limit` keys that match the glob pattern, in the store's own order; `limit` is a whole number of at least 1 and is 1000 by default. The pattern SHALL be validated as `count` validates it. The client SHALL ask the driver for at most `limit + 1` keys, and the driver SHALL return no more and stop scanning after the page that completes them, so no `keys` call loads an unbounded scan.
 
 #### Scenario: List with a limit
 

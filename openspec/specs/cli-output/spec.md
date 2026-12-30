@@ -51,7 +51,7 @@ A command that fails SHALL print the error message as an error and exit as befor
 #### Scenario: A long or circular chain
 
 - **WHEN** the chain has more than five links, or a `cause` refers back to an error already shown
-- **THEN** at most five links are printed and each error appears once
+- **THEN** no link more than five levels below the error is printed, and each error appears once
 
 #### Scenario: A cause that is not an error
 
@@ -61,7 +61,7 @@ A command that fails SHALL print the error message as an error and exit as befor
 #### Scenario: An aggregate error
 
 - **WHEN** the error is an `AggregateError` such as `Execution and cleanup failed`
-- **THEN** each member's message (at most five) is printed as an indented `caused by:` line
+- **THEN** each member's message (at most five members) is printed as an indented `caused by:` line, unless it is empty or repeats the line before it
 
 #### Scenario: Verbose
 

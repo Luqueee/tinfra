@@ -76,7 +76,7 @@ Introspection SHALL read catalog schema information including columns, nullabili
 
 ### Requirement: Keep introspection explicit
 
-Schema reading SHALL be a separate operation from static contract generation. A configured migration SHALL run as a program and argument array with `DATABASE_URL` in its environment before schema reading; check mode compares the rendered file but does not suppress acquisition or the configured migration.
+Schema reading SHALL be a separate operation from static contract generation. A configured migration of an owned resource SHALL run as a program and argument array with `DATABASE_URL` in its environment before schema reading; check mode compares the rendered file but does not suppress acquisition or that migration.
 
 #### Scenario: Check with a configured migration
 

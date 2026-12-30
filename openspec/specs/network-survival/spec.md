@@ -116,7 +116,7 @@ For each example and variant, `survives` SHALL run two clients at the same time 
 
 #### Scenario: What a crash is
 
-- **WHEN** `run` returns a status of 500 or more, throws an error whose `response` is a `Response` with such a status, or throws a `TypeError` without a `response`, also when the client tries again
+- **WHEN** `run` returns a status of 500 or more, throws an error whose `response` is a `Response` with such a status, or throws a `TypeError` with no `response` or an `ok` one, also when the client tries again
 - **THEN** that client crashed, and any other thrown error is a refusal
 
 #### Scenario: A crash and a failed check
@@ -248,7 +248,7 @@ The text of a report SHALL include how many attempts broke, a table by call and 
 
 ### Requirement: Fail the test when something broke
 
-`survives` SHALL resolve to a `SurvivalReport` when nothing broke. Otherwise it SHALL reject, after trying everything, with `Fragile`, a `TinfraError` coded `fragile` that carries the same `report` and whose message is its text. The trace of any `TinfraError` it rejects with SHALL start where `survives` was called.
+`survives` SHALL resolve to a `SurvivalReport` when nothing broke. Otherwise it SHALL reject, after trying everything, with `Fragile`, a `TinfraError` coded `fragile` that carries the same `report` and whose message is its text. The trace of any `TinfraError` it rejects with, except `signal.reason`, SHALL start where `survives` was called.
 
 #### Scenario: Any test runner
 

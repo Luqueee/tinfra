@@ -226,7 +226,7 @@ Kit SHALL inspect local project and configuration facts without running project 
 
 ### Requirement: Every command has a programmatic operation
 
-Every CLI operation SHALL be usable through both `tinfra` and `@tinfra/kit`, as the same function, without installing or invoking the CLI or parsing terminal output, with the same typed inputs, results, errors, cancellation and progress. Terminal formatting, argument syntax and process exit codes SHALL belong only to the CLI.
+Every CLI operation SHALL be usable through both `tinfra` and `@tinfra/kit`, as the same function, without installing or invoking the CLI or parsing terminal output, with the same typed inputs, results, errors, cancellation and progress. Terminal formatting, argument syntax and process exit codes SHALL belong only to the CLI. `create demo` is two such operations: `createDemo`, then `testProjects`.
 
 #### Scenario: An agent performs a command without a terminal
 
@@ -240,7 +240,7 @@ Every CLI operation SHALL be usable through both `tinfra` and `@tinfra/kit`, as 
 
 ### Requirement: Expose component authoring and maintenance as structured operations
 
-`tinfra` and `@tinfra/kit` SHALL expose `components.{build,lock,verify,pack}` and `cache.{list,pull,verify,remove,prune}` as cancellable Promise operations with readonly TypeScript contracts. Results MUST include applicable identities, digests, byte counts, paths, actions and skip reasons. Failures MUST give a stable code, safe message and recovery hint. Logs and results MUST NOT disclose credentials.
+`tinfra` and `@tinfra/kit` SHALL expose `components.{build,lock,verify,pack}` and `cache.{list,pull,verify,remove,prune}` as cancellable Promise operations with readonly TypeScript contracts. Results MUST include applicable identities, digests, byte counts, paths, actions and skip reasons. Failures MUST give a stable code, safe message and recovery hint; a cancelled operation rejects with the signal's reason instead. Logs and results MUST NOT disclose credentials.
 
 #### Scenario: Prepare a known component without loading a project
 

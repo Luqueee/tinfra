@@ -96,7 +96,7 @@ When an outcome matches neither order, or `read` throws, and the application ref
 
 ### Requirement: Fail the test with the difference
 
-`atOnce` SHALL stop at the first broken attempt and reject with a `TinfraError` coded `neither_order`. Its message SHALL name both operations, what each one got, which attempt it was, and where the value of `read` differs from the closest order, or that value when only what was accepted differs. The trace of any `TinfraError` it rejects with SHALL start where `atOnce` was called. It SHALL resolve without a value when nothing broke.
+`atOnce` SHALL stop at the first broken attempt and reject with a `TinfraError` coded `neither_order`. Its message SHALL name both operations, what each one got, which attempt it was, and where the value of `read` differs from the closest order, or that value when only what was accepted differs. The trace of any `TinfraError` it rejects with, except `signal.reason`, SHALL start where `atOnce` was called. It SHALL resolve without a value when nothing broke.
 
 #### Scenario: Any test runner
 
@@ -128,7 +128,7 @@ The message SHALL NOT contain headers, addresses, query strings or bodies of the
 
 ### Requirement: Tell a crash from a refusal
 
-An operation SHALL count as crashed when it returns a status of 500 or more, when it throws an error whose `response` is a `Response` with such a status, or when it throws a `TypeError`. Any other error that it throws SHALL be a refusal.
+An operation SHALL count as crashed when it returns a status of 500 or more, when it throws an error whose `response` is a `Response` with such a status, or when it throws a `TypeError`, unless its `response` is a `Response` that is not `ok`: that status then decides. Any other error that it throws SHALL be a refusal.
 
 #### Scenario: The connection closes
 

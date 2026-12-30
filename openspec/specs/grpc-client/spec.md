@@ -164,7 +164,7 @@ The library SHALL provide `grpc.client` from `tinfra`, preserve explicit securit
 
 ### Requirement: Expose the deadline to server handlers
 
-The context passed to every `grpc.serve` handler SHALL expose the transport's actual call deadline as `deadline`, a number of milliseconds since the Unix epoch. When the call has no deadline, `deadline` SHALL be `Infinity`. This SHALL apply to unary, server-streaming, client-streaming and bidirectional-streaming calls without changing request metadata or cancellation behavior.
+The context passed to every `grpc.serve` handler SHALL expose the transport's actual call deadline as `deadline`, a number of milliseconds since the Unix epoch. When the call has no deadline, `deadline` SHALL be `Infinity`. This SHALL apply to unary, server-streaming, client-streaming and bidirectional-streaming calls without changing request metadata or cancellation behavior. The `CallContext` type declares `deadline` optional, so that code can build a context without it.
 
 #### Scenario: Receive a finite deadline
 
