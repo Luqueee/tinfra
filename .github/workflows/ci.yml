@@ -3,7 +3,8 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # redesign/0.12 collects the redesign; remove it when that branch is merged.
+    branches: [main, redesign/0.12]
   schedule:
     - cron: '0 4 * * 1'
 

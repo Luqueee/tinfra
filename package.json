@@ -13,6 +13,7 @@
     "build": "bun tooling/distribution/src/build/build.ts",
     "build:clean": "bun tooling/distribution/src/build/build.ts --clean",
     "test:distribution": "bun run build:clean && bun tooling/distribution/src/api/consumer-types/proof.ts && bun tooling/distribution/src/consumer/smoke.ts",
+    "test:preview": "bun tooling/distribution/src/consumer/preview/run.ts",
     "test:distribution:go-wasm": "bun tooling/distribution/src/consumer/go-wasm/smoke.ts",
     "test:distribution:components": "bun tooling/distribution/src/consumer/go-wasm/component-release.ts",
     "format": "oxfmt .",
