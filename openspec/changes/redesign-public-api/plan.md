@@ -2,9 +2,9 @@
 
 ## Scope and decisions
 
-**Redesign the Tinfra public API for 1.0 — design review, not approved for implementation.**
+**Redesign the Tinfra public API for 1.0 — design approved on 2026-12-30; implementation is authorized wave by wave.**
 
-Start here when continuing the review. This change is the source of truth for the **target** API, not the current release. The [canonical specs](../../specs/), approved policies and accepted ADRs still govern shipped behavior. A complete OpenSpec plan is not permission to change code, public entries, packages, reports, policy or version numbers.
+Start here for the design, and in the [execution plan](execution-plan.md) for the order, the owners, the branches and the current progress. This change is the source of truth for the **target** API, not the current release. The [canonical specs](../../specs/), approved policies and accepted ADRs still govern shipped behavior. An approved design is not permission to change code, public entries, packages, reports, policy or version numbers.
 
 The goal is to make the first test natural without coupling the core to every future technology. A test author should discover operations on their service, say what must hold and let a scope own cleanup. An infrastructure author should be able to see dependencies, ownership, failure boundaries and what will actually be loaded. We can make a clean break before 1.0; preserving preview shortcuts is not a goal. Preserving capabilities, type safety and control is.
 
@@ -1415,9 +1415,9 @@ export const project = tinfra({ limits: { maxScenarios: 50, timeoutMs: 60_000 } 
 
 Still to be measured and proposed before their phases: default values for the cleanup deadline, exploration limits and the body copy that `when` reads. `when` with faults that act before forwarding has not been tried.
 
-### Critical defect — Vitest false positives, corrected separately
+### Critical defect — Vitest false positives, corrected in 0.11.0
 
-**Release-critical; fixed for 0.11 by [#285](https://github.com/tinfra-dev/tinfra/pull/285), not by this PR.** It leaves two related paths open: a `vitest.config.*` that exits while Tinfra plans the run, and `process.exit(0)` inside `node:test` or `bun:test`. In the [launcher at the reviewed revision](https://github.com/tinfra-dev/tinfra/blob/06b6487ab83e8139a8309ded2b0b21c71f4c37d6/packages/tinfra/src/project/test-run/launchers/vitest/launch.ts#L96-L163), a truthiness check drops falsy rejections; a child can exit zero without confirming the outcome. Execution and shutdown can both fail. This can produce a green run with no test body executed. The correction stays apart from the 1.0 migration.
+**Released in 0.11.0 with [#285](https://github.com/tinfra-dev/tinfra/pull/285), not by this PR.** Its requirement is already canonical, and the `local-projects` delta extends it to every runner. Two related paths stay open for phase 3: a `vitest.config.*` that exits while Tinfra plans the run, and `process.exit(0)` inside `node:test` or `bun:test`. In the [launcher at the reviewed revision](https://github.com/tinfra-dev/tinfra/blob/06b6487ab83e8139a8309ded2b0b21c71f4c37d6/packages/tinfra/src/project/test-run/launchers/vitest/launch.ts#L96-L163), before that fix, a truthiness check dropped falsy rejections and a child could exit zero without confirming the outcome, which could give a green run with no test body executed.
 
 Require regression cases for config, reporter, test, abort and shutdown, including `undefined`, `null`, `false`, zero, empty string and `NaN`; exercise failed execution plus failed cleanup, premature exit, malformed, missing, oversized or duplicate messages, lost IPC, nonzero exit after apparent success and a hung close. Success requires positive evidence of completed work **and** confirmed cleanup **and** a normal successful exit. Preserve earlier failures when a later message is missing. Do not make a polling workaround, wholesale listener removal, raw stack transport or a prototype grace period part of the contract.
 
@@ -1453,17 +1453,17 @@ Independent labs against the reviewed branch and `tinfra@0.10.0`, Node 26.15.0, 
 
 ### Q06 — Approved release plan
 
-| Version | Contents                                                   | Breaking changes                      |
-| ------- | ---------------------------------------------------------- | ------------------------------------- |
-| 0.11    | Fixes already pending on `main`, and the Vitest correction | Only those its release notes announce |
-| 0.12    | The whole redesign, phases 1–11                            | All of them, once                     |
-| 0.13+   | Only if real use shows that a design decision was wrong    | The correction                        |
-| 1.0     | The last 0.x without anything breaking                     | None                                  |
+| Version | Contents                                                 | Breaking changes                      |
+| ------- | -------------------------------------------------------- | ------------------------------------- |
+| 0.11    | Published: the fixes of `main` and the Vitest correction | Only those its release notes announce |
+| 0.12    | The whole redesign, phases 1–11                          | All of them, once                     |
+| 0.13+   | Only if real use shows that a design decision was wrong  | The correction                        |
+| 1.0     | The last 0.x without anything breaking                   | None                                  |
 
-- **One release for the redesign.** Users adapt their code once. The cost is that design errors surface late, so every group is tried in real projects before the next one starts.
-- **One shared branch.** Each phase is reviewed in its own PR into the redesign branch, which enters `main` once, when the eleven phases are accepted. That merge is a squash like any other: `main` gets one commit and the detail stays in the PR of each phase. `main` stays releasable for fixes, and its changes are brought into the shared branch regularly.
+- **One release for the redesign.** Users adapt their code once. The cost is that design errors surface late, so every wave of the [execution plan](execution-plan.md) is tried in real projects before the next one starts.
+- **One shared branch.** Each block of a phase is reviewed in its own PR into the redesign branch, which enters `main` once, when the eleven phases are accepted. That merge is a squash like any other: `main` gets one commit and the detail stays in the PR of each block. `main` stays releasable for fixes, and its changes are brought into the shared branch regularly.
 - **Old names disappear in 0.12, with their replacement.** No alias, deprecated export or second reader.
-- **Trials use the packages that each PR already publishes to pkg.pr.new.** After phases 3, 5, 7, 9 and 11, install them in a real project and in the website demos. Neither npm prereleases nor a change to the publishing workflow is needed.
+- **Trials use the packages that each PR already publishes to pkg.pr.new.** At the end of each wave, install them in a real project and in the website demos. Neither npm prereleases nor a change to the publishing workflow is needed.
 - **A trial proves which CLI ran.** A preview carries the version number that npm already has, and `pnpm exec tinfra` or `bunx tinfra` can download the published CLI for it. Install `tinfra` and `@tinfra/cli` of the same preview, run the installed `tinfra-cli` and record its path. Test the launcher itself with the packed files.
 - **A migration guide, no migration tool.** It shows the code before and after each change and is checked by upgrading the trial projects from 0.11.
 - **Code generated by an earlier version stops the run** and names the command, `tinfra generate`. Nothing is regenerated without being asked and old formats are not read.
@@ -1668,9 +1668,9 @@ The phase contracts below are authoritative. IDs identify dependencies, **not** 
 
 ## Implementation gates
 
-**Before phase 1**, in a separate PR, bring the canonical specs up to date with the finished changes under `openspec/changes/` that were never synced. [#286](https://github.com/tinfra-dev/tinfra/pull/286) synced 37 of them. Two requirements of finished changes are left: "Keep the original error when cleanup also fails" (`fix-lost-errors-and-leftovers`) and "Pass only a confirmed Vitest run" (`fix-vitest-false-passes`). Sync both, then recheck every `MODIFIED` block here against the updated text. Two `ADDED` requirements here say the same thing more broadly, "Deliver each release failure once" and "Pass a run only on a confirmed outcome": after the sync they must modify the new canonical requirement or replace it, not repeat it. The eight requirements of `add-on-demand-components` stay out until its phases 6 and 7 are implemented; they do not block phase 1.
+**The canonical specs are up to date.** [#286](https://github.com/tinfra-dev/tinfra/pull/286) synced 37 finished changes and [#291](https://github.com/tinfra-dev/tinfra/pull/291) the last two requirements. This change modifies both instead of repeating them: "Keep the original error when cleanup also fails" keeps its `AggregateError` and covers several releases, and "Pass only a confirmed Vitest run" becomes "Pass a run only on a confirmed outcome", for every runner. Every `MODIFIED` block was checked again against that text. The eight requirements of `add-on-demand-components` stay out until its phases 6 and 7 are implemented; they do not block phase 1.
 
-Every phase below is **pending**. Obtain explicit authorization before starting implementation and resolve the phase's blocking P/Q items first. Stop for review after each phase. Open each phase's PR against the shared redesign branch and run the group trials of the [release plan](#q06--approved-release-plan). Existing architecture, dependency, lint, cancellation, ownership, hardening and release policies apply. The plan does not authorize an exception to ADRs 0003–0006, 0012–0013, 0024 or the Tinfra specification. Review an amendment first where required.
+Every phase below is **pending**. Obtain explicit authorization before each wave and resolve the blocking P/Q items of its phases first. The [execution plan](execution-plan.md) splits the phases into blocks that run in parallel and stops for review after each wave, an approved exception to the order of `AGENTS.md`. Open each block's PR against the shared redesign branch and run the trials of the [release plan](#q06--approved-release-plan). Existing architecture, dependency, lint, cancellation, ownership, hardening and release policies apply. The plan does not authorize an exception to ADRs 0003–0006, 0012–0013, 0024 or the Tinfra specification. Review an amendment first where required.
 
 For each future phase, run the focused behavior and type cases listed there, `bun run verify:fast` (includes `bun run check:specs`), and applicable §21 gates. If entries, SDKs, CLI, generated imports or declarations change, include `bun run check:api` against reviewed reports and `bun run test:distribution` with installed consumers. Include relevant external integrations via `bun run test:external` only in authorized isolated environments. Report actual commands, results, untested paths and blockers. The checks below are **future acceptance work**, not results of this proposal.
 

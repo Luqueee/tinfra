@@ -62,6 +62,25 @@ The session SHALL register owned leases before readiness, release in dependency-
 - **WHEN** a live lease reports terminal failure
 - **THEN** the session is failed and cleaned up and no later request receives the dead endpoint as ready
 
+### Requirement: Keep the original error when cleanup also fails
+
+When the body of `project.test` or `project.run` fails or is interrupted, or an interrupt stops a session that is opening, and releases also fail, Tinfra SHALL throw an `AggregateError` with the message `Execution and cleanup failed`. Its `cause` and first error are the original value; the release failures follow. A single failure SHALL be thrown unchanged. When a resource fails to start, a failure releasing those acquired with it SHALL NOT replace that error.
+
+#### Scenario: Body and cleanup both fail
+
+- **WHEN** the callback of `project.test` or `project.run` throws any value, even a falsy one, and a release fails too
+- **THEN** the thrown `AggregateError` holds the original value first, as its cause as well, and each release failure after it
+
+#### Scenario: A resource requested by the callback fails to start
+
+- **WHEN** a callback asks with `get` for a resource that fails to start, and releasing one acquired earlier fails too
+- **THEN** the thrown `AggregateError` holds the start error first, as its cause as well, and the cleanup error second
+
+#### Scenario: Only the cleanup fails
+
+- **WHEN** the body succeeds and releasing its resources fails
+- **THEN** the cleanup error is thrown as it is, not wrapped in `Execution and cleanup failed`
+
 ### Requirement: Scope values
 
 The environment SHALL build each JavaScript value once per declared local scope from exactly its declared `needs`, not from parsing the factory. It SHALL release values innermost first and reject dependencies on shorter-lived bindings, including transitive ones. An explicit `dispose(value)` SHALL take precedence over the value's own async or synchronous disposal.
@@ -230,8 +249,8 @@ Each fresh scope SHALL bind its primary and named clients to that instance's end
 
 #### Scenario: The callback throws
 
-- **WHEN** `fn` throws
-- **THEN** everything acquired is released and the same error is thrown
+- **WHEN** `fn` throws and everything acquired is released without errors
+- **THEN** the same error is thrown
 
 ### Requirement: Report a failed expectation without hiding the cause
 
@@ -493,18 +512,17 @@ Public Tinfra duration inputs and outputs SHALL use milliseconds with explicit `
 
 ### Requirement: Deliver each release failure once
 
-`await using` SHALL suffice; `close()` SHALL stay optional and idempotent. Scope exit SHALL throw a release failure only if no `close()` call already delivered it. `project.test` and `project.run` SHALL report the body's failure first and release failures after it. Release SHALL have one deadline, with a Tinfra default that the project MAY change; exceeding it SHALL fail the test or run.
+`await using` SHALL suffice; `close()` SHALL stay optional and idempotent. Scope exit SHALL throw a release failure only if no `close()` call already delivered it. If the body fails too, `Keep the original error when cleanup also fails` applies. Release SHALL have one deadline, with a Tinfra default that the project MAY change; exceeding it SHALL fail the test or run.
 
 #### Scenario: Handle a failed close
 
 - **WHEN** `await env.close()` rejects, the caller catches it and the `await using` block ends
 - **THEN** the exit neither releases again nor repeats that failure; without the manual call, the exit throws it
 
-#### Scenario: The body and the release both fail
+#### Scenario: A handwritten block and its release both fail
 
-- **WHEN** the callback of `project.test` or `project.run` throws any value, even a falsy one, and a release also fails
-- **THEN** the original value or assertion is reported first and each release failure after it
-- **AND** in a handwritten `await using` block JavaScript throws `SuppressedError` with both, and the runner decides how to print it
+- **WHEN** the body of a handwritten `await using` block throws and the release at its end fails too
+- **THEN** JavaScript throws `SuppressedError` with both, and the runner decides how to print it
 
 #### Scenario: A release never finishes
 

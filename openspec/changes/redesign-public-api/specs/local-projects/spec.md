@@ -305,6 +305,41 @@ Before any resource of an acquisition starts, the `requires` of every service th
 - **WHEN** one test is using its database and another requests a service whose executable is missing
 - **THEN** only the second request fails, and the database is released as usual
 
+### Requirement: Pass a run only on a confirmed outcome
+
+A managed run of any runner SHALL succeed only after workers report results, then confirmed closure for the same run and version, without failures, and exit with code 0. A thrown value SHALL be a failure even when falsy. A missing, duplicate or incompatible report, lost channel or unconfirmed closure SHALL fail the run, and no later report SHALL clear a failure.
+
+#### Scenario: An empty value is thrown
+
+- **WHEN** runner startup, a reporter, execution or a shutdown step throws or rejects with `undefined`, `null`, `false`, `0`, `NaN` or an empty string
+- **THEN** the run fails and says what was thrown
+
+#### Scenario: Vitest exits before reporting
+
+- **WHEN** project code ends the process of Vitest, or of a worker of another runner, with code 0 before results and closure are confirmed
+- **THEN** the run fails saying that the runner exited before reporting its result, even if that code sent a message that imitates a passed result
+- **AND** results already reported are kept when only closure fails
+
+#### Scenario: A very large error
+
+- **WHEN** the runner itself, not a test, fails to run or to shut down with an error message of about 1 MiB
+- **THEN** the run fails with the message cut to at most 64 KiB, whatever its characters; the output that the runner prints is not cut
+
+#### Scenario: The run and the shutdown fail
+
+- **WHEN** a test fails and shutdown also throws, times out or loses its terminal message
+- **THEN** the error of the command holds the failed test run first and then the shutdown failure or unconfirmed cleanup, with the exit code defined in the `cli-output` delta
+
+#### Scenario: A terminal message is not sufficient
+
+- **WHEN** a child reports apparent success but exits abnormally or a later failure contradicts the message
+- **THEN** the run fails; a shutdown deadline cannot authorize a green result
+
+## RENAMED Requirements
+
+- FROM: `### Requirement: Pass only a confirmed Vitest run`
+- TO: `### Requirement: Pass a run only on a confirmed outcome`
+
 ## ADDED Requirements
 
 ### Requirement: Resolve generated clients after source planning
@@ -391,32 +426,6 @@ A request to the run host SHALL carry only the version, run and request identity
 
 - **WHEN** host and worker disagree on the protocol version
 - **THEN** the request is rejected before it touches the graph
-
-### Requirement: Pass a run only on a confirmed outcome
-
-A managed run SHALL succeed only after workers report results, then confirmed closure for the same run and version, without failures, and exit with code 0. A thrown value SHALL be a failure even when falsy. A missing, duplicate or incompatible report, lost channel or unconfirmed closure SHALL fail the run, and no later report SHALL clear a failure.
-
-The released Vitest launcher does not meet this requirement; pull request 285 corrects it separately.
-
-#### Scenario: A falsy rejection
-
-- **WHEN** runner startup, execution or teardown throws or rejects with `undefined`, `null`, `false`, `0`, `NaN` or `''`
-- **THEN** the run fails
-
-#### Scenario: Exit 0 without a report
-
-- **WHEN** a worker exits with code 0 before confirming results and closure
-- **THEN** the run fails without inventing a cause; results already reported are kept when only closure fails
-
-#### Scenario: Execution and shutdown both fail
-
-- **WHEN** a runner reports a test failure and shutdown rejects, times out or loses its terminal message
-- **THEN** the test failure stays primary, shutdown failure or unconfirmed cleanup is visible separately, and the run fails with the exit code defined in the `cli-output` delta
-
-#### Scenario: A terminal message is not sufficient
-
-- **WHEN** a child reports apparent success but exits abnormally or a later failure contradicts the message
-- **THEN** the run fails; a shutdown deadline cannot authorize a green result
 
 ### Requirement: Keep managed coordination local and scoped
 
