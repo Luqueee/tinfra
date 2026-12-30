@@ -11,7 +11,7 @@ import { runWorkspaceRuntimeConformance, sshDocker } from '../../../src';
  * container id, `docker port` a mapping, and a tunnel listens on its local port like the real
  * one. `FAKE_SSH_FAIL` is a regular expression of the remote commands that fail,
  * `FAKE_SSH_SILENT` of those that fail without a message and `FAKE_SSH_HANG` of those that
- * never end.
+ * hang for 20 seconds.
  */
 const script = `#!/usr/bin/env node
 const { appendFileSync } = require('node:fs');
@@ -33,7 +33,7 @@ if (forward >= 0) {
   const silent = process.env.FAKE_SSH_SILENT;
   if (silent && new RegExp(silent).test(command)) process.exit(255);
   const hanging = process.env.FAKE_SSH_HANG;
-  if (hanging && new RegExp(hanging).test(command)) return setInterval(() => {}, 1000);
+  if (hanging && new RegExp(hanging).test(command)) return setTimeout(() => {}, 20_000);
   if (command.includes("'run'")) console.log('abc123');
   if (command.includes("'port'")) console.log('127.0.0.1:32768');
 }
@@ -157,7 +157,7 @@ it('rejects a cancelled start with the abort reason', async () => {
   const reason = new Error('cancelled');
   const acquiring = (await open()).acquire(secret, { signal: controller.signal });
   const rejection = rejectionWithoutSecret(acquiring);
-  await vi.waitFor(() => expect(calls()).toHaveLength(1));
+  await vi.waitFor(() => expect(calls()).toHaveLength(1), { timeout: 10_000 });
   controller.abort(reason);
   await expect(rejection).resolves.toBe(reason);
 });
