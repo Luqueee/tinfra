@@ -253,7 +253,11 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 
 ### Lane records
 
-At the end of each block, its lane leaves here what the next one needs: decisions, traps found, tests that prove the behavior and pending work. No lane has started.
+At the end of each block, its lane leaves here what the next one needs: decisions, traps found, tests that prove the behavior and pending work.
+
+**1C, contracts.** Block 6K registers `effectExecution` in `protocols/checks` and replaces the two copies of `answerOf` (`at-once/perform.ts` and `network/attempt.ts`). Blocks 4K, 5, 6F and 11 add `protocols/checks` to their module lists. Block 5 records who ended a gRPC call. `Outcome` carries no trailers and `Diagnostic` no message: blocks 3 and 6 confirm it. A fault that cannot be tied to one of several concurrent submissions is `'unproven'`.
+
+For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in public names: one host serializes `Host.outputs` and two workers attach with it. It adds no internal type, because blocks 6 and 7 read only the signal of the test and `Budget`. Block 3 closes what today's port cannot express, and changes that type test: the replacement of `outputs()`, which must let a worker ask for names and await the answer (the inventory removes `SessionOutputs` in phase 3 and no document writes the new signature); the versioned, authenticated request and reply of `local-projects`; `project.runtime`; and direct mode for a test with `needs`, which fails today with `missing_resource` (R1). No test in CI attaches two worker processes to one host: tasks 3.3 and 3.5 add it.
 
 ### Log
 
