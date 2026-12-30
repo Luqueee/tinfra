@@ -21,6 +21,36 @@
 - **WHEN** `network` takes `ref(billing, 'url')` and Checkout receives `ref(net, 'billing')`
 - **THEN** Billing is ready before the proxy, Checkout uses the proxy address rather than the real address, and each fresh test gets a local controller rather than a serialized object from the host
 
+### Requirement: Forward calls unchanged
+
+Outside a broken call, the network SHALL pass on the method, path, query, end-to-end headers and body of each call, and SHALL return the status, end-to-end headers and body of the service. Both bodies SHALL be forwarded as they arrive, at the pace of the slower side, without first collecting a whole body. When one side leaves, the other SHALL be told.
+
+#### Scenario: A service played by a function
+
+- **WHEN** `services.bank` is `() => Response.json({ paid: true })`
+- **THEN** a call to `net.url.bank` receives that response and no other process is needed
+- **AND** the `url` of the `Request` starts with `net.url.bank`, so that the function can build links to itself
+
+#### Scenario: The real service is down
+
+- **WHEN** the application calls `net.url.bank` and nothing answers at the address of `bank`
+- **THEN** the connection of the application is closed without a response, and the network stays usable
+
+#### Scenario: A large transfer with a slow reader
+
+- **WHEN** a large body crosses the network and its receiver reads slowly
+- **THEN** the sender is slowed down and the proxy holds only bounded chunks; this does not promise a fixed process memory, which the runtime's collector also decides
+
+#### Scenario: An open event stream
+
+- **WHEN** a service sends one server-sent event and keeps the response open
+- **THEN** the application receives that event without waiting for the end
+
+#### Scenario: The application leaves early
+
+- **WHEN** the application cancels a download or abandons an upload
+- **THEN** the service sees the call end, and an abandoned upload may have reached it in part, as without a proxy
+
 ### Requirement: Refuse a network that would mislead or reach too far
 
 The proposed network SHALL retain `invalid_network` diagnostics for non-HTTP(S), credential-bearing or non-loopback direct upstream addresses, unknown fixed-port names and listener startup failures. It SHALL name the affected service without secrets and leave no opened address behind. The existing direct-host allowlist is `localhost`, `127.0.0.1` and `[::1]`; an explicitly authored function remains an application action, not an implicit authorization to attack another target.
@@ -102,7 +132,7 @@ Concurrent repetition of one intent SHALL belong to `check.idempotency` rather t
 
 ### Requirement: Break one call at a time
 
-Automatic HTTP exploration SHALL observe supported complete-body HTTP/1.1 calls and exercise one applicable disruption at a time: `unreachable` before forwarding, `loseReply` after forwarding, or `respond` with 503 without forwarding. Automatic reply loss SHALL exclude GET, HEAD and OPTIONS. Discovery SHALL NOT imply support for arbitrary streaming, gRPC or TCP failures.
+Automatic HTTP exploration SHALL observe HTTP/1.1 calls and exercise one applicable disruption at a time: `unreachable` before forwarding, `loseReply` after forwarding, or `respond` with 503 without forwarding. Automatic reply loss SHALL exclude GET, HEAD and OPTIONS. `loseReply` SHALL be decided on the response headers and count only once the service finishes its response. Discovery SHALL NOT imply faults within a stream, gRPC or TCP.
 
 #### Scenario: The reply of a charge is lost
 
@@ -113,6 +143,11 @@ Automatic HTTP exploration SHALL observe supported complete-body HTTP/1.1 calls 
 
 - **WHEN** a request matches the path but the upstream returns 400 instead of a required 201
 - **THEN** that response is not consumed as the targeted loss and no qualifying match means the requested injection was not exercised
+
+#### Scenario: The response never ends
+
+- **WHEN** a matching response is cut for the caller but the service has not finished it at the deadline, as with an endless event stream
+- **THEN** the injection is reported as unconfirmed and the check is `incomplete`, not passed
 
 ### Requirement: Retry as the same client
 
@@ -136,7 +171,7 @@ No retry is implicit. Each submission SHALL record its duration, response or tra
 
 ### Requirement: Know which call is which
 
-Automatic exploration SHALL identify calls by service, method, generalized path and occurrence within the scenario, and exclude late traffic carrying a previous scenario ID. Deduplicated coverage SHALL identify the earlier case, not inflate the pass count. Explicitly selected targets require their own evidence.
+Automatic exploration SHALL identify calls by service, method, generalized path and occurrence within the scenario. It SHALL attribute them with `when` or an exclusive route, not by searching bodies for earlier scenario IDs. Deduplicated coverage SHALL identify the earlier case, not inflate the pass count. Explicitly selected targets require their own evidence.
 
 #### Scenario: Two variants make the same call
 
@@ -324,7 +359,27 @@ A concrete HTTP fault SHALL require either `once()` or `always()` before use. `d
 
 ### Requirement: Target one operation without guessing
 
-A targeted fault SHALL select either an operation or a method and path template, not both, and name the service when several routes match. A match it cannot attribute to its activation SHALL be refused or reported incomplete, never chosen by turn, silence, promise order or socket. A route that cannot be restored SHALL be withdrawn and reported, not reused.
+A targeted fault SHALL select either an operation or a method and path template, not both, and name the service when several match. `when` on the request or a route no other scenario uses SHALL tie it to its scenario. Otherwise nothing SHALL be injected and the check SHALL be `incomplete`, never decided by turn, silence, promise order or socket. A route that cannot be restored SHALL be withdrawn and reported.
+
+#### Scenario: Select the request by its own data
+
+- **WHEN** a late call from an earlier scenario and the current call share a route, and `when` compares the request's key with the scenario's `id`
+- **THEN** the late call passes unchanged and only the current call receives the fault, without restarting the application
+
+#### Scenario: Reuse a route without `when`
+
+- **WHEN** a fault without `when` is armed on a route that an earlier scenario, including the healthy control, already used
+- **THEN** nothing is injected and the check is `incomplete`, with a message that asks for `when` or an exclusive route
+
+#### Scenario: `when` cannot decide
+
+- **WHEN** `when` throws, or needs more of the body than the bounded copy kept while it is forwarded
+- **THEN** nothing is injected and the check is `incomplete`; a fault that acts before forwarding holds the call only until `when` decides, within the same bound
+
+#### Scenario: Two calls carry the same data
+
+- **WHEN** two calls of one scenario both satisfy `when`
+- **THEN** the report counts both matches and does not claim to know which action sent each one
 
 #### Scenario: Ambiguous selection
 
@@ -335,6 +390,20 @@ A targeted fault SHALL select either an operation or a method and path template,
 
 - **WHEN** routing cannot be restored after an activation
 - **THEN** further activations of that route are refused and the failure is listed with cleanup, beside the action's outcome
+
+### Requirement: Refuse protocols the proxy cannot carry
+
+The 1.0 data proxy SHALL carry HTTP/1.1 requests and responses only. It SHALL refuse WebSocket, any other upgrade and HTTP/2 with an error that names the service and the protocol. It SHALL NOT forward them without fault support or count them as coverage.
+
+#### Scenario: Open a WebSocket through the network
+
+- **WHEN** the application sends a WebSocket handshake to `net.url.bank`
+- **THEN** the proxy answers with an HTTP error, the service receives nothing, and the network's report names `bank` and `websocket`
+
+#### Scenario: Speak HTTP/2 to the proxy
+
+- **WHEN** a client starts an HTTP/2 connection to the proxy without negotiation
+- **THEN** the connection is closed and recorded as refused HTTP/2, and HTTP/1.1 calls continue to work
 
 ### Requirement: Distinguish responses from transport errors before retry
 

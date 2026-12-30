@@ -121,12 +121,17 @@ Each scenario SHALL start with a fresh `id`, `input` and cancellation signal. Op
 
 ### Requirement: Compose bounded explorations
 
-Exploration SHALL share one `budget` (`maxScenarios`, `timeoutMs`) across all started cases, including controls, learned orders, named inputs, variations and injections. Calls and retries within one case are not fresh cases. A concrete fault MAY modify one check; only resilience SHALL automatically discover faults. Tinfra SHALL NOT implicitly multiply inputs, repeats and faults.
+Exploration SHALL share one `budget` (`maxScenarios`, `maxInjections`, `timeoutMs`) across all started cases: controls, learned orders, inputs, variations and fault cases. Each applied fault SHALL count against `maxInjections`, separately from its scenario. Calls and retries within one case are not fresh cases. Only resilience SHALL discover faults. Tinfra SHALL NOT implicitly multiply inputs, repeats and faults.
 
 #### Scenario: Count reference work
 
 - **WHEN** two orders are sampled twice each and twenty concurrent pairs are requested
 - **THEN** the complete plan consumes twenty-four scenarios, not twenty-four calls; a cap of ten cannot be reported as completion of the requested plan
+
+#### Scenario: Count injections apart from scenarios
+
+- **WHEN** two scenarios with an `always()` fault match five calls
+- **THEN** the report counts two scenarios and five injections; `maxInjections: 4` admits no fifth injection, stops the exploration and leaves the check `incomplete` unless a violation was found
 
 #### Scenario: One budget for the whole campaign
 
@@ -138,6 +143,35 @@ Exploration SHALL share one `budget` (`maxScenarios`, `timeoutMs`) across all st
 
 - **WHEN** Tinfra itself would mutate a known borrowed target or generate a fault campaign against it without the authorization and bounds required by §11
 - **THEN** it refuses before doing so; it neither claims to inspect arbitrary closures nor assumes GET authorizes side effects
+
+### Requirement: Cap checks from the project or the target
+
+A project and a binding MAY declare `limits` with `maxScenarios`, `maxInjections` and `timeoutMs`. Project limits SHALL apply to each check, and binding limits to each check whose faults name that binding, never to a whole run. The lowest applicable value SHALL win. Asking for more SHALL be refused before any work. A limit SHALL NOT grant permission or restrict calls the author writes.
+
+#### Scenario: The lowest limit wins
+
+- **WHEN** the project allows 50 scenarios and the `billing` binding allows 5 injections
+- **THEN** a check with a fault on `billing` gets at most 50 scenarios and 5 injections, and a second check gets its own allowance
+
+#### Scenario: A check asks for more
+
+- **WHEN** a check requests 10 injections on a binding limited to 5
+- **THEN** it is refused before preparation, controls or calls, naming the limit and where it is declared
+
+#### Scenario: A check asks for no number
+
+- **WHEN** a check relies on Tinfra's default plan and a limit is lower than that plan
+- **THEN** the plan is made within the limit and the report shows the planned and completed counts
+
+#### Scenario: A limit is reached
+
+- **WHEN** the allowance runs out before the plan completes and no violation was found
+- **THEN** the check is `incomplete` and names the exhausted limit
+
+#### Scenario: A limit without a grant
+
+- **WHEN** a borrowed binding declares `limits` but no `allow` for the requested fault
+- **THEN** the check is refused as if there were no limits
 
 ### Requirement: Report the evidence and its limits
 

@@ -296,7 +296,7 @@ A request to the run host SHALL carry only the version, run and request identity
 
 A managed run SHALL succeed only after workers report results, then confirmed closure for the same run and version, without failures, and exit with code 0. A thrown value SHALL be a failure even when falsy. A missing, duplicate or incompatible report, lost channel or unconfirmed closure SHALL fail the run, and no later report SHALL clear a failure.
 
-The current Vitest launcher does not meet this requirement. That critical defect is open; this delta does not fix it.
+The released Vitest launcher does not meet this requirement; [#285](https://github.com/tinfra-dev/tinfra/pull/285) corrects it separately. This delta does not.
 
 #### Scenario: A falsy rejection
 
@@ -311,7 +311,7 @@ The current Vitest launcher does not meet this requirement. That critical defect
 #### Scenario: Execution and shutdown both fail
 
 - **WHEN** a runner reports a test failure and shutdown rejects, times out or loses its terminal message
-- **THEN** the test failure stays primary, shutdown failure or unconfirmed cleanup is visible separately, and the run fails
+- **THEN** the test failure stays primary, shutdown failure or unconfirmed cleanup is visible separately, and the run fails with the exit code defined in the `cli-output` delta
 
 #### Scenario: A terminal message is not sufficient
 

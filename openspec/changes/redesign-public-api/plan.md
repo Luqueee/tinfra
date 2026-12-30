@@ -42,14 +42,14 @@ The goal is to make the first test natural without coupling the core to every fu
 | P03 | `use(plugin)`, `include(importer)`, `include(prefix, project)` and **factory-first** `value`.                                                                                     | [Environment](specs/environment-lifecycle/spec.md)                                                                                                                                                                                                 |
 | P04 | One shared acquisition outcome. No implicit retries; a new explicit script request requires proven rollback.                                                                      | [Environment](specs/environment-lifecycle/spec.md), [projects](specs/local-projects/spec.md)                                                                                                                                                       |
 | P05 | Explicit optional preload, separate from selection, offline preparation and ordinary demand.                                                                                      | [Projects](specs/local-projects/spec.md)                                                                                                                                                                                                           |
-| P06 | `project.runtime` for advanced ownership. `await using` or manual idempotent `close()` for an environment; see R3.                                                                | [Environment](specs/environment-lifecycle/spec.md)                                                                                                                                                                                                 |
+| P06 | `project.runtime` for advanced ownership. `await using` or manual idempotent `close()` for an environment, as settled in R3.                                                      | [Environment](specs/environment-lifecycle/spec.md)                                                                                                                                                                                                 |
 | P07 | Conceptually approved: concrete HTTP faults require `once()` or `always()`; `during` scopes activation.                                                                           | [Network](specs/network-survival/spec.md)                                                                                                                                                                                                          |
 | P08 | Conceptually approved: `retryOnce` inspects a discriminated attempt; transport, cancellation and programming errors are distinct.                                                 | [Network](specs/network-survival/spec.md), [checks](specs/behavior-checks/spec.md)                                                                                                                                                                 |
 | P09 | Conceptually approved: compare under equivalent observed conditions, or report insufficient evidence rather than a race.                                                          | [Concurrency](specs/concurrent-operations/spec.md)                                                                                                                                                                                                 |
 | P10 | **Resolved**: no generated dependencies in the configuration, project-local types, independent generation and one public import per contract.                                     | [D23](#d23--discover-and-generate-without-a-bootstrap-cycle), [compilation](specs/contract-compilation/spec.md), [projects](specs/local-projects/spec.md)                                                                                          |
 | P11 | `history: 'migrator'` names the party responsible for history, not a Tinfra guarantee.                                                                                            | [Containers](specs/container-infrastructure/spec.md), [introspection](specs/database-introspection/spec.md)                                                                                                                                        |
 
-**Maintainer decision after the parallel review of [06b6487a](https://github.com/tinfra-dev/tinfra/commit/06b6487ab83e8139a8309ded2b0b21c71f4c37d6):** A–E are conceptually approved except for R1–R5 below. D01–D23 stand, P07–P09 retain their approval and P10 stays resolved. The P01–P06 and P11 directions above replace the earlier alternatives. Q02–Q05 record the agreed behavior and remaining refinements. **Q01 and Q06 await consolidation.** This does not approve any individual API report, policy exception, implementation or release.
+**Maintainer decision after the parallel review of [06b6487a](https://github.com/tinfra-dev/tinfra/commit/06b6487ab83e8139a8309ded2b0b21c71f4c37d6):** A–E are conceptually approved, and the maintainer has since approved [R1–R5](#r1r5--approved-refinements). D01–D23 stand, P07–P09 retain their approval and P10 stays resolved. The P01–P06 and P11 directions above replace the earlier alternatives. Q02–Q05 record the agreed behavior. **Q01 and Q06 await consolidation.** This does not approve any individual API report, policy exception, implementation or release.
 
 ### Conflicts to settle before any cutover
 
@@ -209,7 +209,7 @@ const api = env.values.checkout;
 const [db, net] = await env.get(['db', 'net']);
 ```
 
-The following slices specify type relationships, not a second builder. `B` is the map of resolved values, not definitions. `test` is runner-owned, `run` callback-owned, `start` caller-owned. `await using` suffices; `close()` is the manual alternative, not a second obligation. Both address the same idempotent release. R3 covers overlap, failure and interruption, not an extra method. Allow `needs: []` for a cold handle.
+The following slices specify type relationships, not a second builder. `B` is the map of resolved values, not definitions. `test` is runner-owned, `run` callback-owned, `start` caller-owned. `await using` suffices; `close()` is the manual alternative, not a second obligation. Both address the same idempotent release. R3 settles overlap, failure and interruption without an extra method. Allow `needs: []` for a cold handle.
 
 ```ts
 type Key<B> = keyof B & string;
@@ -443,7 +443,11 @@ type Repetitions<R> =
 type Replies<Ops extends Record<string, (ctx: never) => unknown>> = {
   readonly [Name in keyof Ops]: Awaited<ReturnType<Ops[Name]>>;
 };
-type Budget = { readonly maxScenarios?: number; readonly timeoutMs?: number };
+type Budget = {
+  readonly maxScenarios?: number;
+  readonly maxInjections?: number;
+  readonly timeoutMs?: number;
+};
 type Verdict = 'passed' | 'failed' | 'incomplete';
 type CheckContext = { readonly id: string; readonly signal: AbortSignal };
 type WithData<D> = CheckContext & { readonly data: D };
@@ -538,12 +542,16 @@ The reader runs once after a whole pair, not between concurrent calls. A resilie
 
 ```ts
 const faults = http.faults(net);
+// Only this scenario's own request: a late call from an earlier one carries another key.
+const own = (request: FaultRequest, { id }: { readonly id: string }) =>
+  request.headers['idempotency-key'] === id;
 const lost = faults
   .loseReply({
     service: 'billing',
     method: 'POST',
     path: '/invoices',
     status: 201,
+    when: own,
   })
   .once();
 
@@ -566,12 +574,12 @@ await check.resilience({
 });
 ```
 
-A targeted `const first = await lost.during(() => submit(ctx))` needs no campaign. Observe SQL after the callback, then call `submit(ctx)` with the same key outside the activation. To combine with repeated submissions, pass that same inert value as `faults: lost` to `check.idempotency`. On an injected pair assert the set of observed statuses (here 201 and 502) and one invoice/order, not which concurrent client lost the reply. Do not reuse the all-201 invariant for this scenario.
+A targeted `const first = await lost.during(() => submit(ctx))` needs no campaign. Outside a check there is no scenario `id`, so `when` compares with the key the test sends, or is omitted on a network that only this test uses and activates once. Observe SQL after the callback, then call `submit(ctx)` with the same key outside the activation. To combine with repeated submissions, pass that same inert value as `faults: lost` to `check.idempotency`. On an injected pair assert the set of observed statuses (here 201 and 502) and one invoice/order, not which concurrent client lost the reply. Do not reuse the all-201 invariant for this scenario.
 
 **Adverse comparison (P07, P09).** Two different totals contend for one key. Compare response status **by operation**, plus stable business data, not generated IDs from different control runs.
 
 ```ts
-const slow = http.faults(net).latency({ service: 'billing', delayMs: 100 }).always();
+const slow = http.faults(net).latency({ service: 'billing', delayMs: 100, when: own }).always();
 await check.concurrency({
   given: snapshot,
   run: { small: (ctx) => submit(ctx, 4200), large: (ctx) => submit(ctx, 4201) },
@@ -600,7 +608,7 @@ For this fixture a stable small-first order yields `[201, 409]` and `[4200]`, th
 
 **Crash detection is independent of `read`.** With a projection of totals alone, `[201, 500]` can have the same accepted operation and `[4200]` as `[201, 409]`. Preserve the `atOnce` crash guard: an unexpected 5xx still fails with `operation_crashed` evidence, even if its schema is declared, its body never arrives or subsequent pairs match. Preserve independent mismatch evidence too. During learning, stop before concurrent trials and identify the broken control. Injecting a delay or declaring an error schema does not authorize crashes; a deliberately suppressed Billing reply in a recovery scenario is a different expectation.
 
-**Limits and diagnostics.** A named `input` does not generate extra cases. `cases` names independent inputs; `vary: { count, seed }` explicitly explores deterministic plain-data candidates, not schedules. Only `check.resilience({ faults: http.faults(net), ... })` discovers applicable HTTP disruptions. Concrete faults may be reused on other checks. Do not multiply nested campaigns. Count reference work, fresh cases and injections against one budget. Replays within the same case are submissions, not additional fresh cases. Four controls plus twenty pairs use twenty-four scenarios. Report the seed, actual disrupted target, attempt chronology, observed statuses, nearest serial difference, elapsed time and bounded redacted assertion evidence. Never persist full live results by default.
+**Limits and diagnostics.** A named `input` does not generate extra cases. `cases` names independent inputs; `vary: { count, seed }` explicitly explores deterministic plain-data candidates, not schedules. Only `check.resilience({ faults: http.faults(net, { when }), ... })` discovers applicable HTTP disruptions; `when` may be omitted only on a route no other scenario uses (R5). Concrete faults may be reused on other checks. Do not multiply nested campaigns. Count reference work and fresh cases against `maxScenarios` and applied faults against `maxInjections`, in one budget (R2). Replays within the same case are submissions, not additional fresh cases. Four controls plus twenty pairs use twenty-four scenarios. Report the seed, actual disrupted target, attempt chronology, observed statuses, nearest serial difference, elapsed time and bounded redacted assertion evidence. Never persist full live results by default.
 
 `passed` requires completion. A violation is `failed`, even if later truncated. Missing evidence, a required injection never reached or a budget exhausted without a violation is `incomplete`. Both non-passing verdicts reject with a report. Distinguish invalid setup, cancellation and cleanup errors separately. Example accounting: four controls plus 63 completed pairs, one interrupted and 36 not started is **67 passed, 0 failed, incomplete**, not success. Unknown future discovery is not a denominator. An explicit user callback is trusted executable code; Tinfra cannot infer its targets. Enforce §11 for known borrowed targets and generated actions; no permission boolean claiming to sandbox closures.
 
@@ -847,7 +855,7 @@ Standard Schema may transform asynchronously. Validate all returned rows, use th
 
 ### D16 — Prove all persisted effects, not only the expected key
 
-**One independent test.** On an empty, test-isolated database perform the [lost-reply sequence](../../../examples/go-checkout/retry.test.ts) with a single targeted `during` activation. Here `input` contains the same `idempotency-key` header and body as the initial purchase. Assert the observed upstream 201 as well as the downstream 502. Do not silently run a healthy campaign in this initially empty fixture.
+**One independent test.** On an empty, test-isolated database perform the [lost-reply sequence](../../../examples/go-checkout/retry.test.ts) with a single targeted `during` activation. Here `input` contains the same `idempotency-key` header and body as the initial purchase. Assert the observed upstream 201 as well as the downstream 502. Do not silently run a healthy campaign in this initially empty fixture. Here `lost` omits `when`, because this test alone uses its network and activates it once.
 
 ```ts
 const key = 'lost-reply-checkout';
@@ -1135,6 +1143,7 @@ assert.equal(results.payment.expectStatus(200).data.accepted, true);
 
 ```ts
 // Illustrative UI over the D07 checkout flow, not an existing checkout frontend.
+// `lost` omits `when`: only this test uses its network.
 const first = await lost.during(() =>
   page.observe(orders.createOrder, () => page.ui.pay.click(), { signal }),
 );
@@ -1263,7 +1272,7 @@ const placed = await page.observe(orders.createOrder, pay);
 const id = placed.expectStatus(201).data.orderId;
 ```
 
-These are independent uses of the same descriptor. `pay` performs one action; observation sends nothing. Declaring `lost` does not activate it. D07/P07 still require `during`, a compatible authorized route and proof of application. A contract identifies a method and route pattern, not a particular origin, proxy or tab. Require explicit disambiguation; never treat an ID or a matching HTTP status alone as correlation. Preserve manual merge collision checks and D20's evidence limits.
+These are independent uses of the same descriptor. `pay` performs one action; observation sends nothing. Declaring `lost` does not activate it. It has no `when`, so it needs a route no other scenario uses. D07/P07 still require `during`, a compatible authorized route and proof of application. A contract identifies a method and route pattern, not a particular origin, proxy or tab. Require explicit disambiguation; never treat an ID or a matching HTTP status alone as correlation. Preserve manual merge collision checks and D20's evidence limits.
 
 #### Partial generation and a fresh checkout
 
@@ -1309,7 +1318,7 @@ Keep installed built-ins separate from evaluation. Declarations must not load ot
 - One acquisition per node and owning scope, including a shared failure for concurrent waiters. Complete rollback before admitting any fresh attempt. Keep the shared failure for the managed run: another test or runner retry does not silently repeat a failed job. Only a new explicit script request after confirmed release, no residual effects and a healthy session may retry. A stopped seed process does not prove its writes rolled back.
 - Block an uncertain node and its dependents. If the uncertainty cannot be confined, or a ready lease dies, fail the session and notify waiters before teardown. Recover only provably owned orphans. Caller timeout is not proof the provider stopped. Handle late lease delivery under cleanup ownership.
 - Restriction (`--only`), preparation (D23), optional `preload` and acquisition are separate. Preload only selected shared nodes before runner startup, respecting startup deadlines. No preload by default. `onReady` means the run accepts requests, not that every binding exists. A cold host has empty outputs. No prewarming an unauthorized binding.
-- Keep a minimal versioned, authenticated loopback exchange for managed runs: run/request identity, requested names, scoped outputs or deferred bindings, and structured failure/rollback evidence. A caller owns its wait, not shared startup. Never inherit the token into application processes. Host loss is failure, not permission to start another host. No broker, heartbeats or per-worker release RPCs. Validate token delivery and host-loss detection with actual runners. R1 and R3 govern the remaining direct-mode and disposal questions.
+- Keep a minimal versioned, authenticated loopback exchange for managed runs: run/request identity, requested names, scoped outputs or deferred bindings, and structured failure/rollback evidence. A caller owns its wait, not shared startup. Never inherit the token into application processes. Host loss is failure, not permission to start another host. No broker, heartbeats or per-worker release RPCs. Validate token delivery and host-loss detection with actual runners. R1 and R3 settle direct mode and disposal.
 
 ### P07 — Duration is not frequency
 
@@ -1345,7 +1354,7 @@ D23 replaces the provisional erased type import. The source declaration is the o
 
 ### Q03–Q05 — Approved cross-cutting behavior
 
-**Q03 · Evidence.** Reuse a typed operation in an authorized route selector, e.g. `http.faults(net).loseReply({ service: 'billing', operation: invoices.createInvoice, status: 201 }).once()`. Method and route template are the alternative when no contract exists. Do not accept conflicting selectors. Preserve D20–D22 and P07–P09. A descriptor, socket, arrival ordinal or quiet period cannot establish identity. Unprovable attribution is not coverage. Close admission on completion or cancellation and restore before reuse. Quarantine a route whose restoration failed and preserve both outcomes. R5 covers the data plane and how to prove isolation, not permission to approximate it.
+**Q03 · Evidence.** Reuse a typed operation in an authorized route selector, e.g. `http.faults(net).loseReply({ service: 'billing', operation: invoices.createInvoice, status: 201, when }).once()`. Method and route template are the alternative when no contract exists. Do not accept conflicting selectors. Preserve D20–D22 and P07–P09. A descriptor, socket, arrival ordinal or quiet period cannot establish identity. Unprovable attribution is not coverage. Close admission on completion or cancellation and restore before reuse. Quarantine a route whose restoration failed and preserve both outcomes. R5 settles the data plane and attribution; it does not permit approximating either.
 
 **Q04 · Option C.** Keep domain exceptions and native protocol results. `CheckError` replaces `Fragile` for failed or incomplete checks. Keep local causes and cleanup failures separate from an immutable, versioned projection obtained with `TinfraError.diagnose(value: unknown)`. Preserve the original user assertion, test frame and diff in the managed runner when possible. Do not install a reporting `toJSON()` on exceptions, copy runner-specific assertion fields, trust `instanceof` across workers or traverse arbitrary thrown objects. Unknown values stay unknown.
 
@@ -1365,15 +1374,45 @@ try {
 
 Record failure presence independently of the thrown value. Retain the primary failure, even if cancellation, multiple releases or reporting fail later. A failed release alone fails execution. Transport only validated, bounded fields (version, kind, stable code, safe context, check report when applicable, cleanup, truncation and known omissions). Preserve the distinction between an interrupted response with observed status and no response under P08. An invalid or incompatible diagnostic must never turn a failure into success. Keep raw causes, credentials, payloads, query strings and arbitrary stacks out of Tinfra's serialized output even in verbose mode. This is not a promise to censor user code or another runner's terminal.
 
-Example: the CLI can show `resilience/verify: assertion_failed; billing 201; checkout 502 → 201; also db/release: resource_failed` without serializing an assertion's sensitive values. Keep process outcome separate from check verdict. Review the §4.6 exit-code transition against the canonical CLI policy before cutover.
+Example: the CLI can show `resilience/verify: assertion_failed; billing 201; checkout 502 → 201; also db/release: resource_failed` without serializing an assertion's sensitive values. Keep process outcome separate from check verdict. The exit code follows §4.6: 130 for cancellation, then 3 for infrastructure or internal failures, 2 for configuration and 1 for a failed test or an `incomplete` check. The report still shows the test failure first, even when the code is 3. See the [CLI delta](specs/cli-output/spec.md).
 
-Authorization belongs to the effective target and action, not repeated check options. For example, `allow: { faults: ['createInvoice'] }` on a borrowed binding authorizes neither a different operation nor generated input variation. Recheck destination, ownership, capability and authorization on replacement. Before automated work, require resolved scope and bounded permission for borrowed targets and deny unproven targets. A handwritten callback or manually calling a generated client is an author action, not a sandboxed automation plan. No implicit borrowed migration, reset, adoption or deletion. Other consent, isolation, TLS and network restrictions still apply. R2 concerns optional ceilings, not whether §11 applies.
+Authorization belongs to the effective target and action, not repeated check options. For example, `allow: { faults: ['createInvoice'] }` on a borrowed binding authorizes neither a different operation nor generated input variation. Recheck destination, ownership, capability and authorization on replacement. Before automated work, require resolved scope and bounded permission for borrowed targets and deny unproven targets. A handwritten callback or manually calling a generated client is an author action, not a sandboxed automation plan. No implicit borrowed migration, reset, adoption or deletion. Other consent, isolation, TLS and network restrictions still apply. R2 adds optional ceilings; it does not change whether §11 applies.
 
-**Q05 · Limits.** Use positive, bounded work where required and public durations in milliseconds, monotonic clocks for elapsed time and the earliest applicable deadline. Cross-process waits consume remaining time, not an unrelated process's monotonic timestamp. Do not reset the campaign on a new variant or retry. Distinguish assertion timeout, incomplete exploration, call timeout and test cancellation. Cleanup has its own bound. Measure transient allocation, retained evidence, queue depth and drops separately per worker. No new numeric defaults are approved. TCP, shrinking, persistent replay, combined faults, event protocols, OpenAPI sequences and additional cleanup strategies remain outside the approved scope.
+**Q05 · Limits.** Use positive, bounded work where required and public durations in milliseconds, monotonic clocks for elapsed time and the earliest applicable deadline. Cross-process waits consume remaining time, not an unrelated process's monotonic timestamp. Do not reset the campaign on a new variant or retry. Distinguish assertion timeout, incomplete exploration, call timeout and test cancellation. Cleanup has its own bound: Tinfra provides a default and the project may change it, but no single resource has its own setting. Measure transient allocation, retained evidence, queue depth and drops separately per worker. No new numeric defaults are approved. TCP, shrinking, persistent replay, combined faults, event protocols, OpenAPI sequences and additional cleanup strategies remain outside the approved scope.
+
+### R1–R5 — Approved refinements
+
+The maintainer approved these rules after the follow-up labs. They are design decisions, not implemented behavior. Option names such as `limits`, `maxInjections` and `when` are proposed spellings until Q01 closes.
+
+| ID  | Rule                                                                                                                                                                                                                          | Known limit                                                                                                                                  |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | `project.test(runner)` takes no owner option. No trace of `tinfra test` means each file owns what it opens. Any trace means use that host or fail before acquiring anything.                                                  | If the launch mark and the connection are both lost, the run looks direct. The host can notice only afterwards, by missing admissions.       |
+| R2  | Optional `limits` on the project and the binding, applied per check. The lowest value wins; asking for more is refused; exhaustion is `incomplete`. `maxInjections` is separate from `maxScenarios`.                          | Not a quota for a whole run: independent files have no shared counter. Calls the author writes are not limited.                              |
+| R3  | `await using` suffices. `close()` is optional, idempotent and delivers its failure once. `project.test` and `project.run` show the body's failure first. A release that hangs fails the test.                                 | A handwritten `await using` throws `SuppressedError`; Vitest and Bun print neither message. `process.exit` and `SIGKILL` skip disposal.      |
+| R4  | A type is public only if a caller must write its name. The root keeps its approved values and few types; the rest live in their domain.                                                                                       | A criterion, not a list. Existing type imports can break. The 54 withdrawal candidates and the exact inventory remain Q01.                   |
+| R5  | The proxy streams both ways. A fault needs `when` or a route no other scenario uses; otherwise nothing is injected and the check is `incomplete`. WebSocket, other upgrades and HTTP/2 are refused with a clear error in 1.0. | Two calls with the same data cannot be told apart. An abandoned upload can reach the service in part. Process memory is lower, not constant. |
+
+```ts
+export const project = tinfra({ limits: { maxScenarios: 50, timeoutMs: 60_000 } }).bind(
+  'billing',
+  external({ url }),
+  { allow: { faults: ['createInvoice'] }, limits: { maxInjections: 5 } },
+);
+```
+
+`when` receives a read-only view of the request, typed by the operation when there is one, and the scenario's `id`. `FaultRequest` in the examples is an illustrative name for the untyped view: method, path, query, headers and a bounded copy of the body as `unknown`. The body keeps flowing while the copy is taken. Only faults that act before forwarding wait for the decision.
+
+**Lab evidence, external and not acceptance.** The proxy, launch and limit rules ran as prototypes, not as Tinfra code.
+
+- R1 and R3: 112 checks on Node, Bun and Vitest passed. A control that fell back to local ownership acquired once per file and still finished green. With `node:test`, a release that hung with nothing else active left the test green in 0.10.0.
+- R2: two scenarios produced five injections, so one shared counter does not bound traffic. Four independent owners admitted 20 actions under a limit of 5, so the limit is per check.
+- R5: with a 256 MiB body on Node, the released `network()` used 881 MiB of extra memory on download and 858 on upload; the prototype used 71 and 39. It also delivered the first event of an open stream and propagated cancellation. Selection by `when` was run with small bodies only. TLS, HTTP/2, upgrades, trailers, `100-continue` and high concurrency were not run.
+
+Still to be measured and proposed before their phases: default values for the cleanup deadline, exploration limits and the body copy that `when` reads. `when` with faults that act before forwarding has not been tried.
 
 ### Critical defect — Vitest false positives, independent correction pending
 
-**Open, release-critical; not fixed by this PR.** In the [launcher at the reviewed revision](https://github.com/tinfra-dev/tinfra/blob/06b6487ab83e8139a8309ded2b0b21c71f4c37d6/packages/tinfra/src/project/test-run/launchers/vitest/launch.ts#L96-L163), a truthiness check drops falsy rejections; a child can exit zero without confirming the outcome. Execution and shutdown can both fail. This can produce a green run with no test body executed. Isolate a corrective change from the 1.0 migration. No implementation is authorized here.
+**Release-critical; not fixed by this PR.** The separate correction is [#285](https://github.com/tinfra-dev/tinfra/pull/285). It leaves two related paths open: a `vitest.config.*` that exits while Tinfra plans the run, and `process.exit(0)` inside `node:test` or `bun:test`. In the [launcher at the reviewed revision](https://github.com/tinfra-dev/tinfra/blob/06b6487ab83e8139a8309ded2b0b21c71f4c37d6/packages/tinfra/src/project/test-run/launchers/vitest/launch.ts#L96-L163), a truthiness check drops falsy rejections; a child can exit zero without confirming the outcome. Execution and shutdown can both fail. This can produce a green run with no test body executed. The correction stays apart from the 1.0 migration.
 
 Require regression cases for config, reporter, test, abort and shutdown, including `undefined`, `null`, `false`, zero, empty string and `NaN`; exercise failed execution plus failed cleanup, premature exit, malformed, missing, oversized or duplicate messages, lost IPC, nonzero exit after apparent success and a hung close. Success requires positive evidence of completed work **and** confirmed cleanup **and** a normal successful exit. Preserve earlier failures when a later message is missing. Do not make a polling workaround, wholesale listener removal, raw stack transport or a prototype grace period part of the contract.
 
@@ -1394,7 +1433,7 @@ Independent labs against the reviewed branch and `tinfra@0.10.0`, Node 26.15.0, 
 
 ## Consolidation still required
 
-- **Q01 — Public inventory.** P01 establishes the seven values and domains, not permission to expose all current names in new barrels. R4 must distinguish routine, advanced, extension, auxiliary type, internal and removal candidates. Include generated files, component operations, SDK/CLI/Kit parity, `TinfraSources`, `WebModels`, `TinfraRegister` and `StreamCallError`. Confirm installed type ownership and registry/ADR requirements before migration.
+- **Q01 — Public inventory.** P01 establishes the seven values and domains, not permission to expose all current names in new barrels. Apply the R4 criterion to each routine, advanced, extension, auxiliary type, internal and removal candidate. Include generated files, component operations, SDK/CLI/Kit parity, `TinfraSources`, `WebModels`, `TinfraRegister` and `StreamCallError`. Confirm installed type ownership and registry/ADR requirements before migration.
 - **Q06 — Distribution and timing.** Use the Q01 inventory and the independent F1 impact map. Decide release boundaries and the removal point per preview surface separately. No version, date, migration tool, compatibility layer, publication or stability designation has been approved.
 
 ## Breaking changes and consumer migration
@@ -1407,7 +1446,7 @@ Independent labs against the reviewed branch and `tinfra@0.10.0`, Node 26.15.0, 
 | Flat container overrides, `binds` + `:ro`, `volumes`                                                                                               | Use `container` settings on specialized resources and typed `mounts`; never assume a host path is disposable. Update adapter conformance and fixtures.                                                                             |
 | `migrateOn: 'start'` and implicit introspection/template paths                                                                                     | Migrate the effective new target once. For retained owned data explicitly choose a suitable migrator and `history: 'migrator'`. Reject duplicate migration owners; never implicitly migrate borrowed targets.                      |
 | Binding `timeoutMs`, `stopTimeout`, `ttlSeconds`, second-valued TTL and `seconds` reports                                                          | Use explicit millisecond fields and results per D13. Convert existing seconds by multiplying by 1000, not by renaming alone. Ordinary teardown now honors grace before force.                                                      |
-| `start(['api'])` exposing `env.api`, `up({ needs })`, `stack.use`, `stop`, callback `run` with `use`                                               | `start({ needs: ['api'] })`, `env.values.api`, `env.get`, `await using` or manual `close()`. `run` receives selected values and context. Review advanced runtime consumers and interruption under R1/R3.                           |
+| `start(['api'])` exposing `env.api`, `up({ needs })`, `stack.use`, `stop`, callback `run` with `use`                                               | `start({ needs: ['api'] })`, `env.values.api`, `env.get`, `await using` or manual `close()`. `run` receives selected values and context. Review advanced runtime consumers and interruption against R1/R3.                         |
 | `({ use })`, options requiring `needs`, `testing({ inferNeeds })`, static runner plans                                                             | First argument is bindings only. Use `({}, { get })` for dynamic access, optional `needs` for unsupported signatures, no fixture loaders. Migrate custom runner adapters and explicit pre-acquisition settings under P05.          |
 | `defineHttpContract` / `createHttpClient`, `params`, `response`, string-first calls and `raw`                                                      | `http.define` / `http.client`, `input.path`, `responses`, `client.operation.call/result/exchange`; use `http.transport(client)` for arbitrary requests. Only `exchange` may skip request schema validation.                        |
 | Standalone generated `client.op(input)` returning data, `client.result.op`, `client.raw.op`; project `client.op(input, signal)` returning evidence | Generate one executable contract. Select `.call`, `.result` or `.exchange` intentionally; use structured locations and options. A mechanical rename can change negative-test semantics.                                            |
@@ -1433,19 +1472,19 @@ One canonical target per capability. Migrate handwritten callers, generators, ty
 
 ## Parallel review plan
 
-**Design work only.** The maintainer conceptually approved the A–E recommendations from the review of `06b6487a`, with the five reservations below. Quoted boxes record review work, not production readiness, symbol approval or OpenSpec implementation progress. The eleven implementation phases remain separate and unchecked.
+**Design work only.** The maintainer conceptually approved the A–E recommendations from the review of `06b6487a`, and later R1–R5. Quoted boxes record review work, not production readiness, symbol approval or OpenSpec implementation progress. The eleven implementation phases remain separate and unchecked.
 
 ### Coordination
 
-| Review                | Responsible           | Status and handoff                                                   | Phases               |
-| --------------------- | --------------------- | -------------------------------------------------------------------- | -------------------- |
-| A · Q04               | Diagnostics reviewer  | Option C accepted; R2 and shared failure evidence with B/C/D remain  | 4–9, 11              |
-| B · Q02, P04–P06      | Execution reviewer    | Recovery and preload accepted; R1 and R3 remain                      | 2–3                  |
-| C · Q03               | Evidence reviewer     | Attribution and restoration rules accepted; R5 remains               | 6–7, 11              |
-| D · Q05               | Measurement reviewer  | Budget semantics accepted; R2, R5 and production measurements remain | 4, 6–7, 11           |
-| E · Q01, P01–P03, P11 | API reviewer          | Direction accepted; R4 and final Q01 audit remain                    | 1–2, 4–5, 8–10       |
-| F · Q06               | Distribution reviewer | F1 collected; F2/F3 await Q01, no release decision                   | 1 and all migrations |
-| Integration           | PR editor             | Joint case reviewed; consolidate A–E, then Q01 and Q06               | 1–11                 |
+| Review                | Responsible           | Status and handoff                                                                      | Phases               |
+| --------------------- | --------------------- | --------------------------------------------------------------------------------------- | -------------------- |
+| A · Q04               | Diagnostics reviewer  | Option C and R2 accepted; shared failure evidence with B/C/D remains                    | 4–9, 11              |
+| B · Q02, P04–P06      | Execution reviewer    | Recovery, preload, R1 and R3 accepted                                                   | 2–3                  |
+| C · Q03               | Evidence reviewer     | Attribution, restoration and R5 accepted                                                | 6–7, 11              |
+| D · Q05               | Measurement reviewer  | Budget semantics, R2 and R5 accepted; default values and production measurements remain | 4, 6–7, 11           |
+| E · Q01, P01–P03, P11 | API reviewer          | Direction and R4 criterion accepted; final Q01 audit remains                            | 1–2, 4–5, 8–10       |
+| F · Q06               | Distribution reviewer | F1 collected; F2/F3 await Q01, no release decision                                      | 1 and all migrations |
+| Integration           | PR editor             | Joint case reviewed; consolidate A–E, then Q01 and Q06                                  | 1–11                 |
 
 Reviewers return evidence, a proposed decision, trade-off, consumer example, counterexample, scope and remaining tests. One editor reconciles conflicting outputs and records explicit maintainer decisions, affected deltas, examples, migration and gates together. External experiments are not implementation or release approval.
 
@@ -1475,13 +1514,15 @@ See the approved refinements and [external measurements](#parallel-review-eviden
 > - [x] **F1 · Q06** Identify affected consumers, policies, preview constraints and differences from the published baseline.
 > - [x] **I1 · A–D** Reconcile lost reply, committed state, failed invariant and cleanup in one case. Production topology, authorization and deadline coverage remain separate gates.
 
-### Reserved refinements — investigation, not decisions
+### Reserved refinements — investigated and approved
 
-> - [ ] **R1 · Q02, phases 2–3 · Execution reviewer.** Evaluate local `project.test(vitest)` without requiring `owner: 'local'`. Prove who owns resources; missing managed credentials, bad protocol and host loss must not silently launch another host. Compare all runners and direct invocation.
-> - [ ] **R2 · Q04/Q05, phases 4, 6–9, 11 · Policy reviewer.** Compare optional, non-bypassable project and target ceilings without repeating configuration per check. Demonstrate precedence, retries, parallel work, replacement, denial and exhaustion with A/D.
-> - [ ] **R3 · Q02/P06, phases 2–3 · Lifecycle reviewer.** Prove `await using` suffices and manual `close()` remains idempotent on overlap, abort, early return, thrown values, failing disposal and multiple cleanup errors. Coordinate reporting with A.
-> - [ ] **R4 · Q01, phases 1–2, 4–5, 8–10 · API reviewer.** Classify 657 entry/name pairs and the 73 additional root-reachable declarations by audience and necessity. Reconcile aliases, extension authors and generated consumers; do not simply relocate a large barrel.
-> - [ ] **R5 · Q03/Q05, phases 6–7, 11 · Proxy reviewer.** Compare direct and proxied HTTP streaming, flow control, SSE, memory and cancellation; challenge per-case isolation, delayed traffic and attribution. Record explicit incompatibilities and restoration outcomes with C/D.
+The approved rules and their limits are in [R1–R5](#r1r5--approved-refinements).
+
+> - [x] **R1 · Q02, phases 2–3 · Execution reviewer.** Evaluate local `project.test(vitest)` without requiring `owner: 'local'`. Prove who owns resources; missing managed credentials, bad protocol and host loss must not silently launch another host. Compare all runners and direct invocation.
+> - [x] **R2 · Q04/Q05, phases 4, 6–9, 11 · Policy reviewer.** Compare optional, non-bypassable project and target ceilings without repeating configuration per check. Demonstrate precedence, retries, parallel work, replacement, denial and exhaustion with A/D.
+> - [x] **R3 · Q02/P06, phases 2–3 · Lifecycle reviewer.** Prove `await using` suffices and manual `close()` remains idempotent on overlap, abort, early return, thrown values, failing disposal and multiple cleanup errors. Coordinate reporting with A.
+> - [x] **R4 · Q01, phases 1–2, 4–5, 8–10 · API reviewer.** Classify 657 entry/name pairs and the 73 additional root-reachable declarations by audience and necessity. Reconcile aliases, extension authors and generated consumers; do not simply relocate a large barrel.
+> - [x] **R5 · Q03/Q05, phases 6–7, 11 · Proxy reviewer.** Compare direct and proxied HTTP streaming, flow control, SSE, memory and cancellation; challenge per-case isolation, delayed traffic and attribution. Record explicit incompatibilities and restoration outcomes with C/D.
 
 ### Integration and handoff
 
@@ -1493,7 +1534,7 @@ See the approved refinements and [external measurements](#parallel-review-eviden
 
 ### Index of explicit phase dependencies
 
-The phase contracts below are authoritative. IDs identify dependencies, **not** a list of unapproved decisions or a new execution order. R1–R5 identify only the remaining refinements affecting those contracts.
+The phase contracts below are authoritative. IDs identify dependencies, **not** a list of unapproved decisions or a new execution order. R1–R5 are approved and apply to the phases named in their review items.
 
 | Future implementation phase | Referenced decisions and reviews |
 | --------------------------- | -------------------------------- |
@@ -1511,6 +1552,8 @@ The phase contracts below are authoritative. IDs identify dependencies, **not** 
 
 ## Implementation gates
 
+**Before phase 1**, in a separate PR, bring the canonical specs up to date with the finished changes under `openspec/changes/` that were never synced. A name comparison found 30 of them adding 119 requirements that are absent from `openspec/specs/`, and ten changing 21 requirements that this proposal also changes. Then recheck every `MODIFIED` block here against the updated text.
+
 Every phase below is **pending**. Obtain explicit authorization before starting implementation and resolve the phase's blocking P/Q items first. Stop for review after each phase. Existing architecture, dependency, lint, cancellation, ownership, hardening and release policies apply. The plan does not authorize an exception to ADRs 0003–0006, 0012–0013, 0024 or the Tinfra specification. Review an amendment first where required.
 
 For each future phase, run the focused behavior and type cases listed there, `bun run verify:fast` (includes `bun run check:specs`), and applicable §21 gates. If entries, SDKs, CLI, generated imports or declarations change, include `bun run check:api` against reviewed reports and `bun run test:distribution` with installed consumers. Include relevant external integrations via `bun run test:external` only in authorized isolated environments. Report actual commands, results, untested paths and blockers. The checks below are **future acceptance work**, not results of this proposal.
@@ -1527,7 +1570,7 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 ## Phase 2: Compose and acquire a typed environment incrementally
 
-**Contracts:** D02–D04 in process, D09, D11–D13; P01, P03–P06 and P11. Review R1/R3 and the type inventory. No runner transport in the resource engine.
+**Contracts:** D02–D04 in process, D09, D11–D13; P01, P03–P06 and P11. Apply R1/R3 and review the type inventory. Measure and approve the default cleanup deadline first. No runner transport in the resource engine.
 
 **Tests:** `packages/tinfra/{test,typetest}/runtime`, infrastructure drivers, real PostgreSQL, Compose and workspace lifecycle cases.
 
@@ -1574,7 +1617,7 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 ## Phase 6: Observe repeated actions and directed failures
 
-**Contracts:** D07–D08 and P07–P08. Verify Q03–Q05 diagnostics, redaction and authorization. Resolve R2 and R5 before dependent behavior.
+**Contracts:** D07–D08 and P07–P08. Verify Q03–Q05 diagnostics, redaction and authorization. Apply R2 and R5; measure and approve their default values before dependent behavior. Prove `when` with faults that act before forwarding, bodies larger than its copy, reused routes and refused upgrades.
 
 **Tests:** `packages/tinfra/test/protocols/network`, matching typetests, `examples/go-checkout` and controllable local HTTP endpoints.
 

@@ -88,12 +88,17 @@ The environment SHALL build each JavaScript value once per declared local scope 
 
 ### Requirement: Integrate test runners
 
-`project.test(runner)` SHALL offer the same selection and lifecycle semantics on Vitest, `node:test` and `bun:test`. The runner SHALL retain test discovery, filtering, retries, timeouts and reporting. The integration SHALL distinguish a managed run from a local one. Resources shared by a managed run SHALL be requested from its host, not silently reacquired in a worker.
+`project.test(runner)` SHALL offer the same selection and lifecycle on Vitest, `node:test` and `bun:test`, with no option naming the owner. The runner SHALL keep discovery, filtering, retries, timeouts and reporting. Without any trace of a managed launch, each test file SHALL own what it acquires. With any trace, a test SHALL take shared resources from that host or fail before acquiring anything.
 
 #### Scenario: Run an example directly with Vitest
 
-- **WHEN** a test that requires the managed host is run without a usable host connection
-- **THEN** it reports the missing managed context rather than silently starting another copy of the infrastructure
+- **WHEN** a file using `project.test(vitest)` is run with `vitest` itself, with neither a launch mark nor a host connection
+- **THEN** the file acquires what its tests select and releases it at its end, and two files own separate copies
+
+#### Scenario: A managed launch loses its host
+
+- **WHEN** a launch mark arrives without a connection, a connection arrives without a mark, or the connection is expired, incompatible, from another run or no longer answers
+- **THEN** the test fails before any acquisition and names what is missing; it never falls back to local ownership
 
 #### Scenario: Keep one logical scope per attempt
 
@@ -328,6 +333,26 @@ Public Tinfra duration inputs and outputs SHALL use milliseconds with explicit `
 
 - **WHEN** a project has bindings called `get` and `close` and a user closes the handle manually and via `await using`
 - **THEN** `env.values.get` and `env.values.close` remain bindings, neither shadows a handle operation, and resources are released only once
+
+### Requirement: Deliver each release failure once
+
+`await using` SHALL suffice; `close()` SHALL stay optional and idempotent. Scope exit SHALL throw a release failure only if no `close()` call already delivered it. `project.test` and `project.run` SHALL report the body's failure first and release failures after it. Release SHALL have one deadline, with a Tinfra default that the project MAY change; exceeding it SHALL fail the test or run.
+
+#### Scenario: Handle a failed close
+
+- **WHEN** `await env.close()` rejects, the caller catches it and the `await using` block ends
+- **THEN** the exit neither releases again nor repeats that failure; without the manual call, the exit throws it
+
+#### Scenario: The body and the release both fail
+
+- **WHEN** the callback of `project.test` or `project.run` throws any value, even a falsy one, and a release also fails
+- **THEN** the original value or assertion is reported first and each release failure after it
+- **AND** in a handwritten `await using` block JavaScript throws `SuppressedError` with both, and the runner decides how to print it
+
+#### Scenario: A release never finishes
+
+- **WHEN** a release is still pending at its deadline, even if nothing else keeps the process alive
+- **THEN** the test or run fails and names the unconfirmed resources; it is never reported as passed
 
 ### Requirement: Bind managed calls to a test attempt
 

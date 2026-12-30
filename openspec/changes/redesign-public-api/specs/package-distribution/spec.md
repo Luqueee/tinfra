@@ -81,6 +81,25 @@ The root values SHALL be `tinfra`, `ref`, `template`, `TinfraError`, `ResourceEr
 - **WHEN** Tinfra generates code, a declaration augmentation, an example, a demo or an edited project configuration
 - **THEN** it uses the reviewed public owners, not private files, retired packages or the old catch-all root, and the result resolves outside the monorepo
 
+### Requirement: Export only the types a caller must name
+
+A type SHALL be public only when a caller needs to write its name: to implement a port, declare reusable options or keep a result outside its call. A type that a signature lets TypeScript infer SHALL NOT be exported separately. Each withdrawal SHALL name its replacement and migration. This criterion does not approve the symbol list, which remains Q01.
+
+#### Scenario: Use a function without naming its types
+
+- **WHEN** a caller passes literal options and reads the result in the same file
+- **THEN** both are fully typed and completed without a type import
+
+#### Scenario: Extend Tinfra from outside
+
+- **WHEN** a third party implements a resource, driver or runner port in another package
+- **THEN** every type it must write is exported by that port's domain entry
+
+#### Scenario: Emit declarations from an inferred value
+
+- **WHEN** a consumer exports a value inferred from Tinfra and compiles with `declaration: true` under Bundler or NodeNext
+- **THEN** its declarations compile without an inaccessible-name error; a type that fails this check stays public
+
 ### Requirement: Keep built-ins installed and generated code self-sufficient
 
 Built-in implementations SHALL stay installed with `tinfra` and be evaluated only on use. A generated runtime SHALL resolve every import through the consumer's direct dependencies or a public owner that declares it, never through hoisting of a transitive dependency such as `ajv`.
