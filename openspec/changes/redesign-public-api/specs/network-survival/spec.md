@@ -129,6 +129,7 @@ Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run
 
 - **WHEN** two clients submit a purchase with one key and an explicitly selected reply loss
 - **THEN** both observations are available to compare with the persisted effect, and a client is not resent just because both responses failed
+- **AND** if one answers 502, the check cannot pass without proof that the lost reply was its own, as `Attribute a fault before it excuses a concurrent submission` in behavior-checks says
 
 #### Scenario: One of two clients crashes
 

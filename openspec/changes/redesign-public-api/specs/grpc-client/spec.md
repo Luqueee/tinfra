@@ -99,6 +99,15 @@ The evidence of unary and stream calls SHALL record whether the caller's signal 
 - **WHEN** the client sees `CANCELLED` on one runtime and `UNAVAILABLE` on another
 - **THEN** neither is recorded as the caller's, and a check reads both as a crash
 
+### Requirement: Report only the trailers that arrived
+
+The evidence and the errors of unary and stream calls SHALL carry as trailers only what the client received. A status that the client made itself SHALL have none, and Tinfra SHALL NOT add any. This is how a reader tells a server's quota from a reply over the client's limit.
+
+#### Scenario: A large reply and a quota
+
+- **WHEN** one reply exceeds the client's limit after the server did the work, and another call is refused by the server before any headers
+- **THEN** both report `RESOURCE_EXHAUSTED` and only the second has trailers, on Node and Bun
+
 ### Requirement: Import the error of a failed stream
 
 `tinfra/protocols` SHALL export `StreamCallError` next to `UnaryCallError`. Reading a stream that ends with a status other than OK, which the caller did not cause, SHALL throw it, carrying the status and trailers. `done` SHALL still resolve with that status.

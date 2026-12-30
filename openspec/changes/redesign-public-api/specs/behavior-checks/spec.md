@@ -223,7 +223,7 @@ Every check SHALL read outcomes one way. A non-ok `Response`, returned, thrown o
 
 ### Requirement: Classify a gRPC status
 
-`INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE` and `UNAUTHENTICATED` SHALL be refusals. A call cancelled by its caller, the test or a budget is no outcome. `DEADLINE_EXCEEDED` after the call's own deadline ran out is the transport code `timeout`. Every other non-OK status SHALL be a crash, whether the server or the client's transport produced it. Status text SHALL NOT be read.
+`INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE` and `UNAUTHENTICATED` SHALL be refusals. `Do not read an exceeded limit as a refusal` rules `RESOURCE_EXHAUSTED`. A call cancelled by its caller, the test or a budget is no outcome. `DEADLINE_EXCEEDED` after the call's own deadline is the transport code `timeout`. Every other non-OK status SHALL be a crash, whoever produced it. Status text SHALL NOT be read.
 
 #### Scenario: A status that is a crash
 
@@ -245,6 +245,25 @@ Every check SHALL read outcomes one way. A non-ok `Response`, returned, thrown o
 - **WHEN** the port is closed, the name does not resolve or the connection drops
 - **THEN** it is a crash named by its gRPC status, never `connection_refused`, `connection_lost` or `dns`, on Node and Bun
 - **AND** with no fault that explains it the check fails, also after a replay
+
+### Requirement: Do not read an exceeded limit as a refusal
+
+`RESOURCE_EXHAUSTED` SHALL be a refusal only when the call received at least one trailer, because the client adds none to a status of its own. Without trailers nobody can tell whether the server did the work, so it is neither a refusal nor a crash: the check SHALL fail, naming the operation and the status, and no fault or replay SHALL clear it.
+
+#### Scenario: A quota that the server refuses
+
+- **WHEN** a server answers `RESOURCE_EXHAUSTED` before any headers, or with a trailer of its own
+- **THEN** the operation is refused
+
+#### Scenario: A reply over the client's limit
+
+- **WHEN** a server does the work and ends OK, and its reply, unary or streamed, compressed or not, exceeds the client's limit
+- **THEN** the check fails naming the operation and `RESOURCE_EXHAUSTED`, also after a replay, even if `verify` holds
+
+#### Scenario: An exhaustion of unknown origin
+
+- **WHEN** a server sends its headers and then `RESOURCE_EXHAUSTED` without a trailer
+- **THEN** the check fails the same way, because the client sees the same as with a reply over its limit
 
 ### Requirement: Excuse a crash only when a fault explains it
 
@@ -284,6 +303,30 @@ In `check.idempotency` and `check.resilience` a fault SHALL excuse only HTTP 502
 
 - **WHEN** one fault is applied and both concurrent submissions answer 502
 - **THEN** the check fails
+
+### Requirement: Attribute a fault before it excuses a concurrent submission
+
+When two concurrent submissions run and passing needs a fault to excuse one, the check SHALL end `incomplete` unless the evidence proves which submission the fault reached. It is proven when no other submission was open as the fault acted, or when the fault cut the submission's own connection. The report SHALL name both answers, the fault and the missing proof. A failure that needs no attribution stays `failed`.
+
+#### Scenario: A fault on one submission hides a bug in the other
+
+- **WHEN** one of two identical purchases loses a reply and recovers, the other answers 503 because of a bug, and `verify` holds
+- **THEN** the check is `incomplete`, because the same answers appear when the 503 comes from the lost reply
+
+#### Scenario: Both submissions answer
+
+- **WHEN** a fault acts on one of two concurrent submissions and neither crashes
+- **THEN** no attribution is needed and `verify` judges the result
+
+#### Scenario: A failure that needs no attribution
+
+- **WHEN** one of the two answers 500, both answer 502 with one fault, or `verify` fails
+- **THEN** the check is `failed`, not `incomplete`
+
+#### Scenario: The same fault one submission at a time
+
+- **WHEN** `check.resilience`, or the sequential mode, applies the fault to the only open submission, which answers 502
+- **THEN** the fault is attributed and `verify` judges the result
 
 ### Requirement: Clear only some transport errors with a replay
 

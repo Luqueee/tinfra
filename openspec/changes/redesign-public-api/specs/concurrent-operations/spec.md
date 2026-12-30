@@ -137,7 +137,7 @@ When an operation crashes in either order, `check.concurrency` SHALL stop learni
 
 ### Requirement: Tell a crash from a refusal
 
-An outcome SHALL be classified as `Classify the outcome of an operation` in behavior-checks says. A crash follows `Fail when an operation crashes` and `Fail when an operation crashes without concurrency`. A transport error and a thrown value without protocol evidence are neither crashes nor refusals: the check SHALL reject, naming the operation and the transport code or the error itself.
+An outcome SHALL be classified as `Classify the outcome of an operation` in behavior-checks says. A crash follows `Fail when an operation crashes` and `Fail when an operation crashes without concurrency`. A transport error, a gRPC status that is neither and a thrown value without protocol evidence are neither crashes nor refusals: the check SHALL reject, naming the operation and the transport code or the error itself.
 
 #### Scenario: The connection closes
 
@@ -148,6 +148,11 @@ An outcome SHALL be classified as `Classify the outcome of an operation` in beha
 
 - **WHEN** the connection of a gRPC operation drops
 - **THEN** the check rejects with `operation_crashed`, naming the operation and its gRPC status
+
+#### Scenario: A gRPC reply over the limit
+
+- **WHEN** an operation writes and its reply exceeds the client's limit
+- **THEN** the check rejects naming the operation and `RESOURCE_EXHAUSTED`, and does not compare it as refused
 
 #### Scenario: A client that throws its own error
 
