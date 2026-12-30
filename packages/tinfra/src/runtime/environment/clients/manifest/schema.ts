@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import type { ManifestService } from './model';
 
 const body = Schema.Struct({ required: Schema.Boolean, schema: Schema.String });
 const param = Schema.Struct({ name: Schema.String, schema: Schema.String });
@@ -21,15 +22,10 @@ const operation = Schema.Struct({
   body: Schema.optionalKey(body),
   responses: Schema.Array(response),
 });
-const service = Schema.Struct({
+export const service = Schema.Struct({
   definitions: Schema.Record(Schema.String, Schema.Json),
   operations: Schema.Array(operation),
 });
-
-export type HeaderSpec = typeof header.Type;
-export type BodySpec = typeof body.Type;
-export type ManifestOperation = typeof operation.Type;
-export type ManifestService = typeof service.Type;
 
 const generatedBrand = Symbol('tinfra.generated');
 

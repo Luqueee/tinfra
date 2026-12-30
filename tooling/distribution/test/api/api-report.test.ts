@@ -14,7 +14,10 @@ async function fixture(): Promise<string> {
     'packages/example/package.json',
     JSON.stringify({
       name: 'example',
-      exports: { '.': { types: './dist/index.d.ts' }, './extra': { types: './dist/extra.d.ts' } },
+      exports: {
+        '.': { types: './dist/index.d.ts', import: './dist/index.js' },
+        './extra': { types: './dist/extra.d.ts', import: './dist/extra.js' },
+      },
     }),
   );
   await put('packages/example/dist/index.d.ts', "export type { Value } from './value.js';\n");

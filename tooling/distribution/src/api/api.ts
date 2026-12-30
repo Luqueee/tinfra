@@ -2,11 +2,19 @@ import { $ } from 'bun';
 import { resolve } from 'node:path';
 import { apiDrift } from './api-report';
 import { freshApiReports } from './api-freshness';
+import { publicEntries } from './entries';
+import { effectLeaks, inventoryErrors, readInventory, readSurfaces } from './gates';
 
 const root = resolve(import.meta.dir, '../../../..');
 const [command, destination, ...extra] = process.argv.slice(2);
 if (command === 'check' && !destination && extra.length === 0) {
-  const errors = await apiDrift(root, await freshApiReports(root));
+  const reports = await freshApiReports(root);
+  const entries = await publicEntries(root);
+  const errors = [
+    ...(await apiDrift(root, reports)),
+    ...inventoryErrors(await readInventory(root), readSurfaces(entries)),
+    ...effectLeaks(root, entries),
+  ];
   if (errors.length) {
     console.error(errors.join('\n'));
     process.exitCode = 1;
