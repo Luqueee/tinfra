@@ -24,12 +24,12 @@ An owned store SHALL offer string `get` and `set`, `delete`, `exists` and `count
 
 ### Requirement: Publish and subscribe on a store that supports it
 
-A capable store SHALL expose `publish(channel, message)`, `channels(pattern?)` and `subscribe(channels, options?)`. A subscription SHALL resolve only after confirmation for all channels and patterns. A driver without this capability SHALL omit these operations from its inferred surface and reject unsupported dynamic use. The conformance suite SHALL check supported operations and the unsupported path. No durable delivery or automatic deduplication is promised.
+A capable store SHALL expose `publish(channel, message)`, which returns how many subscribers received it, `channels(pattern?)` and `subscribe(channels, options?)`. A subscription SHALL resolve only after confirmation for all channels and patterns. A driver without this capability SHALL omit these operations from its types and reject dynamic use. The conformance suite SHALL check both cases. Neither durable delivery nor deduplication is promised.
 
 #### Scenario: Subscribe, then publish
 
 - **WHEN** the caller awaits subscription to a channel and a disjoint pattern, then publishes matching string messages
-- **THEN** the subscriber receives the channel and message of each delivery in order on its own connection; arguments are checked before dispatch
+- **THEN** the subscriber receives the channel and message of each delivery in order on its own connection, and each publish returns 1; arguments are checked before dispatch
 
 #### Scenario: Nobody is listening
 

@@ -34,6 +34,15 @@ An SQL driver SHALL advertise named object rows only if it returns and checks st
 - **WHEN** the driver returns positional rows or its named-row guarantee was lost through a wider annotation
 - **THEN** a raw row cannot be indexed without narrowing; an explicit Standard Schema still validates the actual input and infers its output, with no fabricated conversion to a record
 
+### Requirement: Tie a written row to one table or collection
+
+`insert` and `get` SHALL type the table or collection name together with its value or key, for relational and document clients. A name typed as a union SHALL NOT accept a value that suits only some of its members. The inferred result SHALL stay that of the named table or collection.
+
+#### Scenario: A union of names
+
+- **WHEN** `insert` receives a name typed `'users' | 'invoices'` and a row that suits one of them
+- **THEN** type checking fails, and it passes in each branch once the name is narrowed
+
 ### Requirement: Keep the optional capability on the managed connection
 
 A driver providing SQL SHALL pass the base and SQL conformance cases. Cancellation, lazy acquisition, isolation and cleanup SHALL apply to validated and unvalidated statements alike. An owned connection SHALL use the effective scoped database and close before it. No implicit data client, including SQL, SHALL be offered by a borrowed replacement.

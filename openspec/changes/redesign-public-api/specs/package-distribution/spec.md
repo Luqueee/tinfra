@@ -77,8 +77,13 @@ The root values SHALL be `tinfra`, `ref`, `template`, `TinfraError`, `ResourceEr
 
 #### Scenario: Check the approved entries
 
-- **WHEN** a packed consumer imports from the root, the seven domain entries and the three runner entries
-- **THEN** each name of the [public inventory](../../public-inventory.md) resolves from its entry in both ESM and declarations, and no withdrawn or private name does
+- **WHEN** a packed consumer of the release imports from the root, the seven domain entries and the three runner entries
+- **THEN** each value of the [public inventory](../../public-inventory.md) resolves from its entry in ESM and declarations, each importable type resolves in declarations, each grouped function is a member of its group and not an export, and no withdrawn or private name resolves
+
+#### Scenario: Check the entries of an unfinished phase
+
+- **WHEN** a phase before the last one is reviewed on the shared branch
+- **THEN** the same check covers the names that the finished phases deliver, a name whose replacement comes later keeps its current export and is listed as pending, and the release has nothing pending
 
 #### Scenario: Open a resource without a project
 
@@ -128,6 +133,20 @@ A type SHALL be public only when a caller needs to write its name: to implement 
 
 - **WHEN** a consumer exports a value inferred from Tinfra and compiles with `declaration: true` under Bundler or NodeNext
 - **THEN** its declarations compile without an inaccessible-name error; a type that fails this check stays public
+
+### Requirement: Keep Effect out of public declarations
+
+No declaration of a public entry SHALL refer to `effect`, directly or through any type it uses, inferred ones included. A public type that comes from an internal Effect schema SHALL be written as plain TypeScript and checked against that schema. The architecture gate SHALL follow the types across files, not read only the exported signature. Effect inside Tinfra is not affected.
+
+#### Scenario: A web contract
+
+- **WHEN** a consumer imports `WebContract`, calls `contracts.decodeWebContract` or reads the report of `discoverWeb`
+- **THEN** the declarations it reaches do not import `effect`, and the type accepts and rejects the same values as the schema
+
+#### Scenario: A new leak
+
+- **WHEN** a public type starts to use a private type that is inferred from an Effect schema
+- **THEN** `bun run check:api` or the architecture check fails and names the export and the path to `effect`
 
 ### Requirement: Group advanced functions by capability
 

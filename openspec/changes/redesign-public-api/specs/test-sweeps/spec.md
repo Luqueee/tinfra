@@ -17,7 +17,7 @@
 
 **Reason:** There is no `finish()` to call. The sweep rejects by itself when its body ends.
 
-**Migration:** Delete the call to `finish()` and await the sweep. "Run every step of a sweep" in behavior-checks names each failed step and keeps its cause. The API report of phase 6 settles the printed step lines and the summary.
+**Migration:** Delete the call to `finish()` and await the sweep. "Run every step of a sweep" in behavior-checks names each failed step and keeps its cause. A sweep that runs no step used to pass; it now ends `incomplete`. The API report of phase 6 settles the printed step lines and the summary.
 
 #### Scenario: A failed step without a final call
 

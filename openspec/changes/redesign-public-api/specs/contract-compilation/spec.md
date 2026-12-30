@@ -118,6 +118,33 @@ The CLI and programmatic callers SHALL use the same `tinfra/project` operations,
 - **WHEN** a project configures generators contributed by source adapters and resources or importers
 - **THEN** Tinfra derives one deterministic plan without a second user-maintained registry and reports unsupported types, missing or invalid dependencies, cycles, duplicate destinations, and detectable ownership conflicts before writing any output
 
+### Requirement: Publish a fresh artifact set without replacing an existing destination
+
+For a fresh output directory, Tinfra SHALL prepare the complete artifact set and ownership manifest before making the final path visible. Publication SHALL NOT replace a destination created by another actor. If no-replace publication is unavailable, Tinfra SHALL fail closed with an actionable diagnostic. Existing path-containment and symbolic-link protections remain in force.
+
+#### Scenario: Another actor creates the destination before publication
+
+- **WHEN** another actor creates the final output path after preparation begins but before publication
+- **THEN** publication fails without replacing or deleting that path or its contents
+
+#### Scenario: The filesystem cannot publish without replacement
+
+- **WHEN** the required no-replace operation is unsupported by the destination filesystem
+- **THEN** Tinfra reports that publication is unsupported and leaves any existing destination unchanged
+
+#### Scenario: An explicit fresh-publication caller encounters an existing directory
+
+- **WHEN** a caller uses `artifacts.writeNew` and the final path exists or appears during publication
+- **THEN** the operation fails without writing into or replacing that path, including when it is an empty directory
+
+## REMOVED Requirements
+
+### Requirement: Compile TypeSpec documents of an OpenAPI source
+
+**Reason:** TypeSpec is its own source kind (D23). "Compile a TypeSpec source" keeps every guarantee.
+
+**Migration:** Replace `{ kind: 'openapi', files: ['main.tsp'] }` with `{ kind: 'typespec', entry: 'main.tsp' }`. A binding that mixed several `.tsp` files imports them from one TypeSpec entry; one that mixed `.tsp` and OpenAPI files becomes two bindings.
+
 ## ADDED Requirements
 
 ### Requirement: Bootstrap without loading generated runtime values
@@ -252,6 +279,40 @@ A selected `--output` root SHALL apply to every step of the command, including d
 
 - **WHEN** a module imported by a contract changes through regeneration after the process already loaded it
 - **THEN** the process loads the new graph or fails asking for a new process, without executing the old module as the new contract
+
+### Requirement: Compile a TypeSpec source
+
+A binding SHALL accept `source: { kind: 'typespec', entry, roots?, ignore?, limits? }`. Tinfra SHALL compile `entry` with the `@typespec/compiler` and `@typespec/openapi3` it resolves, without downloading, and import the OpenAPI 3.1 result without writing it. The entry MUST describe one service without versions. Its libraries run, trusted like configuration. It SHALL NOT use the discovery cache. An `openapi` source that names a `.tsp` file SHALL fail and name this kind.
+
+#### Scenario: Generate from TypeSpec
+
+- **WHEN** `source.entry` names a `.tsp` file and the project has the compiler installed
+- **THEN** `tinfra generate` writes the contract of the compiled document, resolving its relative `$ref` next to the `.tsp` file
+
+#### Scenario: File that does not compile
+
+- **WHEN** compiling reports an error
+- **THEN** generation fails with the compiler diagnostics
+
+#### Scenario: Compiler not installed
+
+- **WHEN** the file cannot resolve `@typespec/compiler` or `@typespec/openapi3`
+- **THEN** generation fails naming the missing package
+
+#### Scenario: A compiled input changes
+
+- **WHEN** an imported `.tsp` file or the installed compiler changes after generation
+- **THEN** the next check compiles again and reports the stale contract
+
+#### Scenario: Cancelled or endless compilation
+
+- **WHEN** generation is aborted, or compiling takes more than 60 seconds
+- **THEN** the compiler process is killed and generation fails with the abort reason or a time limit message
+
+#### Scenario: The old form
+
+- **WHEN** an `openapi` source lists `main.tsp`
+- **THEN** generation fails and names `{ kind: 'typespec', entry }`
 
 ### Requirement: Review sources uniformly before emission
 

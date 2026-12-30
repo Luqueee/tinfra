@@ -32,6 +32,11 @@ An environment SHALL compose unique bindings immutably. Plugins, groups, typed s
 - **WHEN** an extension supplies a client factory compatible with a resource's outputs
 - **THEN** `bind` infers the resulting `client` without a vendor-specific option, protocol branch or new overload; an incompatible endpoint is rejected
 
+#### Scenario: An override keeps the options of its binding
+
+- **WHEN** `with` redefines a resource bound with `client`, `clients`, `isolate`, `fresh` or `keep`
+- **THEN** the child keeps those options, checks them again against the new resource and fails when it cannot satisfy one
+
 ### Requirement: Release resources on completion and failure
 
 The session SHALL register owned leases before readiness, release in dependency-safe reverse order and preserve cleanup failures. Failed acquisition SHALL unwind partial work, never expose an unready endpoint or invalidate another live lease. Users of a shared node SHALL receive its one failure, with no silent retry. Only a new explicit script request MAY reacquire it, after confirmed rollback with no remaining effects.
@@ -259,7 +264,7 @@ A `used` that returns `false` or rejects SHALL fail with a `TinfraError` coded `
 
 ### Requirement: Check expectations where the resources are released
 
-The check SHALL run once at the end of `tinfra test`, whatever the runner, and when a `start()` scope is disposed, a `project.runtime.session` scope closes or an on-demand test scope closes. A process that takes resources from a host SHALL NOT run it. A binding that changes per suite or per test (`isolate`, `fresh` or a dependency on one) SHALL NOT declare `expect`: starting it SHALL fail with `isolation_unsupported`.
+The check SHALL run once per owner, before it releases: the host of `tinfra test`, after its workers end; a `run`, `start` or `project.runtime.session` owner; a directly run file, after its last test. It SHALL cover every binding that owner started, dependencies included, except one that was only preloaded. A worker SHALL NOT run it. A binding that changes per suite or per test (`isolate`, `fresh` or a dependency on one) SHALL NOT declare `expect`: starting it fails with `isolation_unsupported`.
 
 #### Scenario: Per-scope binding
 
@@ -273,8 +278,13 @@ The check SHALL run once at the end of `tinfra test`, whatever the runner, and w
 
 #### Scenario: A standalone `use()`
 
-- **WHEN** a test outside `tinfra test` acquires a binding, by inferred needs or with `get`, and its scope closes
-- **THEN** the check runs once at that point for the bindings the test requested and not for the others
+- **WHEN** a file run outside `tinfra test` has two tests that need `api`, and only the second makes it call the simulator that it depends on
+- **THEN** the check runs once, when the file releases, and passes; if a test of the file failed, it does not run
+
+#### Scenario: An unused dependency
+
+- **WHEN** every test needs only `api`, which depends on a simulator with `expect` that nothing calls
+- **THEN** the owner fails with `expectation_failed` and names the simulator
 
 #### Scenario: Programmatic session
 
@@ -322,6 +332,39 @@ The environment SHALL offer `bunTest` from `tinfra/bun-test`, a `Runner` over `b
 
 - **WHEN** `expect.timeoutMs` is `0`, negative, fractional, `NaN` or infinite
 - **THEN** the first request that needs the binding fails with `invalid_binding` naming it, and that request started nothing
+
+### Requirement: Report failures with stable codes
+
+Failures raised by the environment SHALL be `TinfraError` values with a stable snake_case `code`, a human-readable message and, when there is one, the original error as `cause`. Codes include `resource_failed`, `dependency_cycle`, `timeout`, `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`, `missing_resource`, `missing_schema`, `migration_failed`, `missing_output` and `missing_binary`.
+
+#### Scenario: Branch on the failure kind
+
+- **WHEN** a caller starts a binding that does not exist, or two bindings reference each other
+- **THEN** the rejection is a `TinfraError` whose `code` is `unknown_binding` or `dependency_cycle` respectively
+
+#### Scenario: Keep the original cause
+
+- **WHEN** a resource fails while it is acquired
+- **THEN** the `TinfraError` has code `resource_failed` and carries the original error as `cause`
+
+#### Scenario: A declared executable is missing
+
+- **WHEN** an acquisition would start a service whose `requires` names an executable that is not on its `PATH`
+- **THEN** the rejection is a `TinfraError` with code `missing_binary` and that acquisition has started nothing; resources of earlier acquisitions may be running
+
+### Requirement: Refuse a fresh binding that would mislead or harm
+
+Planning SHALL reject `fresh` on a borrowed resource, on a binding that is also `isolate`d or `keep`t, and a value of a longer-lived scope that needs a fresh binding, with the code `isolation_unsupported` or `scope_violation` as for `isolate`.
+
+#### Scenario: A borrowed resource
+
+- **WHEN** a binding is redefined with `external(...)` and is `fresh`
+- **THEN** planning fails with `isolation_unsupported` and that request starts nothing
+
+#### Scenario: Fresh and isolated together
+
+- **WHEN** a binding sets both `fresh` and `isolate`
+- **THEN** planning fails and says to choose one
 
 ## ADDED Requirements
 
@@ -486,6 +529,25 @@ The proposed HTTP and gRPC managed clients SHALL inherit cancellation from the o
 
 - **WHEN** Vitest or Node gives a test signal, or Bun supplies only an explicit per-test timeout
 - **THEN** managed clients observe the signal or that timeout respectively, and scope exit still ends the attempt without promising early notification of a runner event Bun did not expose
+
+### Requirement: Accept a runner from another package
+
+A runner adapter written outside Tinfra SHALL work with `project.test(runner)` with no change to Tinfra, both in a file that owns its resources and under a `project.runtime.host` that the caller opens. That host SHALL offer one opaque, serializable connection, which the caller hands to its workers and the adapter returns through its port. `conformance.runner` SHALL check both paths, retries, cancellation and release. `tinfra test --runner` SHALL start only the three built-in runners.
+
+#### Scenario: A fourth runner run directly
+
+- **WHEN** a package outside this repository implements `Runner` for another test runner and passes it to `project.test`
+- **THEN** its tests receive typed bindings and each file owns and releases its resources, with no name, option or branch added to Tinfra
+
+#### Scenario: A fourth runner with several workers
+
+- **WHEN** the author opens `project.runtime.host`, starts the runner and hands the connection of the host to two workers
+- **THEN** both share the session resources of that host, keep their private copies apart, and the host releases everything when it closes
+
+#### Scenario: An adapter that breaks the port
+
+- **WHEN** an adapter ignores the cancellation of a test or drops its failure
+- **THEN** `conformance.runner` fails and names the broken rule
 
 ## REMOVED Requirements
 

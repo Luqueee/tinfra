@@ -38,7 +38,7 @@ A collection SHALL be nonempty, free of `$` and NUL and not start with `system.`
 
 ### Requirement: Type and validate collections by Standard Schema
 
-With `collections`, names SHALL be restricted to the declared keys; inserts infer schema input and reads infer validated output plus the stored identity. Equality filters SHALL suggest only comparable fields and their corresponding value types. Without `collections`, valid collection names and plain documents remain available without invented types. Unrecognized declared-mode names SHALL NOT silently fall back to dynamic storage.
+With `collections`, names SHALL be the declared keys, with no fallback to dynamic storage; inserts infer schema input, reads infer output plus the stored identity, and filters suggest only comparable fields. An insert SHALL store the output, defaults included, and SHALL be refused before writing when validating that output again changes or rejects it. Each read SHALL validate the stored form once. Without `collections`, plain documents remain available without invented types.
 
 #### Scenario: Reject typos instead of creating a new collection
 
@@ -50,6 +50,25 @@ With `collections`, names SHALL be restricted to the declared keys; inserts infe
 
 - **WHEN** the input or a stored document fails synchronous or asynchronous validation
 - **THEN** the error identifies the collection and issues without disclosing values; invalid input is not inserted and invalid output does not silently disappear from the result
+
+#### Scenario: A schema with defaults
+
+- **WHEN** a caller inserts a document that lacks a field with a default
+- **THEN** the default is stored, and the insert, `get` and `find` all return the same value
+
+#### Scenario: A schema that cannot validate what it stores
+
+- **WHEN** the schema adds one to a number, or turns a number into a string, on every validation
+- **THEN** the insert rejects before writing, names the collection and says that its schema has to describe the stored document; the collection is unchanged
+
+### Requirement: Implement a document driver as a port
+
+A document technology SHALL be supplied as a driver whose `connect(outputs, { database, signal })` returns a connection with `find`, `count` and `insert`, which closes once however often it is disposed. A connection failure SHALL NOT include the URL or credentials. A conformance suite, `conformance.document` from `tinfra/adapters`, SHALL check the port for any driver.
+
+#### Scenario: Run the suite against a real server
+
+- **WHEN** the MongoDB driver's conformance test starts a MongoDB container with a root user
+- **THEN** the driver passes the same suite as the in-memory driver of the tests
 
 ## ADDED Requirements
 

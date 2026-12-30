@@ -1,10 +1,10 @@
-# Proposed 1.0 delta: exit codes of test runs ([Q04](../../plan.md), Tinfra specification §4.6)
+# Proposed 1.0 delta: exit codes of test runs and safe causes ([Q04](../../plan.md), Tinfra specification §4.6)
 
 ## MODIFIED Requirements
 
 ### Requirement: Errors show the message, not the stack
 
-A command that fails SHALL print the error message as an error. `tinfra test` SHALL exit as "Exit with one predictable code" says; other commands SHALL exit as before. Without `--verbose` it SHALL also print one indented `caused by: <message>` line per link of the cause chain, with no stack. With `--verbose` it SHALL print the stack and the cause chain as before. `--verbose` SHALL be accepted by every command. The `message` of the errors the library throws SHALL NOT change.
+A failed command SHALL print its message and one `caused by:` line per cause; every command accepts `--verbose`, which adds stack frames. `tinfra test` SHALL exit as "Exit with one predictable code" says, others as before. A cause that Tinfra did not create SHALL show only its name and stable code. Printing SHALL mask URL credentials and bearer tokens, call no `toString` or getter, read no other property and never replace the original failure. Library messages do not change.
 
 #### Scenario: A failing command
 
@@ -24,23 +24,28 @@ A command that fails SHALL print the error message as an error. `tinfra test` SH
 
 #### Scenario: A long or circular chain
 
-- **WHEN** the chain has more than five links, or a `cause` refers back to an error already shown
+- **WHEN** the chain has more than five links, or a `cause` refers back to an error already shown, with or without `--verbose`
 - **THEN** no link more than five levels below the error is printed, and each error appears once
 
 #### Scenario: A cause that is not an error
 
 - **WHEN** a `cause` is a string or another value
-- **THEN** it is printed as `String(cause)`
+- **THEN** only its type is printed, and none of its properties is read
 
 #### Scenario: An aggregate error
 
 - **WHEN** the error is an `AggregateError` such as `Execution and cleanup failed`
-- **THEN** each member's message (at most five members) is printed as an indented `caused by:` line, unless it is empty or repeats the line before it
+- **THEN** each member (at most five) gets an indented `caused by:` line under the same rules, unless it is empty or repeats the line before it
 
 #### Scenario: Verbose
 
 - **WHEN** the same command runs with `--verbose`
-- **THEN** the stack and causes are printed as before, without `caused by:` lines
+- **THEN** stack frames and the causes are printed under the same rules
+
+#### Scenario: A hostile cause
+
+- **WHEN** a cause has a `toString` that throws, a null prototype, or a secret in its message or properties, with or without `--verbose`
+- **THEN** the original message and exit code survive, and the secret of that cause is not printed
 
 ## ADDED Requirements
 

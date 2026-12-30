@@ -45,7 +45,7 @@ The driver catalog SHALL retain columns, their actual runtime representation, nu
 
 ### Requirement: Run configured migrations before introspection
 
-Introspection SHALL share the acquisition's preparation decision for the actual target. On a newly provisioned disposable target, run a configured migration once with `DATABASE_URL` before reading. Never run it again merely because the caller is introspecting. A borrowed target with a migration SHALL be rejected before anything runs, including in check mode. Retained data SHALL NOT be migrated implicitly.
+Introspection SHALL share the acquisition's preparation decision for the actual target. On a new disposable target it runs a configured migration once with `DATABASE_URL` before reading. It SHALL NOT run one on retained or uncertain data, with or without `--check` and whatever `history` says: such a target with a migration, like a borrowed one, SHALL be rejected before anything runs.
 
 #### Scenario: Migration fails
 
@@ -67,9 +67,14 @@ Introspection SHALL share the acquisition's preparation decision for the actual 
 - **WHEN** an otherwise eligible borrowed schema source has no migration
 - **THEN** introspection reads its schema without adopting it
 
+#### Scenario: Retained data with a migrator
+
+- **WHEN** an owned retained database declares `history: 'migrator'` and the caller introspects it, with or without `--check`
+- **THEN** the command rejects before acquiring it, runs no migration and tells the caller to introspect a disposable target
+
 ### Requirement: Keep introspection explicit
 
-Schema reading SHALL remain separate from static generation. A permitted migration of an owned resource runs as a program and argument array with `DATABASE_URL`. Check mode compares the rendered output without writing it. Check mode SHALL NOT authorize running a command on retained data. It may still prepare an explicitly selected new disposable target.
+Schema reading SHALL remain separate from static generation. A permitted migration of an owned disposable resource runs as a program and argument array with `DATABASE_URL`. Check mode compares the rendered output without writing it, and may prepare an explicitly selected new disposable target. Introspection in any mode SHALL NOT run a command on retained data.
 
 #### Scenario: Check with a configured migration
 
@@ -78,7 +83,7 @@ Schema reading SHALL remain separate from static generation. A permitted migrati
 
 #### Scenario: Check would mutate retained storage
 
-- **WHEN** checking a persistent database would require a migration
+- **WHEN** the checked database is persistent and declares a migration
 - **THEN** Tinfra refuses rather than mutating it, silently skipping required preparation or claiming the existing schema is current
 
 #### Scenario: Static checks do not migrate

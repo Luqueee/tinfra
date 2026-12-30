@@ -214,7 +214,7 @@ The `target` paths of `mounts` MUST be absolute, MUST NOT contain `:` and MUST N
 
 ### Requirement: Declare who owns persistent migration history
 
-An external migrator SHALL run on owned persistent data only when declared as `migrate: { command, history: 'migrator' }`. The label SHALL assign locking, history and safe replay to that tool without certifying them. Borrowed data SHALL never be migrated by Tinfra.
+An external migrator SHALL run on owned persistent data only when declared as `migrate: { command, history: 'migrator' }`, and only when that data is acquired to run services or tests, never to introspect. The label assigns locking, history and safe replay to that tool without certifying them. A plain command on retained data SHALL fail the acquisition before any invocation. Borrowed data SHALL never be migrated by Tinfra.
 
 #### Scenario: Migrate owned persistent data
 
@@ -224,7 +224,7 @@ An external migrator SHALL run on owned persistent data only when declared as `m
 #### Scenario: The declaration is missing or the data borrowed
 
 - **WHEN** retained data has a plain command, or the target is borrowed
-- **THEN** nothing is invoked
+- **THEN** nothing is invoked, and the retained case fails the acquisition instead of starting without its migration
 
 ### Requirement: Publish only declared endpoints
 

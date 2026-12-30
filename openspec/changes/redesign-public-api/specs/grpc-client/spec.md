@@ -30,6 +30,35 @@ The library SHALL provide `grpc.client` from `tinfra/protocols`, preserve explic
 - **WHEN** a caller creates a client with `grpc.client` and binds a unary method
 - **THEN** the method retains its input, status, response and disposal semantics
 
+### Requirement: Absorb the cancellation the caller asked for
+
+A caller's `cancel()`, signal abort, disposal or early exit from iteration SHALL cancel the call. Iteration then ends quietly, `done` reports `CANCELLED` and no late error is left unhandled; `finish` still rejects, as there is no reply. A `CANCELLED` received before the caller cancelled, or an expired deadline, is not the caller's: reading SHALL throw `StreamCallError`. A send after the call ended SHALL be rejected.
+
+#### Scenario: Cancel while reading
+
+- **WHEN** a caller cancels a stream while iterating it
+- **THEN** iteration ends without an error and `done` reports `CANCELLED`
+
+#### Scenario: Cancel a call nobody reads
+
+- **WHEN** a streaming call is cancelled before anything reads its response
+- **THEN** no unhandled error is raised
+
+#### Scenario: Leave the loop early
+
+- **WHEN** a caller breaks out of `for await` before the server ends
+- **THEN** the server sees the cancellation and `done` reports `CANCELLED`
+
+#### Scenario: The server cancels
+
+- **WHEN** the server ends the stream with `CANCELLED` and the caller had cancelled nothing
+- **THEN** reading throws `StreamCallError`, also if the caller calls `cancel()` afterwards
+
+#### Scenario: The deadline expires
+
+- **WHEN** the deadline of the call expires while it is read
+- **THEN** reading throws `StreamCallError` with `DEADLINE_EXCEEDED`
+
 ## ADDED Requirements
 
 ### Requirement: Bind one or more services by descriptor
@@ -58,7 +87,7 @@ The `grpc` protocol API SHALL accept a service descriptor through `grpc.client` 
 
 ### Requirement: Import the error of a failed stream
 
-`tinfra/protocols` SHALL export `StreamCallError` next to `UnaryCallError`. A stream that ends with a status other than OK SHALL reject with it, carrying the status and trailers.
+`tinfra/protocols` SHALL export `StreamCallError` next to `UnaryCallError`. Reading a stream that ends with a status other than OK, which the caller did not cause, SHALL throw it, carrying the status and trailers. `done` SHALL still resolve with that status.
 
 #### Scenario: Catch a failed stream
 

@@ -148,6 +148,15 @@ A driver value SHALL own launch, contexts and pages through a technology-neutral
 - **WHEN** a marker is ambiguous, parameters do not match or no expected identity appears before the deadline
 - **THEN** the test receives an actionable failure or cancellation, not a cast to the requested model or a corrective navigation
 
+### Requirement: Require the parameters of every page a call may name
+
+`open`, `goto` and `at` SHALL type the page name and its parameters together. A name typed as a union of pages SHALL be accepted only when the arguments suit that pairing, so a call cannot omit or mix parameters. The returned view SHALL stay that of the named page.
+
+#### Scenario: A union of pages
+
+- **WHEN** `open` receives a value typed `'home' | 'user'` and only `user` requires `id`
+- **THEN** type checking fails with and without `id`, and it passes in each branch once the name is narrowed
+
 ### Requirement: Wait for the state, not another action
 
 Portable locators SHALL resolve at use time, retain semantic preference and strict uniqueness, and wait for the applicable actionability conditions. `waitFor({ text, timeoutMs })` SHALL wait for the expected text, not just attachment. Managed waits SHALL inherit test cancellation and obey the earlier applicable deadline. Retrying observations SHALL NOT repeat a triggering click, form submission or mutation.

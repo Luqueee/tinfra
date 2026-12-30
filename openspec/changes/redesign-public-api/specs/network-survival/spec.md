@@ -90,7 +90,7 @@ The acquired network SHALL retain idempotent `close()` and async disposal. Closi
 
 ### Requirement: Check the scenario before breaking anything
 
-Resilience SHALL run a healthy reference per requested input or named case before injecting failures into that case. The reference SHALL succeed on its own. A failure returned by Fetch or a typed client SHALL NOT pass merely because its promise resolved. A failed reference SHALL be diagnosed separately from a failed recovery, with the original cause where available.
+Resilience SHALL run a healthy reference per requested input or named case before injecting failures into it. When the reference action or `given` fails, the check SHALL reject with a `TinfraError` coded `scenario_failed` that names the case and stage and keeps the original cause. A failure returned by Fetch or a typed client SHALL NOT pass because its promise resolved. A failed reference SHALL be told apart from a failed recovery.
 
 #### Scenario: The scenario does not work yet
 
@@ -123,7 +123,7 @@ A requested injection SHALL require evidence that the target was exercised. Miss
 
 ### Requirement: Try two clients at once
 
-Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run automatically in every resilience scenario. Both clients SHALL keep the same key and data; matching calls on an isolated proxy may be held for a bounded time. `verify` SHALL hold. A client crash SHALL NOT be hidden by a correct final row count, and there is no `allowCrashes`. A crash SHALL NOT by itself break an attempt with a broken call.
+Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run automatically in every resilience scenario. Both clients SHALL keep the same key and data; matching calls on an isolated proxy may be held for a bounded time. `verify` SHALL hold. A client crash SHALL NOT be hidden by a correct final row count. There is no `allowCrashes`; only an applied fault excuses a crash, as `Excuse a crash only where a fault was applied` in behavior-checks says.
 
 #### Scenario: A repeated purchase
 
@@ -137,8 +137,8 @@ Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run
 
 #### Scenario: What a crash is
 
-- **WHEN** `run` returns a status of 500 or more, or throws an error whose `response` is a `Response` with such a status, also on an authorized retry
-- **THEN** that client crashed; any other thrown error, a bare `TypeError` included, is reported as itself and never counted as a refusal, and a refused or lost connection, told only by the adapter's error code, makes `check.idempotency` reject and name that code
+- **WHEN** `run` ends in a crash as `Classify the outcome of an operation` in behavior-checks defines it, also on an authorized retry
+- **THEN** that client crashed; a thrown value without protocol evidence, a bare `TypeError` included, is reported as itself and never counted as a refusal, and a refused or lost connection that no applied fault caused makes `check.idempotency` reject and name its code
 
 #### Scenario: A crash and a failed check
 
@@ -148,7 +148,7 @@ Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run
 #### Scenario: A crash that is expected
 
 - **WHEN** an application answers 500 by design and `verify` holds
-- **THEN** the concurrent mode still fails, because no `allowCrashes` exempts it, unless the author's `run` turns that 500 into a refusal such as a result with status 409
+- **THEN** the concurrent mode still fails, because no `allowCrashes` exempts it, unless the author's `run` turns that 500 into `new Response(null, { status: 409 })`
 
 #### Scenario: A service is unreachable
 
@@ -224,7 +224,7 @@ The proposed recovery check SHALL distinguish bounded transport coordination fro
 
 ### Requirement: Try small changes to the example
 
-Resilience SHALL treat `input` as one supplied input and `cases` as named inputs. Only explicit `vary` SHALL generate additional candidates, bounded by `vary.count` and the shared budget. The existing plain-data strategy SHALL change one value at a time, keep its JSON type, rotate fields and prefer edge values before random ones. The same input and `vary.seed` SHALL produce the same candidate sequence, not a deterministic schedule of external software.
+Resilience SHALL treat `input` as one supplied input and `cases` as named inputs. Only explicit `vary` SHALL generate additional candidates, bounded by `vary.count` and the shared budget. The existing plain-data strategy SHALL change one value at a time, keep its JSON type, rotate fields and prefer edge values before random ones. The same input and `vary.seed` SHALL produce the same candidates. They SHALL run after the planned faults.
 
 #### Scenario: A total nobody thought of
 
@@ -243,7 +243,7 @@ Resilience SHALL treat `input` as one supplied input and `cases` as named inputs
 
 ### Requirement: Follow what a small change reveals
 
-For an explicitly varied case the check SHALL stop exploring a field after its first broken change and consider newly observed calls of accepted changes within the remaining budget. It SHALL NOT multiply the entire fault catalog by every input automatically.
+For an explicitly varied case the check SHALL stop exploring a field after its first broken change. With faults found by discovery, a call first seen in an accepted change SHALL also be broken once per applicable fault with that change's data, within the limits; one that did not run SHALL be listed and make the check `incomplete`. With a fault the author chose, the new call is only listed. It SHALL NOT multiply the fault catalog by every input.
 
 #### Scenario: A field that is already broken
 
@@ -252,12 +252,12 @@ For an explicitly varied case the check SHALL stop exploring a field after its f
 
 #### Scenario: A change that takes another path
 
-- **WHEN** an accepted change reveals a previously unseen call
-- **THEN** the newly discovered target is eligible for the applicable individual faults without resetting the budget
+- **WHEN** an accepted change reveals a previously unseen call and the faults come from discovery
+- **THEN** that call is broken once per applicable fault with the data of the change, without resetting the budget, or the check is `incomplete` and names it
 
 ### Requirement: Tell refused data from broken behavior
 
-An explicitly generated input refused by the application SHALL be distinguished from an accepted input that violates the invariant, a server crash and an invalid test. Schema failures and arbitrary thrown errors SHALL NOT be silently counted as expected application refusals. An unbroken change whose client crashed SHALL be broken, as in concurrent repetition; no blanket `allowCrashes` excuses it.
+A generated input that the application refuses SHALL be told apart from an accepted one that breaks the invariant, a crash and an invalid test. Schema failures and arbitrary thrown errors SHALL NOT count as refusals. An unbroken change whose client crashed SHALL be broken. After refusals the check SHALL run the original case once more, keeping budget for it, and report if it is now refused; a control it cannot run makes the check `incomplete`.
 
 #### Scenario: Validation works
 
@@ -271,7 +271,7 @@ An explicitly generated input refused by the application SHALL be distinguished 
 
 #### Scenario: The attempts used something up
 
-- **WHEN** refusals prompt a control check of the original case within budget and it no longer works
+- **WHEN** changes were refused and the control of the original case no longer works
 - **THEN** the report identifies the exhausted control instead of silently counting the remaining cases as healthy
 
 #### Scenario: A small change crashes and crashes are allowed

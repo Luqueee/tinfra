@@ -14,7 +14,7 @@
 #### Scenario: Nothing to compare
 
 - **WHEN** fewer or more than two operations are supplied, or `attempts` is not a positive integer
-- **THEN** the scenario is rejected before either operation runs
+- **THEN** the scenario is rejected with `scenario_failed` before either operation runs
 
 #### Scenario: Observe heterogeneous replies
 
@@ -57,7 +57,7 @@ The check SHALL compare accepted operation names and `read` projections, ignorin
 
 ### Requirement: Reject a scenario that cannot be judged
 
-The check SHALL reject before trying the pair concurrently when an order is unstable, an operation is refused in both orders, setup or observation throws during learning, or `read` returns an opaque Fetch `Response` rather than comparable data. It SHALL name the order when its runs differ or `read` throws in it and, when `read` differs, up to ten differing paths with both values, bounded, redacted and without ids. A scenario failure is not evidence of a race.
+The check SHALL reject with a `TinfraError` coded `scenario_failed`, before trying the pair concurrently, when an order is unstable, an operation is refused in both, setup or observation throws while learning, or `read` returns a Fetch `Response`. It SHALL name the order when its runs differ or `read` throws in it and, when `read` differs, up to ten differing paths with both values, bounded, redacted and without ids. This is not evidence of a race.
 
 #### Scenario: A value that is always different
 
@@ -137,7 +137,7 @@ When an operation crashes in either order, `check.concurrency` SHALL stop learni
 
 ### Requirement: Tell a crash from a refusal
 
-An operation SHALL count as crashed when it returns a status of 500 or more, or throws an error whose `response` is a `Response` with such a status. A refused or lost connection, told by the adapter's error code, is neither a crash nor a refusal: the check SHALL reject and name that code. A `TypeError` without a `response` or such a code SHALL also make it reject, reported as itself. Any other thrown error SHALL be a refusal.
+An outcome SHALL be classified as `Classify the outcome of an operation` in behavior-checks says. A crash follows `Fail when an operation crashes` and `Fail when an operation crashes without concurrency`. A refused or lost connection, a timeout, a DNS failure and a thrown value without protocol evidence are neither crashes nor refusals: the check SHALL reject, naming the operation and the transport code or the error itself.
 
 #### Scenario: The connection closes
 
@@ -146,12 +146,12 @@ An operation SHALL count as crashed when it returns a status of 500 or more, or 
 
 #### Scenario: A client that throws its own error
 
-- **WHEN** an operation throws an error that is not a `TypeError` and has no `Response`
-- **THEN** it counts as a refusal
+- **WHEN** an operation throws an error of its own that carries no protocol evidence
+- **THEN** it is not a refusal: the check rejects with `CheckError`, naming the operation and that error
 
 #### Scenario: An application that answers 500 by design
 
-- **WHEN** the `run` of an operation turns the 500 that its author expects into a result with status 409
+- **WHEN** the `run` of an operation turns the 500 that its author expects into `new Response(null, { status: 409 })`
 - **THEN** it counts as a refusal, and no option of the check does this for the author
 
 ## REMOVED Requirements
@@ -160,13 +160,13 @@ An operation SHALL count as crashed when it returns a status of 500 or more, or 
 
 **Reason:** `allowCrashes` hid every crash of the scenario, also the ones nobody expected.
 
-**Migration:** Delete `allowCrashes`. If an operation answers 500 by design, turn that answer into a refusal inside its `run`, for example a result with status 409.
+**Migration:** Delete `allowCrashes`. If an operation answers 500 by design, turn that answer into a refusal inside its `run`: return `new Response(null, { status: 409 })`.
 
 ### Requirement: Allow a refusal that a retry solves
 
 **Reason:** A third write can change the very outcome being compared and can hide a defect. The new check SHALL NOT automatically replay a refused operation to make the observed state fit an order.
 
-**Migration:** Make an application-level retry part of the defined operation only when that is the policy under test, or use `check.resilience` with an explicit retry and inspect the first observation. Preserve evidence of unexpected 5xx and transport failures.
+**Migration:** Write the retry inside the operation in `run` when that is the policy under test. Preserve evidence of unexpected 5xx and transport failures.
 
 #### Scenario: The loser would succeed on retry
 
@@ -202,7 +202,7 @@ The comparison SHALL use only stable references with comparable observed fault c
 #### Scenario: A write might have committed
 
 - **WHEN** a connection closes after submission and available evidence cannot establish the operation's effect
-- **THEN** the checker records the ambiguity rather than assuming a refused write or resending it to repair the comparison
+- **THEN** the check rejects naming `connection_lost` and records the ambiguity, rather than assuming a refused write or resending it to repair the comparison
 
 #### Scenario: An unidentifiable disrupted operation
 

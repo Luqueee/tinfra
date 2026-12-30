@@ -161,7 +161,7 @@ A project and a binding MAY declare `limits` with `maxScenarios`, `maxInjections
 #### Scenario: A check asks for no number
 
 - **WHEN** a check relies on Tinfra's default plan and a limit is lower than that plan
-- **THEN** the plan is made within the limit and the report shows the planned and completed counts
+- **THEN** the plan is made within the limit and the report shows the planned and completed counts; a limit below the smallest plan ends `incomplete`
 
 #### Scenario: A limit is reached
 
@@ -197,9 +197,76 @@ Exploration SHALL report `passed` only for completed work with no violation, `fa
 - **WHEN** a verification fails or cleanup also fails
 - **THEN** the diagnostic points to the test, includes the check, case, relevant outcome and bounded redacted difference, preserves cleanup evidence separately and does not persist live results, raw payloads, query strings, credentials or application snapshots by default
 
+### Requirement: Classify the outcome of an operation
+
+Every check SHALL read outcomes one way. A refusal is protocol evidence below 500: a non-ok `Response` returned, thrown or held as `response` by a result or an error, or a non-OK gRPC status. From 500 up it is a crash. A schema failure or any other thrown value is neither: it SHALL fail the check and be reported as itself. A transport error, told by the adapter's code, SHALL fail it unless a fault or a replay excuses it. Work ended by cancellation or a budget is none of these.
+
+#### Scenario: A refusal written by the author
+
+- **WHEN** `run` catches its own domain or SDK error, returns `new Response(null, { status: 409 })` and rethrows the rest
+- **THEN** the operation is refused, whatever protocol its client uses
+
+#### Scenario: A bug that throws only under concurrency
+
+- **WHEN** an operation throws `Error('invariant broken')` only when two run at once
+- **THEN** the check does not pass and reports that error
+
+#### Scenario: A gRPC status
+
+- **WHEN** a server answers with a non-OK gRPC status, thrown by `call` or returned by `result`
+- **THEN** `UNKNOWN`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS` and a `CANCELLED` that the caller did not cause are crashes, `DEADLINE_EXCEEDED` is the transport code `timeout`, and the rest are refusals
+
+#### Scenario: A foreign error object
+
+- **WHEN** a thrown value has a `response` that is not a `Response`
+- **THEN** its status is not guessed and it is reported as any other thrown value
+
+### Requirement: Excuse a crash only where a fault was applied
+
+In `check.idempotency` and `check.resilience` a crash or transport error SHALL be excused only on a submission during which a planned fault was applied; of two concurrent submissions, no more are excused than faults applied. Any other crash SHALL fail the check whatever `verify` says, also on a replay. An authorized replay MAY clear a refused connection, a timeout or a DNS failure, never a `connection_lost` that no fault caused.
+
+#### Scenario: A replay answers 500
+
+- **WHEN** no fault hits the second submission, it answers 500 and the state is right
+- **THEN** the check fails and names the mode
+
+#### Scenario: An injected reply loss
+
+- **WHEN** the submission whose call lost its reply answers 502 and the replay succeeds
+- **THEN** the 502 is evidence and `verify` judges the result
+
+#### Scenario: More crashes than faults
+
+- **WHEN** one fault is applied and both concurrent submissions crash
+- **THEN** the check fails
+
+#### Scenario: The application closes a connection
+
+- **WHEN** the application closes the connection of a submission with no applied fault and a `retryOnce` replay succeeds
+- **THEN** the check fails with `connection_lost`
+
+### Requirement: Never pass without checking
+
+A check SHALL end `passed` only after its smallest plan ran: for concurrency, both orders and one pair; for idempotency, its three modes; for resilience, the control and one applied fault; for a sweep, one step; for a case list, one case. Anything less SHALL be `incomplete` and name what did not run, also when a limit or an empty input planned it that way. A violation already found stays `failed`.
+
+#### Scenario: A sweep with no steps
+
+- **WHEN** the body of `check.sweep` returns without calling `step`
+- **THEN** it rejects as `incomplete` and says that no step ran
+
+#### Scenario: A limit smaller than the plan
+
+- **WHEN** the limits allow one scenario for `check.idempotency`
+- **THEN** it is `incomplete`, naming the limit and the modes that did not run
+
+#### Scenario: No cases
+
+- **WHEN** a check is given `cases: {}`
+- **THEN** it is `incomplete` and says that there are no cases
+
 ### Requirement: Run every step of a sweep
 
-`check.sweep(body)` SHALL pass `body` a `step(name, run)` function, run each step even if an earlier one failed, and need no final call. When `body` ends, it SHALL wait for steps still running and reject if any failed, naming each failed step and keeping its cause. An error thrown outside a step SHALL also reject, without hiding failed steps. It SHALL work with any runner. The callback shape is a proposal.
+`check.sweep(body)` SHALL pass `body` a `step(name, run)` function, run each step even if an earlier one failed, and need no final call. When `body` ends, it SHALL wait for steps still running and reject if any failed, naming each failed step and keeping its cause. An error thrown outside a step SHALL also reject, without hiding failed steps. It SHALL work with any runner.
 
 #### Scenario: Two steps fail
 
