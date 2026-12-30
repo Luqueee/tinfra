@@ -1,0 +1,51 @@
+// What a project keeps and exports from its configuration and its tests. Consumed by
+// tooling/distribution/src/api/consumer-types/proof.ts, which compiles it with `declaration: true`.
+import { ref, tinfra } from 'tinfra';
+import { dragonfly, external, job, mongo, mysql, postgres, redis, service } from 'tinfra/resources';
+import { http } from 'tinfra/protocols';
+import { bunTest } from 'tinfra/bun-test';
+import { nodeTest } from 'tinfra/node-test';
+import { vitest } from 'tinfra/vitest';
+
+export const contract = http.define({
+  getUser: { method: 'GET', path: '/users/:id', responses: {} },
+});
+
+export const databases = tinfra
+  .bind('db', postgres())
+  .bind('other', mysql())
+  .bind('cache', redis())
+  .bind('dragon', dragonfly())
+  .bind('documents', mongo())
+  .bind('outside', external({ url: 'http://localhost' }))
+  .bind('migrate', ({ db }) => job({ command: ['true'], env: { DATABASE_URL: ref(db, 'url') } }))
+  .bind('api', ({ db }) => service({ command: ['true'], env: { DATABASE_URL: ref(db, 'url') }, ready: { type: 'http', path: '/' } }), {
+    contract,
+  });
+
+export const project = databases
+  .value('label', () => 'suite', { scope: 'suite' })
+  .include('again', databases)
+  .with({});
+
+export const started = await project.start(['api', 'db', 'label', 'again-db']);
+export const api = started.api;
+export const db = started.db;
+export const label = started.label;
+export const again = started['again-db'];
+export const hosted = await project.host(['api']);
+export const session = await project.session(['db', 'api']);
+export const suite = await session.suite(['db']);
+export const suiteValues = suite.values;
+export const perTest = await suite.test(['api']);
+export const perTestValues = perTest.values;
+export const ran = await project.run({ needs: ['api', 'db'] }, async ({ use }) => use);
+export const lab = await project.up({ needs: ['api'] });
+export const fromNode = project.test(nodeTest);
+export const fromBun = project.test(bunTest);
+export const fromVitest = project.test(vitest);
+export const inspected = await project.introspect('db', { dir: 'generated' });
+export const cleaned = await project.clean();
+
+export const client = http.client({ baseUrl: 'http://localhost', contract });
+export const user = await client.result('getUser', {});

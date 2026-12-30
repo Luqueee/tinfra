@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import type { WebContract } from './model';
 
 const provenance = Schema.Struct({
   kind: Schema.Literals(['declared', 'static', 'observed']),
@@ -68,15 +69,13 @@ const page = Schema.Struct({
   provenance,
   elements: Schema.Array(element),
 });
-const webContract = Schema.Struct({
+export const webContract = Schema.Struct({
   version: Schema.Literal(1),
   protocol: Schema.Literal('web'),
   pages: Schema.Array(page),
   routeEvidence: Schema.optionalKey(Schema.Array(routeEvidence)),
   routeAssociations: Schema.optionalKey(Schema.Array(routeAssociation)),
 });
-
-export type WebContract = typeof webContract.Type;
 
 /** Validate an external portable web contract, rejecting unknown properties. */
 export function decodeWebContract(value: unknown): WebContract {
