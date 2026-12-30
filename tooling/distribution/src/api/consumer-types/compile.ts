@@ -15,6 +15,29 @@ const resolutions = [
   ['NodeNext', ts.ModuleResolutionKind.NodeNext, ts.ModuleKind.NodeNext],
 ] as const;
 
+/** What a consumer exports has a name to prove, so an export typed `never` or `any` proves nothing. */
+function unproven(program: ts.Program, file: ts.SourceFile): ts.Diagnostic[] {
+  const checker = program.getTypeChecker();
+  return file.statements
+    .flatMap((node) =>
+      ts.isVariableStatement(node) &&
+      node.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)
+        ? node.declarationList.declarations
+        : [],
+    )
+    .filter(
+      ({ name }) => checker.getTypeAtLocation(name).flags & (ts.TypeFlags.Never | ts.TypeFlags.Any),
+    )
+    .map((node) => ({
+      file,
+      start: node.getStart(),
+      length: node.getWidth(),
+      category: ts.DiagnosticCategory.Error,
+      code: 0,
+      messageText: `Proves nothing: it is \`${checker.typeToString(checker.getTypeAtLocation(node.name))}\``,
+    }));
+}
+
 export function options(
   moduleResolution: ts.ModuleResolutionKind,
   module: ts.ModuleKind,
@@ -62,7 +85,9 @@ export class Compiler {
     [resolution, moduleResolution, module]: (typeof resolutions)[number],
   ): Failure[] {
     const program = this.program([file], options(moduleResolution, module));
-    return ts.getPreEmitDiagnostics(program).map((diagnostic): Failure => {
+    const own = program.getSourceFile(join(this.directory, file));
+    const unnamed = own ? unproven(program, own) : [];
+    return [...ts.getPreEmitDiagnostics(program), ...unnamed].map((diagnostic): Failure => {
       const { file: source, start = 0 } = diagnostic;
       const at = source?.getLineAndCharacterOfPosition(start).line;
       return {
