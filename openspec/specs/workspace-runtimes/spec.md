@@ -59,17 +59,22 @@ Tinfra SHALL export `runWorkspaceRuntimeConformance`. A runtime SHALL be accepte
 
 ### Requirement: Provide a Nestlet runtime
 
-`@tinfra/workspaces` SHALL export `nestlet(source)`, a runtime that delegates host ownership, protocol and lease lifecycle to `@nestlet/client`. The client SHALL be an optional peer loaded only when a workspace starts; a missing client SHALL fail with an actionable message. The runtime SHALL NOT fall back to Docker or a local process.
+`@tinfra/workspaces` SHALL export `nestlet(source)`, a runtime that delegates host ownership, protocol and machine lifecycle to `nestlet`, one machine with NAT and a forwarded port per workspace. The `nestlet` package SHALL be an optional peer loaded only when a workspace starts; a missing package SHALL fail with an actionable message. The runtime SHALL NOT fall back to Docker or a local process.
 
 #### Scenario: Client is not installed
 
-- **WHEN** a Nestlet workspace is acquired without `@nestlet/client`
+- **WHEN** a Nestlet workspace is acquired without `nestlet`
 - **THEN** acquisition fails naming the missing optional dependency
 
 #### Scenario: Describe the host with a JSON file
 
-- **WHEN** `nestlet` receives the path of a JSON file with the host's `executable`, `assets` and `images`
-- **THEN** the file is read when the first workspace starts, not when the project loads, and a file that is not a host description fails with its path
+- **WHEN** `nestlet` receives the path of a JSON file with the host's `executable`, `assets`, `backend`, `images` and `system`
+- **THEN** the file is read when the first workspace starts, not when the project loads, and a JSON file that is not a host description fails with its path
+
+#### Scenario: Host lacks a capability
+
+- **WHEN** a workspace is acquired on a host that does not offer `nat` or `tcp_forward`
+- **THEN** acquisition fails with a `NestletCapabilityError` naming the missing capability, and no machine is started
 
 ### Requirement: Accept only endpoints that are safe to probe
 
@@ -93,3 +98,68 @@ A runtime MAY omit `failed` from a workspace instance. Tinfra SHALL then publish
 
 - **WHEN** a workspace instance has no `failed` promise
 - **THEN** the resource still becomes ready and releases normally
+
+### Requirement: Provide a Docker runtime for a host reached over SSH
+
+`@tinfra/workspaces` SHALL export `sshDocker(host, options?)`, a runtime that starts each workspace as a container on the Docker engine of an SSH host and publishes its port on the host's loopback. It SHALL forward that port to a free local loopback port through an SSH tunnel and report `http://127.0.0.1:<local port>` as the endpoint. It SHALL use only the `ssh` command with the user's SSH configuration, SHALL NOT store credentials, and SHALL NOT expose anything on the network.
+
+#### Scenario: Reach a container on the host
+
+- **WHEN** a workspace is acquired and released
+- **THEN** a container labelled `tinfra.workspace=ssh-docker` runs on the host while it is held, the endpoint answers through a loopback tunnel, and afterwards neither the tunnel nor the container remains
+
+### Requirement: Clean up SSH Docker workspaces and keep commands out of errors
+
+Releasing a workspace of `sshDocker` SHALL close its tunnel and remove its container. A tunnel that ends while the workspace is held SHALL fail the workspace. A failed start SHALL remove what it created and report every failure. An SSH failure SHALL NOT include the command that was run, whose arguments may carry secrets.
+
+#### Scenario: The tunnel ends
+
+- **WHEN** the SSH tunnel ends while the workspace is held
+- **THEN** the workspace reports a failure and the session releases it
+
+#### Scenario: Starting fails and cleanup fails
+
+- **WHEN** the container starts but its port cannot be read, and removing the container also fails
+- **THEN** the thrown error carries both failures and names the container
+
+#### Scenario: A host that ssh would read as an option
+
+- **WHEN** the host is empty or starts with `-`
+- **THEN** creating the runtime fails before any command runs
+
+### Requirement: Provide a local microVM runtime
+
+`@tinfra/workspaces` SHALL export `microsandbox(options?)`, a runtime that starts each workspace as a Microsandbox microVM on this machine from an existing OCI image, with the spec `{ image, port, command?, env?, cpus?, memoryMiB? }`. It SHALL map the guest `port` to a free host loopback port at creation and report `http://127.0.0.1:<host port>`. It SHALL NOT fall back to Docker or a local process.
+
+#### Scenario: Reach a service in a microVM
+
+- **WHEN** a workspace is acquired from an image whose command serves HTTP on the guest `port`, and later released
+- **THEN** the endpoint answers on host loopback while it is held, and afterwards no microVM created for it remains
+
+### Requirement: Load the Microsandbox SDK only when a workspace starts
+
+The `microsandbox` SDK SHALL be an optional peer loaded only when a workspace starts. A missing SDK, or a host without the virtualization it needs, SHALL fail acquisition with an actionable message.
+
+#### Scenario: The SDK is not installed
+
+- **WHEN** a Microsandbox workspace is acquired without the `microsandbox` package
+- **THEN** acquisition fails naming the missing optional dependency, and loading or planning the project never loads the SDK
+
+#### Scenario: The host cannot run microVMs
+
+- **WHEN** the SDK reports that hardware virtualization is unavailable
+- **THEN** acquisition fails with that reason and no workspace is reported
+
+### Requirement: Clean up Microsandbox workspaces
+
+Releasing a `microsandbox` workspace SHALL stop and remove its microVM and confirm the removal. A microVM that exits while the workspace is held SHALL fail the workspace. A failed or cancelled start SHALL remove what it created and report every failure. Every microVM SHALL carry a name with the `tinfra-` prefix so leftovers after a crash can be found.
+
+#### Scenario: The microVM exits
+
+- **WHEN** the microVM stops while the workspace is held
+- **THEN** the workspace reports a failure and the session releases it
+
+#### Scenario: Starting is cancelled
+
+- **WHEN** the session's signal aborts while the microVM is being created
+- **THEN** the microVM is removed, or the error says its removal could not be confirmed and names it

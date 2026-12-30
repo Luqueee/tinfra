@@ -1,6 +1,6 @@
 ## Purpose
 
-Describe the experimental Fetch-based raw and contract-aware HTTP client. Evidence: `packages/adapters/http/README.md`, `packages/contracts/README.md` and `packages/adapters/http/test/client/`.
+Describe the experimental Fetch-based raw and contract-aware HTTP client. Evidence: `packages/tinfra/README.md` and `packages/tinfra/test/protocols/clients/http/client/`.
 
 The adapter is experimental and unpublished. ADRs `docs/decisions/0003-http-contract-vertical-slice.md` and `0006-http-methods-and-parameters.md` describe the architectural direction and the narrower discovered-project contract respectively; the latter's prohibition on DELETE bodies is not a general rule for manual HTTP operations.
 

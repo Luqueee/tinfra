@@ -179,3 +179,12 @@ Ordinary tests MAY reuse a complete saved generated web artifact set in another 
 
 - **WHEN** CI requests live generation without an existing approved allow policy for that exact execution
 - **THEN** it fails closed before application or browser startup rather than treating a generation flag, saved artifacts, or CI execution as consent
+
+### Requirement: Register generated web models with the installed client entry
+
+Generated web registrations SHALL augment the `tinfra` module, which also exports the typed web client, so a consumer needs no other package for the types. The ownership, saved-observation verification and live-consent guarantees of the requirements above SHALL apply to them.
+
+#### Scenario: Consume a generated web registry outside the workspace
+
+- **WHEN** an external fixture uses the generated model and registry with the installed package
+- **THEN** its test receives the expected typed browser client without importing generated declarations in test code, and references to unknown pages or elements fail type checking

@@ -1,6 +1,6 @@
 ## Purpose
 
-Describe implemented database schema introspection and its generated schema artifacts. Evidence: `packages/tinfra/test/environment/introspect/introspect.test.ts`, `packages/containers/test/drivers/postgres/introspect.test.ts` and `packages/tinfra/test/environment/clients/database.test.ts`.
+Describe implemented database schema introspection and its generated schema artifacts. Evidence: `packages/tinfra/test/runtime/environment/introspect/introspect.test.ts`, `packages/tinfra/test/infrastructure/drivers/postgres/catalog.test.ts` and `packages/tinfra/test/runtime/environment/clients/database.test.ts`.
 
 ## Requirements
 
@@ -43,12 +43,22 @@ A resource that supplies a database client SHALL expose a schema-aware client wh
 
 ### Requirement: Run configured migrations before introspection
 
-When configured, introspection SHALL run the migration with the database URL in `DATABASE_URL` before reading the schema, and SHALL fail if the migration fails.
+When configured, introspection SHALL run the migration with the database URL in `DATABASE_URL` before reading the schema, and SHALL fail if the migration fails. It SHALL NOT run a migration on a borrowed resource, also in check mode: it SHALL reject before it runs anything, with a message that says to migrate the database first and to remove the migration.
 
 #### Scenario: Migration fails
 
 - **WHEN** the configured migration command fails
 - **THEN** introspection fails instead of reporting a successful schema read
+
+#### Scenario: The database is borrowed
+
+- **WHEN** a borrowed resource has a schema source with a migration, with or without check mode
+- **THEN** introspection rejects and the migration does not run
+
+#### Scenario: A borrowed database without a migration
+
+- **WHEN** a borrowed resource has a schema source without a migration
+- **THEN** introspection reads its schema
 
 ### Requirement: Limit database introspection and query behavior
 
@@ -70,10 +80,10 @@ Schema reading SHALL be a separate operation from static contract generation. A 
 
 #### Scenario: Check with a configured migration
 
-- **WHEN** introspection runs in check mode with a migration configured
+- **WHEN** introspection of an owned resource runs in check mode with a migration configured
 - **THEN** it still runs the migration before reading the schema, but does not write the generated schema file
 
-Evidence: [ADR 0013](../../../docs/decisions/0013-infrastructure-importers-and-database-types.md), [introspection runner](../../../packages/tinfra/src/environment/introspect/run.ts), [PostgreSQL reader tests](../../../packages/containers/test/drivers/postgres/introspect.test.ts), [database client tests](../../../packages/tinfra/test/environment/clients/database.test.ts). Unlike the contract artifact manager, this schema writer does not establish manifest ownership or symlink protection; migration is a real mutation even in check mode.
+Evidence: [ADR 0013](../../../docs/decisions/0013-infrastructure-importers-and-database-types.md), [introspection runner](../../../packages/tinfra/src/runtime/environment/introspect/run.ts), [PostgreSQL reader tests](../../../packages/tinfra/test/infrastructure/drivers/postgres/catalog.test.ts), [database client tests](../../../packages/tinfra/test/runtime/environment/clients/database.test.ts). Unlike the contract artifact manager, this schema writer does not establish manifest ownership or symlink protection; migration is a real mutation even in check mode.
 
 ### Requirement: Insert fixture rows
 

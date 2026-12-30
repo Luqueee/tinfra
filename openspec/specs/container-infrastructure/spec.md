@@ -1,6 +1,6 @@
 ## Purpose
 
-Describe the implemented container engines, resource definitions and Compose integration. Evidence: `packages/containers/README.md`, `packages/adapters/compose/README.md`, `packages/containers/test/` and `packages/adapters/compose/test/`.
+Describe the implemented container engines, resource definitions and Compose integration. Evidence: `packages/tinfra/README.md`, `packages/tinfra/test/infrastructure/` and `packages/tinfra/test/project/compose/`.
 
 ## Requirements
 
@@ -15,11 +15,11 @@ Container resources SHALL run through a container runtime port with Docker CLI, 
 
 ### Requirement: Define container resources
 
-The container package SHALL provide Postgres, MySQL and Redis resource definitions with technology-specific defaults and common overrides. An unspecified host port SHALL be chosen freely; an explicitly pinned host port may collide across sessions. A relational resource SHALL offer introspection, a typed client and per-test isolation through the driver of `@tinfra/databases` that matches its technology, and SHALL connect as an account that may create databases, because isolation needs it.
+`tinfra` SHALL export `postgres()`, `mysql()` and `redis()` container resources with technology-specific defaults and common overrides. An unspecified host port SHALL be chosen freely; an explicitly pinned host port may collide across sessions. A relational resource SHALL offer introspection, a typed client and per-test isolation through the database driver that matches its technology, and SHALL connect as an account that may create databases, because isolation needs it.
 
 #### Scenario: Override a resource default
 
-- **WHEN** a caller supplies an image, port, environment or readiness override
+- **WHEN** a caller supplies an image, port, environment or readiness timeout override
 - **THEN** the resource uses that supplied option instead of its corresponding default
 
 #### Scenario: Isolate a MySQL resource
@@ -90,7 +90,7 @@ Compose service bindings in one session SHALL share a stack, and release SHALL s
 
 The generated override labels services with `tinfra.session`, but the stack cleanup invokes `down` by session project without independently verifying the label; label-verified cleanup is not established by this implementation.
 
-Evidence: [ADR 0011](../../../docs/decisions/0011-container-adapters.md), [ADR 0013](../../../docs/decisions/0013-infrastructure-importers-and-database-types.md), [Compose reader](../../../packages/adapters/compose/src/source/read.ts), [topology validation](../../../packages/adapters/compose/src/topology/validate.ts), [stack lifetime](../../../packages/adapters/compose/src/stack/lifetime.ts) and [tests](../../../packages/adapters/compose/test/). Static merge covers a documented subset and may diverge from Docker Compose outside it. Docker access is privileged; static validation is not a sandbox.
+Evidence: [ADR 0011](../../../docs/decisions/0011-container-adapters.md), [ADR 0013](../../../docs/decisions/0013-infrastructure-importers-and-database-types.md), [Compose reader](../../../packages/tinfra/src/sources/compose/source/read.ts), [topology validation](../../../packages/tinfra/src/sources/compose/topology/validate.ts), [stack lifetime](../../../packages/tinfra/src/infrastructure/engines/compose/stack/lifetime.ts) and [tests](../../../packages/tinfra/test/project/compose/). Static merge covers a documented subset and may diverge from Docker Compose outside it. Docker access is privileged; static validation is not a sandbox.
 
 ### Requirement: Wait for readiness with a probe
 
@@ -184,3 +184,165 @@ A relational resource that declares `migrate` SHALL run it with `DATABASE_URL`, 
 
 - **WHEN** `migrateOn: 'start'` is set without `migrate`
 - **THEN** the resource is rejected when it is declared
+
+### Requirement: Run a container on the host network
+
+`container()` SHALL accept `network: 'host'`, which runs the container in the network namespace of the host. Nothing is published: the runtime receives no ports and `port` is the port the container listens on at `127.0.0.1`. The outputs `host`, `port`, `address` and every `expose` output, and the TCP and HTTP readiness probes, SHALL use it.
+
+#### Scenario: Port on the host network
+
+- **WHEN** `container({ image, network: 'host', port: 8081 })` is acquired
+- **THEN** the runtime receives `network: 'host'` and `ports: []`, and the outputs are `host: '127.0.0.1'`, `port: '8081'` and `address: '127.0.0.1:8081'`
+
+### Requirement: Reject nonsensical host network options
+
+`container()` SHALL throw when `network` is not `host` and when `hostPort` is set with `network: 'host'`. `validateHostPorts` and every container runtime SHALL reject a `ContainerSpec` with `network: 'host'` and a non-empty `ports` before they create anything.
+
+#### Scenario: Pinned host port on the host network
+
+- **WHEN** `container({ image, network: 'host', port: 80, hostPort: 8080 })` is declared
+- **THEN** it throws and names `hostPort`
+
+#### Scenario: Engine receives ports on the host network
+
+- **WHEN** a Docker or Testcontainers runtime runs a spec with `network: 'host'` and `ports: [80]`
+- **THEN** it rejects with a message about the host network
+
+### Requirement: Mount host paths
+
+`container()` SHALL accept `binds`, keyed by host path with the container path as value; a value ending in `:ro` mounts read-only. A relative host path SHALL be resolved against the working directory, and a host path that does not exist SHALL fail the resource before the container is created.
+
+#### Scenario: Read-only bind
+
+- **WHEN** a container is started with `binds: { [file]: '/mnt/seed:ro' }`
+- **THEN** the container reads the file at `/mnt/seed` and cannot write to it
+
+#### Scenario: Relative host path
+
+- **WHEN** a bind uses the host path `./proxy.conf`
+- **THEN** the runtime receives that path resolved against the working directory
+
+#### Scenario: Missing host path
+
+- **WHEN** a bind host path does not exist
+- **THEN** the resource fails with a message naming the path and no container is created
+
+### Requirement: Back container paths with anonymous volumes
+
+`container()` SHALL accept `volumes`, a list of container paths, each backed by an anonymous volume that every engine removes with the container.
+
+#### Scenario: Anonymous volume
+
+- **WHEN** a container is started with `volumes: ['/vol']` and then released
+- **THEN** `/vol` is writable storage inside it and the volume no longer exists afterwards
+
+### Requirement: Validate mount paths
+
+Container paths in `binds` and `volumes` MUST be absolute, MUST NOT contain `:` (apart from the `:ro` suffix of a bind) and MUST NOT repeat; `container()` SHALL throw otherwise.
+
+#### Scenario: Invalid mount
+
+- **WHEN** a container path is relative, contains `:`, or is used by two mounts
+- **THEN** `container()` throws
+
+### Requirement: Restrict capabilities
+
+`container()` SHALL accept `capAdd` and `capDrop`, lists of Linux capability names in upper case without the `CAP_` prefix, applied `capDrop` first. It SHALL throw for any other string. No option SHALL enable privileged mode or pass arbitrary flags to the engine.
+
+#### Scenario: Whitelist of capabilities
+
+- **WHEN** a container is started with `capDrop: ['ALL']` and `capAdd: ['NET_BIND_SERVICE']`
+- **THEN** its effective capabilities are exactly `NET_BIND_SERVICE`
+
+#### Scenario: Invalid name
+
+- **WHEN** `capAdd` holds `--privileged`
+- **THEN** `container()` throws
+
+### Requirement: Bound the stop time
+
+`container()` SHALL accept `stopTimeout`, a whole number of seconds from 0 between SIGTERM and kill, and SHALL throw for a negative or fractional value.
+
+#### Scenario: Stop timeout
+
+- **WHEN** a container is started with `stopTimeout: 7`
+- **THEN** the engine reports a stop timeout of 7 seconds for it
+
+#### Scenario: Invalid value
+
+- **WHEN** `stopTimeout` is `-1`
+- **THEN** `container()` throws
+
+### Requirement: Check the host options of a container runtime
+
+`runContainerConformance` SHALL observe `binds`, `volumes`, `capDrop`, `capAdd` and `network: 'host'` on the container a runtime starts, so that a runtime that ignores one of them fails a check instead of starting the container without it. `stopTimeout` is not observable through the runtime, which removes containers at once.
+
+#### Scenario: Runtime ignores a read-only bind
+
+- **WHEN** a runtime mounts a bind ending in `:ro` as writable
+- **THEN** the conformance check "binds, anonymous volumes and capabilities" rejects and says the bind was writable
+
+#### Scenario: Runtime ignores the host network
+
+- **WHEN** a runtime runs a server in its own network namespace although the spec asks for `network: 'host'`
+- **THEN** the conformance check "host network" rejects because nothing answers on the host port
+
+### Requirement: Refuse ports on the host network in conformance
+
+`runContainerConformance` SHALL require a runtime to refuse `ports` together with `network: 'host'` before it creates a container.
+
+#### Scenario: Runtime accepts ports on the host network
+
+- **WHEN** a runtime starts a container for `network: 'host'` with `ports: [8080]`
+- **THEN** the conformance check "host network" rejects and says the ports were accepted
+
+### Requirement: Remove the intermediate containers of a failed build
+
+The Docker API and Testcontainers engines SHALL ask the builder to remove the intermediate containers even when a build step fails, so a failed build leaves no stopped container behind.
+
+#### Scenario: Failed build step
+
+- **WHEN** an image build fails in a `RUN` step on the Docker API or Testcontainers engine
+- **THEN** no container created by the build remains on the daemon
+
+### Requirement: Remove the Compose stack of a killed run
+
+Before a process starts its first Compose stack, Tinfra SHALL start a reaper that removes the services and the default network of its stacks once the process ends for any reason, including a signal that cannot be caught. One reaper SHALL serve all the stacks of the process. Every service SHALL carry the label `tinfra.owner`.
+
+#### Scenario: A run is killed
+
+- **WHEN** a process that holds a Compose stack is killed with `kill -9`
+- **THEN** within seconds no container and no network of that stack remains, without another run
+
+#### Scenario: Two stacks start at the same time
+
+- **WHEN** two sessions of one process start their stacks together
+- **THEN** one reaper serves both
+
+### Requirement: Use one Docker daemon for a Compose stack
+
+Tinfra SHALL run Compose with the `DOCKER_HOST`, `DOCKER_CONTEXT` and `DOCKER_CONFIG` of the process, unless the `.env` or the options of the Compose file set them.
+
+#### Scenario: The process selects a Docker context
+
+- **WHEN** the process has `DOCKER_CONTEXT` set and the Compose file does not
+- **THEN** the stack and its reaper start in that context
+
+### Requirement: Start a Compose stack without a reaper
+
+If the reaper cannot start within 60 seconds, or the stack uses another Docker daemon than the process, the stack SHALL start anyway, and Tinfra SHALL emit one warning per process that says that a killed run can leave containers behind, and why.
+
+#### Scenario: The reaper cannot start
+
+- **WHEN** the Docker daemon is remote or its socket cannot be mounted
+- **THEN** the stack starts and the process warns once
+
+#### Scenario: Docker hangs while the reaper starts
+
+- **WHEN** Docker has not started the reaper after 60 seconds
+- **THEN** the stack starts, the process warns once, and the reaper is removed if it starts later
+
+#### Scenario: The stack uses another Docker daemon
+
+- **WHEN** the `.env` of the Compose file sets a `DOCKER_HOST` that the process does not have
+- **THEN** no reaper watches the wrong daemon, the stack starts and the process warns once

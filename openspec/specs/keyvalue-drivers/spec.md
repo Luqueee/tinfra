@@ -2,18 +2,18 @@
 
 ## Purpose
 
-Define how a key-value store plugs into Tinfra, as a family of adapters beside the relational one: one specification that every driver implements, the operations of the typed client, the lifecycle the core owns, and the strict shape every driver folder has. One driver serves every server that speaks its protocol. Applicable: [ADR 0013](../../../../docs/decisions/0013-infrastructure-importers-and-database-types.md), the `relational-drivers` capability and "Generalize, do not specialize" in `AGENTS.md`.
+Define how a key-value store plugs into Tinfra, as a family of adapters beside the relational one: one specification that every driver implements, the operations of the typed client, the lifecycle the core owns, and the strict shape every driver folder has. One driver serves every server that speaks its protocol. Applicable: [ADR 0013](../../../docs/decisions/0013-infrastructure-importers-and-database-types.md), the `relational-drivers` capability and "Generalize, do not specialize" in `AGENTS.md`.
 
 ## Requirements
 
 ### Requirement: Implement a key-value driver as a specification
 
-A key-value technology SHALL be supplied as a specification of Promise operations: `connect`, `close`, `get`, `set`, `delete`, `exists`, `scan` and `ttl`. Tinfra SHALL validate keys, values and options once, in the client, before any driver call, close each connection once, and run everything that needs lifecycle with Effect inside the core. No Effect type SHALL appear in an exported signature, and `AbortSignal` SHALL only be given to `connect`.
+A key-value technology SHALL be a specification of Promise operations: `connect`, `close`, `get`, `set`, `delete`, `exists`, `scan`, `ttl`, `select` for numbered databases, and `publish`, `channels` and `subscribe` for publish/subscribe. Tinfra SHALL validate every argument once, in the client, before any driver call, close each connection once, and run lifecycle with Effect inside the core. No Effect type SHALL appear in an exported signature, and only `connect` SHALL receive an `AbortSignal`.
 
 #### Scenario: Use a driver that is not Redis
 
 - **WHEN** a test binds a resource whose driver is an in-memory implementation of the specification
-- **THEN** `get`, `set`, `delete`, `exists` and `count` behave as they do for Redis, with no change in the client or the runner
+- **THEN** `get`, `set`, `delete`, `exists`, `count`, `keys`, `ttl` and `database` behave as they do for Redis, with no change in the client or the runner
 
 #### Scenario: Close once
 
@@ -31,7 +31,7 @@ A driver SHALL be named for the protocol or capability it speaks, never for one 
 
 ### Requirement: Offer a typed client on owned resources only
 
-A resource Tinfra starts that holds keys SHALL offer `client`, with `get(key)` returning `string | undefined`, `set(key, value, { ttlSeconds? })`, `delete(key)`, `exists(key)` and `count(pattern?)`. The client SHALL offer no command outside that list, no schema and no pipeline, and SHALL be unavailable on borrowed resources such as `external()`.
+A resource Tinfra starts that holds keys SHALL offer `client`, with `get(key)` returning `string | undefined`, `set(key, value, { ttlSeconds? })`, `delete(key)`, `exists(key)`, `count(pattern?)`, `keys(pattern?, { limit?, partial? })`, `ttl(key)` and `database(n)`, plus the publish/subscribe commands of their own requirement. The client SHALL offer no command outside that list, no schema and no pipeline, and SHALL be unavailable on borrowed resources such as `external()`.
 
 #### Scenario: Write and read a key with a lifetime
 
@@ -78,9 +78,89 @@ A subscription SHALL be read once with `for await`, end when it or its client is
 
 ### Requirement: Keep the key-value family's shape
 
-Each key-value driver folder SHALL contain exactly `index.ts`, `driver.ts`, `errors.ts` and, when it loads a client library lazily, `loader.ts`, with tests mirrored under `test/<driver>/` and a mandatory `conformance.test.ts` that runs the shared suite against real servers. The architecture check SHALL tell the two families apart by their declared family, and a relational driver SHALL still need its dialect and catalog.
+Each key-value driver folder SHALL contain exactly `index.ts`, `driver.ts`, `errors.ts` and, when it loads a client library lazily, `loader.ts`, with tests mirrored under `test/infrastructure/drivers/<driver>/` and a mandatory `conformance.test.ts` that runs the shared suite against real servers. The architecture check SHALL tell the two families apart by their declared family, and a relational driver SHALL still need its dialect and catalog.
 
 #### Scenario: Add a file that is not part of the shape
 
 - **WHEN** a key-value driver folder contains a file with another name
 - **THEN** `bun run check:architecture` fails naming the folder, the file and the allowed names
+
+### Requirement: List keys within a bound
+
+`keys(pattern?, { limit?, partial? })` SHALL never return more than `limit` keys that match the glob pattern, in the store's own order; `limit` is a whole number of at least 1 and is 1000 by default. The pattern SHALL be validated as `count` validates it. The client SHALL ask the driver for at most `limit + 1` keys, and the driver SHALL stop reading once it has them, so no `keys` call loads an unbounded scan.
+
+#### Scenario: List with a limit
+
+- **WHEN** a test calls `keys('session:*', { limit: 2, partial: true })` on a store with three matching keys
+- **THEN** it receives two of them
+
+#### Scenario: Reject an invalid bound
+
+- **WHEN** a test passes a pattern that is not a string or a `limit` below 1
+- **THEN** the call rejects before the driver is called
+
+### Requirement: Report the lifetime of a key
+
+`ttl(key)` SHALL return the whole seconds left, `null` when the key exists without a lifetime and `undefined` when the key does not exist, matching `get` returning `undefined` for a missing key. A driver SHALL answer the seconds left, `-1` for no lifetime and `-2` for no key, and the client alone SHALL give those two values their meaning.
+
+#### Scenario: Tell a key without a lifetime from a missing key
+
+- **WHEN** a test asks `ttl` of a key set with `ttlSeconds`, of a key set without it and of a key that does not exist
+- **THEN** it receives the seconds left, `null` and `undefined`
+
+### Requirement: Select a logical database
+
+`database(n)` SHALL return a client for numbered logical database `n` (a whole number of at least 0) of the same store, over a connection of its own that its parent client also closes when disposed; the parent keeps its own database. It SHALL reject, saying why, when `n` is invalid, when the store refuses it, or when the technology has no numbered databases, and it SHALL leave no connection open when it rejects.
+
+#### Scenario: Read several logical databases at once
+
+- **WHEN** a test calls `client.database(1)` and `client.database(2)` and writes the same key through each
+- **THEN** each client reads only its own value, the original client keeps its database, and disposing the original closes all of them once
+
+#### Scenario: Select a database the store cannot provide
+
+- **WHEN** a test calls `database(n)` with an invalid number, a number the store refuses, or on a technology without numbered databases
+- **THEN** the call rejects with a message that says why and no connection stays open
+
+### Requirement: List keys without silently cutting the result
+
+The client's `keys(pattern?, { limit?, partial? })` SHALL return every key that matches when there are at most `limit` of them (1000 by default). When more match, it SHALL fail with an error coded `keys_truncated` unless `partial` is `true`, in which case it SHALL return the first `limit` keys. It SHALL reject a `limit` that is not a whole number of at least 1 and a `partial` that is not a boolean before the driver is called.
+
+#### Scenario: More keys match than the limit
+
+- **WHEN** a caller lists a pattern with three matches and `limit: 2`
+- **THEN** the call fails with code `keys_truncated`
+
+#### Scenario: The caller accepts a partial result
+
+- **WHEN** the same call passes `partial: true`
+- **THEN** it returns two keys
+
+#### Scenario: Exactly the limit
+
+- **WHEN** the pattern has exactly `limit` matches
+- **THEN** all of them are returned and nothing fails
+
+### Requirement: Open one connection per logical database
+
+The client's `database(n)` SHALL share one connection among every call with the same number while any of them is open, concurrent calls included, so N calls hold one connection. Each call SHALL return its own handle: disposing it SHALL release only that caller, and the connection SHALL close when the last handle is disposed, so the next `database(n)` opens a new one. A failed call SHALL NOT be kept. Disposing a client SHALL close every client it derived.
+
+#### Scenario: Repeated calls share a connection
+
+- **WHEN** a caller asks for database 1 three times, even concurrently
+- **THEN** each call returns its own handle and the driver opened one connection for them
+
+#### Scenario: Everything closes with the client
+
+- **WHEN** the client is disposed after using databases 1 and 2
+- **THEN** every connection it opened is closed
+
+#### Scenario: One caller's dispose does not close the others
+
+- **WHEN** two callers hold database 1 and one of them disposes its client
+- **THEN** the other keeps working on the same connection
+
+#### Scenario: A released database is reopened
+
+- **WHEN** every caller of database 1 has disposed its client and database 1 is asked for again
+- **THEN** a new connection is opened and works

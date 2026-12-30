@@ -1,6 +1,6 @@
 ## Purpose
 
-Describe project configuration, generation and execution of local service projects. Evidence: `packages/tinfra/README.md`, `packages/runtime/README.md`, `tests/projects/` and `packages/cli/test/commands/`.
+Describe project configuration, generation and execution of local service projects. Evidence: `packages/tinfra/README.md`, `tests/projects/` and `packages/cli/test/commands/`.
 
 The `tinfra` object is the supported configuration path. Evidence also includes `packages/cli/src/`, `packages/cli/test/commands/generated.test.ts`, `tests/projects/lifecycle/openapi.test.ts`, and ADRs `docs/decisions/0006-http-methods-and-parameters.md` and `0012-tinfra-object.md`. Other infrastructure capabilities are specified separately. ADR 0012's legacy-configuration transition is superseded by its removal in the implementation.
 
@@ -95,7 +95,7 @@ The runtime SHALL start direct child commands in their own process group and lea
 
 ### Requirement: Execute a project
 
-`tinfra test` SHALL host the project's resources once rather than once per worker, pass their outputs to the runner and release the host after execution.
+`tinfra test` SHALL host the project's resources once rather than once per worker, pass their outputs to the runner and release the host after execution. Programmatic execution SHALL use the project operations that `tinfra` exports, without needing `@tinfra/cli`.
 
 #### Scenario: Use a generated client in a project test
 
@@ -104,7 +104,7 @@ The runtime SHALL start direct child commands in their own process group and lea
 
 #### Scenario: Invoke project commands programmatically
 
-- **WHEN** a caller uses `@tinfra/cli`
+- **WHEN** a caller uses `generateProjects`, `checkProjects` or `testProjects` from `tinfra`
 - **THEN** `generateProjects` and `checkProjects` accept the documented source-binding selection, working directory and cancellation options, and `testProjects` accepts working directory, runner and cancellation options
 
 #### Scenario: Report programmatic generation and drift
@@ -120,7 +120,7 @@ The runtime SHALL start direct child commands in their own process group and lea
 #### Scenario: Run an object-based project
 
 - **WHEN** `tinfra test` loads a `tinfra` object
-- **THEN** it hosts the resources once, passes their outputs to the selected runner, defaults to Vitest, supports `--runner=node:test`, and closes the host after execution
+- **THEN** it hosts the resources once, passes their outputs to the selected runner, defaults to Vitest, supports `--runner=node:test` and `--runner=bun:test`, and closes the host after execution
 
 #### Scenario: Cancel programmatic execution
 
@@ -149,16 +149,16 @@ The CLI SHALL accept `generate`, `test`, `introspect` and `compose` with their s
 #### Scenario: Select a binding or runner
 
 - **WHEN** the caller runs `tinfra generate [name]` or `tinfra generate --check [name]`
-- **THEN** the optional name selects a source binding; `tinfra test` accepts no project name and may select `--runner=vitest` or `--runner=node:test`
+- **THEN** the optional name selects a source binding; `tinfra test` accepts no project name and may select `--runner=vitest`, `--runner=node:test` or `--runner=bun:test`
 
 #### Scenario: Select the test files
 
 - **WHEN** the caller runs `tinfra test [--runner=...] <file>...`, or calls `testProjects` with `files`
-- **THEN** only those files or name filters run (Vitest filters, or `node --test` arguments), and without files every test file runs
+- **THEN** only those files or name filters run (Vitest filters, or `node --test` or `bun test` files), and without files every test file runs
 
 ### Requirement: Select the resources a test run acquires
 
-`tinfra test` SHALL accept `--only=<binding>[,<binding>...]` (and `testProjects` an `only` list). By default it SHALL host every resource. With `testing({ inferNeeds: true })` it SHALL host only the inferred bindings and their dependencies, unless overridden by `--only`. An unknown name SHALL be rejected before acquiring resources. If a test needs a resource the host did not acquire, it SHALL fail with `missing_resource` naming that resource.
+`tinfra test` SHALL host only inferred or explicitly requested bindings and their dependencies by default. `testing({ inferNeeds: false })` SHALL disable analysis and host all resources. `--only=<binding>[,<binding>...]` (`testProjects` option `only`) SHALL override either selection. Unknown names SHALL fail before acquisition. Requests for unhosted resources SHALL fail with `missing_resource` naming the resource.
 
 #### Scenario: Host a subset
 
@@ -177,13 +177,23 @@ The CLI SHALL accept `generate`, `test`, `introspect` and `compose` with their s
 
 #### Scenario: Default selection
 
-- **WHEN** the caller runs `tinfra test` without `--only` and the project has not enabled inference
+- **WHEN** a managed run has no explicit selection or project setting and only its selected test files request `api`
+- **THEN** the host starts `api` and its dependencies, not unrelated resources
+
+#### Scenario: Disable inference
+
+- **WHEN** the caller runs `tinfra test` without `--only` and the project sets `testing({ inferNeeds: false })`
 - **THEN** every declared resource is acquired
 
 #### Scenario: Infer the resources of selected files
 
-- **WHEN** inference is enabled and a selected Tinfra test destructures `{ api, sql: db }` in its callback without an explicit `needs` array
+- **WHEN** the project uses the default settings and a selected Tinfra test destructures `{ api, sql: db }` in its callback without an explicit `needs` array
 - **THEN** the callback receives `api` and `sql`, and the CLI hosts their dependencies but does not host unrelated resources
+
+#### Scenario: Same-file registrations
+
+- **WHEN** a selected file declares a managed test directly using its imported runner adapter
+- **THEN** the CLI analyzes its inline callback or literal selection without executing the file; importing a prebuilt test function is not a request to host all resources
 
 #### Scenario: Reject dynamic argument keys
 
@@ -358,3 +368,266 @@ When the project directory has a `vitest.config.*`, `tinfra test` with the Vites
 
 - **WHEN** the project has no `vitest.config.*`
 - **THEN** Vitest runs with its defaults, as before
+
+### Requirement: Cancel Vitest before closing hosted resources
+
+On cancellation, `tinfra test` SHALL stop the Vitest runner, with or without resource inference, and SHALL wait for its shutdown before releasing resources. If execution and cleanup both fail, the reported failure SHALL preserve both causes.
+
+#### Scenario: The caller cancels an active test
+
+- **WHEN** the caller aborts while a Vitest test is running against hosted resources
+- **THEN** Tinfra shuts down the runner, releases the host, and fails the command with the cancellation reason rather than reporting success
+
+#### Scenario: Cleanup fails after execution fails
+
+- **WHEN** the test execution and host cleanup both fail
+- **THEN** Tinfra reports both failures
+
+### Requirement: Include directly registered tests in resource inference
+
+Tinfra SHALL apply the inference rules to direct `t.test(runner)(...)` registrations, including explicit `needs` and supported inline destructuring.
+
+#### Scenario: A direct registration needs a binding
+
+- **WHEN** a selected direct registration declares or infers a binding while inference is enabled
+- **THEN** Tinfra hosts the binding and passes it to the test as for a registration through a local variable
+
+### Requirement: Share project operations across terminal and programmatic callers
+
+`tinfra` SHALL export Promise-based project operations (inspect, plan and write a setup, add, generate, check, web discovery, introspect, compose, doctor, clean, components and test) that the CLI also uses. Callers SHALL receive structured results, failures and events without installing the CLI, parsing terminal text or changing the process exit status. Trust, consent, cancellation and ownership rules SHALL apply to both.
+
+#### Scenario: Check generated outputs from either surface
+
+- **WHEN** a CLI command and a programmatic caller check the same projects and output root
+- **THEN** the same operation returns the same drift and unknown paths without writing files or starting resources; each caller presents the outcome independently
+
+#### Scenario: Run a command in the terminal
+
+- **WHEN** the CLI invokes a shared project operation
+- **THEN** it translates the result at the terminal boundary and preserves the command's outcome, output semantics and exit status
+
+#### Scenario: Run and cancel the same tests programmatically
+
+- **WHEN** a caller uses the same runner, filters and signal without invoking the CLI
+- **THEN** resource selection, startup, inference, runner cancellation and teardown follow the same rules as the command, and runner and cleanup failures are both preserved
+
+#### Scenario: Configure a project without starting it
+
+- **WHEN** a caller inspects a project or plans its setup
+- **THEN** it receives bounded evidence and the proposed action without project execution, browser observation or writes until an explicit permitted operation is invoked
+
+### Requirement: Run a service on a Unix socket
+
+A service SHALL accept `ready: { type: 'socket', path }` for a process that listens on a Unix domain socket. It SHALL be ready once a connection to `path` succeeds and SHALL expose the resolved path as its `socket` output.
+
+#### Scenario: The socket accepts connections
+
+- **WHEN** a service declares `ready: { type: 'socket', path }` and its process starts listening on `path`
+- **THEN** the service is ready and `socket` is `path`
+
+#### Scenario: The process exits before the socket exists
+
+- **WHEN** the process exits before the socket accepts a connection
+- **THEN** the service fails naming its exit status
+
+### Requirement: Give a service a private directory and files
+
+A service with socket readiness SHALL accept `files`, written before the process starts into a directory created for that run, and SHALL replace `{dir}` with that directory in `command`, `env`, file contents and the socket path. Files SHALL be readable only by their owner and a name that leaves the directory SHALL be refused. The directory SHALL be removed when the service is released and when starting it fails.
+
+#### Scenario: A daemon with a configuration file
+
+- **WHEN** a service declares `files: { 'host.json': … }` and a command naming `{dir}/host.json`
+- **THEN** the file exists before the process starts
+
+#### Scenario: Release removes the directory
+
+- **WHEN** the service is released
+- **THEN** its process is stopped and its private directory no longer exists
+
+#### Scenario: Files without a socket
+
+- **WHEN** a service declares `files` with `started`, `http` or `tcp` readiness
+- **THEN** declaring it fails
+
+### Requirement: Keep the service logs of a test run
+
+`tinfra test --logs <dir>` SHALL copy the log of every service and job of the run to `<dir>/<run id>/<name>.log` when the session closes, whether the tests passed, failed or were aborted, and before the logs are removed. The run id SHALL be a sortable UTC timestamp such as `20261217-154501`. A relative `<dir>` SHALL resolve against the project directory. Without `--logs` nothing SHALL be kept.
+
+#### Scenario: A run passes
+
+- **WHEN** `tinfra test --logs logs` passes
+- **THEN** `logs/<run id>/<service>.log` holds the output of each service
+
+#### Scenario: A run fails
+
+- **WHEN** `tinfra test --logs logs` fails
+- **THEN** the logs are kept and the command still fails
+
+#### Scenario: The flag is not given
+
+- **WHEN** `tinfra test` runs without `--logs`
+- **THEN** no log is kept
+
+### Requirement: Limit the kept test run logs
+
+After copying, only the newest `--keep-logs <n>` runs (default 10, a positive integer) SHALL remain in `<dir>`, and only directories named like a run id SHALL be removed. `--keep-logs` without `--logs` SHALL be refused. Unless redaction is requested, logs are kept as the services printed them and may contain secrets.
+
+#### Scenario: Older runs are pruned
+
+- **WHEN** `<dir>` holds more run directories than `--keep-logs`
+- **THEN** the oldest run directories are removed and other files and folders in `<dir>` are untouched
+
+#### Scenario: A count without a folder
+
+- **WHEN** `tinfra test --keep-logs 3` runs without `--logs`
+- **THEN** the command prints the usage and fails before starting anything
+
+### Requirement: Look up the executables a service declares
+
+A process service MAY declare `requires`, a list of `{ bin, hint? }`. Each `bin` SHALL be looked up in the `PATH` the service would get: its `env.PATH` when that is a literal string, otherwise the `PATH` of the Tinfra process. A match SHALL be a regular file the process may execute.
+
+#### Scenario: A service sets its own PATH
+
+- **WHEN** a service sets `env.PATH` to a literal value
+- **THEN** its executables are looked up in that value and not in the `PATH` of the Tinfra process
+
+#### Scenario: The PATH is computed from other resources
+
+- **WHEN** `env.PATH` of a service is a reference or template, unknown before the resources start
+- **THEN** its executables are looked up in the `PATH` of the Tinfra process
+
+#### Scenario: A path is declared
+
+- **WHEN** `bin` contains a path separator, such as `./bin/tool`
+- **THEN** the file is looked up as a path relative to the `cwd` of the service, not through `PATH`
+
+#### Scenario: Windows extensions
+
+- **WHEN** the platform is Windows
+- **THEN** each name in `PATHEXT` is also tried after the name
+
+### Requirement: Fail early when a declared executable is missing
+
+Before any resource of a session starts, the `requires` of every service that is going to start SHALL be checked. When any executable is missing, the session SHALL fail without acquiring or spawning anything, with a `TinfraError` with code `missing_binary` that lists every missing executable with its service and `hint`.
+
+#### Scenario: Every executable is found
+
+- **WHEN** a session starts a service whose `requires` are all on its `PATH`
+- **THEN** the session starts normally
+
+#### Scenario: Executables are missing
+
+- **WHEN** a session starts bindings that declare several missing executables
+- **THEN** no resource is acquired and no process is spawned, and the failure names each service and executable with its `hint`
+
+### Requirement: Check the host executables without starting anything
+
+`tinfra doctor [--only=<binding>,...]` SHALL run only the `requires` check for every binding of the project, or for the selected bindings and what they need, without acquiring or spawning anything. It SHALL print one line `✗ <binding> needs \`<bin>\` in PATH → <hint>`for each missing executable (without`→ <hint>` when there is none) and exit with a non-zero status, and otherwise print a short confirmation and exit with status 0. It SHALL refuse names and the options of other commands.
+
+#### Scenario: An executable is missing
+
+- **WHEN** `tinfra doctor` runs and a service requires an executable that is not on its `PATH`
+- **THEN** a line names the binding, the executable and the hint, nothing is started and the status is non-zero
+
+#### Scenario: Nothing is missing
+
+- **WHEN** `tinfra doctor --only=api` runs and `api` and what it needs have no missing executable
+- **THEN** the command confirms it and exits with status 0
+
+### Requirement: Keep the output of the test runner
+
+With `--logs <dir>`, `tinfra test` SHALL also write what the test runner printed, standard output and error merged in the order it arrived and without terminal control sequences, to `<dir>/<run id>/test.log`, whether the tests passed, failed or were aborted. The console output SHALL NOT change. A resource named `test` SHALL write its log to `test_.log`. Without `--logs` nothing SHALL be recorded.
+
+#### Scenario: A run prints output
+
+- **WHEN** `tinfra test --logs logs` runs a test that prints lines
+- **THEN** `logs/<run id>/test.log` holds those lines without colors and the console shows the same output as without `--logs`
+
+### Requirement: Redact secrets in kept logs
+
+`--redact <NAME>,...` SHALL be accepted only next to `--logs`, and each name SHALL be a valid environment variable name, or the usage is printed and nothing starts. Every file written to `<dir>/<run id>/`, the service and job logs and `test.log`, SHALL have the value of each named environment variable of the `tinfra` process replaced by `<NAME>`. A value SHALL NOT be written to any file, message or error. Without `--redact` no redaction SHALL run.
+
+#### Scenario: A secret is printed by a service and by a test
+
+- **WHEN** `tinfra test --logs logs --redact API_TOKEN` runs and `API_TOKEN` is printed by a service and a test
+- **THEN** the value appears in no file of `logs/<run id>/` and `<API_TOKEN>` appears in the service log and in `test.log`, while the console shows the output as printed
+
+#### Scenario: A redaction without a folder
+
+- **WHEN** `tinfra test --redact TOKEN` runs without `--logs`
+- **THEN** the command prints the usage and fails before starting anything
+
+### Requirement: Match secrets safely
+
+Redaction SHALL apply to the completed file or output, so a value split across two chunks of the stream is redacted. When one value contains another, the longer SHALL be replaced first. Values shorter than 8 characters, and unset variables, SHALL be skipped and their names reported as a warning. Only the literal value SHALL be matched, not encoded forms.
+
+#### Scenario: A secret is split across chunks
+
+- **WHEN** the test runner prints a secret in two writes
+- **THEN** `test.log` shows `<NAME>` in its place
+
+#### Scenario: A value is too short
+
+- **WHEN** a named variable has fewer than 8 characters or is unset
+- **THEN** a warning names the variable, not its value, and nothing is replaced for it
+
+### Requirement: Run a project's tests with Bun
+
+`tinfra test` SHALL accept `--runner=bun:test`, as SHALL the `runner` option of `testProjects`. It SHALL host the resources once, start `bun test --isolate` so each file has its own module registry, hand the outputs over through `TINFRA_OUTPUTS`, fail when `bun test` fails and close the host afterwards. Files and name filters SHALL be passed to `bun test`, and needs inference SHALL plan the same files.
+
+#### Scenario: Run the tests with Bun
+
+- **WHEN** the caller runs `tinfra test --runner=bun:test` in a project whose tests use `bunTest`
+- **THEN** the resources start once, every file attaches to them, and the command succeeds when `bun test` does and fails otherwise, naming its exit code
+
+#### Scenario: Bun is not installed
+
+- **WHEN** `tinfra test --runner=bun:test` runs where no `bun` executable is on the `PATH`
+- **THEN** it fails before acquiring any resource, saying that Bun is required for this runner
+
+#### Scenario: Select Bun test files
+
+- **WHEN** the caller runs `tinfra test --runner=bun:test` with or without files
+- **THEN** without files every file that `bun test` discovers runs, and with files or filters only those run
+
+#### Scenario: Reject an unknown runner
+
+- **WHEN** a caller passes a runner other than `vitest`, `node:test` or `bun:test`
+- **THEN** the CLI fails with usage guidance that lists the three runners
+
+### Requirement: One launcher for process test runners
+
+`node --test` and `bun test` SHALL be launched by one shared implementation; each runner only declares its command, arguments, default file patterns, how it loads the inferred needs and which executable must be on the `PATH`.
+
+#### Scenario: Both process runners receive the outputs
+
+- **WHEN** `tinfra test` runs with `--runner=node:test` or `--runner=bun:test`
+- **THEN** the same launcher starts the runner's command over the planned files with `TINFRA_OUTPUTS` set
+
+### Requirement: Prepare exactly the declared components
+
+`tinfra cache pull` SHALL provision the components a given file exports, or else those of the project's bindings (all, or the `--only` ones with their dependencies), each equal component once, without running providers, migrations, tests or server entries. Unknown bindings and components that one `components.lock` cannot tell apart MUST fail before transfer. `cache list`, `verify`, `remove` and `prune` SHALL NOT load project configuration.
+
+#### Scenario: Preload CI for a selected service
+
+- **WHEN** a selected service depends on two bindings sharing a component and an unrelated binding uses another component
+- **THEN** only the shared component is provisioned once and a later offline acquisition of the selected graph needs no component network access
+
+### Requirement: Present the same operations on the command line
+
+The CLI SHALL map `component {build,lock,verify,pack}` and `cache {list,pull,verify,remove,prune}` to SDK operations. It MUST reject invalid or ambiguous operands with guidance, keep container cleanup in `clean`, report the id and file of each download as it starts, follow `cli-output`, and propagate interruption and offline policy (`cache pull --offline`).
+
+#### Scenario: Prepare and inspect a local archive
+
+- **WHEN** a developer locks, builds, verifies and packs a local component with the CLI
+- **THEN** the archive and digests match those obtained with the SDK or Kit on the same inputs and no publication occurs
+
+#### Scenario: Diagnose an invalid cache
+
+- **WHEN** `tinfra cache verify` detects a corrupt entry without a terminal
+- **THEN** it exits unsuccessfully with plain diagnostics identifying the entry and the reason, and it neither downloads nor deletes anything
+
+#### Scenario: Explicit maintenance
+
+- **WHEN** a user lists entries, removes a specific digest and runs `tinfra cache prune --older-than 30d`
+- **THEN** the CLI reports the same removed and protected entries as the programmatic operations on equivalent stores

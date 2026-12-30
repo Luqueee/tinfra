@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Drive a browser from Tinfra tests through a technology-neutral port, with isolated contexts, semantic locators and redacted evidence of what the browser actually sent. This describes the port, request log, launch values, conformance suite and built-in browser engines of `@tinfra/web`. TINFRA-SPECIFICATION §6.3, §8.3 and §10.5 apply.
+Drive a browser from Tinfra tests through a technology-neutral port, with isolated contexts, semantic locators and redacted evidence of what the browser actually sent. This describes the port, request log, launch values, conformance suite and built-in browser engines exported by `tinfra`. TINFRA-SPECIFICATION §6.3, §8.3 and §10.5 apply.
 
 ## Requirements
 
@@ -100,7 +100,7 @@ The request log SHALL return the observed requests that match a method, URL and 
 
 ### Requirement: Provide browser and page values for a project
 
-The package SHALL provide a `launch` function that returns a disposable browser from a driver value, and a page opener that resolves relative navigation against a base URL and attaches the request log of its context. Disposing a page SHALL close its context.
+`tinfra` SHALL provide a `launch` function that returns a disposable browser from a driver value, and a page opener that resolves relative navigation against a base URL and attaches the request log of its context. Disposing a page SHALL close its context.
 
 #### Scenario: Relative navigation
 
@@ -114,7 +114,7 @@ The package SHALL provide a `launch` function that returns a disposable browser 
 
 ### Requirement: Verify drivers with a conformance suite
 
-The package SHALL export a conformance suite that every driver must pass. The suite SHALL reject a driver that does not close idempotently, leaks events between contexts, or leaves resources after an aborted launch.
+`tinfra` SHALL export a conformance suite that every driver must pass. The suite SHALL reject a driver that does not close idempotently, leaks events between contexts, or leaves resources after an aborted launch.
 
 #### Scenario: A conforming driver passes
 
@@ -128,31 +128,36 @@ The package SHALL export a conformance suite that every driver must pass. The su
 
 ### Requirement: Keep browsers out of the minimal path
 
-Importing the package SHALL load no browser library and SHALL NOT start a process. The Playwright peer SHALL be loaded only when the Playwright driver is launched, and users who do not use the driver SHALL NOT need it or a browser binary.
+`tinfra` SHALL ship the JavaScript browser SDKs as dependencies but load only the SDK for the selected driver at launch. Installing or importing Tinfra, creating a driver value or running an unrelated capability SHALL NOT download a browser or start a process.
 
 #### Scenario: Cold import
 
-- **WHEN** a consumer imports the package entry without the optional peer installed
-- **THEN** the import succeeds, no optional peer dependency is loaded and no browser is launched
+- **WHEN** a consumer imports `tinfra` and defines a browser driver without launching it
+- **THEN** no browser SDK is executed, no browser files are downloaded and no browser process is started
 
 ### Requirement: Provide a Playwright driver value
 
-The system SHALL provide a Playwright driver implementing the existing `WebDriver` port, with its native page exposed as `unknown`. It SHALL use an explicitly installed compatible optional peer and SHALL NOT download browser binaries as a side effect of import, driver creation or launch. Missing dependencies or browser binaries SHALL produce an actionable error identifying how to install the missing prerequisite.
+`tinfra` SHALL provide a `playwright()` driver implementing the `WebDriver` port with native pages exposed as `unknown`. It SHALL resolve its packaged SDK without a separate user install. The default Chromium launch SHALL follow the browser provisioning requirement. Explicit Firefox or WebKit selections SHALL use the installed browser and SHALL NOT silently fall back to Chromium.
 
 #### Scenario: Drive an installed browser
 
-- **WHEN** a caller launches the Playwright driver with an installed compatible peer and browser
+- **WHEN** a caller launches the Playwright driver and a compatible browser is already installed
 - **THEN** it receives a browser whose contexts and pages implement the existing port
 
 #### Scenario: Browser is absent
 
-- **WHEN** launch requires a browser binary that is not installed
-- **THEN** launch fails with an installation command and does not download the binary
+- **WHEN** the default Chromium browser is absent
+- **THEN** the driver provisions a compatible revision under the launch contract
 
 #### Scenario: Peer is absent
 
-- **WHEN** the Playwright driver is launched without its optional peer
-- **THEN** launch fails with an actionable dependency installation instruction
+- **WHEN** the packaged Playwright SDK cannot be loaded despite being an installed dependency
+- **THEN** launch reports the broken Tinfra installation rather than asking the caller to manage a separate peer
+
+#### Scenario: A requested non-Chromium browser is absent
+
+- **WHEN** a caller explicitly requests Firefox or WebKit and the selected browser is not available
+- **THEN** launch reports that prerequisite without downloading Chromium or switching browser types
 
 ### Requirement: Map browser actions and observations to the port
 
@@ -208,7 +213,7 @@ The shared driver conformance suite SHALL cover navigation, semantic locators an
 
 ### Requirement: Provide a second engine for the shared browser port
 
-The system SHALL provide a Puppeteer driver value implementing the same `WebDriver` contract as the Playwright driver. The built-in drivers SHALL expose their native pages as `unknown`, so that their optional peers remain independently installable without unsafe type assertions. The optional peer SHALL load only on launch; import, creation and launch SHALL NOT download browsers.
+`tinfra` SHALL provide a `puppeteer()` driver implementing the same `WebDriver` contract as the Playwright driver. Native pages SHALL remain `unknown`. Puppeteer SHALL resolve its packaged SDK only on launch. A default Chromium launch SHALL follow the browser provisioning requirement.
 
 #### Scenario: Both engines serve the same consumer
 
@@ -217,18 +222,13 @@ The system SHALL provide a Puppeteer driver value implementing the same `WebDriv
 
 #### Scenario: An unsupported browser is requested
 
-- **WHEN** a caller requests a browser the selected driver cannot launch
-- **THEN** the driver rejects the request rather than silently selecting another browser
-
-#### Scenario: Puppeteer is asked for an unsupported browser
-
-- **WHEN** a caller requests Firefox or WebKit from the Puppeteer driver
-- **THEN** it rejects the request explicitly; the initial Puppeteer driver supports Chromium
+- **WHEN** a caller requests Firefox, WebKit or another browser family the selected Puppeteer driver does not support
+- **THEN** the driver rejects the request explicitly rather than selecting Chromium
 
 #### Scenario: Puppeteer prerequisites are absent
 
-- **WHEN** the Puppeteer peer or required browser is absent
-- **THEN** launch fails with a relevant installation instruction and does not download the browser
+- **WHEN** the default Chromium browser is absent or the packaged Puppeteer SDK cannot be resolved
+- **THEN** it provisions Chromium if the installation is intact, or reports an actionable Tinfra installation error if the SDK is missing
 
 ### Requirement: Validate equivalent behavior across engines
 
@@ -439,3 +439,32 @@ During explicitly requested and authorized bounded live discovery, the portable 
 
 - **WHEN** identifiers are captured
 - **THEN** existing limits, cancellation, privacy and protected-value handling apply, no page or network bodies are captured, and discovery neither interacts with controls nor claims that normal page requests are blocked
+
+### Requirement: Provision a compatible Chromium at launch
+
+The built-in Chromium launches SHALL use a compatible local or cached browser, else fetch the vendor revision pinned for the selected SDK and platform. `PUPPETEER_EXECUTABLE_PATH` SHALL take precedence for Puppeteer. Provisioning SHALL occur only at launch, obey cancellation, give up after 120 seconds, run without elevated privileges, and never publish an incomplete download to the cache.
+
+#### Scenario: First launch on a clean supported machine
+
+- **WHEN** a caller launches default Chromium and no compatible executable or cached revision exists
+- **THEN** Tinfra obtains the pinned revision without an extra install command and launches it
+
+#### Scenario: Warm launch or explicit executable without network
+
+- **WHEN** a complete compatible cached revision is present, or `PUPPETEER_EXECUTABLE_PATH` names an executable for Puppeteer
+- **THEN** launch uses it without contacting the download source
+
+#### Scenario: Invalid explicit executable
+
+- **WHEN** `PUPPETEER_EXECUTABLE_PATH` does not name an executable file
+- **THEN** the Puppeteer launch reports the bad path without downloading a replacement
+
+#### Scenario: Unavailable browser or platform
+
+- **WHEN** a pinned revision cannot be installed because the network is unavailable, the platform is unsupported or required OS libraries are missing
+- **THEN** launch reports the affected browser, prerequisite and recovery path without modifying the operating system
+
+#### Scenario: Interrupted or concurrent provisioning
+
+- **WHEN** a download is cancelled, fails, or several sessions ask for the same revision simultaneously
+- **THEN** no session executes a partial download, and a later launch can use a complete compatible revision or provision it again
