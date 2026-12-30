@@ -59,8 +59,11 @@ export async function start({ directory, inputs, signal }) {
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const url = 'http://127.0.0.1:' + server.address().port;
   const outputs = { url, name: 'engine' };
+  if (mode === 'missing' || mode === 'undeclared') {
+    outputs.secret = 'hunter2-value';
+    console.log('generated ' + outputs.secret);
+  }
   if (mode === 'missing') delete outputs.name;
-  if (mode === 'undeclared') outputs.secret = 'hunter2-value';
   return { outputs, stop: async () => { server.close(); server.closeAllConnections(); } };
 }
 `;
