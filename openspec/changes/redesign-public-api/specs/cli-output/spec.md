@@ -4,7 +4,7 @@
 
 ### Requirement: Errors show the message, not the stack
 
-A failed command SHALL print its message and one `caused by:` line per cause; every command accepts `--verbose`, which adds stack frames. `tinfra test` SHALL exit as "Exit with one predictable code" says, others as before. A cause that Tinfra did not create SHALL show only its name and stable code. Printing SHALL mask URL credentials and bearer tokens, call no `toString` or getter, read no other property and never replace the original failure. Library messages do not change.
+A failed command SHALL print its message and one `caused by:` line per cause; `--verbose`, on any command, adds the stack frames of Tinfra's errors. `tinfra test` SHALL exit as "Exit with one predictable code" says, others as before. An error that Tinfra did not create SHALL show only its name and safe code, verbose or not, and stay whole in `cause`. Printing SHALL mask URL credentials and bearer tokens, run no code of an error and never replace the failure. Library messages do not change.
 
 #### Scenario: A failing command
 
@@ -40,12 +40,18 @@ A failed command SHALL print its message and one `caused by:` line per cause; ev
 #### Scenario: Verbose
 
 - **WHEN** the same command runs with `--verbose`
-- **THEN** stack frames and the causes are printed under the same rules
+- **THEN** the stack frames of Tinfra's errors are added, and a cause that Tinfra did not create still shows only its name and code
+
+#### Scenario: The user's own code fails
+
+- **WHEN** `tinfra.config.ts` throws an error of its own
+- **THEN** the message of Tinfra names the file and the stage, and the `caused by:` line shows only the name and code of that error
+- **AND** a caller of the SDK finds the original error, with its message and stack, in `cause`
 
 #### Scenario: A hostile cause
 
 - **WHEN** a cause has a `toString` that throws, a null prototype, or a secret in its message or properties, with or without `--verbose`
-- **THEN** the original message and exit code survive, and the secret of that cause is not printed
+- **THEN** the original message and exit code survive, and the secret of that cause is not printed; a code that is not a short plain identifier is left out
 
 ## ADDED Requirements
 

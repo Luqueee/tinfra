@@ -199,7 +199,7 @@ Exploration SHALL report `passed` only for completed work with no violation, `fa
 
 ### Requirement: Classify the outcome of an operation
 
-Every check SHALL read outcomes one way. A refusal is protocol evidence below 500: a non-ok `Response` returned, thrown or held as `response` by a result or an error, or a non-OK gRPC status. From 500 up it is a crash. A schema failure or any other thrown value is neither: it SHALL fail the check and be reported as itself. A transport error, told by the adapter's code, SHALL fail it unless a fault or a replay excuses it. Work ended by cancellation or a budget is none of these.
+Every check SHALL read outcomes one way. A non-ok `Response`, returned, thrown or held as `response` by a result or an error, is a refusal below 500 and a crash from 500 up. `Classify a gRPC status` rules gRPC. A schema failure or any other thrown value is neither: it SHALL fail the check and be reported as itself. A transport error, told by the adapter's code, SHALL fail it unless a fault or a replay excuses it. Work ended by cancellation or a budget is none of these.
 
 #### Scenario: A refusal written by the author
 
@@ -211,39 +211,93 @@ Every check SHALL read outcomes one way. A refusal is protocol evidence below 50
 - **WHEN** an operation throws `Error('invariant broken')` only when two run at once
 - **THEN** the check does not pass and reports that error
 
-#### Scenario: A gRPC status
+#### Scenario: An answer that cannot be decoded
 
-- **WHEN** a server answers with a non-OK gRPC status, thrown by `call` or returned by `result`
-- **THEN** `UNKNOWN`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS` and a `CANCELLED` that the caller did not cause are crashes, `DEADLINE_EXCEEDED` is the transport code `timeout`, and the rest are refusals
+- **WHEN** a gRPC call ends OK and its message cannot be decoded
+- **THEN** it is neither a refusal nor a crash, and the check reports the decoding failure
 
 #### Scenario: A foreign error object
 
 - **WHEN** a thrown value has a `response` that is not a `Response`
 - **THEN** its status is not guessed and it is reported as any other thrown value
 
-### Requirement: Excuse a crash only where a fault was applied
+### Requirement: Classify a gRPC status
 
-In `check.idempotency` and `check.resilience` a crash or transport error SHALL be excused only on a submission during which a planned fault was applied; of two concurrent submissions, no more are excused than faults applied. Any other crash SHALL fail the check whatever `verify` says, also on a replay. An authorized replay MAY clear a refused connection, a timeout or a DNS failure, never a `connection_lost` that no fault caused.
+`INVALID_ARGUMENT`, `NOT_FOUND`, `ALREADY_EXISTS`, `PERMISSION_DENIED`, `RESOURCE_EXHAUSTED`, `FAILED_PRECONDITION`, `ABORTED`, `OUT_OF_RANGE` and `UNAUTHENTICATED` SHALL be refusals. A call cancelled by its caller, the test or a budget is no outcome. `DEADLINE_EXCEEDED` after the call's own deadline ran out is the transport code `timeout`. Every other non-OK status SHALL be a crash, whether the server or the client's transport produced it. Status text SHALL NOT be read.
 
-#### Scenario: A replay answers 500
+#### Scenario: A status that is a crash
 
-- **WHEN** no fault hits the second submission, it answers 500 and the state is right
-- **THEN** the check fails and names the mode
+- **WHEN** a call ends `UNKNOWN`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS` or a `CANCELLED` that its caller did not cause, thrown by `call` or returned by `result`
+- **THEN** the operation crashed and the report names the status
+
+#### Scenario: The call's own deadline
+
+- **WHEN** the `timeoutMs` of a call runs out, also when the server reports the same expiry first, within the precision of the timer
+- **THEN** it is the transport code `timeout`
+
+#### Scenario: A deadline that the server reports
+
+- **WHEN** a server answers `DEADLINE_EXCEEDED`, its own or from a service it calls, while the call has time left or has no deadline
+- **THEN** it is a crash, like an HTTP 504, and no replay clears it
+
+#### Scenario: A gRPC connection that fails
+
+- **WHEN** the port is closed, the name does not resolve or the connection drops
+- **THEN** it is a crash named by its gRPC status, never `connection_refused`, `connection_lost` or `dns`, on Node and Bun
+- **AND** with no fault that explains it the check fails, also after a replay
+
+### Requirement: Excuse a crash only when a fault explains it
+
+In `check.idempotency` and `check.resilience` a fault SHALL excuse only HTTP 502, 503 or 504, gRPC `UNAVAILABLE` or `DEADLINE_EXCEEDED`, a timeout, or a connection that it cut itself. It MUST have failed a call of that submission, or its delay MUST still hold one when the submission ends. Any other crash SHALL fail the check whatever `verify` says. No more submissions are excused than faults applied. The report SHALL name each excused answer and its fault.
+
+#### Scenario: A delay and an unrelated crash
+
+- **WHEN** a call is delayed by 100 ms and gets its reply, the application answers 500 or 503 because of a bug, and `verify` holds
+- **THEN** the check fails with that status
+
+#### Scenario: A service slower than the application waits
+
+- **WHEN** a delay still holds the call when the application gives up and answers 504, or when the test's own call times out
+- **THEN** that answer is evidence and `verify` judges the result
 
 #### Scenario: An injected reply loss
 
 - **WHEN** the submission whose call lost its reply answers 502 and the replay succeeds
-- **THEN** the 502 is evidence and `verify` judges the result
+- **THEN** the 502 is evidence, the report names it with the fault, and `verify` judges the result
+
+#### Scenario: A failed service answered with 500
+
+- **WHEN** a call loses its reply and the application answers 500, because the error was not handled or because of another bug
+- **THEN** the check fails, names the fault and says that 502, 503 or 504 report a failed service
+
+#### Scenario: A fault that fails nothing
+
+- **WHEN** the fault makes the service answer 200 and the application answers 503
+- **THEN** the check fails
+
+#### Scenario: A replay answers 500
+
+- **WHEN** a replay answers 500 and the state is right, with or without a fault
+- **THEN** the check fails and names the mode
 
 #### Scenario: More crashes than faults
 
-- **WHEN** one fault is applied and both concurrent submissions crash
+- **WHEN** one fault is applied and both concurrent submissions answer 502
 - **THEN** the check fails
+
+### Requirement: Clear only some transport errors with a replay
+
+An authorized replay MAY clear a refused connection, a `timeout` or a DNS failure. It SHALL NOT clear a crash that no fault explains, or a `connection_lost` that no fault cut itself.
 
 #### Scenario: The application closes a connection
 
-- **WHEN** the application closes the connection of a submission with no applied fault and a `retryOnce` replay succeeds
+- **WHEN** the application closes the connection of a submission, also in reaction to a fault, and a `retryOnce` replay succeeds
 - **THEN** the check fails with `connection_lost`
+
+#### Scenario: The fault cuts the test's own connection
+
+- **WHEN** `loseReply` acts on the service that `run` calls and a `retryOnce` replay succeeds
+- **THEN** `verify` judges the result
 
 ### Requirement: Never pass without checking
 

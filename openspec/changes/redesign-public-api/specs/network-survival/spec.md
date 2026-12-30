@@ -123,7 +123,7 @@ A requested injection SHALL require evidence that the target was exercised. Miss
 
 ### Requirement: Try two clients at once
 
-Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run automatically in every resilience scenario. Both clients SHALL keep the same key and data; matching calls on an isolated proxy may be held for a bounded time. `verify` SHALL hold. A client crash SHALL NOT be hidden by a correct final row count. There is no `allowCrashes`; only an applied fault excuses a crash, as `Excuse a crash only where a fault was applied` in behavior-checks says.
+Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run automatically in every resilience scenario. Both clients SHALL keep the same key and data; matching calls on an isolated proxy may be held for a bounded time. `verify` SHALL hold. A client crash SHALL NOT be hidden by a correct final row count. There is no `allowCrashes`; a fault excuses only what `Excuse a crash only when a fault explains it` in behavior-checks allows.
 
 #### Scenario: A repeated purchase
 
@@ -138,7 +138,7 @@ Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run
 #### Scenario: What a crash is
 
 - **WHEN** `run` ends in a crash as `Classify the outcome of an operation` in behavior-checks defines it, also on an authorized retry
-- **THEN** that client crashed; a thrown value without protocol evidence, a bare `TypeError` included, is reported as itself and never counted as a refusal, and a refused or lost connection that no applied fault caused makes `check.idempotency` reject and name its code
+- **THEN** that client crashed; a thrown value without protocol evidence, a bare `TypeError` included, is reported as itself and never counted as a refusal, and a refused or lost connection that no fault cut itself makes `check.idempotency` reject and name its code
 
 #### Scenario: A crash and a failed check
 
@@ -148,7 +148,7 @@ Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run
 #### Scenario: A crash that is expected
 
 - **WHEN** an application answers 500 by design and `verify` holds
-- **THEN** the concurrent mode still fails, because no `allowCrashes` exempts it, unless the author's `run` turns that 500 into `new Response(null, { status: 409 })`
+- **THEN** every mode fails, with or without a fault, because no `allowCrashes` exempts it, unless the author's `run` turns that 500 into `new Response(null, { status: 409 })`
 
 #### Scenario: A service is unreachable
 
@@ -437,7 +437,7 @@ The 1.0 data proxy SHALL carry HTTP/1.1 requests and responses only. It SHALL re
 
 ### Requirement: Distinguish responses from transport errors before retry
 
-A retry decision SHALL receive a discriminated `response` with its original typed result or `transport` with adapter-confirmed error code, cause and known phase. Confirmed per-call timeouts, refused or lost connections and DNS errors are transport evidence, not proof a write failed. A bare `TypeError` SHALL NOT establish a network failure. Other errors and cancellation SHALL NOT enter this policy.
+A retry decision SHALL receive a discriminated `response` with its original typed result or `transport` with adapter-confirmed error code, cause and known phase. Confirmed per-call timeouts, refused or lost connections and DNS errors are transport evidence, not proof a write failed. Of gRPC calls only their own expired deadline is `transport`. A bare `TypeError` SHALL NOT establish a network failure. Other errors and cancellation SHALL NOT enter this policy.
 
 #### Scenario: The observed hop determines the evidence
 
@@ -456,5 +456,6 @@ A retry decision SHALL receive a discriminated `response` with its original type
 
 #### Scenario: Preserve native RPC status
 
-- **WHEN** a unary RPC produces a terminal `UNAVAILABLE` result rather than an independently confirmed local transport exception
-- **THEN** the status and metadata remain protocol evidence, not an invented HTTP response or socket diagnosis; local cancellation never authorizes a retry
+- **WHEN** a unary RPC ends `UNAVAILABLE`, sent by the server or made by the client's transport
+- **THEN** the policy sees `response` with that status and metadata, not an invented HTTP response or socket diagnosis; local cancellation never authorizes a retry
+- **AND** with no fault that explains it the check fails, whatever the replay returns

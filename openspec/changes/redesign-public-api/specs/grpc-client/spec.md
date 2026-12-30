@@ -85,6 +85,20 @@ The `grpc` protocol API SHALL accept a service descriptor through `grpc.client` 
 - **WHEN** an advanced caller uses a runtime registry and a declared generic message shape
 - **THEN** lookup still checks the qualified name and method kind; the API does not claim that a caller-supplied type proves compatibility with the wire descriptor
 
+### Requirement: Record who ended a call
+
+The evidence of unary and stream calls SHALL record whether the caller's signal cancelled the call or its own deadline ran out, without changing the status code. No reader SHALL need the status text or the trailers to find out. The evidence SHALL NOT claim how a connection failed: a refused, unresolved or lost connection has only the status that the transport gives.
+
+#### Scenario: The caller and the server both say CANCELLED
+
+- **WHEN** one call is cancelled by its signal and another by the server
+- **THEN** only the first is recorded as cancelled by the caller
+
+#### Scenario: A server is forced to shut down
+
+- **WHEN** the client sees `CANCELLED` on one runtime and `UNAVAILABLE` on another
+- **THEN** neither is recorded as the caller's, and a check reads both as a crash
+
 ### Requirement: Import the error of a failed stream
 
 `tinfra/protocols` SHALL export `StreamCallError` next to `UnaryCallError`. Reading a stream that ends with a status other than OK, which the caller did not cause, SHALL throw it, carrying the status and trailers. `done` SHALL still resolve with that status.

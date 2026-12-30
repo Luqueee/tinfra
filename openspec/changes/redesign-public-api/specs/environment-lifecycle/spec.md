@@ -544,6 +544,11 @@ A runner adapter written outside Tinfra SHALL work with `project.test(runner)` w
 - **WHEN** the author opens `project.runtime.host`, starts the runner and hands the connection of the host to two workers
 - **THEN** both share the session resources of that host, keep their private copies apart, and the host releases everything when it closes
 
+#### Scenario: Prove an adapter from outside
+
+- **WHEN** a package outside this repository installs the packed `tinfra` and runs `conformance.runner` on its adapter
+- **THEN** the suite uses only public entries, runs both paths and passes for an adapter that keeps the port
+
 #### Scenario: An adapter that breaks the port
 
 - **WHEN** an adapter ignores the cancellation of a test or drops its failure

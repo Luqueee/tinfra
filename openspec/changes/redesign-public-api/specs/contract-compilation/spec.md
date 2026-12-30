@@ -289,6 +289,11 @@ A binding SHALL accept `source: { kind: 'typespec', entry, roots?, ignore?, limi
 - **WHEN** `source.entry` names a `.tsp` file and the project has the compiler installed
 - **THEN** `tinfra generate` writes the contract of the compiled document, resolving its relative `$ref` next to the `.tsp` file
 
+#### Scenario: Several modules, one entry
+
+- **WHEN** `entry` imports other `.tsp` modules, or packages that the project has installed
+- **THEN** one contract covers all of them, and the binding lists only `entry`
+
 #### Scenario: File that does not compile
 
 - **WHEN** compiling reports an error

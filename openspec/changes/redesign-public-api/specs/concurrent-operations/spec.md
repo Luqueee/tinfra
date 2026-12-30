@@ -137,12 +137,17 @@ When an operation crashes in either order, `check.concurrency` SHALL stop learni
 
 ### Requirement: Tell a crash from a refusal
 
-An outcome SHALL be classified as `Classify the outcome of an operation` in behavior-checks says. A crash follows `Fail when an operation crashes` and `Fail when an operation crashes without concurrency`. A refused or lost connection, a timeout, a DNS failure and a thrown value without protocol evidence are neither crashes nor refusals: the check SHALL reject, naming the operation and the transport code or the error itself.
+An outcome SHALL be classified as `Classify the outcome of an operation` in behavior-checks says. A crash follows `Fail when an operation crashes` and `Fail when an operation crashes without concurrency`. A transport error and a thrown value without protocol evidence are neither crashes nor refusals: the check SHALL reject, naming the operation and the transport code or the error itself.
 
 #### Scenario: The connection closes
 
 - **WHEN** the application closes the connection of one operation and the adapter reports `connection_lost`
 - **THEN** the check rejects with `CheckError` naming the operation and `connection_lost`, not a crash
+
+#### Scenario: A gRPC connection drops
+
+- **WHEN** the connection of a gRPC operation drops
+- **THEN** the check rejects with `operation_crashed`, naming the operation and its gRPC status
 
 #### Scenario: A client that throws its own error
 
@@ -177,13 +182,18 @@ An outcome SHALL be classified as `Classify the outcome of an operation` in beha
 
 ### Requirement: Keep an unexpected server crash independent of the comparison
 
-An unexpected HTTP 5xx SHALL fail the check independently of acceptance and `read`, even when the status is declared in the contract. Preserve status evidence from Fetch, a typed result or an error carrying a response, even if body capture fails. A legitimate refusal is not a crash. A fault plan alone SHALL NOT excuse unrelated 5xx responses.
+A crash, an HTTP 5xx or a gRPC status that is one, SHALL fail the check independently of acceptance and `read`, even when the status is declared in the contract. Preserve its evidence from Fetch, a typed result or an error that carries it, even if body capture fails. A legitimate refusal is not a crash. A fault SHALL NOT excuse a crash here, not even a 502, 503 or 504 that the application answers because of it.
 
 #### Scenario: The losing write crashes instead of conflicting
 
 - **WHEN** A then B yields 201 and 409, only A is accepted and `read` returns one row, but a concurrent pair yields 201 and an unexpected 500 with the same accepted operation and the identical row
 - **THEN** the verdict is `failed` with `operation_crashed` evidence naming B, status 500 and the affected trial, even if `read` projects no statuses
 - **AND** an otherwise identical trial with the legitimate 409 matches the reference without a retry
+
+#### Scenario: A lost reply makes an operation answer 502
+
+- **WHEN** a reply is lost and one operation answers 502 while the final state matches an order
+- **THEN** the verdict is `failed` with `operation_crashed` evidence naming the operation, the 502 and the fault
 
 #### Scenario: A later success or missing body cannot hide a crash
 
@@ -196,13 +206,13 @@ The comparison SHALL use only stable references with comparable observed fault c
 
 #### Scenario: One response is lost in different operations
 
-- **WHEN** the same one-shot selector affects A in one order and B in another
+- **WHEN** the same one-shot selector affects A in one order and B in another, and neither operation crashes
 - **THEN** a pair where A was affected is not compared as if B had been affected; if comparable alternatives cannot be established the result is incomplete, not `neither_order`
 
 #### Scenario: A write might have committed
 
 - **WHEN** a connection closes after submission and available evidence cannot establish the operation's effect
-- **THEN** the check rejects naming `connection_lost` and records the ambiguity, rather than assuming a refused write or resending it to repair the comparison
+- **THEN** the check rejects naming `connection_lost`, or the status of a gRPC operation, and records the ambiguity, rather than assuming a refused write or resending it to repair the comparison
 
 #### Scenario: An unidentifiable disrupted operation
 
