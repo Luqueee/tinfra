@@ -60,6 +60,7 @@
         "tinfra/runtime/resources",
         "tinfra/protocols/network",
         "tinfra/protocols/at-once",
+        "tinfra/protocols/checks",
         "tinfra/runtime/execution/graph",
         "tinfra/runtime/execution",
         "tinfra/runtime/resources/containers",
@@ -601,7 +602,11 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime/resources",
       "entryPoints": ["packages/tinfra/src/runtime/resources/index.ts"],
-      "allowedModules": ["tinfra/runtime/resources/containers", "tinfra/runtime/databases"],
+      "allowedModules": [
+        "tinfra/protocols/contracts/json-schema",
+        "tinfra/runtime/resources/containers",
+        "tinfra/runtime/databases"
+      ],
       "pure": true
     },
     {
@@ -619,6 +624,13 @@
       "entryPoints": ["packages/tinfra/src/protocols/at-once/index.ts"],
       "allowedModules": ["tinfra/runtime/resources"],
       "effectExecution": true
+    },
+    {
+      "id": "tinfra/protocols/checks",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/protocols/checks",
+      "entryPoints": ["packages/tinfra/src/protocols/checks/index.ts"],
+      "allowedModules": ["tinfra/runtime/resources"]
     },
     {
       "id": "tinfra/runtime/execution/graph",
