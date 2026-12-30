@@ -1540,7 +1540,7 @@ The approved rules and their limits are in [R1–R5](#r1r5--approved-refinements
 
 ### Integration and handoff
 
-> - [x] **I2 · E + A–D** Complete Q01 using the reviewed findings: the [public inventory](public-inventory.md). The 26 names that the examples of this plan import from Tinfra all resolve in it. Registry changes, ADR review and installed consumers stay in phase 1.
+> - [x] **I2 · E + A–D** Complete Q01 using the reviewed findings: the [public inventory](public-inventory.md). All 26 Tinfra imports in the examples of this plan and its deltas resolve in it. Registry changes, ADR review and installed consumers stay in phase 1.
 > - [ ] **F2 · Q06** After final Q01, propose release boundaries and removal points by consumer. Demonstrate both clean installation and upgrade, regeneration and drift checks. Identify policy changes requiring separate approval.
 > - [ ] **F3 · Q06** Separate guidance from any future compatibility layer, migration tool, publication or stability designation. No date or version by inference.
 > - [ ] **I3 · F + final Q01** Reconcile migration with the inventory. Name the evidence, next reviewer and phases for each unresolved ID. Keep technical acceptance separate from design decisions.
