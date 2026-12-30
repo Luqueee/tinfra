@@ -236,7 +236,7 @@ A selected `--output` root SHALL apply to every step of the command, including d
 
 ### Requirement: Review sources uniformly before emission
 
-Each source SHALL declare its format explicitly. Framework adapters SHALL analyze a concrete selection of operation IDs, methods and paths; a project MAY omit the list only if the adapter can derive that complete selection without ambiguity. External adapters SHALL extend the same port with the same guarantees. The exact public symbol inventory remains Q01.
+Each source SHALL declare its format explicitly. Framework adapters SHALL analyze a concrete selection of operation IDs, methods and paths; a project MAY omit the list only if the adapter can derive that complete selection without ambiguity. External adapters SHALL extend the same port with the same guarantees.
 
 #### Scenario: Keep the canonical selection limits
 
@@ -257,6 +257,20 @@ Each source SHALL declare its format explicitly. Framework adapters SHALL analyz
 
 - **WHEN** a transformation yields duplicate operation IDs or otherwise invalid portable data
 - **THEN** generation and checks fail with a diagnostic and no output is written
+
+### Requirement: Report source failures through one error
+
+A framework source that cannot be read or analyzed SHALL fail with `SourceError` from `tinfra/codegen`, carrying the source `kind`, a stable `code` and the message. It replaces one error class per framework. A third-party adapter SHALL use the same class with its own `kind`.
+
+#### Scenario: Tell frameworks apart
+
+- **WHEN** a caller catches a failure of an Express or a Gin source
+- **THEN** both are `SourceError`, `kind` names the framework and `code` keeps the value it has today
+
+#### Scenario: A custom source fails
+
+- **WHEN** an adapter outside Tinfra reports a failure with its own `kind`
+- **THEN** the same `catch` handles it, and Tinfra exports no new error class
 
 ### Requirement: Distinguish portable compilation from runtime composition
 

@@ -23,7 +23,7 @@
 
 ### Requirement: Source shapes live in the foundation package
 
-The proposed library SHALL keep a single non-executing owner of the source option shapes within the distributed library. `TinfraSources` SHALL map each built-in kind to its own options, `bind` SHALL check that map, and third parties SHALL be able to extend it by declaration merging without installing an obsolete foundation or parser package. The public augmentation owner remains part of the Q01 inventory.
+The proposed library SHALL keep a single non-executing owner of the source option shapes within the distributed library. `TinfraSources` SHALL map each built-in kind to its own options, `bind` SHALL check that map, and third parties SHALL be able to extend it by declaration merging without installing an obsolete foundation or parser package. The interface SHALL be augmented through `tinfra/codegen`.
 
 #### Scenario: A source of a built-in kind
 
@@ -32,7 +32,7 @@ The proposed library SHALL keep a single non-executing owner of the source optio
 
 #### Scenario: A source of a custom kind
 
-- **WHEN** a consumer augments the documented owner with a custom kind and provides its adapter
+- **WHEN** a consumer augments `TinfraSources` through `declare module 'tinfra/codegen'` with a custom kind and provides its adapter
 - **THEN** binding and generation agree on the option type through the same map
 
 #### Scenario: A source of an unknown kind
@@ -49,7 +49,7 @@ The root values SHALL be `tinfra`, `ref`, `template`, `TinfraError`, `ResourceEr
 #### Scenario: Check the approved entries
 
 - **WHEN** a packed consumer imports from the root, the seven domain entries and the three runner entries
-- **THEN** each documented import resolves from its owner in both ESM and declarations; the symbol-by-symbol inventory and augmentation owners remain Q01
+- **THEN** each name of the [public inventory](../../public-inventory.md) resolves from its entry in both ESM and declarations, and no withdrawn or private name does
 
 #### Scenario: Open a resource without a project
 
@@ -83,7 +83,7 @@ The root values SHALL be `tinfra`, `ref`, `template`, `TinfraError`, `ResourceEr
 
 ### Requirement: Export only the types a caller must name
 
-A type SHALL be public only when a caller needs to write its name: to implement a port, declare reusable options or keep a result outside its call. A type that a signature lets TypeScript infer SHALL NOT be exported separately. Each withdrawal SHALL name its replacement and migration. This criterion does not approve the symbol list, which remains Q01.
+A type SHALL be public only when a caller needs to write its name: to implement a port, declare reusable options or keep a result outside its call. A type that a signature lets TypeScript infer SHALL NOT be exported separately. Each withdrawal SHALL name its replacement and migration.
 
 #### Scenario: Use a function without naming its types
 
@@ -99,6 +99,20 @@ A type SHALL be public only when a caller needs to write its name: to implement 
 
 - **WHEN** a consumer exports a value inferred from Tinfra and compiles with `declaration: true` under Bundler or NodeNext
 - **THEN** its declarations compile without an inaccessible-name error; a type that fails this check stays public
+
+### Requirement: Group advanced functions by capability
+
+Functions for adapter authors, code generation and tooling that share a capability SHALL be members of one named value of their entry, such as `conformance`, `drivers`, `artifacts` or `manifest`. Reading a group SHALL load no implementation, and calling a member SHALL load only what that member needs. A new technology SHALL add a member, not an export of the entry.
+
+#### Scenario: Prove a third-party engine
+
+- **WHEN** an author imports `conformance` from `tinfra/adapters` and calls `conformance.container(engine)`
+- **THEN** the container suite runs, and no browser, database driver or unrelated suite is evaluated
+
+#### Scenario: Add a capability to a group
+
+- **WHEN** Tinfra adds a conformance suite or a source importer
+- **THEN** it appears as a member of its group, and the values exported by the entry do not change
 
 ### Requirement: Keep built-ins installed and generated code self-sufficient
 

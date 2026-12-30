@@ -197,6 +197,30 @@ Exploration SHALL report `passed` only for completed work with no violation, `fa
 - **WHEN** a verification fails or cleanup also fails
 - **THEN** the diagnostic points to the test, includes the check, case, relevant outcome and bounded redacted difference, preserves cleanup evidence separately and does not persist live results, raw payloads, query strings, credentials or application snapshots by default
 
+### Requirement: Run every step of a sweep
+
+`check.sweep(body)` SHALL pass `body` a `step(name, run)` function, run each step even if an earlier one failed, and need no final call. When `body` ends, it SHALL wait for steps still running and reject if any failed, naming each failed step and keeping its cause. An error thrown outside a step SHALL also reject, without hiding failed steps. It SHALL work with any runner. The callback shape is a proposal.
+
+#### Scenario: Two steps fail
+
+- **WHEN** the first and third of three steps throw
+- **THEN** all three run, and the sweep rejects naming both failed steps with their errors
+
+#### Scenario: Nobody ends the sweep
+
+- **WHEN** a step fails and the caller only awaits the sweep
+- **THEN** the test fails; there is no final call to forget
+
+#### Scenario: A step is not awaited
+
+- **WHEN** `body` returns while a step is still running
+- **THEN** the sweep waits for it and reports its failure
+
+#### Scenario: The body throws between steps
+
+- **WHEN** a step fails and `body` later throws outside any step
+- **THEN** the sweep rejects with both failures
+
 ### Requirement: Keep local failures and transportable diagnostics apart
 
 A failure SHALL keep its cause and assertion difference locally. The first failure SHALL stay primary, with release failures beside it. `TinfraError.diagnose(value)` SHALL return a versioned, bounded, data-only projection without running code of a foreign value. Tinfra errors SHALL NOT define `toJSON`, and a receiver SHALL NOT revive an error from that projection.

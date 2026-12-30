@@ -2,6 +2,25 @@
 
 ## ADDED Requirements
 
+### Requirement: Operate projects from Kit, author components from the SDK
+
+`@tinfra/kit` SHALL export the project operations with the names and groups of `tinfra/project`, including installing, checking and caching components. It SHALL NOT export the pieces that author a component: definitions, sources, conformance suites and their types belong to `tinfra/adapters`. Every CLI operation SHALL stay available from Kit.
+
+#### Scenario: Author a component
+
+- **WHEN** an author defines a component from local files
+- **THEN** `defineComponent` and `componentSources` come from `tinfra/adapters`, and Kit does not export them
+
+#### Scenario: Manage a component
+
+- **WHEN** a script builds, locks, verifies or packs a component, or manages its cache
+- **THEN** it does so through Kit or `tinfra/project` with the same result
+
+#### Scenario: A project operation fails
+
+- **WHEN** an operation called through Kit fails for a reason that the caller can fix
+- **THEN** it rejects with `ProjectError`, the same class that `tinfra/project` exports, with its `code` and `hint`
+
 ### Requirement: Render configurations against the canonical public entries
 
 Kit and the project SDK SHALL render the proposed composition API and canonical imports for the declared capabilities. Rendering SHALL preserve deterministic output, explicit approval for edits, escaping, dependency order and existing protections against overwriting unrelated changes. Rendering SHALL NOT run a project, start services or install an SDK to discover import paths.

@@ -42,6 +42,15 @@ The `grpc` protocol API SHALL accept a service descriptor through `grpc.client` 
 - **WHEN** an advanced caller uses a runtime registry and a declared generic message shape
 - **THEN** lookup still checks the qualified name and method kind; the API does not claim that a caller-supplied type proves compatibility with the wire descriptor
 
+### Requirement: Import the error of a failed stream
+
+`tinfra/protocols` SHALL export `StreamCallError` next to `UnaryCallError`. A stream that ends with a status other than OK SHALL reject with it, carrying the status and trailers.
+
+#### Scenario: Catch a failed stream
+
+- **WHEN** a caller iterates a stream that the server ends with `PERMISSION_DENIED`
+- **THEN** the error is an instance of the imported `StreamCallError`, with that code and the trailers
+
 ### Requirement: Assert a terminal code without inventing a response
 
 Unary results and resolved stream `done` evidence SHALL provide synchronous `expectCode(code)` with named gRPC status constants, returning the narrowed evidence or throwing an operation-specific diagnostic with expected and received codes. A successful unary assertion SHALL require a correctly decoded message. A non-OK assertion SHALL NOT imply a message type that the protocol does not guarantee.
