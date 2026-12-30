@@ -1,6 +1,6 @@
 # Public inventory for 1.0 (Q01)
 
-The maintainer approved this list. It says where each current export goes; it is a design decision, not an approved API report, and nothing here is implemented. When each name is removed is decided in Q06. The [plan](plan.md) holds the reasons.
+The maintainer approved this list. It says where each current export goes; it is a design decision, not an approved API report, and nothing here is implemented. Withdrawn names disappear in 0.12, the release that brings their replacements. The [plan](plan.md) holds the reasons.
 
 **Baseline:** the API reports of [06b6487a](https://github.com/tinfra-dev/tinfra/commit/06b6487ab83e8139a8309ded2b0b21c71f4c37d6), 657 name and entry pairs. They had not changed on `main` at 8956adbf.
 
