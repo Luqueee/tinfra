@@ -1,6 +1,6 @@
 ## Purpose
 
-Describe composition, selection and lifecycle of declared resources and scoped values. Evidence: `packages/tinfra/test/environment/tinfra.test.ts`, `packages/tinfra/test/environment/scopes.test.ts`, `packages/runtime/test/execution/session.test.ts` and `examples/README.md`.
+Describe composition, selection and lifecycle of declared resources and scoped values. Evidence: `packages/tinfra/test/runtime/environment/tinfra.test.ts`, `packages/tinfra/test/runtime/environment/scopes.test.ts`, `packages/tinfra/test/runtime/execution/session.test.ts` and `examples/README.md`.
 
 ## Requirements
 
@@ -93,11 +93,11 @@ The runtime SHALL plan dependencies before acquisition and acquire independent r
 - **WHEN** the configured concurrency is not a positive integer
 - **THEN** the runtime rejects it before acquiring resources
 
-Evidence: [ADR 0010](../../../docs/decisions/0010-resource-runtime.md) (proposed), [ADR 0012](../../../docs/decisions/0012-tinfra-object.md), [session implementation](../../../packages/runtime/src/execution/session.ts), [session tests](../../../packages/runtime/test/execution/session.test.ts). Provider causes are preserved verbatim: providers must avoid putting secrets in them. In-process cleanup does not establish recovery after process or host failure.
+Evidence: [ADR 0010](../../../docs/decisions/0010-resource-runtime.md) (proposed), [ADR 0012](../../../docs/decisions/0012-tinfra-object.md), [session implementation](../../../packages/tinfra/src/runtime/execution/session.ts), [session tests](../../../packages/tinfra/test/runtime/execution/session.test.ts). Provider causes are preserved verbatim: providers must avoid putting secrets in them. In-process cleanup does not establish recovery after process or host failure.
 
 ### Requirement: Report failures with stable codes
 
-Failures raised by the environment SHALL be `TinfraError` values with a stable snake_case `code`, a human-readable message and, when there is one, the original error as `cause`. Codes include `resource_failed`, `dependency_cycle`, `timeout`, `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`, `missing_resource`, `missing_schema`, `migration_failed` and `missing_output`. This describes implemented behavior (ADR 0010).
+Failures raised by the environment SHALL be `TinfraError` values with a stable snake_case `code`, a human-readable message and, when there is one, the original error as `cause`. Codes include `resource_failed`, `dependency_cycle`, `timeout`, `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`, `missing_resource`, `missing_schema`, `migration_failed`, `missing_output` and `missing_binary`. This describes implemented behavior (ADR 0010).
 
 #### Scenario: Branch on the failure kind
 
@@ -108,6 +108,11 @@ Failures raised by the environment SHALL be `TinfraError` values with a stable s
 
 - **WHEN** a resource fails while it is acquired
 - **THEN** the `TinfraError` has code `resource_failed` and carries the original error as `cause`
+
+#### Scenario: A declared executable is missing
+
+- **WHEN** a session starts a service whose `requires` names an executable that is not on its `PATH`
+- **THEN** the rejection is a `TinfraError` with code `missing_binary` and nothing has started
 
 ### Requirement: Bound readiness per binding
 
@@ -172,7 +177,7 @@ Provider and container ports SHALL receive their cancellation signal as `{ signa
 
 ### Requirement: Request test bindings once
 
-A Tinfra test run SHALL accept an inferred binding pattern when the project opts into inference. Explicit `needs` SHALL remain supported. Only the bindings requested directly SHALL be passed to the test; dependencies declared by resources or values SHALL be acquired transitively.
+A Tinfra test run SHALL accept an inferred binding pattern by default unless the project explicitly disables inference. Explicit `needs` SHALL remain supported. Only the bindings requested directly SHALL be passed to the test; dependencies declared by resources or values SHALL be acquired transitively.
 
 #### Scenario: An inferred test uses an alias
 
@@ -276,3 +281,164 @@ The example's provider SHALL propagate cancellation into the Nestlet client, whi
 
 - **WHEN** two sessions start the same image and stop only the first
 - **THEN** the sessions use distinct owned workspace resources and loopback endpoints, and the second remains usable after the first releases its workspace
+
+### Requirement: Compose builder steps in application order
+
+A `Tinfra` description SHALL offer `pipe(fn)`, which calls `fn` exactly once, synchronously, with that same description and returns the value `fn` returns. `pipe` SHALL NOT change the description or copy it, and the type of each step SHALL be checked against the type returned by the previous one, so that a step cannot use a binding the earlier steps did not declare and the result exposes every binding the steps declared. The result type is not restricted to `Tinfra`.
+
+#### Scenario: Chain helpers that add bindings
+
+- **WHEN** `tinfra.pipe(withDb).pipe(withCache)` is built, where each helper binds one name
+- **THEN** the result is the same project as `withCache(withDb(tinfra))` and starting `['db', 'cache']` acquires both
+
+#### Scenario: A step needs a binding that is missing
+
+- **WHEN** a helper typed for a stack with `db` is piped from a stack without `db`
+- **THEN** compilation fails
+
+#### Scenario: Function receives the same instance
+
+- **WHEN** `t.pipe(fn)` is called
+- **THEN** `fn` runs once with `t` itself, `t` is unchanged, and `pipe` returns what `fn` returned
+
+#### Scenario: Function throws
+
+- **WHEN** `fn` throws
+- **THEN** `pipe` throws the same error and no description is produced
+
+### Requirement: Fail a session when a binding that had to be used was not
+
+`Tinfra.bind` SHALL accept `expect: { used, reason?, timeoutMs? }` for any resource kind; `used` receives the outputs of the resource and answers whether it was used. Tinfra SHALL evaluate it once per session, after the code that uses the session finishes and before the resource is released, only for a binding started in that session, and SHALL release every resource even when a check fails.
+
+#### Scenario: The simulator was used
+
+- **WHEN** a binding declares `expect.used` and it resolves to `true` after the tests
+- **THEN** the session ends without error
+
+#### Scenario: The simulator was not used
+
+- **WHEN** every test passes but `expect.used` resolves to `false`
+- **THEN** `tinfra test` exits with a non-zero code and the resource was released after the check
+
+#### Scenario: The binding was not started
+
+- **WHEN** a session starts only other bindings, for example because `inferNeeds` left this one out
+- **THEN** `expect.used` is not called and the session does not fail
+
+### Requirement: Report a failed expectation without hiding the cause
+
+A `used` that returns `false` or rejects SHALL fail with a `TinfraError` coded `expectation_failed` whose message names the binding and includes `reason`; a rejection SHALL be its `cause`. Several failures SHALL be one `AggregateError`; `run`, `up` and tests without `needs` wrap even one in it. Tinfra SHALL NOT print the outputs of the resource. When the scope closes with `failed: true`, including when `tinfra test` fails, the checks SHALL NOT run.
+
+#### Scenario: The message names the binding
+
+- **WHEN** `expect.used` resolves to `false` with `reason: 'the Core never reached the simulator'`
+- **THEN** the error says that binding "was expected to be used during the session" followed by the reason
+
+#### Scenario: The check cannot be made
+
+- **WHEN** `expect.used` throws
+- **THEN** the session fails with `expectation_failed` and the thrown error is its cause
+
+#### Scenario: A probe never settles
+
+- **WHEN** `expect.used` has not settled after its deadline, 30 seconds unless `expect.timeoutMs` says otherwise
+- **THEN** the session fails with `expectation_failed`, its cause says the check did not settle within that deadline in milliseconds, and the resources are still released
+
+#### Scenario: A slower deadline
+
+- **WHEN** `expect.timeoutMs` is `60000` and `expect.used` answers after 40 seconds
+- **THEN** the answer counts and the session ends as it would for any other answer
+
+#### Scenario: A test already failed
+
+- **WHEN** a test fails and a binding with `expect` was not used
+- **THEN** only the test failure is reported and `expect.used` is not called
+
+### Requirement: Validate the deadline of a check before starting
+
+`expect.timeoutMs`, when present, SHALL be a positive integer number of milliseconds no larger than 2147483647 (the longest delay a Node timer supports). Planning the session SHALL fail with a `TinfraError` coded `invalid_binding` that names the binding when it is not, before any resource is started.
+
+#### Scenario: An invalid deadline
+
+- **WHEN** `expect.timeoutMs` is `0`, negative, fractional, `NaN` or infinite
+- **THEN** starting the session fails with `invalid_binding` naming the binding, and nothing was started
+
+### Requirement: Check expectations where the resources are released
+
+The check SHALL run once at the end of `tinfra test`, whatever the runner, and when a `start()` scope is disposed, a `session()` scope closes or an on-demand test scope closes. A process that attaches to outputs acquired by a host SHALL NOT run it. A binding that changes per suite or per test (`isolate`, `fresh` or a dependency on one) SHALL NOT declare `expect`: starting it SHALL fail with `isolation_unsupported`.
+
+#### Scenario: Per-scope binding
+
+- **WHEN** `expect` is set on a binding with `fresh: 'test'`
+- **THEN** starting it fails with `isolation_unsupported`
+
+#### Scenario: A worker attaches to a host
+
+- **WHEN** test workers attach to the outputs of a host with `session(names, { outputs })`
+- **THEN** they never call `expect.used`; only the host calls it, once, when it closes
+
+#### Scenario: A standalone `use()`
+
+- **WHEN** a test outside `tinfra test` requests a binding with `use()` and its scope closes
+- **THEN** the check runs once at that point for the bindings the test requested and not for the others
+
+#### Scenario: Programmatic session
+
+- **WHEN** a scope from `start()` is disposed and its binding was not used
+- **THEN** the disposal fails with `expectation_failed`
+
+### Requirement: Integrate Bun's test runner
+
+The environment SHALL offer `bunTest` from `tinfra/bun-test`, a `Runner` over `bun:test` that implements the same runner port as `vitest` and `nodeTest` with no change to the port. Its per-test options SHALL be Bun's own (`timeout`, `retry`, `repeats`), passed next to `needs`. Each test process SHALL read the session outputs from `TINFRA_OUTPUTS`, as `nodeTest` does, and every test file SHALL open its own suite scope.
+
+#### Scenario: Declare tests with Bun
+
+- **WHEN** a test file calls `t.test(bunTest)` and runs under `tinfra test --runner=bun:test`
+- **THEN** each test receives the bindings listed in its `needs`, and the file's scopes close after its last test
+
+#### Scenario: Run a Bun test file directly
+
+- **WHEN** a file whose `bunTest` tests declare `needs` runs with plain `bun test`, outside `tinfra test`
+- **THEN** those tests fail because the managed session outputs are unavailable
+
+### Requirement: Run a project outside a test runner
+
+`Tinfra.run({ needs }, fn)` SHALL acquire `needs` and what they need, call `fn` with the typed `use` that tests without `needs` receive, return what `fn` returns and release everything afterwards, whether `fn` returned, threw or was aborted by `signal`, SIGINT or SIGTERM. Bindings outside `needs` SHALL be acquired only when `use` asks for them.
+
+#### Scenario: The callback returns
+
+- **WHEN** `run({ needs: ['api'] }, fn)` is called and `fn` returns a value
+- **THEN** only `api` and its dependencies were acquired, the value is returned and they are released
+
+#### Scenario: The callback throws
+
+- **WHEN** `fn` throws
+- **THEN** everything acquired is released and the same error is thrown
+
+### Requirement: Keep a stack alive until stopped
+
+`Tinfra.up({ needs })` SHALL acquire like `run` and return `use`, `stop()` and `[Symbol.asyncDispose]`. `stop()` SHALL release everything once; repeated calls SHALL return the same result. SIGINT or SIGTERM SHALL stop the stack and then end the process as the signal would have.
+
+#### Scenario: Stopped twice
+
+- **WHEN** `stop()` is called twice, or after `await using` disposed the handle
+- **THEN** resources are released once and nothing fails
+
+### Requirement: Give each test a signal
+
+The callback of a test SHALL receive a second argument, separate from its bindings, whose `signal` is an `AbortSignal`. It SHALL be the signal that the runner gives to that test. With `bun:test`, which gives none, it SHALL abort when the `timeout` option of that test passes. In any other case it SHALL never abort.
+
+#### Scenario: The runner stops the test
+
+- **WHEN** a test of Vitest or `node:test` exceeds its timeout
+- **THEN** its `signal` aborts, and what received it can stop
+
+#### Scenario: A binding with the same name
+
+- **WHEN** a project has a binding called `signal`
+- **THEN** the first argument has the binding and the second one has the signal of the test
+
+#### Scenario: A runner without signals
+
+- **WHEN** a runner adapter calls the body without a context
+- **THEN** the test still gets a `signal`, which does not abort

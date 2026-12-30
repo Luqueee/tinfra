@@ -331,3 +331,119 @@ The resolver SHALL gate live bounded discovery on the selected underlying browse
 
 - **WHEN** bounded discovery is declared supported for Chromium
 - **THEN** shared positive conformance has passed for both Playwright and Puppeteer on Chromium; an individual CDP accessibility-node request alone is not treated as proof
+
+### Requirement: Provision browsers only after observation consent
+
+The live observation flow SHALL disclose when it may download the selected Chromium revision on first use and SHALL NOT begin provisioning until the existing live observation consent is granted. Static discovery and offline drift checks SHALL NOT provision a browser. If provisioning fails or is cancelled after starting a service, the existing service and browser teardown guarantees SHALL still apply.
+
+#### Scenario: Consent is declined or unavailable
+
+- **WHEN** a CLI live observation would need to provision Chromium and the user declines or cannot grant the existing required consent
+- **THEN** Tinfra starts no application or browser and downloads no browser binary
+
+#### Scenario: Provisioning fails after consent
+
+- **WHEN** an authorized first-use browser download fails or is cancelled
+- **THEN** Tinfra reports the failure and releases the resources it already acquired
+
+### Requirement: Follow Fiber routes through registration functions
+
+The Fiber analyzer SHALL find a selected `GET`, `POST`, `PUT`, `PATCH` or `DELETE` route that the `main` package reaches through a function returning the `*fiber.App` and through calls passing that app to functions of the same module. Only registrations of a selected method SHALL be interpreted.
+
+#### Scenario: Registration in another package
+
+- **WHEN** `main` calls a constructor that passes the app to `routers.Register(app, auth, deps)` in another package of the module, and that function registers the selected `GET` route
+- **THEN** discovery reports the route with the method and path as written, instead of rejecting a non-`POST` indirect form
+
+#### Scenario: Dynamic route stays rejected
+
+- **WHEN** a registration of a selected method has a path that is not a literal, or a literal pattern that may overlap a selected path
+- **THEN** discovery rejects it instead of guessing
+
+### Requirement: Accept Fiber handler factories and provable middleware
+
+A Fiber route handler reached through registration functions SHALL be a declared function, a method, or the call of a handler factory: a same-module function without type parameters returning `fiber.Handler` whose body holds only local type declarations followed by `return func(c fiber.Ctx) error { ... }`. The closure SHALL be analyzed like a declared handler; the factory arguments SHALL NOT contribute to the contract.
+
+#### Scenario: Handler factory
+
+- **WHEN** a selected route is `app.Get("/items", auth, handlers.NewList(deps))` and `NewList` returns a closure
+- **THEN** discovery analyzes the returned closure without reading the factory arguments
+
+#### Scenario: Unprovable factory
+
+- **WHEN** a factory runs statements other than type declarations before its `return`, or returns something that is not a function literal or not a `fiber.Handler`
+- **THEN** discovery rejects the route and does not emit a schema
+
+#### Scenario: Context escapes the handler
+
+- **WHEN** a handler passes the Fiber context to a function that is not a proven helper or uses an unsupported context method
+- **THEN** discovery rejects the route with the located construct
+
+### Requirement: Accept only provable Fiber middleware
+
+In a registration reached through registration functions, middleware before the handler SHALL be a declared factory whose returned closure reads `Authorization` and ends with `c.Next()`, and SHALL contribute an optional `Authorization` header.
+
+#### Scenario: Middleware with Authorization
+
+- **WHEN** `auth` comes from `middlewares.Auth(secret)` and its closure reads `c.Get("Authorization")` and returns `c.Next()`
+- **THEN** discovery reports the `Authorization` header
+
+#### Scenario: Unprovable middleware
+
+- **WHEN** a middleware is a function literal or does not read `Authorization` and continue
+- **THEN** discovery rejects the route
+
+### Requirement: Reject ambiguous Fiber registration
+
+A selected Fiber registration reached through registration functions, or the call that reaches it, SHALL be rejected as ambiguous when it is inside an `if`, loop, `switch` or `select`, except an `if x != nil { ... }` with no initializer and no `else`, which only guards an optional dependency and cannot choose between two registrations.
+
+#### Scenario: Dependency guard
+
+- **WHEN** the constructor registers the routers inside `if deps != nil { ... }` with no `else`
+- **THEN** the registration is not treated as ambiguous
+
+#### Scenario: Ambiguous registration
+
+- **WHEN** a selected registration, or the call that reaches it, is inside any other `if`, an `if` with `else`, a loop, a `switch` or a `select`
+- **THEN** discovery rejects it with `conditional registration is ambiguous`
+
+### Requirement: Ignore effect-only Fiber context helpers
+
+A Fiber handler MAY pass its context to a non-generic function of the same module (a chain of at most three such functions, no recursion) that returns nothing and uses the context only for `Set`, `Append`, `Locals(key, value)` or for calls to other effect-only helpers. A call statement to it SHALL NOT change the contract.
+
+#### Scenario: Effect-only helper
+
+- **WHEN** a handler calls `stamp(c, q)` whose body only calls `c.Set` and `httplocals.Stash(c, ...)`, the latter in another package of the module
+- **THEN** discovery analyzes the rest of the handler as if the call were absent
+
+### Requirement: Read Fiber request bodies through a proven helper
+
+A helper of the form `func(fiber.Ctx, any) error` or `(bool, error)` whose only use of the context, besides effect-only ones, is `Body()` and whose destination only flows into `json.Unmarshal` SHALL be accepted as the binding guard `if err := read(c, &body); err != nil { return <JSON response> }` (or `_, err :=`). The request schema SHALL be the one of the static type of `body`, as for `c.Bind().JSON(&body)`. The empty-body flag SHALL NOT be used.
+
+#### Scenario: Body reader helper
+
+- **WHEN** a `POST` handler runs `var body input; if _, err := parseBody(c, &body); err != nil { return invalid(c) }` and `parseBody` reads `c.Body()` into `json.Unmarshal(raw, dst)`
+- **THEN** the request schema comes from the fields of `input`
+
+### Requirement: Inline Fiber response writers with a provable response
+
+A helper whose body is only effect-only calls followed by `return c.Status(<constant>).JSON(<Fiber Map literal>)` SHALL be analyzed as if that return were written in the handler, with the response located in the helper.
+
+#### Scenario: Response helper
+
+- **WHEN** a `GET` handler returns `bad(c)` whose body is `return c.Status(400).JSON(fiber.Map{"error": "bad"})`
+- **THEN** discovery reports the 400 response located in `bad`
+
+#### Scenario: Response that is not provable
+
+- **WHEN** a response helper writes `c.Status(r.GetStatusCode())` or takes the body from a parameter
+- **THEN** discovery rejects the route instead of guessing the statuses or the schema
+
+### Requirement: Reject other uses of the Fiber context in helpers
+
+Any other use of the context by a helper SHALL be rejected with the located construct.
+
+#### Scenario: Context escapes through a helper
+
+- **WHEN** a helper stores the context, captures it in a closure, goroutine or `defer`, reads it, forwards it to a method, interface, closure, generic function, function of another module or non-effect-only helper, or recurses
+- **THEN** discovery rejects the route and does not emit a schema

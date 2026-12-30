@@ -4,7 +4,7 @@
     "path": "packages/workspaces/test/adapters/microsandbox/real.test.ts",
     "reason": "The suite starts real microVMs and needs /dev/kvm, which CI runners and most contributor machines lack; it skips as one block there.",
     "owner": "Luqueee",
-    "issue": "openspec/changes/add-microsandbox-workspaces",
+    "issue": "openspec/changes/archive/2026-12-30-add-microsandbox-workspaces",
     "expires": "2027-12-19"
   }
 ]

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define how a relational database technology plugs into Tinfra: one contract that every driver implements (a pure dialect plus Promise operations; Effect runs inside the core), the guarantees the core gives every driver, the errors every driver reports, and the strict shape every driver package folder has. It builds on the port of `database-driver`. Applicable: [ADR 0013](../../../../docs/decisions/0013-infrastructure-importers-and-database-types.md), "Generalize, do not specialize" and "Effect" in `AGENTS.md`.
+Define how a relational database technology plugs into Tinfra: one contract that every driver implements (a pure dialect plus Promise operations; Effect runs inside the core), the guarantees the core gives every driver, the errors every driver reports, and the strict shape every driver package folder has. It builds on the port of `database-driver`. Applicable: [ADR 0013](../../../docs/decisions/0013-infrastructure-importers-and-database-types.md), "Generalize, do not specialize" and "Effect" in `AGENTS.md`.
 
 ## Requirements
 
@@ -67,12 +67,12 @@ Each driver folder of the package SHALL contain exactly `index.ts`, `driver.ts`,
 
 ### Requirement: Keep technologies out of the core and the container package
 
-The core and `@tinfra/containers` SHALL NOT import a client library of a database. Containerized resources SHALL receive their driver as a value from `@tinfra/databases`, and importing `@tinfra/databases` SHALL load no client library until a driver connects.
+The environment core and container engines SHALL NOT import a database client library. Containerized resources SHALL use a database driver supplied as a value through the driver port. Importing `tinfra` SHALL load no database client library until a driver connects.
 
 #### Scenario: Import without the client library
 
-- **WHEN** a project that does not install `pg` imports `@tinfra/databases` and `@tinfra/containers`
-- **THEN** the import succeeds and a missing library is reported only when a PostgreSQL driver connects, naming the library to install
+- **WHEN** a project imports `tinfra` in an installation where `pg` cannot be loaded
+- **THEN** the import succeeds and the missing library is reported only when a PostgreSQL driver connects, naming it
 
 ### Requirement: Support technologies whose insert cannot return the row
 
