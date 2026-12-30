@@ -101,7 +101,7 @@ try {
     console.log(`passed ${name}`);
   }
   run(temp, ['create', 'demo']);
-  run(join(temp, 'tinfra-demo'), ['test']);
+  run(join(temp, 'tinfra-demo'), ['test', '--runner=node:test']);
   console.log(`passed create demo\nAll projects passed with the packages of ${commit}`);
 } finally {
   await $`rm -rf ${temp}`.quiet();
