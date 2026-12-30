@@ -24,9 +24,7 @@ import type {
   importOpenApi,
   OpenApiImportOptions,
   generateClient,
-  GeneratedArtifacts,
   generateClient as codegenGenerate,
-  GeneratedArtifacts as CodegenArtifacts,
   generateOpenApi,
   generateServiceContract,
   ImportDiagnostic,
@@ -105,10 +103,7 @@ export type DiscoveryErrors = Assert<
   Equal<SourceError['kind'], 'express' | 'fastify' | 'fiber' | 'gin'>
 >;
 
-export type CodegenPublicFunctions = [
-  Assert<Equal<typeof codegenGenerate, typeof generateClient>>,
-  Assert<Equal<CodegenArtifacts, GeneratedArtifacts>>,
-];
+export type CodegenPublicFunctions = [Assert<Equal<typeof codegenGenerate, typeof generateClient>>];
 export type DiscoveryResult = Assert<
   Equal<ImportResult<PortableHttpContract>['diagnostics'], readonly ImportDiagnostic[]>
 >;
@@ -174,4 +169,4 @@ export type PortableExports =
   | HttpOperationResult<typeof clientContract.user>
   | HttpRawResult;
 export type CompilerFunctions = typeof generateClient | typeof importOpenApi;
-export type CompilerTypes = GeneratedArtifacts | OpenApiImportOptions;
+export type CompilerTypes = OpenApiImportOptions;

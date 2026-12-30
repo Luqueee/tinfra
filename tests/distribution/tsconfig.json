@@ -10,6 +10,7 @@
   },
   "files": [
     "consumer.ts",
+    "components/consumer-entry-types.ts",
     "web/consumer-web.ts",
     "protocols/consumer-rpc.ts",
     "protocols/consumer-gin.ts",

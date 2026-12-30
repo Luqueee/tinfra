@@ -5,7 +5,6 @@ export {
   generateServiceContract,
   generateWebModel,
 } from '../generation';
-export type { GeneratedArtifacts } from '../generation';
 export type { ArtifactInputs } from '../artifacts';
 export { ContractAssemblyError } from '../../protocols/contracts/assembly';
 export { mergeContracts } from '../../protocols/contracts/http';

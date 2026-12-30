@@ -14,8 +14,8 @@ export interface ServiceLookup {
   getService(typeName: string): DescService | undefined;
 }
 
-/** A message described at runtime whose fields are declared by `T`. */
-type Typed<T extends object> = GenMessage<Message & T>;
+// The return types spell `GenMessage<Message & …>` out: behind a local alias, TypeScript cannot
+// write them into a consumer's declarations (TS4094).
 
 type Kind = DescMethod['methodKind'];
 
@@ -46,7 +46,7 @@ function lookup(registry: ServiceLookup, name: string, kind: Kind): DescMethod {
 export function unary<I extends object, O extends object>(
   registry: ServiceLookup,
   name: string,
-): DescMethodUnary<Typed<I>, Typed<O>>;
+): DescMethodUnary<GenMessage<Message & I>, GenMessage<Message & O>>;
 export function unary(registry: ServiceLookup, name: string): DescMethod {
   return lookup(registry, name, 'unary');
 }
@@ -55,7 +55,7 @@ export function unary(registry: ServiceLookup, name: string): DescMethod {
 export function serverStream<I extends object, O extends object>(
   registry: ServiceLookup,
   name: string,
-): DescMethodServerStreaming<Typed<I>, Typed<O>>;
+): DescMethodServerStreaming<GenMessage<Message & I>, GenMessage<Message & O>>;
 export function serverStream(registry: ServiceLookup, name: string): DescMethod {
   return lookup(registry, name, 'server_streaming');
 }
@@ -64,7 +64,7 @@ export function serverStream(registry: ServiceLookup, name: string): DescMethod 
 export function clientStream<I extends object, O extends object>(
   registry: ServiceLookup,
   name: string,
-): DescMethodClientStreaming<Typed<I>, Typed<O>>;
+): DescMethodClientStreaming<GenMessage<Message & I>, GenMessage<Message & O>>;
 export function clientStream(registry: ServiceLookup, name: string): DescMethod {
   return lookup(registry, name, 'client_streaming');
 }
@@ -73,7 +73,7 @@ export function clientStream(registry: ServiceLookup, name: string): DescMethod 
 export function bidiStream<I extends object, O extends object>(
   registry: ServiceLookup,
   name: string,
-): DescMethodBiDiStreaming<Typed<I>, Typed<O>>;
+): DescMethodBiDiStreaming<GenMessage<Message & I>, GenMessage<Message & O>>;
 export function bidiStream(registry: ServiceLookup, name: string): DescMethod {
   return lookup(registry, name, 'bidi_streaming');
 }

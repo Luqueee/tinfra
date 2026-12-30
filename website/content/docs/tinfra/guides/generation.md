@@ -235,24 +235,20 @@ Outside a project, these functions of `tinfra/codegen` do the same work:
 | Function                                               | Does                                               |
 | ------------------------------------------------------ | -------------------------------------------------- |
 | `importOpenApi(path, { roots })`                       | Reads OpenAPI into a portable contract             |
-| `generateClient(httpContract)`                         | Generates the files of a standalone HTTP client    |
+| `generateClient(httpContract)`                         | Plans a standalone HTTP client                     |
 | `generateOpenApi(httpContract, title)`                 | Produces an OpenAPI document                       |
 | `importDescriptorSet(path, { roots, methods })`        | Reads a descriptor set into an RPC contract        |
 | `generateClients(rpcContract, descriptorBytes)`        | Plans gRPC clients from the same descriptor bytes  |
 | `artifacts.plan`, `artifacts.write`, `artifacts.check` | Plan, write or check a plan against a directory    |
 | `artifacts.writeNew`                                   | Writes only into a destination that does not exist |
 
-A plan lists the files and who owns them. `generateClients` returns one. For an HTTP client, build it from the files of `generateClient`:
+A plan lists the files and who owns them. `generateClient` and `generateClients` return one, ready to write:
 
 ```ts title="write-client.ts"
 import { artifacts, generateClient, importOpenApi } from 'tinfra/codegen';
 
 const contract = await importOpenApi('openapi.json', { roots: ['.'] });
-const { files } = await generateClient(contract);
-await artifacts.write(
-  { files, generator: 'write-client', dependencies: {}, sources: contract.sources },
-  'generated',
-);
+await artifacts.write(await generateClient(contract), 'generated');
 ```
 
 `generateProjects`, `checkProjects`, `testProjects` and `cleanProjects`, from `tinfra/project`, run the project workflows from code and return results instead of setting the exit code.

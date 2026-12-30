@@ -5,13 +5,11 @@ import type {
   PortableHttpContract,
   PortableHttpOperation,
 } from '../../../protocols/contracts/http';
+import type { ArtifactInputs } from '../../artifacts';
 import { bundleSchemas } from '../../schemas/json-schema';
 import { decodeContract } from './portable';
 import { operationFile } from './operation-file';
 
-export interface GeneratedArtifacts {
-  readonly files: Readonly<Record<string, string>>;
-}
 type Entry = { readonly operation: PortableHttpOperation; readonly hash: string };
 const maxBytes = 128 * 1024;
 
@@ -120,7 +118,7 @@ export function optional<T>(schema: Standard<T>): Standard<T | undefined> {
 }
 `;
 
-export async function generateClient(input: PortableHttpContract): Promise<GeneratedArtifacts> {
+export async function generateClient(input: PortableHttpContract): Promise<ArtifactInputs> {
   const contract = decodeContract(input);
   const buckets = new Map<string, Entry[]>();
   const names = new Set<string>();
@@ -151,5 +149,10 @@ export async function generateClient(input: PortableHttpContract): Promise<Gener
   for (const [path, content] of Object.entries(files))
     if (Buffer.byteLength(content) > maxBytes)
       throw new Error(`Generated artifact exceeds 128 KiB: ${path}`);
-  return { files };
+  return {
+    files,
+    generator: 'tinfra-compiler-1',
+    dependencies: { ajv: '8.17.1', typescriptGenerator: '15.0.4' },
+    sources: input.sources,
+  };
 }

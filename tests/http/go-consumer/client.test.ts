@@ -145,11 +145,9 @@ async function executeGoConformance(): Promise<void> {
   );
   try {
     const imported = await importOpenApi(join(fixture, 'openapi.yaml'), { roots: [fixture] });
-    const { files } = await generateClient(imported);
-    await artifacts.write(
-      { files, generator: 'go-consumer', dependencies: {}, sources: imported.sources },
-      generatedDirectory,
-    );
+    const plan = await generateClient(imported);
+    const { files } = plan;
+    await artifacts.write(plan, generatedDirectory);
     bundleGeneratedOperations(files, generatedDirectory);
     checkGeneratedTypes(files, generatedDirectory);
     const runner = join(generatedDirectory, 'runner.mjs');

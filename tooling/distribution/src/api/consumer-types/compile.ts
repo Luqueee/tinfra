@@ -18,14 +18,13 @@ const resolutions = [
 export function options(
   moduleResolution: ts.ModuleResolutionKind,
   module: ts.ModuleKind,
-  skipLibCheck = false,
 ): ts.CompilerOptions {
   return {
     declaration: true,
     emitDeclarationOnly: true,
     strict: true,
-    // Off by default: the published declarations have to type check, their references included.
-    skipLibCheck,
+    // The published declarations have to type check, their references included.
+    skipLibCheck: false,
     target: ts.ScriptTarget.ES2023,
     // Both are installed: the bun runner's declarations need Bun's.
     types: ['node', 'bun'],
@@ -38,11 +37,7 @@ export function options(
 export class Compiler {
   private readonly parsed = new Map<string, ts.SourceFile>();
 
-  /** A prototype cannot type check the declarations: it deletes files that others still import. */
-  constructor(
-    private readonly directory: string,
-    private readonly skipLibCheck = false,
-  ) {}
+  constructor(private readonly directory: string) {}
 
   program(files: readonly string[], compilerOptions: ts.CompilerOptions): ts.Program {
     const host = ts.createCompilerHost(compilerOptions, true);
@@ -66,7 +61,7 @@ export class Compiler {
     file: string,
     [resolution, moduleResolution, module]: (typeof resolutions)[number],
   ): Failure[] {
-    const program = this.program([file], options(moduleResolution, module, this.skipLibCheck));
+    const program = this.program([file], options(moduleResolution, module));
     return ts.getPreEmitDiagnostics(program).map((diagnostic): Failure => {
       const { file: source, start = 0 } = diagnostic;
       const at = source?.getLineAndCharacterOfPosition(start).line;
@@ -85,16 +80,5 @@ export class Compiler {
     return resolutions.flatMap((resolution) =>
       consumers.flatMap((file) => this.check(file, resolution)),
     );
-  }
-
-  /** Whether any consumer fails, compiling `first` before the rest and stopping at one failure. */
-  firstFailure(consumers: readonly string[], first: string): Failure | undefined {
-    const ordered = [first, ...consumers.filter((file) => file !== first)];
-    for (const resolution of resolutions)
-      for (const file of ordered) {
-        const [failure] = this.check(file, resolution);
-        if (failure) return failure;
-      }
-    return undefined;
   }
 }

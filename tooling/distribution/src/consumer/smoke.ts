@@ -13,6 +13,7 @@ const output = process.argv[2] ? resolve(process.argv[2]) : undefined;
 const packages = (await distributionPackages(root)).filter((item) => !item.private);
 const consumerTypes = [
   'consumer.ts',
+  'components/consumer-entry-types.ts',
   'web/consumer-web.ts',
   'protocols/consumer-rpc.ts',
   'project/types.ts',

@@ -164,6 +164,17 @@ export default t;
     expect(text.endsWith('export default t;\n')).toBe(true);
   });
 
+  it('does not import again a name the file already takes from another tinfra entry', async () => {
+    const { file } = await config(`import { tinfra, postgres } from 'tinfra';
+
+export default tinfra.bind('mongo', postgres());
+`);
+    await write(manifest(), file);
+    const text = await readFile(file, 'utf8');
+    expect(text.match(/\bpostgres\b(?=[^\n]*from 'tinfra)/g)).toHaveLength(1);
+    expect(text).toContain("import { service } from 'tinfra/resources';");
+  });
+
   it('is unchanged when everything is already bound', async () => {
     const { file } = await config(existing);
     const only = plan().container('mongo', { image: 'mongo:7' });

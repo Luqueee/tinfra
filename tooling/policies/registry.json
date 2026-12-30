@@ -738,9 +738,7 @@
         "tinfra/sources/core",
         "tinfra/sources/core/adapter",
         "tinfra/runtime/execution",
-        "tinfra/runtime/execution/graph",
         "tinfra/runtime/resources",
-        "tinfra/runtime/resources/containers",
         "tinfra/runtime/environment",
         "tinfra/runtime/environment/introspect",
         "tinfra/runtime/environment/types"

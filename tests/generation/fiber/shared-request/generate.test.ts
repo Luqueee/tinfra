@@ -138,11 +138,7 @@ it('generates distinct requests for Fiber handlers sharing the same Go struct', 
       [400, 422, 200],
       [400, 200],
     ]);
-    const { files } = await generateClient(contract);
-    await artifacts.write(
-      { files, generator: 'shared-request', dependencies: {}, sources: contract.sources },
-      directory,
-    );
+    await artifacts.write(await generateClient(contract), directory);
     const app = buildGo(fixture, directory, 'server');
     server = spawn(app, { stdio: ['ignore', 'pipe', 'inherit'] });
     runConsumer(directory, await ready(server));
