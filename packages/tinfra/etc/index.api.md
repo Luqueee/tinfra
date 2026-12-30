@@ -2432,7 +2432,13 @@ export interface PortableRpcContract extends PortableContract<'grpc'> {
     readonly enums: readonly PortableRpcEnum[];
 }
 
-export type WebContract = typeof webContract.Type;
+export type WebContract = {
+    readonly version: 1;
+    readonly protocol: 'web';
+    readonly pages: readonly Page[];
+    readonly routeEvidence?: readonly RouteEvidence[];
+    readonly routeAssociations?: readonly RouteAssociation[];
+};
 
 /** Validate an external portable web contract, rejecting unknown properties. */
 export declare function decodeWebContract(value: unknown): WebContract;
@@ -5684,68 +5690,65 @@ type Elements<Model, Page extends keyof Model> = Model[Page] extends {
 
 export declare function bundleSchemas(schemas: readonly PortableSchema[]): SchemaBundle;
 
-declare const webContract: Schema.Struct<{
-    readonly version: Schema.Literal<1>;
-    readonly protocol: Schema.Literal<"web">;
-    readonly pages: Schema.$Array<Schema.Struct<{
-        readonly id: Schema.NonEmptyString;
-        readonly path: Schema.NonEmptyString;
-        readonly route: Schema.optionalKey<Schema.Struct<{
-            readonly pattern: Schema.NonEmptyString;
-            readonly parameters: Schema.$Array<Schema.NonEmptyString>;
-        }>>;
-        readonly provenance: Schema.Struct<{
-            readonly kind: Schema.Literals<readonly ["declared", "static", "observed"]>;
-            readonly source: Schema.NonEmptyString;
-        }>;
-        readonly elements: Schema.$Array<Schema.Union<readonly [Schema.Struct<{
-            readonly id: Schema.NonEmptyString;
-            readonly provenance: Schema.Struct<{
-                readonly kind: Schema.Literals<readonly ["declared", "static", "observed"]>;
-                readonly source: Schema.NonEmptyString;
-            }>;
-            readonly locator: Schema.Union<readonly [Schema.Struct<{
-                readonly by: Schema.Literal<"role">;
-                readonly role: Schema.NonEmptyString;
-                readonly name: Schema.optionalKey<Schema.String>;
-                readonly exact: Schema.optionalKey<Schema.Boolean>;
-            }>, Schema.Struct<{
-                readonly by: Schema.Literal<"label">;
-                readonly label: Schema.NonEmptyString;
-            }>, Schema.Struct<{
-                readonly by: Schema.Literal<"testId">;
-                readonly id: Schema.NonEmptyString;
-            }>, Schema.Struct<{
-                readonly by: Schema.Literal<"text">;
-                readonly text: Schema.NonEmptyString;
-            }>]>;
-        }>, Schema.Struct<{
-            readonly id: Schema.NonEmptyString;
-            readonly provenance: Schema.Struct<{
-                readonly kind: Schema.Literals<readonly ["declared", "static", "observed"]>;
-                readonly source: Schema.NonEmptyString;
-            }>;
-            readonly opaque: Schema.NonEmptyString;
-        }>]>>;
-    }>>;
-    readonly routeEvidence: Schema.optionalKey<Schema.$Array<Schema.Struct<{
-        readonly subject: Schema.NonEmptyString;
-        readonly route: Schema.Struct<{
-            readonly pattern: Schema.NonEmptyString;
-            readonly parameters: Schema.$Array<Schema.NonEmptyString>;
-        }>;
-        readonly file: Schema.optionalKey<Schema.NonEmptyString>;
-        readonly provenance: Schema.Struct<{
-            readonly kind: Schema.Literals<readonly ["static", "observed"]>;
-            readonly source: Schema.NonEmptyString;
-        }>;
-    }>>>;
-    readonly routeAssociations: Schema.optionalKey<Schema.$Array<Schema.Struct<{
-        readonly pageId: Schema.NonEmptyString;
-        readonly subject: Schema.NonEmptyString;
-        readonly source: Schema.NonEmptyString;
-    }>>>;
-}>;
+type Provenance = {
+    readonly kind: 'declared' | 'static' | 'observed';
+    readonly source: string;
+};
+
+type Route = {
+    readonly pattern: string;
+    readonly parameters: readonly string[];
+};
+
+type RouteEvidence = {
+    readonly subject: string;
+    readonly route: Route;
+    readonly file?: string;
+    readonly provenance: {
+        readonly kind: 'static' | 'observed';
+        readonly source: string;
+    };
+};
+
+type RouteAssociation = {
+    readonly pageId: string;
+    readonly subject: string;
+    readonly source: string;
+};
+
+type ElementLocator = {
+    readonly by: 'role';
+    readonly role: string;
+    readonly name?: string;
+    readonly exact?: boolean;
+} | {
+    readonly by: 'label';
+    readonly label: string;
+} | {
+    readonly by: 'testId';
+    readonly id: string;
+} | {
+    readonly by: 'text';
+    readonly text: string;
+};
+
+type PageElement = {
+    readonly id: string;
+    readonly provenance: Provenance;
+    readonly locator: ElementLocator;
+} | {
+    readonly id: string;
+    readonly provenance: Provenance;
+    readonly opaque: string;
+};
+
+type Page = {
+    readonly id: string;
+    readonly path: string;
+    readonly route?: Route;
+    readonly provenance: Provenance;
+    readonly elements: readonly PageElement[];
+};
 
 /** One message received on a channel. */
 export interface ChannelMessage {
@@ -5809,38 +5812,44 @@ export type KeyedClientOf<O> = O extends {
     };
 } ? DocumentClient<C> : DocumentClient;
 
-declare const service: Schema.Struct<{
-    readonly definitions: Schema.$Record<Schema.String, Schema.Codec<Schema.Json, Schema.Json, never, never>>;
-    readonly operations: Schema.$Array<Schema.Struct<{
-        readonly id: Schema.String;
-        readonly method: Schema.Literals<readonly ["GET", "POST", "PUT", "PATCH", "DELETE"]>;
-        readonly path: Schema.String;
-        readonly params: Schema.optionalKey<Schema.$Array<Schema.Struct<{
-            readonly name: Schema.String;
-            readonly schema: Schema.String;
-        }>>>;
-        readonly query: Schema.optionalKey<Schema.$Array<Schema.Struct<{
-            readonly name: Schema.String;
-            readonly required: Schema.Boolean;
-            readonly schema: Schema.String;
-        }>>>;
-        readonly headers: Schema.optionalKey<Schema.$Array<Schema.Struct<{
-            readonly name: Schema.String;
-            readonly required: Schema.Boolean;
-            readonly schema: Schema.String;
-        }>>>;
-        readonly body: Schema.optionalKey<Schema.Struct<{
-            readonly required: Schema.Boolean;
-            readonly schema: Schema.String;
-        }>>;
-        readonly responses: Schema.$Array<Schema.Struct<{
-            readonly status: Schema.Number;
-            readonly schema: Schema.optionalKey<Schema.String>;
-        }>>;
-    }>>;
-}>;
+type Json = null | boolean | number | string | readonly Json[] | {
+    readonly [key: string]: Json;
+};
 
-export type ManifestService = typeof service.Type;
+export type BodySpec = {
+    readonly required: boolean;
+    readonly schema: string;
+};
+
+export type HeaderSpec = {
+    readonly name: string;
+    readonly required: boolean;
+    readonly schema: string;
+};
+
+export type ManifestOperation = {
+    readonly id: string;
+    readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    readonly path: string;
+    readonly params?: readonly {
+        readonly name: string;
+        readonly schema: string;
+    }[];
+    readonly query?: readonly HeaderSpec[];
+    readonly headers?: readonly HeaderSpec[];
+    readonly body?: BodySpec;
+    readonly responses: readonly {
+        readonly status: number;
+        readonly schema?: string;
+    }[];
+};
+
+export type ManifestService = {
+    readonly definitions: {
+        readonly [name: string]: Json;
+    };
+    readonly operations: readonly ManifestOperation[];
+};
 
 declare const generatedBrand: unique symbol;
 
