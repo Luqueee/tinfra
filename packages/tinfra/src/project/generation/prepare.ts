@@ -174,7 +174,9 @@ async function planHttpBinding(
   ].toSorted();
   const staleOpenApi = await prepareOpenApi(cwd, document);
   const header = content.slice(0, content.indexOf('\n') + 1);
-  const staleContract = (await readOwned(file)) !== content ? [`${prefix}contract.ts`] : [];
+  // A write rejects a handwritten contract before any output; a check only lists it as stale.
+  const current = await readOwned(file, options.validateOwnership ? header : undefined);
+  const staleContract = current === content ? [] : [`${prefix}contract.ts`];
   return {
     paths,
     stale: [...staleContract, ...staleOpenApi].toSorted(),

@@ -11,7 +11,7 @@ ADR 0016 widened the workspace runtime port so a remote runtime could exist, and
 `sshDocker(host, options?)` is exported from `@tinfra/workspaces` as a module of its own, `@tinfra/workspaces/ssh-docker`. It implements `WorkspaceRuntime` with the spec `{ image, command?, port, env? }`.
 
 - **Only `ssh`.** Every action is `ssh <host> <command>`, so the host is whatever `ssh` resolves: an alias, a user, a jump host, a key from the agent. Tinfra stores no credentials and adds no dependency. The user on the host must be able to run `docker`, and key-based access must work without a prompt (`BatchMode=yes`).
-- **Container.** `docker run -d --rm --label tinfra.workspace=ssh-docker -p 127.0.0.1::<port>` publishes the port on the host's loopback only, and `docker port` reads the port Docker chose.
+- **Container.** `docker create --name tinfra-<uuid> --rm --label tinfra.workspace=ssh-docker -p 127.0.0.1::<port>` followed by `docker start` publishes the port on the host's loopback only, and `docker port` reads the port Docker chose. The name is chosen before anything runs, so a start that fails or is cancelled can remove the container even when ssh never answered. A remote command can outlive the cancelled ssh, so creating and starting are separate: what a late `docker create` leaves behind never started.
 - **Endpoint.** `ssh -N -L 127.0.0.1:<free local port>:127.0.0.1:<remote port>` forwards it, with `ExitOnForwardFailure=yes`. The endpoint is `http://127.0.0.1:<local port>`, which ADR 0016 accepts, so nothing is exposed on any network and the port stays unchanged.
 - **Failure and release.** `failed` rejects when the tunnel process ends unexpectedly, the first runtime with a real source for it. Release closes the tunnel and runs `docker rm -f`. A failed start removes the container and reports both failures.
 - **No secrets in errors.** An ssh failure reports ssh's stderr, never the command, whose arguments carry the environment. Environment values travel as arguments, so they are visible in the host's process list and are not suitable for secrets; the documentation says so.
@@ -34,6 +34,6 @@ The port and the shared lifecycle did not change. This is the third implementati
 
 ## Risks
 
-- **Leftovers after a crash.** If Tinfra is killed, the tunnel process and the container stay. The container carries the label `tinfra.workspace=ssh-docker`, so `docker ps -a --filter label=tinfra.workspace=ssh-docker` finds them. A cancelled acquisition can also leave one if it is cancelled while `docker run` is finishing.
+- **Leftovers after a crash.** If Tinfra is killed, the tunnel process and the container stay. The container carries the label `tinfra.workspace=ssh-docker`, so `docker ps -a --filter label=tinfra.workspace=ssh-docker` finds them. A cancelled acquisition can also leave a stopped one if it is cancelled while `docker create` is still pulling the image.
 - **Local port race.** The free local port is found by binding and releasing it, so another process can take it before `ssh` does. `ExitOnForwardFailure=yes` turns that into a tunnel failure, not a wrong endpoint.
 - **Trust.** The runtime runs `docker` as the SSH user on that host. Use a host and user meant for it.

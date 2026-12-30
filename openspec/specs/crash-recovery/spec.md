@@ -90,3 +90,17 @@ On POSIX, the process group of a Tinfra-managed service SHALL be terminated if t
 
 - **WHEN** a worker leaves a private database of a binding without `keep: 'on-failure'`
 - **THEN** the host sweeps it on release without reporting its connection URL as a kept database
+
+### Requirement: Keep the reaper registered after startup
+
+The reaper startup deadline SHALL limit registration only. Once acknowledged, the registration connection SHALL remain open for the owning process lifetime unless the connection itself fails. Losing that connection SHALL NOT cause an unhandled socket exception in Tinfra.
+
+#### Scenario: An active session outlasts startup
+
+- **WHEN** the reaper acknowledges registration and the startup deadline then expires while the owner is alive
+- **THEN** the registration remains open and the startup deadline does not remove the owner's containers
+
+#### Scenario: The owner terminates
+
+- **WHEN** the owner terminates after successful registration
+- **THEN** the connection closes and the existing crash cleanup guarantee remains in force

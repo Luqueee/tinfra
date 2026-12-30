@@ -1,5 +1,7 @@
 # Run a project outside a test runner
 
+Its requirements are already in `openspec/specs/environment-lifecycle`, corrected against the code (2026-12-30). When the last task closes, archive this change without syncing its delta again.
+
 Scripts (benchmarks, interactive sessions) need the resources of a project without declaring tests. `run` and `up` reuse the on-demand acquisition of a test without `needs`: no second acquisition path.
 
 ## Phase 1 — `Tinfra.run` and `Tinfra.up`

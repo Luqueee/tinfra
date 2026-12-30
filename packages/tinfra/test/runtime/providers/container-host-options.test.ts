@@ -123,6 +123,8 @@ describe('container host options', () => {
   it('rejects values no engine should receive', () => {
     expect(call({ capAdd: ['cap_net_admin'] })).toThrow('capability name');
     expect(call({ capDrop: ['--privileged'] })).toThrow('capability name');
+    expect(call({ capAdd: ['CAP_NET_ADMIN'] })).toThrow('capability name');
+    expect(call({ capDrop: ['CAP_CHOWN'] })).toThrow('capability name');
     expect(call({ stopTimeout: -1 })).toThrow('stopTimeout');
     expect(call({ stopTimeout: 1.5 })).toThrow('stopTimeout');
     expect(call({ volumes: ['data'] })).toThrow('absolute path');

@@ -5,12 +5,16 @@ const ignore = () => {};
 
 /** Quotes one argument for the POSIX shell that ssh runs on the host. */
 export function quote(argument: string): string {
+  // `execFile` would throw with the whole command in its message.
+  if (argument.includes('\0'))
+    throw new Error('An argument for the SSH host cannot contain a null byte');
   return `'${argument.replaceAll("'", `'\\''`)}'`;
 }
 
 /**
- * Runs a command on the host and returns its trimmed stdout. A failure reports ssh's own message
- * and never the command, whose arguments may carry secrets.
+ * Runs a command on the host and returns its trimmed stdout. A failure reports ssh's own message,
+ * or its exit code or signal, and a cancellation rejects with the abort reason. Neither carries the
+ * command, whose arguments may carry secrets.
  */
 export function remote(
   ssh: string,
@@ -25,8 +29,11 @@ export function remote(
       { signal },
       (error, stdout, stderr) => {
         if (!error) return resolve(stdout.trim());
-        if (signal.aborted) return reject(error);
-        reject(new Error(`ssh to "${host}" failed: ${stderr.trim() || error.message}`));
+        // `error` holds the command in its message and properties, so none of it is passed on.
+        if (signal.aborted) return reject(signal.reason);
+        const reason =
+          typeof error.code === 'number' ? `exit code ${error.code}` : (error.signal ?? error.code);
+        reject(new Error(`ssh to "${host}" failed: ${stderr.trim() || reason}`));
       },
     );
   });

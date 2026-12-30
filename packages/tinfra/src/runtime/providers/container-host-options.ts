@@ -8,7 +8,7 @@ type HostOptions = Pick<
   'binds' | 'volumes' | 'network' | 'hostPort' | 'capAdd' | 'capDrop' | 'stopTimeout'
 >;
 
-const capability = /^[A-Z][A-Z0-9_]*$/;
+const capability = /^(?!CAP_)[A-Z][A-Z0-9_]*$/;
 
 function absolute(path: string, what: string): void {
   if (!path.startsWith('/') || path.includes(':'))
@@ -25,7 +25,9 @@ function checkNetwork(options: HostOptions): void {
 function checkCapabilities(flag: string, names: readonly string[] | undefined): void {
   for (const name of names ?? [])
     if (!capability.test(name))
-      throw new Error(`${flag} "${name}" must be a capability name such as SYS_ADMIN`);
+      throw new Error(
+        `${flag} "${name}" must be a capability name without "CAP_", such as SYS_ADMIN`,
+      );
 }
 
 function checkMounts(options: HostOptions): void {
