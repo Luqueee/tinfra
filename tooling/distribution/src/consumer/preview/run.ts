@@ -93,9 +93,10 @@ try {
   const cli = await cliPath(temp);
   const run = (cwd: string, args: readonly string[]) =>
     exec('node', [cli, ...args], { cwd, stdio: 'inherit' });
+  // Only committed files, all together: the examples share `examples/servers`.
+  exec('sh', ['-c', 'git archive HEAD examples | tar -x -C "$1"', 'sh', temp], { cwd: root });
   for (const [name, commands] of Object.entries(projects)) {
-    const project = join(temp, name);
-    exec('cp', ['-r', join(root, 'examples', name), project]);
+    const project = join(temp, 'examples', name);
     for (const args of commands) run(project, args);
     console.log(`passed ${name}`);
   }
