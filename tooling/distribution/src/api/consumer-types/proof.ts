@@ -60,23 +60,6 @@ async function writeConsumers(
   return files.toSorted();
 }
 
-/**
- * The errors a generated consumer may have, each with its reason. Every other error fails the proof,
- * and a scenario may have none.
- */
-const known: readonly { code: number; message: string; reason: string }[] = [
-  {
-    code: 2339,
-    message: "does not exist on type 'never'",
-    reason: 'the walk instantiates a generic with its constraints, and `never` has no members',
-  },
-];
-
-const reasonFor = ({ file, code, message }: Failure): string | undefined =>
-  file.startsWith('consumer-')
-    ? known.find((item) => item.code === code && message.includes(item.message))?.reason
-    : undefined;
-
 /** Once per specifier, so a new entry is proved without being listed here. */
 async function prove(
   root: string,
@@ -86,13 +69,9 @@ async function prove(
   const compiler = new Compiler(directory);
   const consumers = await writeConsumers(root, directory, compiler, specifiers);
   const failures = compiler.failures(consumers);
-  for (const failure of failures) {
-    const reason = reasonFor(failure);
-    console.error(`${report(failure)}${reason ? `\n    Known: ${reason}` : ''}`);
-  }
-  const unknown = failures.filter((failure) => !reasonFor(failure)).length;
-  console.log(`${consumers.length} consumers, ${failures.length} errors, ${unknown} not known`);
-  return unknown === 0;
+  for (const failure of failures) console.error(report(failure));
+  console.log(`${consumers.length} consumers, ${failures.length} errors`);
+  return failures.length === 0;
 }
 
 const root = process.cwd();

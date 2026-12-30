@@ -1,0 +1,1839 @@
+# Public API: tinfra/resources
+
+<!-- Changes require maintainer review. -->
+
+## Exports
+
+````text
+/** What a technology contributes to its container: environment, command, readiness and outputs. */
+export interface ContainerBuild<Extra extends string> {
+    readonly env?: Readonly<Record<string, string>>;
+    readonly command?: readonly string[];
+    /** Command run on the host with DATABASE_URL (and its parts) before schema introspection. */
+    readonly migrate?: readonly string[];
+    /** Also run `migrate` once the server is ready, for a service that uses it as it is. */
+    readonly migrateOnStart?: true;
+    /** Mandatory: a resource is never handed to a test before it answers. */
+    readonly ready: Ready;
+    /** One function per extra output, from the published address. */
+    readonly expose: Readonly<Record<Extra, (address: Address) => string>>;
+}
+
+/** Options of the MongoDB resource. */
+export interface MongoOptions {
+    /** Root user, created on first start; give it together with `password`. */
+    readonly username?: string;
+    /** Root password; give it together with `username`. */
+    readonly password?: string;
+}
+
+/**
+ * A MongoDB server in a container, ready when the real server answers `ping` (not the temporary
+ * one of the first start).
+ *
+ * Needs the `containers` capability. Nothing is persisted beyond the session.
+ *
+ * @param options - `username` and `password` for the root user, plus the common overrides (`image`,
+ * `port`, `hostPort`, `env`, `command`, `ready`); all optional.
+ * @returns A resource with the outputs `url` (credentials URL-encoded, `authSource=admin`), `host`, `port` and `address`.
+ * @remarks Bind it with `{ documents: { database } }` for a typed `client` of its documents.
+ * @example
+ * ```ts
+ * const t = tinfra
+ *   .use(docker())
+ *   .bind('mongo', mongo({ username: 'app', password: 's3cret' }), { documents: { database: 'app' } });
+ * ```
+ */
+export declare const mongo: import("../index.js").ContainerResourceFactory<MongoOptions, "url">;
+
+/**
+ * A Dragonfly server in a container, ready when it answers `PING`.
+ *
+ * Needs the `containers` capability. It speaks the Redis protocol, so it takes the same options and
+ * the same client as `redis()`.
+ *
+ * @param options - `password`, plus the common overrides; all optional.
+ * @returns A resource with the outputs `url`, `host`, `port` and `address`.
+ * @example
+ * ```ts
+ * const t = tinfra.use(docker()).bind('cache', dragonfly(), { store: true });
+ * ```
+ */
+export declare const dragonfly: import("../index.js").ContainerResourceFactory<RedisOptions, "url">;
+
+/**
+ * A Redis server in a container, ready when it answers `PING`.
+ *
+ * Needs the `containers` capability. Nothing is persisted beyond the session.
+ *
+ * @param options - `password`, plus the common overrides (`image`, `port`, `hostPort`, `env`,
+ * `command`, `ready`); all optional.
+ * @returns A resource with the outputs `url` (the password, if any, is URL-encoded), `host`, `port` and `address`.
+ * @remarks A `command` override replaces the one that sets the password. Bind it with
+ * `{ store: true }` for a typed `client` of its keys.
+ * @example
+ * ```ts
+ * const t = tinfra.use(docker()).bind('cache', redis({ password: 's3cret' }), { store: true });
+ * ```
+ */
+export declare const redis: import("../index.js").ContainerResourceFactory<RedisOptions, "url">;
+
+/**
+ * A Valkey server in a container, ready when it answers `PING`.
+ *
+ * Needs the `containers` capability. It speaks the Redis protocol, so it takes the same options and
+ * the same client as `redis()`.
+ *
+ * @param options - `password`, plus the common overrides; all optional.
+ * @returns A resource with the outputs `url`, `host`, `port` and `address`.
+ * @example
+ * ```ts
+ * const t = tinfra.use(docker()).bind('cache', valkey(), { store: true });
+ * ```
+ */
+export declare const valkey: import("../index.js").ContainerResourceFactory<RedisOptions, "url">;
+
+/** Options specific to MySQL. */
+export interface MysqlOptions {
+    /** Defaults to `app`. */
+    readonly database?: string;
+    /** Password of the `root` account. Defaults to `tinfra`: the container only listens on 127.0.0.1 and lives for one session. */
+    readonly password?: string;
+    /** Command applying migrations on the host with the connection URL in `DATABASE_URL`. */
+    readonly migrate?: readonly string[];
+    /**
+     * When to run `migrate`: `introspect` (the default) leaves the server empty until introspection or
+     * an isolated copy needs it; `start` also migrates the server itself once it is ready, so a
+     * service that uses it directly finds the schema.
+     */
+    readonly migrateOn?: 'introspect' | 'start';
+}
+
+/**
+ * A MySQL 8 server in a container, ready when it answers over TCP.
+ *
+ * @remarks Needs the `containers` capability. Data lives and dies with the session. The account
+ * is `root`, the only one that may create the databases that `isolate` needs. Migrations run
+ * during explicit introspection and on the template of an isolated binding, and with
+ * `migrateOn: 'start'` on the server itself once it is ready.
+ *
+ * @param options - Database, root password, migration command and common container overrides.
+ * @returns A resource with the outputs `url` (credentials are URL-encoded), `host`, `port` and `address`.
+ * @throws If container options are invalid.
+ * @example
+ * ```ts
+ * const t = tinfra.use(docker()).bind('db', mysql({ database: 'shop' }), { isolate: 'test' });
+ * ```
+ */
+export declare const mysql: import("../index.js").ContainerResourceFactory<MysqlOptions, "url">;
+
+/** Options specific to PostgreSQL. */
+export interface PostgresOptions {
+    /** Defaults to `app`. */
+    readonly database?: string;
+    /** Defaults to `postgres`. */
+    readonly user?: string;
+    /** Defaults to `tinfra`: the container only listens on 127.0.0.1 and lives for one session. */
+    readonly password?: string;
+    /** Command applying migrations on the host with the connection URL in `DATABASE_URL`. */
+    readonly migrate?: readonly string[];
+    /**
+     * When to run `migrate`: `introspect` (the default) leaves the server empty until introspection or
+     * an isolated copy needs it; `start` also migrates the server itself once it is ready, so a
+     * service that uses it directly finds the schema.
+     */
+    readonly migrateOn?: 'introspect' | 'start';
+}
+
+/**
+ * A PostgreSQL server in a container, ready when it accepts TCP connections.
+ *
+ * @remarks Needs the `containers` capability. Data lives and dies with the session. Migrations
+ * run during explicit introspection and on the template of an isolated binding; with
+ * `migrateOn: 'start'` they also run on the server once it is ready.
+ *
+ * @param options - Database credentials, migration command and common container overrides.
+ * @returns A resource with the outputs `url` (credentials are URL-encoded), `host`, `port` and `address`.
+ * @throws If container options are invalid.
+ * @example
+ * ```ts
+ * const t = tinfra.use(docker()).bind('db', postgres({ image: 'postgres:16', database: 'shop' }));
+ * await using env = await t.start(['db']);
+ * env.db.url; // postgres://postgres:tinfra@127.0.0.1:49153/shop
+ * ```
+ */
+export declare const postgres: import("../index.js").ContainerResourceFactory<PostgresOptions, "url">;
+
+/** Options of a server that speaks the Redis protocol (Redis, Valkey, Dragonfly). */
+export interface RedisOptions {
+    /** Requires this password (`--requirepass`); by default the server is open on 127.0.0.1 for one session. */
+    readonly password?: string;
+    /**
+     * Extra server arguments appended after the generated ones (`['--databases', '32']`). Unlike the
+     * `command` override they keep the password; use them for server settings the application needs.
+     */
+    readonly args?: readonly string[];
+}
+
+/** A statically analyzed Compose stack.
+ * @typeParam S - The services and their declared output names.
+ */
+export interface ComposeImporter<S extends Services = Services> extends Importer<S> {
+    readonly kind: 'tinfra.compose';
+    readonly topology: Topology;
+    readonly generator: GeneratorCapability;
+}
+
+/** Options for loading Compose sources and naming their generated infra type. */
+export interface ComposeSourceOptions extends SourceOptions {
+    /** Required when multiple input files or a basename/output collision makes the name ambiguous. */
+    readonly name?: string;
+}
+
+/** Reads Compose sources and describes their services without starting them.
+ * @typeParam S - The generated service output types.
+ * @param files - Compose file paths or inline fragments, in merge order.
+ * @param options - Working directory and interpolation variables.
+ * @returns A Compose importer containing the topology and service resources.
+ * @throws ComposeError when a source is invalid or unsupported.
+ * @remarks Published host ports are always randomly assigned, even when the source pins one.
+ * @example
+ * ```ts
+ * export default tinfra.use(compose<Infra>('./compose.yaml')).bind('api', ({ db }) => service({ ... }));
+ * ```
+ */
+export declare function compose<S extends Services = Services>(files: ComposeInput | readonly ComposeInput[], options?: ComposeSourceOptions): ComposeImporter<S>;
+
+/** Options of `network`. */
+export interface NetworkOptions<Name extends string = string> {
+    /** The services your application calls, by name. */
+    readonly services?: Readonly<Record<Name, NetworkService>>;
+    /** Fixed ports, for an application that already has its addresses. */
+    readonly ports?: Partial<Readonly<Record<NoInfer<Name>, number>>>;
+    /** Where to listen. Default: `127.0.0.1`. `0.0.0.0` also lets containers and other machines in. */
+    readonly host?: string;
+}
+
+/** Local addresses in front of your services, which can break the calls that go through them. */
+export interface Network<Name extends string = string> extends AsyncDisposable {
+    /** Give these to your application instead of the real addresses. */
+    readonly url: Readonly<Record<Name, string>>;
+    /**
+     * Runs the scenario, then repeats it with two clients at once, breaking one call at a time and with
+     * small changes to the example.
+     *
+     * @returns What was tried, when nothing broke; otherwise it rejects with `Fragile`.
+     * @remarks It takes longer than the default timeout of most test runners: raise it.
+     */
+    survives<Data = undefined>(scenario: SurvivalScenario<Data> & {
+        readonly given?: undefined;
+    }): Promise<SurvivalReport>;
+    survives<Given = never, Data = undefined>(scenario: SurvivalScenario<Data, Given> & Required<Pick<SurvivalScenario<Data, Given>, 'given'>>): Promise<SurvivalReport>;
+    /** Stops a running scenario and frees the ports. */
+    close(): Promise<void>;
+}
+
+/**
+ * Puts a network that can fail between your application and the services that it calls.
+ *
+ * @remarks Preview: its API may change in a minor version.
+ * @example
+ * await using net = await network({ services: { bank: 'http://localhost:4001' } });
+ * // Give net.url.bank to your application, then:
+ * await net.survives({ example, run, check });
+ */
+export declare function network<const Name extends string = never>(options?: NetworkOptions<Name>): Promise<Network<Name>>;
+
+/** Where a published container port is reachable from the test process. */
+export interface Address {
+    readonly host: string;
+    readonly port: number;
+}
+
+/**
+ * What a container resource runs: an image that exists, or one the project builds from its own
+ * Dockerfile; exactly one of `image` and `build`.
+ */
+export type ContainerOptions<Extra extends string = string> = ContainerCommon<Extra> & ({
+    /** Image reference, pulled when it is not present. */
+    readonly image: string;
+    readonly build?: never;
+} | {
+    /**
+     * Builds the image from a Dockerfile before the container starts (see `BuildSpec`); a
+     * relative `context` is resolved against the working directory. The build is not part of
+     * the readiness timeout.
+     */
+    readonly build: BuildSpec;
+    readonly image?: never;
+});
+
+/** The outputs of a container resource: the built-in ones plus the keys of `expose`. */
+export type ContainerOutputs<Extra extends string = string> = {
+    /** Where the published port is reachable. */
+    readonly host: string;
+    /** The published host port, as a string. */
+    readonly port: string;
+    /** `host:port`. */
+    readonly address: string;
+} & {
+    readonly [K in Extra]: string;
+};
+
+/**
+ * A container that Tinfra starts for the session and removes afterwards.
+ *
+ * It needs the `containers` capability (`tinfra.use(docker())`, or `capabilities.containers` in
+ * `withSession`); without it the session fails with a message that says so. The container is
+ * labelled with `tinfra.session` and `tinfra.resource`, and removed even when the session fails.
+ *
+ * @typeParam Extra - Names of the extra outputs declared in `expose`.
+ * @param options - Image or Dockerfile build, published port, environment, readiness and derived outputs.
+ * @returns A resource with the outputs `host`, `port`, `address` and one per `expose` key.
+ * @throws If an `expose` key is reserved, `hostPort` is set without `port` or with
+ * `network: 'host'`, not exactly one of `image` and `build` is given, or `binds`, `volumes`,
+ * `capAdd`, `capDrop` or `stopTimeout` hold an invalid value (a relative container path, an
+ * unknown capability name, a negative timeout, the same path twice).
+ * @remarks Pinned host ports collide across concurrent sessions; the default random port does not.
+ * With `network: 'host'` the default readiness probe is TCP on 127.0.0.1 at `port`.
+ * @example
+ * ```ts
+ * const redis = container({
+ *   image: 'redis:7',
+ *   port: 6379,
+ *   ready: { type: 'exec', command: ['redis-cli', 'ping'] },
+ *   expose: { url: ({ host, port }) => `redis://${host}:${port}` },
+ * });
+ * // The project's own application, built from its Dockerfile:
+ * container({ build: { context: '.' }, port: 3000, ready: { type: 'http', path: '/health' } });
+ * // A proxy that must reach a listener on the host, on a fixed host port:
+ * container({
+ *   image: 'nginx:stable-alpine',
+ *   network: 'host',
+ *   port: 80,
+ *   binds: { './proxy.conf': '/etc/nginx/templates/default.conf.template:ro' },
+ * });
+ * ```
+ */
+export declare function container<const Extra extends string = never>(options: ContainerOptions<Extra>): Resource<ContainerOutputs<Extra>>;
+
+/**
+ * Infrastructure that already exists: staging, a shared database, a service someone else runs.
+ *
+ * Tinfra never starts, resets or removes it, and does not check that it is reachable.
+ *
+ * @param outputs - The outputs to expose, by name; they may hold secrets, so never log them.
+ * @returns A borrowed resource that exposes exactly these outputs; use it wherever the owned
+ * resource it stands in for would be used, for example in `tinfra.with({ db: external({ url }) })`.
+ * @example
+ * ```ts
+ * const db = external({ url: process.env.DATABASE_URL ?? '' });
+ * ```
+ */
+export declare function external<const O extends Record<string, string>>(outputs: O): Resource<{
+    readonly [K in keyof O]: string;
+}, O>;
+
+/** What a test can do with the output of a service or a job. */
+export interface ServiceLogs {
+    /** Everything printed so far, on standard output and error, one line per line. */
+    text(): Promise<string>;
+    /** Resolves with the first line that matches, new or already printed; rejects with the tail of the log on timeout. */
+    waitFor(pattern: string | RegExp, options?: {
+        readonly timeoutMs?: number;
+        readonly signal?: AbortSignal;
+    }): Promise<string>;
+}
+
+/**
+ * The log of a bound service or job, from its `log` output.
+ *
+ * @param outputs - What the binding gives the test; only `log` is read.
+ * @returns Readers of that log; the log lives until the session releases the resource.
+ * @example
+ * ```ts
+ * await logs(gateway).waitFor(/Module connected: greeter/);
+ * ```
+ */
+export declare function logs(outputs: {
+    readonly log: string;
+}): ServiceLogs;
+
+/** Readiness for a service that announces or is given a loopback port. */
+export type PortReady = Exclude<Ready, {
+    type: 'exec';
+}>;
+
+/** Readiness for a service that never listens, such as a background worker. */
+export interface StartedReady {
+    readonly type: 'started';
+    /** How long the process must stay alive to count as ready; defaults to 1000 ms. */
+    readonly settleMs?: number;
+}
+
+/**
+ * Readiness for a service that listens on a Unix domain socket: ready when a connection to `path`
+ * succeeds. `{dir}` in `path` is the private directory of this run, so the path is free to choose.
+ */
+export interface SocketReady {
+    readonly type: 'socket';
+    readonly path: string;
+    /** How long to wait for the socket; defaults to 30 seconds. */
+    readonly timeoutMs?: number;
+}
+
+/** What a caller can watch of a service while it starts; callbacks must not throw. */
+export interface ServiceObserver {
+    /**
+     * Each line the process prints on standard output or error. Giving it means the process's error
+     * output is no longer shown on this process's own: the caller decides what to do with it.
+     */
+    readonly output?: (line: string) => void;
+    /** The free port chosen for `{port}`, before the process starts. */
+    readonly port?: (port: number) => void;
+}
+
+/** How to start a local process and when it counts as ready. */
+export interface ProcessConfig {
+    /** Working directory. */
+    readonly cwd: string;
+    /** Executable and arguments; no shell is involved. */
+    readonly command: readonly string[];
+    readonly env?: Readonly<Record<string, string>>;
+    /** Files written into the private `{dir}` before the process starts; see `ServiceOptions.files`. */
+    readonly files?: Readonly<Record<string, string>>;
+    /** Fixed loopback port (1–65535) for HTTP/TCP readiness; cannot be combined with `{port}`. */
+    readonly port?: number;
+    /** File that receives every line the process prints; set by the provider from the session. */
+    readonly log?: string;
+    /** Probe after the process prints `TINFRA_READY <url>`, is given `{port}`, or uses `port`; 30 seconds by default. */
+    readonly ready: PortReady | StartedReady | SocketReady;
+    readonly observe?: ServiceObserver;
+}
+
+/** How to run a command to completion. */
+export type JobConfig = Omit<ProcessConfig, 'ready' | 'port' | 'log'>;
+
+/**
+ * A free loopback port, chosen before anything that needs it starts.
+ *
+ * Use it when a port must be known by something that starts earlier than the process that listens
+ * on it: put `ref(reserved, 'port')` in the `env` of both, and pass the same `ref` as the `port` of
+ * the service. Another process can still take the port before the service binds it; the service
+ * checks it is free right before it starts.
+ *
+ * @returns A resource with the output `port`.
+ * @example
+ * ```ts
+ * tinfra
+ *   .bind('gatewayPort', port())
+ *   .bind('gateway', ({ gatewayPort }) =>
+ *     service({ command: ['./gateway'], port: ref(gatewayPort, 'port'), ready: { type: 'tcp' } }));
+ * ```
+ */
+declare function port(): Resource<{
+    port: string;
+}, undefined>;
+
+export interface ServiceOptions {
+    /**
+     * Executable and arguments; no shell is involved. Every `{port}` is replaced by a free loopback
+     * port chosen for this run, and then the process does not need to announce one.
+     */
+    readonly command: readonly string[];
+    /** Working directory; defaults to the current one. */
+    readonly cwd?: string;
+    /** Environment of the process; values may be references to other resources, and `{port}` is replaced as in `command`. */
+    readonly env?: Readonly<Record<string, Input>>;
+    /**
+     * Fixed loopback port (1–65535) for HTTP/TCP readiness. It must be free before the process starts
+     * and cannot be combined with `{port}`. Another process can bind it after the check. A `ref` to
+     * the `port` of a {@link port} resource gives the same port to whoever else needs it first.
+     */
+    readonly port?: number | Ref;
+    /**
+     * Resources that must be ready before this one starts, besides the ones its `env` references.
+     * Use it when the order matters but no value passes between them.
+     */
+    readonly dependsOn?: readonly Dependency[];
+    /**
+     * Executables the process needs on the host. Before any resource of the session starts, each one
+     * is looked up in the `PATH` the process gets (its `env.PATH` when that is a literal string, else
+     * this process's) and every missing one is reported at once, with its `hint`, as a
+     * `TinfraError` with code `missing_binary`. A `bin` with a path separator is checked as a path.
+     * `tinfra doctor` runs only this check. On Windows `PATHEXT` is honoured.
+     */
+    readonly requires?: readonly Requirement[];
+    /**
+     * Files written before the process starts, into a private directory that `{dir}` stands for in
+     * `command`, `env`, the contents and the socket path, and that is removed when the process stops.
+     * Names are relative to it; the files are readable by the owner only. Needs `ready: { type: 'socket' }`.
+     */
+    readonly files?: Readonly<Record<string, string>>;
+    /**
+     * Probe the announced or given URL (30 seconds by default), `started` for a process with no port,
+     * or `socket` for one that listens on a Unix domain socket.
+     */
+    readonly ready: PortReady | StartedReady | SocketReady;
+    /** Watches the process: its output line by line and the port it was given. */
+    readonly observe?: ServiceObserver;
+}
+
+/**
+ * A local process that Tinfra starts for the session and stops afterwards, together with the
+ * processes it started (it runs in its own process group).
+ *
+ * Either the process prints `TINFRA_READY http://127.0.0.1:<port>`, Tinfra fills `{port}` with a
+ * free port, or `port` specifies a fixed port that the process is already configured to use.
+ * Tinfra probes the URL and exposes it as `url`. With `ready: { type: 'started' }` there is no port
+ * or `url`. A free-port check cannot reserve the port until the process binds it.
+ *
+ * @param options - Command, working directory, environment and readiness.
+ * @returns A resource with the output `url`, `socket` with `socket`, or `log` only with `started`. Put references in `env` to
+ * start after other resources.
+ * @example
+ * ```ts
+ * service({
+ *   command: ['go', 'run', '.'],
+ *   cwd: './backend',
+ *   env: { DATABASE_URL: ref(db, 'url') },
+ *   ready: { type: 'http', path: '/health' },
+ * });
+ * service({
+ *   command: ['uvicorn', 'app:app', '--port', '{port}'],
+ *   ready: { type: 'http', path: '/health' },
+ * });
+ * ```
+ */
+export declare function service(options: ServiceOptions & {
+    readonly ready: StartedReady;
+}): Resource<{
+    log: string;
+}, ProcessConfig>;
+
+export declare function service(options: ServiceOptions & {
+    readonly ready: SocketReady;
+}): Resource<{
+    socket: string;
+    log: string;
+}, ProcessConfig>;
+
+export declare function service(options: ServiceOptions & {
+    readonly ready: PortReady;
+}): Resource<{
+    url: string;
+    log: string;
+}, ProcessConfig>;
+
+/** What {@link serviceWith} fixes for every service it creates. */
+export interface ServiceDefaults {
+    readonly cwd?: string;
+    /** Merged under the `env` of each service; the service wins on a clash. */
+    readonly env?: Readonly<Record<string, Input>>;
+    readonly observe?: ServiceObserver;
+    /** Added to the `dependsOn` of each service. */
+    readonly dependsOn?: readonly Dependency[];
+}
+
+/**
+ * A `service` with shared settings, for a project whose services have the same environment or
+ * working directory.
+ *
+ * @param defaults - `cwd`, `env`, `observe` and `dependsOn` to apply to each service.
+ * @returns A function with the signature of {@link service}.
+ * @example
+ * ```ts
+ * const kena = serviceWith({ env: { INFISICAL_URL: ref(infisical, 'url') } });
+ * kena({ command: ['./gateway'], ready: { type: 'tcp' }, port: 4000 });
+ * ```
+ */
+export declare function serviceWith(defaults: ServiceDefaults): {
+    (options: ServiceOptions & {
+        readonly ready: StartedReady;
+    }): Resource<{
+        log: string;
+    }, ProcessConfig>;
+    (options: ServiceOptions & {
+        readonly ready: SocketReady;
+    }): Resource<{
+        socket: string;
+        log: string;
+    }, ProcessConfig>;
+    (options: ServiceOptions & {
+        readonly ready: PortReady;
+    }): Resource<{
+        url: string;
+        log: string;
+    }, ProcessConfig>;
+};
+
+export interface JobOptions {
+    /** Executable and arguments; no shell is involved. */
+    readonly command: readonly string[];
+    /** Working directory; defaults to the current one. */
+    readonly cwd?: string;
+    /** Environment of the command; values may be references to other resources. */
+    readonly env?: Readonly<Record<string, Input>>;
+    /** Resources that must be ready before the command runs, besides the ones its `env` references. */
+    readonly dependsOn?: readonly Dependency[];
+    /** Watches the command's output line by line. */
+    readonly observe?: ServiceObserver;
+}
+
+/**
+ * A command that runs once, to completion, when the session starts it: migrations, a seed, a build.
+ *
+ * It is ready when the command exits 0, so what depends on it (through `ref(job, 'log')` or
+ * `dependsOn`) starts afterwards. Any other end fails the session with the exit status and the end
+ * of the output. The command stops with the session if it is still running.
+ *
+ * @param options - Command, working directory, environment and dependencies.
+ * @returns A resource with the output `log`, the file with the command's output (see {@link logs}).
+ * @example
+ * ```ts
+ * const t = tinfra
+ *   .bind('db', postgres())
+ *   .bind('migrated', ({ db }) => job({ command: ['./migrate', 'up'], env: { DATABASE_URL: ref(db, 'url') } }))
+ *   .bind('api', ({ migrated }) => service({ command: ['./api'], dependsOn: [migrated], ready: { type: 'tcp' }, port: 8080 }));
+ * ```
+ */
+export declare function job(options: JobOptions): Resource<{
+    log: string;
+}, JobConfig>;
+
+/** A readiness check; HTTP accepts any 2xx unless a status is specified. */
+export type Ready = {
+    readonly type: 'tcp';
+    readonly timeoutMs?: number;
+} | {
+    readonly type: 'exec';
+    readonly command: readonly string[];
+    readonly timeoutMs?: number;
+} | {
+    readonly type: 'http';
+    readonly path: string;
+    readonly status?: number;
+    readonly timeoutMs?: number;
+};
+
+/** A Compose path or an inline fragment. */
+export type ComposeInput = string | {
+    readonly services?: Record<string, unknown>;
+    readonly [k: `x-${string}`]: unknown;
+};
+
+/** A collection of problems in Compose inputs. */
+export declare class ComposeError extends Error {
+    /** Problems found while reading or validating the inputs. */
+    readonly diagnostics: readonly ComposeDiagnostic[];
+    /**
+     * Creates an error for all discovered problems.
+     * @param diagnostics - The problems to report.
+     */
+    constructor(diagnostics: readonly ComposeDiagnostic[]);
+}
+
+/** One Compose file in memory: where it came from and its text. Inline fragments have no path. */
+export interface ComposeFile {
+    readonly name: string;
+    readonly text: string;
+}
+
+/** One service of the supported Compose subset, after files are merged and variables resolved. */
+export interface ServiceTopology {
+    readonly name: string;
+    readonly image: string;
+    /** Container ports to publish on the host, in declaration order; the host side is always random. */
+    readonly ports: readonly number[];
+    readonly environment: Readonly<Record<string, string>>;
+    /** Names of the services this one waits for. */
+    readonly dependsOn: readonly string[];
+    /** Whether the service declares a healthcheck (`up --wait` then waits for it to be healthy). */
+    readonly healthcheck: boolean;
+    readonly hints: ServiceHints;
+}
+
+/** What static analysis produces: nothing was started to build it. */
+export interface Topology {
+    /** The merged sources exactly as handed to `docker compose` (one file per input, in order). */
+    readonly files: readonly ComposeFile[];
+    /** Variables that interpolation resolved, handed to `docker compose` unchanged. */
+    readonly env: Readonly<Record<string, string>>;
+    readonly services: Readonly<Record<string, ServiceTopology>>;
+}
+
+/** A named, located problem in the Compose input; it is never ignored. */
+export interface ComposeDiagnostic {
+    readonly service?: string;
+    /** The Compose key that is not supported or is wrong, such as `build` or `network_mode`. */
+    readonly key?: string;
+    readonly message: string;
+}
+````
+
+## Referenced, not exported
+
+```text
+/**
+ * Options every container resource accepts next to its own; what the user passes wins over the
+ * defaults of the technology.
+ *
+ * @remarks Only `ready.timeoutMs` can be changed: the readiness probe itself belongs to the technology.
+ */
+export interface ContainerOverrides {
+    /** Image to run instead of the default one. */
+    readonly image?: string;
+    /** Image pull policy; defaults to `missing`. */
+    readonly pull?: ContainerOptions['pull'];
+    /** Port the server listens on inside the image, when it is not the default one. */
+    readonly port?: number;
+    /**
+     * Host port to publish `port` on. By default a free one is chosen, which is what lets sessions
+     * run in parallel; a fixed port collides when two sessions start at once.
+     */
+    readonly hostPort?: number;
+    /** Extra environment, merged over the technology's; the user's value wins for a repeated key. */
+    readonly env?: Readonly<Record<string, Input>>;
+    /** Replaces the command of the image (and any command the technology sets). */
+    readonly command?: readonly string[];
+    /** Longer or shorter wait for the server to become ready. */
+    readonly ready?: {
+        readonly timeoutMs?: number;
+    };
+}
+
+/**
+ * The contract of a containerized technology: its defaults and a pure function from its own options.
+ *
+ * @typeParam Options - The options specific to the technology, all of them optional.
+ * @typeParam Extra - Names of the extra outputs (for example `url`).
+ */
+export interface ContainerResourceSpec<Options, Extra extends string> {
+    /** Stable lowercase name, unique in the catalog. */
+    readonly name: string;
+    /** Image used unless the user overrides it; its tag must be pinned, never `latest`. */
+    readonly defaultImage: string;
+    /** Port the server listens on inside the image, unless the user overrides it. */
+    readonly defaultPort: number;
+    /** Names of the extra outputs; must match the keys of `build().expose`. */
+    readonly outputs: readonly Extra[];
+    /** Pure and deterministic: no I/O, the same result for the same options. */
+    build(options?: Options): ContainerBuild<Extra>;
+    /**
+     * The database technology: lets Tinfra read the schema and open a typed client. Only databases a
+     * resource starts offer it, so the client never reaches a borrowed database.
+     */
+    readonly relationalDriver?: RelationalDriver;
+    /**
+     * The key-value technology: lets Tinfra open a typed client of the keys. Only stores a resource
+     * starts offer it, so the client never reaches a borrowed store. Not combined with `relationalDriver`.
+     */
+    readonly keyValueDriver?: KeyValueDriver;
+    /**
+     * The document technology: lets Tinfra open a typed client of the documents. Only databases a
+     * resource starts offer it, so the client never reaches a borrowed database. Not combined with
+     * the other drivers.
+     */
+    readonly documentDriver?: DocumentDriver;
+    /**
+     * Gives each test or test file a private copy of the resource, for `bind(..., { isolate })`.
+     *
+     * @param migrate - The migration command of the build, run once on the template of the session.
+     * @returns The isolation port of the resource.
+     */
+    isolation?(migrate: readonly string[] | undefined): Isolation;
+}
+
+/** The function `defineContainerResource` returns: call it to describe the resource. */
+export type ContainerResourceFactory<Options, Extra extends string> = ((options?: Options & ContainerOverrides) => Resource<ContainerOutputs<Extra>>) & {
+    readonly spec: ContainerResourceSpec<Options, Extra>;
+};
+
+/** Named string outputs for each service. */
+export type Services = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+/** A service your application calls: the local address of a running one, or a function that plays its part. */
+export type NetworkService = string | ((request: Request) => Response | Promise<Response>);
+
+/**
+ * What the client does and what must be true in the end.
+ *
+ * @remarks Every attempt gets a new `id`, the same when its client tries again: send it to your
+ * application to find later what belongs to the attempt.
+ * @typeParam Data - The example or the variants.
+ * @typeParam Given - What `given` returns; without it, `Data`.
+ */
+export interface SurvivalScenario<Data = undefined, Given = Data> {
+    /** Normal data. Small changes to it are tried too: one number, text, boolean or list at a time. */
+    readonly example?: Data;
+    /** How many small changes to try. Default: 100. */
+    readonly changes?: number;
+    /** Repeats the small changes of an earlier report. Default: a different one each time. */
+    readonly seed?: number;
+    /** More data to try, by name. */
+    readonly variants?: Readonly<Record<string, Data>>;
+    /** Creates what must exist before. Nothing is broken here. */
+    readonly given?: (id: string, data: Data) => Given | Promise<Given>;
+    /** What the client does. Throwing, or a `Response` or typed client answer that is not `ok`, means that it saw an error. */
+    readonly run: (id: string, data: NoInfer<Given>) => unknown;
+    /** What must be true in the end. Throw or return `false` when it is not. */
+    readonly check: (id: string, data: NoInfer<Given>) => unknown;
+    /**
+     * Lets `twice at once` pass when a client gets a status of 500 or more, or no answer, and `check`
+     * holds. Default: `false`. A small change that crashes the application still breaks.
+     */
+    readonly allowCrashes?: boolean;
+    /**
+     * How long your application may take to recover, in milliseconds. Default: 5000. A lower value is
+     * faster, but misses what the application does later than that.
+     */
+    readonly patience?: number;
+    /** Stops trying when it aborts; pass the one of your test. */
+    readonly signal?: AbortSignal;
+}
+
+/** One thing that was tried. */
+export interface SurvivalTry {
+    /** `example`, the name of the variant, or the small change: `total: 0`. */
+    readonly variant: string;
+    /** The small change to the example, if there was one. */
+    readonly change?: {
+        /** `items.0.price`, or empty when the example is a single value. */
+        readonly field: string;
+        readonly from: unknown;
+        readonly to: unknown;
+    };
+    /** Absent when only the data changed. */
+    readonly fault?: 'twice at once' | 'unreachable' | 'reply lost' | 'error 503';
+    /** The call that was broken, if there was one. */
+    readonly call?: {
+        readonly service: string;
+        /** The method and the path with its identifiers replaced: `POST /orders/:id/pay`. */
+        readonly operation: string;
+        /** 0 for the first call like this one in an attempt, 1 for the second. */
+        readonly turn: number;
+    };
+    /**
+     * `refused`: the application did not accept the changed data, which is not a failure. `skipped`: the
+     * variant in `like` makes the same call and tried it. `missed`: the call to break did not happen
+     * again. The last two were not tried.
+     */
+    readonly result: 'passed' | 'broken' | 'refused' | 'skipped' | 'missed';
+    readonly like?: string;
+    /** What was wrong, usually in the words of `check`, when the result is `broken`. */
+    readonly wrong?: string;
+    /** What each client saw, in order: a status, `ok` or the message of an error. */
+    readonly clients: readonly string[];
+}
+
+/** Everything that `survives` tried. As text, a table and an explanation of what broke. */
+export interface SurvivalReport {
+    readonly tries: readonly SurvivalTry[];
+    readonly broken: readonly SurvivalTry[];
+    readonly seconds: number;
+    /** Pass it to `survives` to repeat the same small changes. Absent when there were none. */
+    readonly seed?: number;
+    toString(): string;
+}
+
+/** A document as a store holds it; an `_id` that the store generated is given back as a string. */
+export type Document = Readonly<Record<string, unknown>>;
+
+/** The values a filter can compare with equality. */
+export type FilterValue = string | number | boolean | null;
+
+/** Equality on top-level fields; every field must match. */
+export type DocumentFilter = Readonly<Record<string, FilterValue>>;
+
+/** One open connection to a document database; disposing it closes the connection. */
+export interface DocumentConnection extends AsyncDisposable {
+    /** The documents of a collection that match the filter, ordered by `_id`; at most `limit` when given. */
+    find(collection: string, filter: DocumentFilter, limit: number | undefined): Promise<readonly Document[]>;
+    /** How many documents match the filter. */
+    count(collection: string, filter: DocumentFilter): Promise<number>;
+    /** Stores a document, creating the collection when it is new, and returns it as stored. */
+    insert(collection: string, document: Document): Promise<Document>;
+}
+
+/**
+ * How Tinfra talks to one document database. A technology is a value that implements this port;
+ * the client imports no technology, so a driver can live outside this repository.
+ */
+export interface DocumentDriver {
+    /**
+     * Opens a connection to a running server.
+     *
+     * @param outputs - The outputs of the acquired resource, such as `url`.
+     * @param options - The `database` to use and a `signal` that aborts the attempt.
+     * @returns The connection; the caller disposes it.
+     * @throws With a message that never includes the connection URL or credentials.
+     */
+    connect(outputs: Readonly<Record<string, string>>, options: {
+        readonly database: string;
+        readonly signal: AbortSignal;
+    }): Promise<DocumentConnection>;
+}
+
+/** The options of a write. */
+export interface SetOptions {
+    /** The key expires after this many seconds; a whole number of at least 1. */
+    readonly ttlSeconds?: number;
+}
+
+/** One message received on a channel. */
+export interface ChannelMessage {
+    /** The channel it was published to. */
+    readonly channel: string;
+    readonly message: string;
+}
+
+/**
+ * Messages from the channels of a subscription, read with `for await`. Iterate it once; disposing it
+ * ends the iteration and releases its connection.
+ */
+export interface Subscription extends AsyncIterable<ChannelMessage>, AsyncDisposable {
+}
+
+/** One open connection to a key-value store; disposing it closes the connection. */
+export interface KeyValueConnection extends AsyncDisposable {
+    /** The value of a key, or `undefined` when there is none. */
+    get(key: string): Promise<string | undefined>;
+    /** Stores a value, replacing any previous one and its lifetime. */
+    set(key: string, value: string, options: SetOptions): Promise<void>;
+    /** Removes a key; `true` when it existed. */
+    delete(key: string): Promise<boolean>;
+    /** Whether a key exists. */
+    exists(key: string): Promise<boolean>;
+    /** The keys that match a glob pattern (`*` and `?`): every one, or the first `limit` when given. */
+    scan(pattern: string, limit?: number): Promise<readonly string[]>;
+    /** The seconds left of a key; `-1` when it exists without a lifetime and `-2` when it does not exist. */
+    ttl(key: string): Promise<number>;
+    /**
+     * Makes the commands of this connection act on numbered logical database `database`. Absent when
+     * the store has no numbered databases.
+     *
+     * @throws If the store refuses the number; the message never includes the URL or credentials.
+     */
+    select?(database: number): Promise<void>;
+    /** Publishes a message; resolves with how many subscribers received it. Absent when the store has no publish/subscribe. */
+    publish?(channel: string, message: string): Promise<number>;
+    /** The active channels that match a glob pattern. Absent when the store has no publish/subscribe. */
+    channels?(pattern: string): Promise<readonly string[]>;
+    /**
+     * Subscribes to channels or glob patterns; resolves once the store confirms, so a message
+     * published next is delivered. Absent when the store has no publish/subscribe.
+     */
+    subscribe?: (channels: readonly string[]) => Promise<Subscription>;
+}
+
+/**
+ * How Tinfra talks to one key-value store. A technology is a value that implements this port; the
+ * client imports no technology, so a driver can live outside this repository.
+ */
+export interface KeyValueDriver {
+    /**
+     * Opens a connection to a running store.
+     *
+     * @param outputs - The outputs of the acquired resource, such as `url`.
+     * @param options - `signal` aborts the connection attempt.
+     * @returns The connection; the caller disposes it.
+     * @throws With a message that never includes the connection URL or credentials.
+     */
+    connect(outputs: Readonly<Record<string, string>>, options: {
+        readonly signal: AbortSignal;
+    }): Promise<KeyValueConnection>;
+}
+
+/**
+ * Typed access to the keys of a key-value store, for assertions and fixtures. It offers no command
+ * outside this list, no schema and no pipeline.
+ *
+ * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
+ * resources that Tinfra itself starts offer one, so a borrowed store is never written.
+ */
+export interface KeyValueClient extends AsyncDisposable {
+    /**
+     * The value of a key.
+     *
+     * @param key - A non-empty string.
+     * @returns The value, or `undefined` when there is none.
+     */
+    get(key: string): Promise<string | undefined>;
+    /**
+     * Stores a value, replacing any previous one and its lifetime.
+     *
+     * @param key - A non-empty string.
+     * @param value - A string.
+     * @param options - `ttlSeconds` makes the key expire; a whole number of at least 1.
+     */
+    set(key: string, value: string, options?: {
+        readonly ttlSeconds?: number;
+    }): Promise<void>;
+    /**
+     * Removes a key.
+     *
+     * @param key - A non-empty string.
+     * @returns `true` when the key existed.
+     */
+    delete(key: string): Promise<boolean>;
+    /**
+     * Whether a key exists.
+     *
+     * @param key - A non-empty string.
+     */
+    exists(key: string): Promise<boolean>;
+    /**
+     * How many keys match a glob pattern.
+     *
+     * @param pattern - `*` and `?` wildcards; every key when omitted.
+     */
+    count(pattern?: string): Promise<number>;
+    /**
+     * The keys that match a glob pattern (in the store's own order). A result that would be cut at
+     * `limit` is an error unless `partial` says a cut is fine.
+     *
+     * @param pattern - `*` and `?` wildcards; every key when omitted.
+     * @param options - `limit` is how many keys may be returned; a whole number of at least 1, 1000
+     * by default. `partial: true` returns the first `limit` keys when more match, instead of failing.
+     * @returns Every matching key, or with `partial: true` at most `limit` of them.
+     * @throws An error with code `keys_truncated` when more than `limit` keys match and
+     * `partial` is not `true`; use a narrower pattern, a higher `limit` or `partial: true`.
+     */
+    keys(pattern?: string, options?: {
+        readonly limit?: number;
+        readonly partial?: boolean;
+    }): Promise<readonly string[]>;
+    /**
+     * The time left before a key expires.
+     *
+     * @param key - A non-empty string.
+     * @returns The seconds left; `null` when the key exists and never expires; `undefined` when the key does not exist.
+     */
+    ttl(key: string): Promise<number | null | undefined>;
+    /**
+     * A client for one of the numbered logical databases of the same store, such as Redis `SELECT`.
+     * The commands of the returned client act on that database; this client keeps its own.
+     *
+     * @param database - A whole number of at least 0; the store decides which ones exist.
+     * @returns A client on that database. Calls with the same number share one connection while any
+     * of them is open; disposing one releases only that caller, and the connection closes when the
+     * last one is disposed (the next call opens a new one). Disposing this client closes them all,
+     * so one `await using` covers every database client it made.
+     * @throws If the number is invalid, the store refuses it, or the store has no numbered databases.
+     */
+    database(database: number): Promise<KeyValueClient>;
+    /**
+     * Publishes a message to a channel.
+     *
+     * @param channel - A non-empty string.
+     * @param message - A string.
+     * @returns How many subscribers received it; 0 when nobody listens (the message is not kept).
+     * @throws If the store has no publish/subscribe.
+     */
+    publish(channel: string, message: string): Promise<number>;
+    /**
+     * The channels somebody is subscribed to that match a glob pattern. Subscribing to a pattern
+     * does not create a channel in this list.
+     *
+     * @param pattern - `*` and `?` wildcards; every channel when omitted.
+     * @throws If the store has no publish/subscribe.
+     */
+    channels(pattern?: string): Promise<readonly string[]>;
+    /**
+     * Receives the messages of channels or glob patterns. It resolves once the store confirms the
+     * subscription, so what is published next is delivered; delivery is at most once.
+     *
+     * @param channels - Channel names or patterns (`*`, `?`, `[...]`); at least one.
+     * @returns Messages to read with `for await`, once. `await using` (or disposing the client) ends it.
+     * @throws If the store has no publish/subscribe, or a reader falls 10 000 messages behind.
+     */
+    subscribe(channels: readonly string[]): Promise<Subscription>;
+}
+
+/** How a resource that holds keys offers its {@link KeyValueClient}. */
+export interface KeyValueSource {
+    /**
+     * Opens access to the running resource; see `Tinfra.bind` with `store`.
+     *
+     * @param outputs - The outputs of the acquired resource, such as `url`.
+     * @returns The client; the scope that holds it disposes it.
+     */
+    client(outputs: Readonly<Record<string, string>>): Promise<KeyValueClient>;
+}
+
+/**
+ * Typed access to the rows of a database, generated from its schema. For assertions on persisted
+ * state and for inserting fixtures; there is no update or delete.
+ *
+ * @typeParam S - The generated `schema`, so table names, keys, filters and rows are checked.
+ * @remarks Disposing it (`await using`, or the scope that built it) closes its connection.
+ */
+export interface RelationalClient<S extends DatabaseSchema> extends AsyncDisposable {
+    /**
+     * One row by primary key.
+     *
+     * @param table - A table of the schema; it needs a primary key.
+     * @param key - The key value, or an object of the key columns when the key has several.
+     * @returns The row, or `undefined` when none has that key.
+     * @throws If the table has no primary key, or the row does not match the schema (stale `schema.ts`).
+     */
+    get<const T extends keyof S & string>(table: T, key: Key<S[T]>): Promise<Row<S[T]> | undefined>;
+    /**
+     * The rows whose columns equal the filter, ordered by primary key.
+     *
+     * @param table - A table of the schema.
+     * @param where - Equality filter; every row when omitted.
+     * @returns The rows.
+     * @throws If a row does not match the schema (stale `schema.ts`).
+     */
+    find<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<readonly Row<S[T]>[]>;
+    /**
+     * How many rows equal the filter.
+     *
+     * @param table - A table of the schema.
+     * @param where - Equality filter; every row when omitted.
+     * @returns The count.
+     */
+    count<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<number>;
+    /**
+     * Inserts one row and returns it as stored, with the values the database generated.
+     *
+     * @param table - A table of the schema.
+     * @param values - The columns to set; the database fills defaults and identities for the rest.
+     * @returns The stored row.
+     * @throws If a column is unknown or always generated, or the database rejects the row (constraint).
+     * @remarks Only resources that Tinfra itself starts offer a client, so fixtures are never written to
+     * a borrowed database.
+     */
+    insert<const T extends keyof S & string>(table: T, values: Insert<S[T]>): Promise<Row<S[T]>>;
+}
+
+/**
+ * How a resource tells its schema, for `Tinfra.introspect`. Only resources that hold structured data
+ * (databases) offer it.
+ */
+export interface SchemaSource {
+    /**
+     * Command that brings the database to its current schema, run on this machine with the
+     * connection URL in `DATABASE_URL`, after the resource is ready and before it is read.
+     */
+    readonly migrate?: readonly string[];
+    /**
+     * Reads the schema of the running resource.
+     *
+     * @param outputs - The outputs of the acquired resource, such as `url`.
+     * @param options - `signal` aborts when the run is cancelled.
+     * @returns The tables with their columns and primary keys.
+     */
+    introspect(outputs: Readonly<Record<string, string>>, options: {
+        readonly signal: AbortSignal;
+    }): Promise<DatabaseSchema>;
+    /**
+     * Opens read access to the running resource, typed by its generated schema; see `Tinfra.bind` with `schema`.
+     *
+     * @param outputs - The outputs of the acquired resource, such as `url`.
+     * @param schema - The generated `schema`, which names the tables, columns and keys to read.
+     * @returns The client; the scope that holds it disposes it.
+     */
+    client?<S extends DatabaseSchema>(outputs: Readonly<Record<string, string>>, schema: S): Promise<RelationalClient<S>>;
+}
+
+/** Standard Schemas by collection name, to type and validate what a document client reads and inserts. */
+export type DocumentSchemas = Readonly<Record<string, StandardSchemaV1>>;
+
+/** No collection has a schema: the default of {@link DocumentClient}. */
+export type NoSchemas = Readonly<Record<string, never>>;
+
+type Output<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferOutput<C[K]> : Document;
+
+type Input<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferInput<C[K]> : Document;
+
+/**
+ * Typed access to the collections of a document database, for assertions and fixtures. It offers
+ * no update, delete, aggregation or operator: a filter is equality on top-level fields.
+ *
+ * @typeParam C - The Standard Schemas given by collection; their collections are typed and validated, the others are plain {@link Document}s.
+ * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
+ * resources that Tinfra itself starts offer one, so fixtures are never written to a borrowed database.
+ */
+export interface DocumentClient<C extends DocumentSchemas = NoSchemas> extends AsyncDisposable {
+    /**
+     * The first document that matches, by `_id` order.
+     *
+     * @param collection - A non-empty name without `$` or NUL, not starting with `system.`.
+     * @param filter - Equality on top-level fields (string, number, boolean or null).
+     * @returns The document, or `undefined` when none matches.
+     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
+     */
+    get<const K extends string>(collection: K, filter: DocumentFilter): Promise<Output<C, K> | undefined>;
+    /**
+     * The documents that match, ordered by `_id`.
+     *
+     * @param collection - A collection name.
+     * @param filter - Equality on top-level fields; every document when omitted.
+     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
+     */
+    find<const K extends string>(collection: K, filter?: DocumentFilter): Promise<readonly Output<C, K>[]>;
+    /**
+     * How many documents match.
+     *
+     * @param collection - A collection name.
+     * @param filter - Equality on top-level fields; every document when omitted.
+     */
+    count(collection: string, filter?: DocumentFilter): Promise<number>;
+    /**
+     * Stores one document, creating the collection when it is new.
+     *
+     * @param collection - A collection name.
+     * @param document - An object whose fields do not start with `$`; checked against the collection's schema if it has one.
+     * @returns The document as stored, with the `_id` the database generated (as a string) when none was given.
+     * @throws If the document does not match its schema or the database rejects it.
+     */
+    insert<const K extends string>(collection: K, document: Input<C, K>): Promise<Output<C, K>>;
+}
+
+/** How a resource that holds documents offers its {@link DocumentClient}. */
+export interface DocumentSource {
+    /**
+     * Opens access to the running resource; see `Tinfra.bind` with `documents`.
+     *
+     * @param outputs - The outputs of the acquired resource, such as `url`.
+     * @param options - The `database` to use and a Standard Schema per collection.
+     * @returns The client; the scope that holds it disposes it.
+     */
+    client<C extends DocumentSchemas>(outputs: Readonly<Record<string, string>>, options: {
+        readonly database: string;
+        readonly collections?: C;
+    }): Promise<DocumentClient<C>>;
+}
+
+/**
+ * Rows of one table, in the order the statement asks for. A statement is data, not SQL: the client
+ * has already checked the table, the columns and the values against the generated schema.
+ */
+export interface SelectStatement {
+    readonly table: string;
+    /** Columns that must equal a value; `null` matches `NULL`. Never holds `undefined`. */
+    readonly where: Readonly<Record<string, unknown>>;
+    /** Columns to order by, ascending; empty for no particular order. */
+    readonly orderBy: readonly string[];
+    readonly limit?: number;
+}
+
+/** How many rows of one table match. */
+export interface CountStatement {
+    readonly table: string;
+    /** Same meaning as in {@link SelectStatement}. */
+    readonly where: Readonly<Record<string, unknown>>;
+}
+
+/** One row to store; the database fills every column that `values` leaves out. */
+export interface InsertStatement {
+    readonly table: string;
+    /** Column and value; never holds `undefined`. May be empty: the row is made of defaults. */
+    readonly values: Readonly<Record<string, unknown>>;
+}
+
+/** One open connection to a database; disposing it closes the connection. */
+export interface RelationalConnection extends AsyncDisposable {
+    /**
+     * Reads the tables, columns and primary keys of the database.
+     *
+     * @returns The schema as the database declares it.
+     */
+    catalog(): Promise<DatabaseSchema>;
+    /**
+     * Reads rows. Values always travel as parameters, never inside the text of a query.
+     *
+     * @param statement - What to read; the client has already checked it against the schema.
+     * @returns The matching rows.
+     */
+    select(statement: SelectStatement): Promise<readonly unknown[]>;
+    /**
+     * Counts rows.
+     *
+     * @param statement - What to count; the client has already checked it against the schema.
+     * @returns How many rows match.
+     */
+    count(statement: CountStatement): Promise<number>;
+    /**
+     * Stores one row.
+     *
+     * @param statement - What to store; the client has already checked it against the schema.
+     * @returns The row as the database stored it, generated values included.
+     */
+    insert(statement: InsertStatement): Promise<unknown>;
+}
+
+/**
+ * How Tinfra talks to one database technology. A technology is a value that implements this port; the
+ * client and introspection import no technology, so a driver can live outside this repository.
+ */
+export interface RelationalDriver {
+    /**
+     * Opens a connection to a running database.
+     *
+     * @param outputs - The outputs of the acquired resource, such as `url`.
+     * @param options - `signal` aborts the connection attempt.
+     * @returns The connection; the caller disposes it.
+     * @throws With a message that never includes the connection URL or credentials.
+     */
+    connect(outputs: Readonly<Record<string, string>>, options: {
+        readonly signal: AbortSignal;
+    }): Promise<RelationalConnection>;
+}
+
+/** The kinds of value a column holds in TypeScript, whatever its database type is. */
+export type ColumnType = 'string' | 'number' | 'boolean' | 'json' | 'date' | 'bytes';
+
+/** One column of a table. */
+export interface ColumnSchema {
+    readonly type: ColumnType;
+    /** Whether the column accepts `NULL`, so its value is `T | null`. */
+    readonly nullable: boolean;
+    /** The database fills the column when an insert omits it (default, serial, identity). */
+    readonly default?: boolean;
+    /** The database always computes the column (generated expression, `GENERATED ALWAYS` identity): inserts cannot set it. */
+    readonly generated?: boolean;
+}
+
+/** One table: its columns by name and the columns of its primary key, in key order. */
+export interface TableSchema {
+    readonly columns: Readonly<Record<string, ColumnSchema>>;
+    readonly primaryKey: readonly string[];
+}
+
+/** The tables of a database by name; what introspection reads and generation writes. */
+export type DatabaseSchema = Readonly<Record<string, TableSchema>>;
+
+type ValueOf<C extends ColumnSchema> = {
+    string: string;
+    number: number;
+    boolean: boolean;
+    json: unknown;
+    date: Date;
+    bytes: Uint8Array;
+}[C['type']];
+
+/**
+ * The row type of a table: one property per column, `null` where the column is nullable.
+ *
+ * @typeParam T - A table of a {@link DatabaseSchema}, usually `typeof schema.users` of a generated file.
+ */
+export type Row<T extends TableSchema> = {
+    readonly [K in keyof T['columns']]: T['columns'][K]['nullable'] extends true ? ValueOf<T['columns'][K]> | null : ValueOf<T['columns'][K]>;
+};
+
+type InsertMode<C extends ColumnSchema> = C extends {
+    readonly generated: true;
+} ? 'never' : C extends {
+    readonly default: true;
+} | {
+    readonly nullable: true;
+} ? 'optional' : 'required';
+
+/**
+ * The values of an insert: columns that need one are required; nullable columns and columns with a
+ * database default may be omitted; columns the database always generates are not accepted.
+ */
+export type Insert<T extends TableSchema> = {
+    readonly [K in keyof T['columns'] as InsertMode<T['columns'][K]> extends 'required' ? K : never]: Row<T>[K];
+} & {
+    readonly [K in keyof T['columns'] as InsertMode<T['columns'][K]> extends 'optional' ? K : never]?: Row<T>[K];
+};
+
+type Comparable = 'string' | 'number' | 'boolean' | 'date';
+
+/**
+ * Equality filter of a table: columns and the value each must have (`null` matches `NULL`).
+ * `json` and `bytes` columns cannot be compared and are not offered.
+ */
+export type Where<T extends TableSchema> = {
+    readonly [K in keyof T['columns'] as T['columns'][K]['type'] extends Comparable ? K : never]?: Row<T>[K & keyof Row<T>];
+};
+
+/** The primary key of a table: the value of a single-column key, or an object of its columns. */
+export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
+
+interface ContainerCommon<Extra extends string> {
+    /** Image pull policy for `image`; defaults to `missing`. Not allowed with `build`. */
+    readonly pull?: ContainerSpec['pull'];
+    /**
+     * Container port to publish on 127.0.0.1; it becomes the `port` and `address` outputs. With
+     * `network: 'host'` nothing is published: it is the port the container listens on at 127.0.0.1.
+     */
+    readonly port?: number;
+    /**
+     * Host port for `port`; requires `port` to be set.
+     *
+     * @remarks Pinned ports collide when sessions run together; random ports avoid this. Not
+     * allowed with `network: 'host'`, where `port` is already the host's.
+     */
+    readonly hostPort?: number;
+    /**
+     * `host` runs the container in the network namespace of the host, for a process that must reach
+     * a listener on the host's 127.0.0.1 or listen on a fixed host port. Absent, the container has
+     * its own network and `port` is published on a random host port.
+     *
+     * @remarks Only on a Linux Docker engine, where the host is the machine; Docker Desktop's host
+     * is a virtual machine. The container shares every host port, so concurrent sessions collide on
+     * any fixed port it listens on.
+     */
+    readonly network?: 'host';
+    /**
+     * Host files or directories to mount, keyed by host path, with the container path each gets;
+     * a container path ending in `:ro` mounts read-only. Both must be absolute, except that a
+     * relative host path is resolved against the working directory. A host path that does not
+     * exist fails the resource before the container is created: Docker would create it as a
+     * root-owned directory.
+     */
+    readonly binds?: Readonly<Record<string, string>>;
+    /**
+     * Container paths that get an anonymous volume: writable storage that lives and dies with the
+     * container, for an image that declares a data directory the project does not want to keep.
+     */
+    readonly volumes?: readonly string[];
+    /** Linux capabilities to add, by name without `CAP_` (`SYS_ADMIN`). */
+    readonly capAdd?: readonly string[];
+    /** Linux capabilities to drop (`ALL`); applied before `capAdd`, so `ALL` plus a few is a whitelist. */
+    readonly capDrop?: readonly string[];
+    /** Seconds the container gets to stop after SIGTERM before it is killed; an integer from 0. */
+    readonly stopTimeout?: number;
+    /** Environment of the container; values may be references to other resources. */
+    readonly env?: Readonly<Record<string, Input>>;
+    /** Overrides the image command. */
+    readonly command?: readonly string[];
+    /** Readiness probe; defaults to TCP with a 30 second timeout. */
+    readonly ready?: Ready;
+    /**
+     * Work to do once the probe passes and before anything depends on the container: migrations, a
+     * seed. A failure fails the resource, with the container removed.
+     */
+    readonly afterReady?: (outputs: Readonly<Record<string, string>>, context: {
+        readonly signal: AbortSignal;
+    }) => Promise<void>;
+    /** Extra outputs derived from the published address, such as a connection URL. */
+    readonly expose?: Readonly<Record<Extra, (address: Address) => string>>;
+}
+
+/** Where an image comes from when the project builds it instead of pulling it. */
+export interface BuildSpec {
+    /** Directory sent to the builder; the Dockerfile and what it copies are inside it. */
+    readonly context: string;
+    /** Dockerfile path, relative to `context`; defaults to `Dockerfile`. */
+    readonly dockerfile?: string;
+    /** Stage of a multi-stage Dockerfile to build; defaults to the last one. */
+    readonly target?: string;
+    /** Build arguments (`ARG`). */
+    readonly args?: Readonly<Record<string, string>>;
+}
+
+/** How a build runs. */
+export interface BuildOptions {
+    /** Cancels the build. */
+    readonly signal: AbortSignal;
+    /** Called with each line the builder prints while it works (steps, output of commands). */
+    readonly onProgress?: (line: string) => void;
+}
+
+/** What to run: one container, described independently of the platform that runs it. */
+export interface ContainerSpec {
+    readonly image: string;
+    /** Pull only when missing (default), always, or never. */
+    readonly pull?: 'missing' | 'always' | 'never';
+    /** Environment variables. They often hold secrets: adapters never put them in errors. */
+    readonly env?: Readonly<Record<string, string>>;
+    /** Container ports to publish on 127.0.0.1, randomly unless specified in `hostPorts`. */
+    readonly ports: readonly number[];
+    /**
+     * Host ports keyed by container port.
+     *
+     * @remarks Pinned ports collide when sessions run together; random ports avoid this.
+     */
+    readonly hostPorts?: Readonly<Record<number, number>>;
+    /** Overrides the image command. */
+    readonly command?: readonly string[];
+    /**
+     * Paths of the host to mount, keyed by absolute host path, with the absolute path each gets inside
+     * the container; a path ending in `:ro` is mounted read-only. A host path that does not exist is
+     * the caller's to reject: engines differ on whether they create it.
+     */
+    readonly binds?: Readonly<Record<string, string>>;
+    /**
+     * Container paths backed by an anonymous volume, created with the container and deleted with it.
+     * They give a path writable storage that is neither the image layer nor a host path.
+     */
+    readonly volumes?: readonly string[];
+    /**
+     * `host` shares the network namespace of the host: nothing is published, `ports` must be empty
+     * and the container listens on the host's own ports. Absent, the container has its own network.
+     */
+    readonly network?: 'host';
+    /** Linux capabilities to add, by name without the `CAP_` prefix, such as `SYS_ADMIN`. */
+    readonly capAdd?: readonly string[];
+    /** Linux capabilities to drop, such as `ALL`; applied before `capAdd`. */
+    readonly capDrop?: readonly string[];
+    /** Seconds the container gets to stop after SIGTERM before it is killed. */
+    readonly stopTimeout?: number;
+    /** Removes the container as soon as it exits, which is what lets a short-lived helper leave nothing behind. */
+    readonly autoRemove?: boolean;
+    /** Labels set on the container; they let leftovers be found and removed later. */
+    readonly labels: Readonly<Record<string, string>>;
+}
+
+/** A started container. */
+export interface RunningContainer {
+    readonly id: string;
+    /** Where published ports are reachable from the test process. */
+    readonly host: string;
+    /** Container port to the host port it was published on. */
+    readonly ports: Readonly<Record<number, number>>;
+    /** Runs a command inside the container and waits for it. */
+    exec(command: readonly string[], options: {
+        readonly signal: AbortSignal;
+    }): Promise<{
+        exitCode: number;
+        stdout: string;
+    }>;
+    /** Everything the container wrote to stdout and stderr so far. */
+    logs(): Promise<string>;
+    /** Stops and removes the container. Removing a container that is already gone succeeds. */
+    remove(options: {
+        readonly signal: AbortSignal;
+    }): Promise<void>;
+}
+
+/** The port every container platform implements; resources only ever see this. */
+export interface ContainerRuntime {
+    /**
+     * Pulls the image if needed, then creates and starts a container.
+     *
+     * @param spec - What to run.
+     * @param options - `signal`: aborting it cancels the start and removes whatever was created.
+     * @returns The running container.
+     * @throws If the container cannot be started; the container is removed first.
+     */
+    run(spec: ContainerSpec, options: {
+        readonly signal: AbortSignal;
+    }): Promise<RunningContainer>;
+    /**
+     * Builds the image of a Dockerfile and returns the reference to run. The reference is the same
+     * for the same options (see `imageTag`), so a build whose context did not change is cached.
+     *
+     * @throws With the end of the builder's output when the build fails.
+     */
+    build(spec: BuildSpec, options: BuildOptions): Promise<string>;
+    /** Lists container IDs matching the exact label, including stopped containers. */
+    listByLabel(label: {
+        readonly key: string;
+        readonly value: string;
+    }): Promise<readonly string[]>;
+    /** Lists the containers that carry the label `key`, stopped ones included, with its value on each. */
+    list(key: string): Promise<readonly {
+        readonly id: string;
+        readonly value: string;
+    }[]>;
+    /** Removes the containers by id; one that is already gone is not an error. */
+    removeAll(ids: readonly string[], options: {
+        readonly signal: AbortSignal;
+    }): Promise<void>;
+}
+
+/** A reference to an output of a resource object (see {@link ref}). */
+export interface ResourceRef<K extends string = string> {
+    readonly resource: {
+        readonly kind: string;
+    };
+    readonly output: K;
+    readonly type: 'tinfra.ref';
+}
+
+/**
+ * A reference to an output of whatever is bound under a name in the environment that is finally
+ * planned, so a scoped redefinition of that name re-points every dependent.
+ */
+export interface BindingRef<K extends string = string> {
+    readonly binding: string;
+    readonly output: K;
+    readonly type: 'tinfra.ref';
+}
+
+/** A dependency on an output of another resource; created with {@link ref}. */
+export type Ref<K extends string = string> = ResourceRef<K> | BindingRef<K>;
+
+/**
+ * A string made of literal text and {@link Ref}s, created with {@link template}. It resolves to
+ * the concatenation once every referenced resource is ready.
+ */
+export interface Template {
+    readonly type: 'tinfra.template';
+    readonly parts: readonly (string | Ref)[];
+}
+
+/** What an input or `env` value can be: a literal, a reference or a template. */
+export type Input = string | Ref | Template;
+
+/**
+ * Typed stand-in for the resource bound under `binding`, created with {@link handle}.
+ *
+ * @typeParam Outputs - The outputs of the bound resource; exists only for the type checker.
+ */
+export interface Handle<Outputs extends Record<string, string> = Record<string, string>> {
+    readonly type: 'tinfra.handle';
+    readonly binding: string;
+    readonly outputs?: Outputs;
+}
+
+/** What a resource can wait for without reading its outputs; see {@link Resource.dependsOn}. */
+export type Dependency = Handle | Resource;
+
+/**
+ * Platform services a provider may ask the session for.
+ *
+ * @remarks A missing capability is reported by the provider that needs it, with a message that says
+ * what to register; it is never replaced by a no-op.
+ */
+export interface Capabilities {
+    /** Where containers run, for example the result of `docker()` from `tinfra`. */
+    readonly containers?: ContainerRuntime;
+}
+
+/** What a provider receives when the session acquires one resource. */
+export interface AcquireContext {
+    /** The key the resource has in the environment. */
+    readonly id: string;
+    /** Unique id of the running session; useful to label what the provider creates. */
+    readonly session: string;
+    /** Aborts when the session is cancelled or another resource failed; stop long work when it does. */
+    readonly signal: AbortSignal;
+    readonly capabilities: Capabilities;
+    /** Tells the session what the provider is doing; `detail` marks output of a step; never throws. */
+    report(message: string, detail?: 'detail'): void;
+}
+
+/**
+ * A resource that has been acquired and is, or soon will be, usable.
+ *
+ * @typeParam Outputs - The named string values the resource exposes to dependents and to the test.
+ */
+export interface Lease<Outputs extends Record<string, string>> {
+    /** Values dependents can read through `ref`. They may be filled in until `Lease.ready` resolves. */
+    readonly outputs: Outputs;
+    /** Rejects if the resource dies after `acquire`; the session then aborts and releases everything. */
+    readonly failed?: Promise<never>;
+    /** Resolves when the resource accepts work; rejects if it does not become ready in time. */
+    ready(options: {
+        readonly signal: AbortSignal;
+    }): Promise<void>;
+    /** Stops and removes what `acquire` created. Called once, in reverse acquisition order. */
+    release(options: {
+        readonly signal: AbortSignal;
+    }): Promise<void>;
+}
+
+/**
+ * How one kind of resource is acquired.
+ *
+ * @typeParam Config - The static configuration the resource carries.
+ * @typeParam Outputs - The outputs of the lease it produces.
+ */
+export interface Provider<Config, Outputs extends Record<string, string>> {
+    /** Human-readable kind, such as `container` or `process`. */
+    readonly kind: string;
+    /** `owned` resources are released by the session; `borrowed` ones already exist and are never touched. */
+    readonly ownership: 'owned' | 'borrowed';
+    /** Every output name a lease may expose; `plan` rejects a reference to any other name. */
+    readonly outputs: readonly string[];
+    /**
+     * Starts the resource.
+     *
+     * @param config - The resource configuration.
+     * @param inputs - The configured inputs with every reference already resolved to its value.
+     * @param context - Session facts and capabilities.
+     * @remarks Errors must not include secrets: they are shown to the user verbatim.
+     */
+    acquire(config: Config, inputs: Readonly<Record<string, string>>, context: AcquireContext): Promise<Lease<Outputs>>;
+}
+
+/** How long a private copy of a resource lives: for one test, or for every test of one file. */
+export type IsolationScope = 'suite' | 'test';
+
+/** What a resource that can isolate itself receives when it prepares for a session. */
+export interface IsolationContext {
+    /** Unique id of this session; prefix whatever is created with it, so leftovers can be found. */
+    readonly session: string;
+    readonly signal: AbortSignal;
+}
+
+/** A private copy of a resource's outputs, owned by one scope. */
+export interface Fork {
+    /** The outputs the scope sees for this resource; they replace the shared ones. */
+    readonly outputs: Readonly<Record<string, string>>;
+    /** Removes the copy; called when the scope closes, even if a test failed. */
+    release(options: {
+        readonly signal: AbortSignal;
+    }): Promise<void>;
+    /**
+     * On a copy: describes how to reach it (a connection URL, say), without any I/O. Called instead
+     * of `release` when its scope failed and the binding asked for `keep`.
+     */
+    keep?(): string;
+    /**
+     * On what `prepare` returned: describes every copy that still exists, such as the ones kept
+     * after a failure, so the host can list them before it releases the session.
+     */
+    kept?(): Promise<readonly string[]>;
+}
+
+/**
+ * How a resource that holds data gives each test or file its own private copy, so the user writes
+ * and maintains nothing. The resource is shared by the whole session; this port makes the copies.
+ *
+ * @remarks `prepare` runs once, in the process that acquires the resource; `fork` runs in the
+ * process that runs the tests, from the outputs `prepare` returned, so those must be plain strings.
+ */
+export interface Isolation {
+    /** Whether copies offer `keep`; required by `bind(..., { keep })`. */
+    readonly keeps?: true;
+    /**
+     * Gets the resource ready to be copied, once per session, and returns the outputs every fork
+     * starts from (the shared outputs plus whatever the copies need).
+     *
+     * @param outputs - The outputs of the acquired resource.
+     * @param context - The session id and a cancellation signal.
+     * @returns The outputs for forks, and `release`, which removes the preparation and any copy left.
+     */
+    prepare(outputs: Readonly<Record<string, string>>, context: IsolationContext): Promise<Fork>;
+    /**
+     * Makes one private copy.
+     *
+     * @param outputs - What `prepare` returned.
+     * @param context - The scope the copy lives in and a cancellation signal.
+     * @returns The outputs of the copy and how to remove it.
+     */
+    fork(outputs: Readonly<Record<string, string>>, context: {
+        readonly scope: IsolationScope;
+        readonly signal: AbortSignal;
+    }): Promise<Fork>;
+}
+
+/**
+ * The local project context a generator needs to plan and check outputs.
+ * The CLI supplies the project root and effective output root; planning must not acquire resources.
+ */
+export interface GeneratorContext {
+    readonly cwd: string;
+    readonly outputRoot: string;
+    readonly signal: AbortSignal;
+}
+
+/** A local, resource-free generation plan contributed by an adapter or resource. */
+export interface GeneratorPlan {
+    /** Project-relative paths emitted by this plan. */
+    readonly outputs: readonly string[];
+    /** Outputs that are missing or differ from the current local inputs. */
+    readonly stale: readonly string[];
+    /** A hint used when another planned generator claims one of these outputs. */
+    readonly collisionHint?: string;
+    write(): Promise<readonly string[]>;
+}
+
+/**
+ * A generator capability exposed by an existing resource or importer. Its stable identity is used
+ * only for dependency planning; it does not register a second user-maintained generator list.
+ */
+export interface GeneratorCapability {
+    readonly id: string;
+    readonly kind: string;
+    /** Optional user-facing name for selecting this generator in CLI commands. */
+    readonly name?: string;
+    /** IDs of other generators that must write first; these are not inferred from resource refs. */
+    readonly dependsOn: readonly string[];
+    plan(context: GeneratorContext): Promise<GeneratorPlan>;
+}
+
+/**
+ * A description of something an environment needs: an immutable value, not a running thing.
+ *
+ * @typeParam Outputs - The outputs dependents can reference.
+ * @typeParam Config - The provider-specific configuration.
+ */
+/** A host executable that a resource needs. */
+export interface Requirement {
+    /** Executable name looked up in `PATH`, or a path when it contains a path separator. */
+    readonly bin: string;
+    /** What to do when it is missing, shown next to the name. */
+    readonly hint?: string;
+}
+
+export interface Resource<Outputs extends Record<string, string> = Record<string, string>, Config = unknown> {
+    readonly kind: string;
+    readonly provider: Provider<Config, Outputs>;
+    readonly config: Config;
+    /** Values handed to the provider; a {@link Ref} (alone or inside a {@link Template}) makes this resource depend on another one. */
+    readonly inputs: Readonly<Record<string, Input>>;
+    /**
+     * Resources that must be ready before this one starts, even though it reads none of their
+     * outputs. A {@link Handle} points at whatever is bound under a name; a resource points at that
+     * exact object.
+     */
+    readonly dependsOn?: readonly Dependency[];
+    /** A local generator capability; planning it must not acquire this resource. */
+    readonly generator?: GeneratorCapability;
+    /** Maximum time in milliseconds for acquisition and readiness; unbounded when omitted. */
+    readonly timeoutMs?: number;
+    /** The host executables it needs that are missing; checked before any resource of a session starts. */
+    readonly missing?: () => readonly Requirement[];
+    /** Present on resources that hold structured data; read by `Tinfra.introspect`. */
+    readonly schema?: SchemaSource;
+    /** Present on resources that hold keys; read by `Tinfra.bind` with `store`. */
+    readonly store?: KeyValueSource;
+    /** Present on resources that hold documents; read by `Tinfra.bind` with `documents`. */
+    readonly documents?: DocumentSource;
+    /** Present on resources that can give each test or file a private copy of themselves. */
+    readonly isolation?: Isolation;
+    /** Set by `bind(..., { isolate })`: the scope that gets its own copy. */
+    readonly isolate?: IsolationScope;
+    /** Set by `bind(..., { fresh })`: the scope that starts its own new instance of the resource. */
+    readonly fresh?: IsolationScope;
+    /** Set by `bind(..., { keep })`: keep the copy of a scope that failed instead of removing it. */
+    readonly keep?: 'on-failure';
+    /** Set by `bind(..., { expect })`: a check, after the tests, that the resource was used. */
+    readonly expect?: {
+        readonly used: (outputs: Readonly<Record<string, string>>) => boolean | Promise<boolean>;
+        readonly reason?: string;
+        /** How long `used` may take, in milliseconds. Defaults to 30 000. */
+        readonly timeoutMs?: number;
+    };
+}
+
+/**
+ * A set of named resources that one source describes, such as the services of a Compose file.
+ *
+ * @typeParam Outputs - The outputs of each resource, by name.
+ * @remarks `Tinfra.use` binds every resource under its name, as if each had been written with `bind`.
+ */
+export interface Importer<Outputs extends Record<string, Record<string, string>> = Record<string, Record<string, string>>> {
+    readonly resources: {
+        readonly [K in keyof Outputs & string]: Resource<Outputs[K]>;
+    };
+    /** Optional project-generation capability contributed by this resource adapter. */
+    readonly generator?: GeneratorCapability;
+}
+
+/** Source resolution and interpolation settings. */
+export interface SourceOptions {
+    /** Directory for relative input paths. */
+    readonly cwd?: string;
+    /** Explicit variables, taking precedence over the project .env file. */
+    readonly env?: Readonly<Record<string, string>>;
+}
+
+/** `x-tinfra` hints a service carries because Compose cannot say them. */
+export interface ServiceHints {
+    /** Where the schema of a database service comes from (reserved; read by `tinfra introspect`). */
+    readonly schema?: string;
+    /** Where the HTTP contract of a service is discovered (reserved). */
+    readonly source?: string;
+}
+```
