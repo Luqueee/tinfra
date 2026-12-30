@@ -412,8 +412,8 @@ The environment SHALL offer `bunTest` from `tinfra/bun-test`, a `Runner` over `b
 
 #### Scenario: The callback throws
 
-- **WHEN** `fn` throws
-- **THEN** everything acquired is released and the same error is thrown
+- **WHEN** `fn` throws and everything acquired is released without errors
+- **THEN** the same error is thrown
 
 ### Requirement: Keep a stack alive until stopped
 
@@ -445,12 +445,17 @@ The callback of a test SHALL receive a second argument, separate from its bindin
 
 ### Requirement: Keep the original error when cleanup also fails
 
-When a test body or a `run` callback fails, or an interrupt stops a stack that is opening, and closing what was acquired also fails, Tinfra SHALL throw an `AggregateError` with the message `Execution and cleanup failed`, whose errors are the original one and then the cleanup one, and whose cause is the original one. When only one of them fails, Tinfra SHALL throw that error unchanged. When a resource fails to start, its error SHALL be thrown even if releasing the others fails.
+When a test body or a `run` callback fails or is interrupted, or an interrupt stops a stack that is opening, and cleanup also fails, Tinfra SHALL throw an `AggregateError` with the message `Execution and cleanup failed`, whose errors are the original one and then the cleanup one, and whose cause is the original one. A single failure SHALL be thrown unchanged. When a resource fails to start, a failure releasing those acquired with it SHALL NOT replace that error.
 
 #### Scenario: Body and cleanup both fail
 
 - **WHEN** a test body or `run` callback fails and releasing its resources fails too
 - **THEN** the thrown `AggregateError` holds the body error first, as its cause as well, and the cleanup error second
+
+#### Scenario: A resource requested by the callback fails to start
+
+- **WHEN** a `run` callback asks for a resource that fails to start, and releasing one acquired earlier fails too
+- **THEN** the thrown `AggregateError` holds the start error first, as its cause as well, and the cleanup error second
 
 #### Scenario: Only the cleanup fails
 
