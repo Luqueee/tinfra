@@ -92,6 +92,8 @@ async function main(): Promise<void> {
   await prepend(renderSection(version, entries));
   const website = resolve(root, 'website/src/data/tinfra-release.json');
   await Bun.write(website, withVersion(await Bun.file(website).text(), version));
+  // A note with two paragraphs changes how the whole list is spaced.
+  run('bun', ['run', 'oxfmt', 'CHANGELOG.md']);
   run('bun', ['install', '--lockfile-only']);
 }
 
