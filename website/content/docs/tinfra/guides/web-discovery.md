@@ -70,9 +70,11 @@ Examples: [React Router SSR](https://github.com/tinfra-dev/tinfra/tree/v{{tinfra
 If you start the application yourself, call `observeWebAdapter` from code with a target URL and a consent callback. It leaves the application running and does not click, fill or submit anything. With the [browser guide's server](/guides/browser#start-from-a-page) running, this script prints what it observes:
 
 ```ts title="observe.ts"
-import { observeWebAdapter, playwright, resolveWebDiscovery } from 'tinfra';
+import { playwright } from 'tinfra/engines';
+import { resolveWebDiscovery } from 'tinfra/codegen';
+import { sourceAdapters } from 'tinfra/adapters';
 
-const observer = observeWebAdapter(playwright(), {
+const observer = sourceAdapters.observeWeb(playwright(), {
   target: 'http://127.0.0.1:3100/',
   consent: () => process.argv.includes('--yes'),
 });

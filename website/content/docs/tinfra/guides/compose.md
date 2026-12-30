@@ -37,7 +37,8 @@ npx tinfra compose stack compose.yaml
 ```
 
 ```ts title="tinfra.config.ts"
-import { compose, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { compose } from 'tinfra/resources';
 import type { Infra } from './.tinfra/stack/infra';
 
 export default tinfra.use(compose<Infra>('./compose.yaml', { name: 'stack' }));
@@ -48,7 +49,7 @@ export default tinfra.use(compose<Infra>('./compose.yaml', { name: 'stack' }));
 Use the host and port that Compose assigned to `cache`, not `localhost:6379`. The healthcheck already covers `PING`, so the test can go further: it stores a session, reads the user back, deletes the key and checks that it is gone, the operations behind signing in and out.
 
 ```ts title="stack.test.ts"
-import { keyValueClient, redisDriver } from 'tinfra';
+import { drivers } from 'tinfra/adapters';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
 import t from './tinfra.config';
@@ -57,7 +58,7 @@ const test = t.test(vitest);
 
 test('a session can be revoked', async ({ cache }) => {
   const url = `redis://${cache.host}:${cache.port}`;
-  await using sessions = await keyValueClient(redisDriver, { url });
+  await using sessions = await drivers.keyValueClient(drivers.redis, { url });
 
   await sessions.set('session:abc', 'user:42');
   expect(await sessions.get('session:abc')).toBe('user:42');

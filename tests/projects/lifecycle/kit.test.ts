@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { plan, ref, secret, validate, workspace as compose, write } from '@tinfra/kit';
+import { manifest, validate, workspace as compose, write } from '@tinfra/kit';
 import { scratch } from '../scratch';
 
 const workspace = fileURLToPath(new URL('../../../', import.meta.url));
@@ -32,7 +32,8 @@ function typecheck(): string {
 }
 
 it('renders a configuration that type-checks, for every kind of binding', async () => {
-  const manifest = plan()
+  const declared = manifest
+    .plan()
     .database('db-main', { engine: 'postgres', database: 'shop', isolate: 'test' })
     .database('cache', { engine: 'redis', image: 'redis:7' })
     .container('mongo', {
@@ -49,22 +50,23 @@ it('renders a configuration that type-checks, for every kind of binding', async 
         args: { A: '1' },
       },
       port: 3000,
-      env: { MONGO: ref('mongo', 'url'), TOKEN: secret('APP_TOKEN') },
+      env: { MONGO: manifest.ref('mongo', 'url'), TOKEN: manifest.secret('APP_TOKEN') },
       ready: { type: 'http', path: '/health', timeoutMs: 20_000 },
     })
     .service('worker', {
       cwd: 'services/worker',
       command: ['./worker'],
-      env: { CACHE: ref('cache', 'url'), APP: ref('app', 'address') },
+      env: { CACHE: manifest.ref('cache', 'url'), APP: manifest.ref('app', 'address') },
       ready: { type: 'started', settleMs: 500 },
     });
-  expect(validate(manifest)).toEqual([]);
-  expect((await write(manifest, join(root, 'tinfra.config.ts'))).status).toBe('created');
+  expect(validate(declared)).toEqual([]);
+  expect((await write(declared, join(root, 'tinfra.config.ts'))).status).toBe('created');
   expect(typecheck()).toBe('');
 }, 60_000);
 
 it('renders a configuration that starts the services, wired through refs', () => {
-  const manifest = plan()
+  const declared = manifest
+    .plan()
     .service('a', {
       command: [process.execPath, join(root, 'server.cjs')],
       env: { PORT: '{port}' },
@@ -72,12 +74,12 @@ it('renders a configuration that starts the services, wired through refs', () =>
     })
     .service('b', {
       command: [process.execPath, join(root, 'server.cjs')],
-      env: { PORT: '{port}', UP: ref('a', 'url') },
+      env: { PORT: '{port}', UP: manifest.ref('a', 'url') },
       ready: { type: 'http', path: '/', timeoutMs: 10_000 },
     });
   const file = join(root, 'tinfra.config.ts');
   rmSync(file);
-  return write(manifest, file).then(() => {
+  return write(declared, file).then(() => {
     writeFileSync(
       join(root, 'run.ts'),
       `import t from './tinfra.config';
@@ -97,7 +99,7 @@ console.log(await (await fetch(env.b.url)).text());
 
 it('composes two projects that each have an `api` under their own prefix', async () => {
   const api = (name: string) =>
-    plan().service('api', {
+    manifest.plan().service('api', {
       command: [process.execPath, join(root, 'server.cjs')],
       env: { PORT: '{port}', UP: name },
       ready: { type: 'http', path: '/', timeoutMs: 10_000 },

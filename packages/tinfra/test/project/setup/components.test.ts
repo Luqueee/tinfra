@@ -2,15 +2,17 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { projectComponents } from '../../../src';
+import { components } from '../../../src/project';
 
 const entry = JSON.stringify(resolve('packages/tinfra/src/index.ts'));
+const adapters = JSON.stringify(resolve('packages/tinfra/src/runtime/index.ts'));
 let cwd = '';
 
-const config = `import { tinfra, defineComponent, defineComponentResource, localFiles } from ${entry};
+const config = `import { tinfra } from ${entry};
+import { defineComponent, defineComponentResource, componentSources } from ${adapters};
 const component = (id, version = '1.0.0') => defineComponent({
   id,
-  source: localFiles(),
+  source: componentSources.local(),
   manifest: { version, license: 'MIT', notices: ['NOTICE'], files: ['index.mjs', 'NOTICE'], entry: 'index.mjs' },
 });
 const resource = (of) => defineComponentResource({ name: 'service', component: of, outputs: ['url'], cwd: import.meta.dirname });
@@ -31,7 +33,7 @@ beforeAll(async () => {
 afterAll(() => rm(cwd, { recursive: true, force: true }));
 
 const selected = async (bindings?: readonly string[]) =>
-  (await projectComponents({ cwd, ...(bindings ? { bindings } : {}) })).map(
+  (await components.project({ cwd, ...(bindings ? { bindings } : {}) })).map(
     ({ id, manifest }) => `${id}@${'version' in manifest && manifest.version}`,
   );
 

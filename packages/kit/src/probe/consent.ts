@@ -1,5 +1,5 @@
-import { postgres, redis } from 'tinfra';
-import type { Binding, Manifest } from 'tinfra';
+import { postgres, redis } from 'tinfra/resources';
+import type { Binding, Manifest } from 'tinfra/project';
 import type { ProbeOptions, ProbeProblem } from './model';
 
 interface Run {

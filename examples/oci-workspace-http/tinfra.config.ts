@@ -1,6 +1,7 @@
-import { http } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
+import { http } from 'tinfra/protocols';
 import { nestlet, workspaces } from '@tinfra/workspaces';
-import { tinfra, service } from 'tinfra';
 import { z } from 'zod';
 
 const env = { EXTRA: JSON.stringify('hello from Tinfra') };

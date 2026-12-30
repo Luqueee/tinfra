@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { http } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import { paramsSchema, stringSchema, userSchema } from '../client/fixtures';
 
 describe('status-aware HTTP operations', () => {

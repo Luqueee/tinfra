@@ -1,4 +1,4 @@
-import type { AddDecision, AddEvent, AddOptions, Facts, Start } from 'tinfra';
+import type { AddDecision, AddEvent, AddOptions, Facts, Start } from 'tinfra/project';
 import { log } from '../report';
 import { paint, rich } from './prompt';
 

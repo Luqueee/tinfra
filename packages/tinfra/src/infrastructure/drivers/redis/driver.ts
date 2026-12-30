@@ -81,7 +81,7 @@ async function subscribe(
  *
  * @example
  * ```ts
- * await using client = await keyValueClient(redisDriver, { url: 'redis://127.0.0.1:6379' });
+ * await using client = await drivers.keyValueClient(drivers.redis, { url: 'redis://127.0.0.1:6379' });
  * ```
  */
 export const redisDriver = defineKeyValueDriver<Redis>({

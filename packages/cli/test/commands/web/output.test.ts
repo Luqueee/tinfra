@@ -39,7 +39,8 @@ async function prepareProject(cwd: string, configured: string | undefined) {
   await writeFile(
     join(cwd, 'project.mjs'),
     `
-    import { tinfra, external, webClient } from ${JSON.stringify(tinfraEntry)};
+    import { tinfra, webClient } from ${JSON.stringify(tinfraEntry)};
+    import { external } from ${JSON.stringify(resolve('packages/tinfra/dist/infrastructure/index.js'))};
     import { writeFile } from 'node:fs/promises';
     const contexts = [];
     const capabilities = { request: false, response: false };

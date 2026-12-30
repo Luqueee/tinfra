@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { PortableHttpContract, PortableHttpOperation } from 'tinfra';
+import type { PortableHttpContract, PortableHttpOperation } from 'tinfra/codegen';
 import { generateServiceContract } from '../../../../../src/artifacts/generation/http/project-clients';
 import { decodeContract } from '../../../../../src/artifacts/generation/http/portable';
 

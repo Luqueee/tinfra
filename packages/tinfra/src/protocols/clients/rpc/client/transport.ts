@@ -1,3 +1,4 @@
+import type * as Protobuf from '@bufbuild/protobuf';
 import type * as Grpc from '@grpc/grpc-js';
 
 type Transport = Pick<
@@ -42,4 +43,12 @@ export function serverTransport(): ServerTransport {
   const sdk: unknown = transport();
   if (!isServerTransport(sdk)) throw new TypeError('Unsupported @grpc/grpc-js module');
   return sdk;
+}
+
+declare function require(id: '@bufbuild/protobuf'): typeof Protobuf;
+declare function require(id: string): unknown;
+
+/** The message runtime, deferred like the transport: importing `grpc` must not evaluate it. */
+export function codec(): Pick<typeof Protobuf, 'create' | 'fromBinary' | 'toBinary'> {
+  return require('@bufbuild/protobuf');
 }

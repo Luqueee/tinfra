@@ -1,83 +1,31 @@
-export { docker, testcontainers } from './engines';
-export type { ContainerConnection, DockerOptions } from './engines';
-export {
-  checkResourceSpec,
-  defineContainerResource,
-  dragonfly,
-  mongo,
-  mysql,
-  postgres,
-  redis,
-  valkey,
-} from './resources';
+export { dragonfly, mongo, mysql, postgres, redis, valkey } from './resources';
+export type { MongoOptions, MysqlOptions, PostgresOptions, RedisOptions } from './resources';
+export { container, external } from '../runtime/providers';
+export type { ContainerOptions, ContainerOutputs, Ready } from '../runtime/providers';
+export { job, logs, port, service, serviceWith } from '../runtime/providers/processes';
 export type {
-  ContainerBuild,
-  ContainerOverrides,
-  ContainerResourceFactory,
-  ContainerResourceSpec,
-  MongoOptions,
-  MysqlOptions,
-  PostgresOptions,
-  RedisOptions,
-} from './resources';
-export {
-  mongoDriver,
-  mysqlDriver,
-  mysqlIsolation,
-  postgresDriver,
-  postgresIsolation,
-  redisDriver,
-} from './drivers';
-export { defineComponentResource, runComponentResourceConformance } from './service-resources';
+  JobOptions,
+  ServiceDefaults,
+  ServiceLogs,
+  ServiceObserver,
+  ServiceOptions,
+  SocketReady,
+  StartedReady,
+} from '../runtime/providers/processes';
+export { network } from '../protocols/network';
+export type { Network, NetworkOptions } from '../protocols/network';
+export { compose, ComposeError } from '../project/generation/compose-adapter';
 export type {
-  ComponentResourceConformanceCheck,
-  ComponentResourceConformanceOptions,
-  ComponentEntryContext,
-  ComponentEntryResult,
-  ComponentReady,
-  ComponentResource,
-  ComponentResourceConfig,
-  ComponentResourceOptions,
-} from './service-resources';
-export {
-  cache,
-  ComponentError,
-  components,
-  defineComponent,
-  localFiles,
-  runComponentConformance,
-  runComponentSourceConformance,
-} from './components';
+  ComposeInput,
+  ComposeOptions as ComposeSourceOptions,
+} from '../project/generation/compose-adapter';
+export type { Address } from '../runtime/providers';
 export type {
-  BuiltComponent,
-  CacheCheck,
-  CacheCleanup,
-  CachedComponent,
-  CacheEntry,
-  CacheOptions,
-  CachePruneOptions,
-  CachePullOptions,
-  CacheRemoveOptions,
-  CacheSkipped,
-  ComponentDescriptor,
-  Component,
-  ComponentArtifact,
-  ComponentConformanceCheck,
-  ComponentConformanceOptions,
-  ComponentSourceConformanceOptions,
-  ComponentDeclaration,
-  ComponentErrorCode,
-  ComponentEvent,
-  ComponentFile,
-  ComponentManifest,
-  ComponentManifestFile,
-  ComponentOptions,
-  ComponentPackage,
-  ComponentRuntime,
-  ComponentSource,
-  ComponentSourceContext,
-  LockedComponent,
-  PackedComponent,
-} from './components';
-export { httpArtifacts, jsdelivr, npmRegistry } from './components';
-export type { HttpArtifactsOptions, NpmRegistryOptions } from './components';
+  ComposeDiagnostic,
+  ComposeFile,
+  ServiceTopology,
+  Topology,
+} from '../sources/compose/topology';
+export type { ComposeImporter } from '../project/generation/compose-adapter';
+export type { ContainerBuild } from './resources';
+export type { JobConfig, PortReady, ProcessConfig } from '../runtime/providers/processes';

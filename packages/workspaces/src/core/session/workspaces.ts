@@ -1,4 +1,4 @@
-import type { AcquireContext, Lease, Provider } from 'tinfra';
+import type { AcquireContext, Lease, Provider } from 'tinfra/adapters';
 import { combineFailures } from '../port';
 import type {
   WorkspaceConfig,

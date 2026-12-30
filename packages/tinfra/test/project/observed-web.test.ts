@@ -14,8 +14,10 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, it } from 'vitest';
-import { webClient, checkProjects, generateProjects, testProjects } from 'tinfra';
-import type { WebDriver } from 'tinfra';
+import { webClient } from 'tinfra';
+import type { WebEvidence } from '../../src/sources/core/adapter';
+import type { WebDriver, WebDiscoveryAdapter } from 'tinfra/adapters';
+import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
 import { context } from '../../src/project/generation/context';
 import { planAutomaticWeb } from '../../src/project/generation/prepare';
 import {
@@ -23,7 +25,8 @@ import {
   observeConfiguredWeb,
   resolveWebModel,
 } from '../../src/project/observation';
-import type { WebDiscoveryAdapter, WebEvidence } from 'tinfra';
+
+const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
 
 declare module 'tinfra' {
   interface WebModels {
@@ -318,7 +321,7 @@ it.each(['next', 'react-router'])(
       const started = join(cwd, 'started');
       writeFileSync(
         join(cwd, 'tinfra.config.ts'),
-        `import { tinfra, service, external } from ${JSON.stringify(entry)}; export default tinfra.bind('observedFixture', service({ command: ['node', '-e', ${JSON.stringify(`require('fs').writeFileSync(${JSON.stringify(started)}, 'yes')`)}], cwd: ${JSON.stringify(cwd)}, port: 43993, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } }).bind('noop', external({ url: 'http://127.0.0.1:1' }));`,
+        `import { tinfra } from ${JSON.stringify(entry)}; import { service, external } from ${JSON.stringify(resources)}; export default tinfra.bind('observedFixture', service({ command: ['node', '-e', ${JSON.stringify(`require('fs').writeFileSync(${JSON.stringify(started)}, 'yes')`)}], cwd: ${JSON.stringify(cwd)}, port: 43993, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } }).bind('noop', external({ url: 'http://127.0.0.1:1' }));`,
       );
       const project = await context({ cwd });
       const metadata = project.tinfra.webBinding('observedFixture');

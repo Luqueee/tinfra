@@ -1,6 +1,6 @@
-import { parseRoutePattern } from '../../core';
+import { parseRoutePattern, SourceError } from '../../core';
 import ts from 'typescript';
-import { ExpressSourceError, sourceError } from './errors';
+import { sourceError } from './errors';
 import type { ExpressHandler, ExpressProject, ExpressRoute } from './model';
 import { declarationOf } from '../../ts/project';
 
@@ -114,7 +114,8 @@ function rootRouter(project: ExpressProject, routers: Routers): Router {
   );
   const first = roots[0];
   if (!first || roots.length !== 1)
-    throw new ExpressSourceError(
+    throw new SourceError(
+      'express',
       'UNRESOLVED_APP',
       'Expected one express() application in the entry',
     );
@@ -223,13 +224,14 @@ function scanMounted(
 
 export function selectRoute(project: ExpressProject, path: string, method: string): ExpressRoute {
   if (!parseRoutePattern(path))
-    throw new ExpressSourceError('UNRESOLVED_ROUTE', `Unsupported ${method} path: ${path}`);
+    throw new SourceError('express', 'UNRESOLVED_ROUTE', `Unsupported ${method} path: ${path}`);
   const routers = findRouters(project);
   attachCalls(project, routers);
   const matches = scanMounted(project, routers, { path, method });
   const route = matches[0];
   if (!route || matches.length !== 1)
-    throw new ExpressSourceError(
+    throw new SourceError(
+      'express',
       'UNRESOLVED_ROUTE',
       `Expected one mounted ${method} ${path}, found ${matches.length}`,
     );

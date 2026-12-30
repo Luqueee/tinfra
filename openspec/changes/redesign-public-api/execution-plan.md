@@ -23,6 +23,12 @@ The maintainer approved these on 2026-12-30:
 - **A shared contract that changes** stops only the blocks that use it, until it is settled.
 - **`packages/tinfra/src/protocols/checks`** is the home of the checks. Its core stays independent of concrete protocols, browsers and runners.
 
+For wave 1, on 2026-12-30, they also asked for:
+
+- **A review of the API before 1B merges.** The coordinator shows the final imports, names, groups, exported types and real examples. The maintainer approves the API reports explicitly.
+- **Small internal contracts.** Each abstraction of 1C has known consumers and type tests. Nothing serves a hypothetical need, and nothing is exported publicly.
+- **Joint tests on the exact commit.** They use packages built from the integrated commit of the wave and prove which CLI ran.
+
 Each of these still needs its own approval: every wave, API reports, public entries, dependencies, policy exceptions, the values to measure, the merge to `main` and the publication.
 
 ## Dependencies
@@ -146,7 +152,7 @@ It inherits nothing, so each brief carries: the block and its tasks; `AGENTS.md`
 
 ## Branches and integration
 
-- **Shared branch:** `redesign/0.12`, created from `main`. Nothing is written on it directly, except the merges of `main`.
+- **Shared branch:** `redesign/0.12`, created from `main`. Nothing is written on it directly.
 - **Block branch:** `redesign/<block>-<topic>`, for example `redesign/2-environment`, with a PR against the shared branch and squash merge.
 - **Worktree:** one per block, inside the repository. `wt` is in `~/.local/bin`.
 
@@ -160,7 +166,8 @@ It inherits nothing, so each brief carries: the block and its tasks; `AGENTS.md`
 
 - **Order:** PRs are merged one at a time. After each merge, the open branches bring in the shared branch and repeat their focused checks before continuing.
 - **Fixes in `main`:** 0.11.x continues there. The coordinator merges `main` into the shared branch with a merge commit, never with a squash PR, at the start of each wave and before the final merge.
-- **Protection:** GitHub protects only `main`. In the shared branch CI runs on each PR but does not block it, so the coordinator merges only with every check green.
+- **Protection:** the ruleset `redesign/0.12` asks for a PR and the same green checks as `main`, on a branch that is up to date, with no bypass. It allows squash for the blocks and a merge commit for `main`, which also arrives through a PR.
+- **CI and previews:** both also run on every push to `redesign/0.12`. Take the branch out of `ci.yml` and `preview.yml` in the final merge to `main`.
 - **Old code:** a core may live next to the code it replaces. Its integration moves every use and deletes the old code in the same PR. No alias stays.
 
 ### Shared files
@@ -200,7 +207,7 @@ Each PR that changes a package adds its own changeset, so they do not conflict.
 **Every wave**, on the last commit of the shared branch:
 
 1. `bun run verify:fast` and `bun run test:distribution`.
-2. The joint tests with installed packages: `tinfra`, `@tinfra/cli`, `@tinfra/kit` and `@tinfra/workspaces` of the same preview, in the trial projects and the website demos. Record which CLI ran, as the [release plan](plan.md#q06--approved-release-plan) asks.
+2. The joint tests with installed packages: `tinfra`, `@tinfra/cli`, `@tinfra/kit` and `@tinfra/workspaces` of the same preview, in the trial projects and the website demos. Run `bun run test:preview` from a clean worktree of that commit: it compares every installed file with its build and prints the CLI that ran. A preview has the version that npm already has, so the version proves nothing.
 3. A report for the maintainer: merged PRs, results, contract changes, what was not tested and proposed values. Then stop.
 
 If the joint tests fail, the wave stays open.
@@ -226,20 +233,23 @@ Each step needs its own authorization. Nothing of the redesign enters `main` bef
 
 ## Progress
 
-**Current state: wave 0 finishes with the merge of #284 and the creation of `redesign/0.12`. Next step: ask for authorization for wave 1.**
+**Current state: wave 0 is finished. Wave 1 is authorized and in progress. Next step: merge 1A, then ask the maintainer to approve the public API of 1B. Stop before wave 2.**
 
 States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
 
-| Wave | Block                                  | State     | PR                                                    | Notes                             |
-| ---- | -------------------------------------- | --------- | ----------------------------------------------------- | --------------------------------- |
-| 0    | Sync of two canonical requirements     | merged    | [#291](https://github.com/tinfra-dev/tinfra/pull/291) |                                   |
-| 0    | Overlapping requirements and this plan | in review | [#284](https://github.com/tinfra-dev/tinfra/pull/284) | Merged if you read this in `main` |
-| 0    | Branch `redesign/0.12`                 | pending   |                                                       | Created after #284                |
-| 1    | 1A, 1B, 1C                             | pending   |                                                       | Needs authorization               |
-| 2    | 2, 4K, 6K, 8K, 9K                      | pending   |                                                       |                                   |
-| 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10           | pending   |                                                       |                                   |
-| 4    | 6T, 6I, 7I, 45X, 11                    | pending   |                                                       |                                   |
-| 5    | R1, R2, R3, R4, release                | pending   |                                                       |                                   |
+| Wave | Block                                     | State       | PR                                                    | Notes                                        |
+| ---- | ----------------------------------------- | ----------- | ----------------------------------------------------- | -------------------------------------------- |
+| 0    | Sync of two canonical requirements        | merged      | [#291](https://github.com/tinfra-dev/tinfra/pull/291) |                                              |
+| 0    | Overlapping requirements and this plan    | merged      | [#284](https://github.com/tinfra-dev/tinfra/pull/284) |                                              |
+| 0    | Branch `redesign/0.12`                    | merged      |                                                       | Created at `8e535608`                        |
+| 1    | Protection, CI and previews of the branch | in review   |                                                       | Ruleset active                               |
+| 1    | 1A                                        | in progress |                                                       |                                              |
+| 1    | 1B                                        | in progress |                                                       | Waits for 1A and for the approval of the API |
+| 1    | 1C                                        | in progress |                                                       | Draft in parallel; merges after 1B           |
+| 2    | 2, 4K, 6K, 8K, 9K                         | pending     |                                                       |                                              |
+| 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                              |
+| 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                              |
+| 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                              |
 
 ### Lane records
 
@@ -247,9 +257,11 @@ At the end of each block, its lane leaves here what the next one needs: decision
 
 ### Log
 
-| Date       | What happened                                                          |
-| ---------- | ---------------------------------------------------------------------- |
-| 2026-12-30 | Design and parallel plan approved. Wave 0 authorized, and nothing else |
+| Date       | What happened                                                           |
+| ---------- | ----------------------------------------------------------------------- |
+| 2026-12-30 | Design and parallel plan approved. Wave 0 authorized, and nothing else  |
+| 2026-12-30 | Wave 0 finished: #291 and #284 merged, `redesign/0.12` created          |
+| 2026-12-30 | Wave 1 authorized, with the three requests listed in the approved rules |
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { external } from '../../../../src';
+import { external } from '../../../../src/infrastructure';
 import { http } from '../../../../src/protocols/clients/http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';

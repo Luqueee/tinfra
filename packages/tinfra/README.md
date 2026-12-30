@@ -58,7 +58,8 @@ createServer((_, response) => response.end('Hello, Tinfra!')).listen(
 `tinfra.config.ts`
 
 ```ts
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
   'api',
@@ -117,7 +118,9 @@ Run `npm run test:integration` to start the tests. For `node:test`, change the s
 With Docker running, a `tinfra.config.ts` can declare both servers:
 
 ```ts
-import { docker, postgres, redis, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres, redis } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind('db', postgres()).bind('cache', redis());
 ```
@@ -136,7 +139,8 @@ See the [API reference](https://tinfra.dev/reference/api/) for released signatur
 If a test redirects requests to a simulator, the test may still pass when the application never calls it. The following `tinfra.config.ts` assumes your `simulator.js` reports its address with `TINFRA_READY`, serves `/health` and returns a JSON array of recorded application requests from `/requests`. Exclude probe requests from that array.
 
 ```ts
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
   'discord',
@@ -157,12 +161,18 @@ export default tinfra.bind(
 
 ## Public imports
 
-Use these import paths from the same package:
+Each domain has its own entry of the same package, and importing one loads only what it needs:
 
-| Import                                                 | Use                                                                            |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `tinfra`                                               | Projects, resources, typed clients, contracts, sources and artifact generation |
-| `tinfra/bun-test`, `tinfra/node-test`, `tinfra/vitest` | Integrate the test runner you use                                              |
+| Import                                                 | What it holds                                                                |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `tinfra`                                               | The `tinfra` object, `ref`, `template` and the base errors                   |
+| `tinfra/resources`                                     | Databases, containers, services, jobs, Compose and `network`                 |
+| `tinfra/engines`                                       | `docker`, `testcontainers`, `playwright` and `puppeteer`                     |
+| `tinfra/protocols`                                     | HTTP, gRPC and web clients and their errors                                  |
+| `tinfra/codegen`                                       | Contracts, generated clients, `artifacts` and source `importers`             |
+| `tinfra/project`                                       | The CLI commands as functions, components, the cache, `manifest` and `infra` |
+| `tinfra/adapters`                                      | Drivers, source adapters, components and their `conformance` suites          |
+| `tinfra/bun-test`, `tinfra/node-test`, `tinfra/vitest` | Integrate the test runner you use                                            |
 
 `@tinfra/cli` provides the executable. `@tinfra/kit` supports scripted setup and readiness checks. `@tinfra/workspaces` runs HTTP services in a workspace managed by a runtime you choose.
 
@@ -171,9 +181,9 @@ Tinfra installs the SDKs for its built-in browser, database and container adapte
 <details>
 <summary>HTTP contracts, browser prerequisites, OpenAPI and TypeSpec</summary>
 
-External components: `defineComponent`, `loadComponents` and `components.lock/build/verify/pack` turn local files into a verified archive without publishing a package. `httpArtifacts`, `jsdelivr` and `npmRegistry` download components on demand, and `cache.pull/list/verify/remove/prune` keep them verified in one cache for all your projects. See [the guide](../kit/README.md#external-components). `defineComponentResource` runs such a component as a service of your project, without a container; component code is trusted code with your user's privileges, not sandboxed. See [Component services](../kit/README.md#component-services).
+External components: `defineComponent` from `tinfra/adapters`, and `components.load/lock/build/verify/pack` from `tinfra/project`, turn local files into a verified archive without publishing a package. `componentSources.http`, `.jsdelivr` and `.npm` download components on demand, and `cache.pull/list/verify/remove/prune` keep them verified in one cache for all your projects. See [the guide](../kit/README.md#external-components). `defineComponentResource` runs such a component as a service of your project, without a container; component code is trusted code with your user's privileges, not sandboxed. See [Component services](../kit/README.md#component-services).
 
-`tinfra` provides protocol contract types and declaration functions. HTTP
+`tinfra/protocols` provides the contract types that clients use, and `tinfra/codegen` the portable ones. HTTP
 contracts support GET, POST, PUT, PATCH and DELETE, including structured inputs
 for paths, queries, headers and bodies and status-specific responses. Portable HTTP
 operations reference schema IDs and preserve parameter locations and requiredness;
@@ -181,7 +191,7 @@ query arrays use form style with explode true. The OpenAPI importer also accepts
 `explode: false` on a scalar query parameter, which sends the same request, and
 rejects it on an array.
 
-`decodeWebContract` validates portable version 1 web contracts at an external-data
+`contracts.decodeWeb`, from `tinfra/adapters`, validates portable version 1 web contracts at an external-data
 boundary. Pages and elements carry stable IDs and provenance; elements have a
 semantic locator or an opaque diagnostic. Optional route evidence and associations
 remain evidence rather than declared expectations.
@@ -198,7 +208,8 @@ Export a `tinfra` project from `tinfra.config.ts`. Bind services with `service()
 declare a source to discover their HTTP contracts. This configuration assumes an Express application in `server.ts` compiled to `server.js`. The server must report its address, serve `/health` and expose `POST /items`:
 
 ```ts
-import { tinfra, service } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
   'api',
@@ -226,7 +237,7 @@ Commit generated contracts and OpenAPI documents, but not `.tinfra/*/source-*.js
 discovery caches. Generation refuses to replace handwritten files at its
 contract and OpenAPI output paths. OpenAPI output requires a source.
 
-Every command is also a function of `tinfra`, such as `addProject` or `testProjects`, so
+Every command is also a function of `tinfra/project`, such as `addProject` or `testProjects`, so
 scripts need not invoke the CLI; see [Commands from code](https://github.com/tinfra-dev/tinfra/blob/main/packages/kit/README.md#commands-from-code).
 The required configuration, discovery and generation tooling is installed with Tinfra.
 The project API returns results rather than
@@ -243,7 +254,7 @@ A service described by OpenAPI documents can be a source too. `source: { kind: '
 joins the documents into one contract that `tinfra generate` writes and `generate --check` compares. The importer rejects
 what it cannot represent; list `ignore: ['security', 'headers', 'extensions']` to drop those parts on purpose (send the
 credentials with `credentials` on `bind`), and `limits` to raise the 20 operations / 128 schemas slice per document.
-`mergeContracts` joins portable contracts programmatically.
+`mergeContracts`, from `tinfra/codegen`, joins portable contracts programmatically.
 
 A file ending in `.tsp` is compiled with [TypeSpec](https://typespec.io) and imported as the OpenAPI 3.1 it describes,
 without writing it; `importOpenApi` accepts one too. Install `@typespec/compiler`, `@typespec/openapi3` and the
@@ -361,11 +372,11 @@ a resource that starts earlier can be configured with a port the service has not
 
 ### gRPC clients
 
-For a trusted local unary gRPC service on POSIX, import `grpc` from `tinfra`
+For a trusted local unary gRPC service on POSIX, import `grpc` from `tinfra/protocols`
 and pass an absolute Unix socket path:
 
 ```ts
-import { grpc } from 'tinfra';
+import { grpc } from 'tinfra/protocols';
 
 await using client = grpc.client({
   socketPath: '/run/user/1000/service.sock',
@@ -415,7 +426,7 @@ other collections are plain documents. A generated `_id` comes back as a string.
 answers the methods you hand it with `grpc.handle`. It records every call with its metadata and final status, answers
 `UNIMPLEMENTED` to the other methods of the same services, and `await using` closes it.
 
-With `grpc` imported from `tinfra` and your generated unary `register` descriptor, a test can call its own server:
+With `grpc` imported from `tinfra/protocols` and your generated unary `register` descriptor, a test can call its own server:
 
 ```ts
 await using peer = await grpc.serve([grpc.handle(register, () => ({ accepted: true }))]);
@@ -443,8 +454,9 @@ stops the whole group; Tinfra does not own processes that left it.
 ### Custom sources and Go analysis
 
 Third-party frameworks can attach an `adapters` array to the default export with
-`Object.assign`. Use `defineSourceAdapter` from `tinfra` to validate,
-discover and fingerprint a source; augment `TinfraSources` to type its kind.
+`Object.assign`. Use `defineSourceAdapter` from `tinfra/adapters` to validate,
+discover and fingerprint a source; augment `TinfraSources` in `declare module 'tinfra/codegen'`
+to type its kind.
 Built-in kinds cannot be overridden.
 
 The Go analyzer for Fiber and Gin ships inside `tinfra` as WebAssembly and runs on your machine,

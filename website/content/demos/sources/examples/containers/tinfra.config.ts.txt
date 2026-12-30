@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import { docker, postgres, tinfra, ref, service } from 'tinfra';
+import { tinfra, ref } from 'tinfra';
+import { postgres, service } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 const t = tinfra
   // How containers are run: `via: 'cli'` (default) uses the `docker` command, `'api'` uses dockerode.

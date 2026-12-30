@@ -1,4 +1,4 @@
-export { KitError } from './errors';
+export { ProjectError } from './errors';
 export { validate } from './check';
 export { inspect } from './inspect';
 export type {
@@ -10,6 +10,7 @@ export type {
   Start,
   Untrusted,
 } from './inspect';
+export { manifest } from './groups';
 export { plan, ref, secret } from './manifest';
 export type {
   Binding,

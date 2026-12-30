@@ -3,7 +3,7 @@ import { log } from '../report';
 import { cacheCommand } from './cache';
 import { componentCommand } from './component';
 import { composeInfra } from './compose';
-import { discoverWeb } from 'tinfra';
+import { discoverWeb } from 'tinfra/project';
 import { checkProjects, generateProjects } from './generate';
 import { cleanProjects, doctorProjects, introspectProject } from './maintenance';
 import { runDemo, testProjects } from './test';

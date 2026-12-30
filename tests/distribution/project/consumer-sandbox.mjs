@@ -1,30 +1,21 @@
 import assert from 'node:assert/strict';
-import {
-  GrpcStatusError,
-  documentClient,
-  documentSource,
-  job,
-  logs,
-  mergeContracts,
-  mongo,
-  mongoDriver,
-  port,
-  runDocumentDriverConformance,
-  serviceWith,
-  template,
-} from 'tinfra';
+import { template } from 'tinfra';
+import { job, logs, mongo, port, serviceWith } from 'tinfra/resources';
+import { GrpcStatusError } from 'tinfra/protocols';
+import { mergeContracts } from 'tinfra/codegen';
+import { drivers, conformance } from 'tinfra/adapters';
 
 for (const value of [
   GrpcStatusError,
-  documentClient,
-  documentSource,
+  drivers.documentClient,
+  drivers.documentSource,
   job,
   logs,
   mergeContracts,
   mongo,
-  mongoDriver,
+  drivers.mongo,
   port,
-  runDocumentDriverConformance,
+  conformance.document,
   serviceWith,
   template,
 ])

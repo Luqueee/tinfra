@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { external, generated, tinfra, service } from '../../../../src';
+import { external, service } from '../../../../src/infrastructure';
+import { generated, tinfra } from '../../../../src';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { ServiceSource } from '../../../../src/runtime/environment/config';
 

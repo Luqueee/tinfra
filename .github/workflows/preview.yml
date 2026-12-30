@@ -1,6 +1,7 @@
 name: Preview packages
 
-# Publishes the packages of every pull request from this repository, and of every commit on main, to pkg.pr.new, so a
+# Publishes the packages of every pull request from this repository, and of every commit on main and on the shared branch
+# of the 0.12 redesign (remove it from the list when that branch is merged), to pkg.pr.new, so a
 # consumer can install them by URL before a release (pkg.pr.new/tinfra@<sha>). Nothing goes to npm. Needs the pkg.pr.new
 # GitHub App installed on the repository.
 on:
@@ -12,7 +13,7 @@ on:
       - 'bun.lock'
       - '.github/workflows/preview.yml'
   push:
-    branches: [main]
+    branches: [main, redesign/0.12]
     paths: ['packages/**', 'tooling/distribution/**', 'package.json', 'bun.lock']
 
 permissions:

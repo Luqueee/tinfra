@@ -1,16 +1,8 @@
-import { network } from 'tinfra';
-import type {
-  Fragile,
-  Network,
-  NetworkOptions,
-  NetworkService,
-  SurvivalReport,
-  SurvivalScenario,
-  SurvivalTry,
-  TinfraError,
-} from 'tinfra';
+import type { Fragile, SurvivalReport, SurvivalScenario, SurvivalTry, TinfraError } from 'tinfra';
+import { network } from 'tinfra/resources';
+import type { Network, NetworkOptions } from 'tinfra/resources';
 
-const bank: NetworkService = () => new Response();
+const bank = () => new Response();
 const options: NetworkOptions<'bank'> = { services: { bank }, ports: { bank: 4101 } };
 const scenario: SurvivalScenario<{ total: number }> = {
   example: { total: 1 },

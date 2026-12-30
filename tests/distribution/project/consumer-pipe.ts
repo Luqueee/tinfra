@@ -1,8 +1,9 @@
-import { external, tinfra } from 'tinfra';
-import type { Bindings, StackHandle, StackOptions, StackUse, Tinfra, UseBindings } from 'tinfra';
+import { tinfra } from 'tinfra';
+import type { StackHandle, StackOptions, StackUse, Tinfra, UseBindings } from 'tinfra';
+import { external } from 'tinfra/resources';
 
-const withDb = <B extends Bindings>(t: Tinfra<B>) => t.bind('db', external({ url: 'u' }));
-const withCache = <B extends Bindings>(t: Tinfra<B>) => t.bind('cache', external({ url: 'c' }));
+const withDb = (t: typeof tinfra) => t.bind('db', external({ url: 'u' }));
+const withCache = (t: ReturnType<typeof withDb>) => t.bind('cache', external({ url: 'c' }));
 
 // A chain in application order exposes the bindings of every step.
 export const stack = tinfra.pipe(withDb).pipe(withCache);

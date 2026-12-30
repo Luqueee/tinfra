@@ -1,9 +1,9 @@
 import { resolve } from 'node:path';
-import type { Component } from '../infrastructure/components';
-import { boundComponents } from './config';
-import type { ProjectComponentsOptions } from './config';
-import { context } from './generation';
-import type { CommandOptions, MissingBinary } from './config/options';
+import type { Component } from '../../infrastructure/components';
+import { boundComponents } from '../config';
+import type { ProjectComponentsOptions } from '../config';
+import { context } from '../generation';
+import type { CommandOptions, MissingBinary } from '../config/options';
 
 export async function projectComponents(
   options: ProjectComponentsOptions,

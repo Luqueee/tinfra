@@ -59,7 +59,7 @@ The command prints nothing and writes `gen/example_pb.js` with its types. Run it
 If you already have a service to call, skip this step and use its address. Otherwise, the following script uses `grpc.serve` to answer the method on `127.0.0.1`:
 
 ```js title="server.js"
-import { GrpcStatusError, grpc } from 'tinfra';
+import { GrpcStatusError, grpc } from 'tinfra/protocols';
 import { ExampleService } from './gen/example_pb.js';
 
 const server = await grpc.serve(
@@ -83,7 +83,7 @@ node server.js
 Wait for `http://127.0.0.1:50051` to appear. Leave the service running, since the client does not start it, and run this client in a second terminal:
 
 ```js title="get.js"
-import { grpc } from 'tinfra';
+import { grpc } from 'tinfra/protocols';
 import { ExampleService } from './gen/example_pb.js';
 
 await using client = grpc.client({

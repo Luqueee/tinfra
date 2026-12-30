@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { expect, it } from 'vitest';
-import { documentClient, runDocumentDriverConformance } from '../../../../src/runtime';
+import { drivers, conformance } from '../../../../src/runtime';
 import { memoryDocumentDriver } from './memory-driver';
 
 const botSchema: StandardSchemaV1<{ id: unknown }, { id: string; shard: number }> = {
@@ -18,7 +18,7 @@ const botSchema: StandardSchemaV1<{ id: unknown }, { id: string; shard: number }
 
 it('inserts, reads, counts and filters through any driver', async () => {
   const { driver } = memoryDocumentDriver();
-  await using client = await documentClient(driver, {}, { database: 'app' });
+  await using client = await drivers.documentClient(driver, {}, { database: 'app' });
   const first = await client.insert('bots', { name: 'a', on: true });
   await client.insert('bots', { name: 'b', on: true });
   expect(first).toMatchObject({ _id: '1', name: 'a' });
@@ -31,7 +31,7 @@ it('inserts, reads, counts and filters through any driver', async () => {
 
 it('rejects an invalid collection, filter or document before the driver is called', async () => {
   const { driver, collections } = memoryDocumentDriver();
-  await using typed = await documentClient(driver, {}, { database: 'app' });
+  await using typed = await drivers.documentClient(driver, {}, { database: 'app' });
   // What a caller that ignores the types, or plain JavaScript, can pass.
   const client: {
     find(collection: unknown, filter?: unknown): Promise<unknown>;
@@ -53,7 +53,7 @@ it('rejects an invalid collection, filter or document before the driver is calle
 
 it('validates inserts and reads by the schema of a collection, and leaves the others plain', async () => {
   const { driver, collections } = memoryDocumentDriver();
-  await using client = await documentClient(
+  await using client = await drivers.documentClient(
     driver,
     {},
     {
@@ -73,15 +73,15 @@ it('validates inserts and reads by the schema of a collection, and leaves the ot
 
 it('closes the connection once, however often the client is disposed, and fails to open with the driver message', async () => {
   const { driver, log } = memoryDocumentDriver();
-  const client = await documentClient(driver, {}, { database: 'app' });
+  const client = await drivers.documentClient(driver, {}, { database: 'app' });
   await client[Symbol.asyncDispose]();
   await client[Symbol.asyncDispose]();
   expect(log.closes).toBe(1);
   log.failWith = new Error('refused');
-  await expect(documentClient(driver, {}, { database: 'app' })).rejects.toThrow('refused');
+  await expect(drivers.documentClient(driver, {}, { database: 'app' })).rejects.toThrow('refused');
 });
 
-for (const check of runDocumentDriverConformance(memoryDocumentDriver().driver, {
+for (const check of conformance.document(memoryDocumentDriver().driver, {
   outputs: {},
   database: 'conf',
   prefix: 'c_',

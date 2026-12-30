@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import { docker, mysql, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { mysql } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 import { schema } from './schema';
 
 const t = tinfra

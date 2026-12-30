@@ -1,5 +1,6 @@
-import { external } from '../../../../src';
-import type { RelationalClient, DatabaseSchema, SchemaSource } from '../../../../src';
+import { external } from '../../../../src/infrastructure';
+import type { RelationalClient, DatabaseSchema } from '../../../../src/protocols';
+import type { SchemaSource } from '../../../../src/runtime';
 import { expect, it } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
 

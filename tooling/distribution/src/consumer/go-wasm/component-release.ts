@@ -72,9 +72,9 @@ async function declaration(component: string): Promise<string> {
     files: ['LICENSE', ...notices, { path: 'analyzer.wasm', from: 'build/analyzer.wasm' }],
     packages,
   };
-  const sdk = pathToFileURL(join(root, 'packages/tinfra/dist/index.js')).href;
-  return `import { defineComponent, localFiles } from ${JSON.stringify(sdk)};
-export default defineComponent({ id: '${id}', source: localFiles(), manifest: ${JSON.stringify(manifest)} });
+  const sdk = pathToFileURL(join(root, 'packages/tinfra/dist/runtime/index.js')).href;
+  return `import { defineComponent, componentSources } from ${JSON.stringify(sdk)};
+export default defineComponent({ id: '${id}', source: componentSources.local(), manifest: ${JSON.stringify(manifest)} });
 `;
 }
 

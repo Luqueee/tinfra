@@ -1,6 +1,9 @@
 import { fileURLToPath } from 'node:url';
-import { docker, postgres, http, tinfra, ref, service } from 'tinfra';
+import { tinfra, ref } from 'tinfra';
 import type { Ref } from 'tinfra';
+import { postgres, service } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
+import { http } from 'tinfra/protocols';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { schema } from '#schema';

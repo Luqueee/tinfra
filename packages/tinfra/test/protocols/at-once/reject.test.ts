@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { http } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import { atOnce } from '../../../src/protocols/at-once';
 import { counted, failure } from './apps';
 import type { Creating } from './apps';

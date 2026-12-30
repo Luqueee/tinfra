@@ -26,7 +26,9 @@ The typed client needs a TypeScript description of the database schema. Start by
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { docker, postgres, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind(
   'db',
@@ -60,7 +62,9 @@ Introspection writes `.tinfra/db/schema.ts`. Replace `tinfra.config.ts` with the
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { docker, postgres, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 import { schema } from './.tinfra/db/schema';
 
 export default tinfra.use(docker()).bind(

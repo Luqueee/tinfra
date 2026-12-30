@@ -64,7 +64,7 @@ it('generates typed clients for GET, PUT and DELETE routes and calls them', () =
       .join('');
     writeFileSync(
       join(root, 'tinfra.config.ts'),
-      `import { tinfra, service } from 'tinfra';\n${imports}\nexport default tinfra${bindings};\n`,
+      `import { tinfra } from 'tinfra'; import { service } from 'tinfra/resources';\n${imports}\nexport default tinfra${bindings};\n`,
     );
   };
   configure(false);

@@ -1,6 +1,6 @@
 import { createServer } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import { http, HttpStatusError } from 'tinfra';
+import { http, HttpStatusError } from 'tinfra/protocols';
 import { atOnce } from '../../../src/protocols/at-once';
 import { counted, counter, failure, seat } from './apps';
 import type { Counter, Creating } from './apps';

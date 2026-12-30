@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { HttpCredentials } from '../../../../protocols/clients/http';
-import type { ManifestOperation, ManifestService } from './schema';
+import type { ManifestOperation, ManifestService } from './model';
 import {
   requestBody,
   requestHeaders,

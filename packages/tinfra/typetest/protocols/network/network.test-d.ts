@@ -1,6 +1,7 @@
 import { expectTypeOf } from 'vitest';
-import { network } from '../../../src';
-import type { Network, SurvivalReport } from '../../../src';
+import { network } from '../../../src/infrastructure';
+import type { Network } from '../../../src/infrastructure';
+import type { SurvivalReport } from '../../../src';
 
 const services = { bank: 'http://localhost:4001', mail: () => new Response() };
 

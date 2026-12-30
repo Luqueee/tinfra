@@ -31,7 +31,7 @@ function refusal(decision: AddDecision, yes: boolean | undefined): string | unde
  *
  * @param options - The project, how to answer questions and how to start it when there is a choice.
  * @returns What was chosen and whether the configuration changed.
- * @throws {KitError} `answer-required` if a question or the write approval has nothing to answer
+ * @throws {ProjectError} `answer-required` if a question or the write approval has nothing to answer
  * it, `answer-invalid` if an answer is not one of the choices.
  */
 export async function addProject(options: AddOptions): Promise<AddResult> {

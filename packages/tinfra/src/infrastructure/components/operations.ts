@@ -15,21 +15,20 @@ import type {
   PackedComponent,
 } from './model';
 
-/** Local authoring operations. The implementation loads on first use. */
-export const components = {
-  async lock(options: ComponentOptions): Promise<readonly LockedComponent[]> {
-    return (await import('./author')).lock(options);
-  },
-  async build(options: ComponentOptions): Promise<readonly BuiltComponent[]> {
-    return (await import('./author')).build(options);
-  },
-  async verify(options: ComponentOptions): Promise<readonly BuiltComponent[]> {
-    return (await import('./author')).verify(options);
-  },
-  async pack(options: ComponentOptions): Promise<readonly PackedComponent[]> {
-    return (await import('./author')).pack(options);
-  },
-};
+// Local authoring operations. The implementation loads on first use.
+export async function lock(options: ComponentOptions): Promise<readonly LockedComponent[]> {
+  return (await import('./author')).lock(options);
+}
+export async function build(options: ComponentOptions): Promise<readonly BuiltComponent[]> {
+  return (await import('./author')).build(options);
+}
+export async function verify(options: ComponentOptions): Promise<readonly BuiltComponent[]> {
+  return (await import('./author')).verify(options);
+}
+export async function pack(options: ComponentOptions): Promise<readonly PackedComponent[]> {
+  return (await import('./author')).pack(options);
+}
+export const components = { lock, build, verify, pack };
 
 /** The store shared by the projects of one user. The implementation loads on first use. */
 export const cache = {

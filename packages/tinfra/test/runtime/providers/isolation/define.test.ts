@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { relationalIsolation } from '../../../../src/runtime';
-import type { IsolatingSpec } from '../../../../src/runtime';
+import { drivers } from '../../../../src/runtime';
+import type { IsolatingSpec } from '../../../../src/runtime/databases/relational/spec/model';
 
 const server = 'fake://user:secret@host/app';
 const context = { session: 'aaaa-bbbb-cccc-dddd', signal: new AbortController().signal };
@@ -48,7 +48,7 @@ function technology(options: { unsupported?: string } = {}) {
 
 it('prepares one template, copies it per fork and drops only its own databases when released', async () => {
   const { spec, databases, log } = technology();
-  const isolation = relationalIsolation(spec);
+  const isolation = drivers.relationalIsolation(spec);
   const prepared = await isolation.prepare({ url: server }, context);
   expect(prepared.outputs).toEqual({ url: server, template: `${prefix}template` });
   const copy = await isolation.fork(prepared.outputs, { scope: 'test', signal: context.signal });
@@ -63,7 +63,7 @@ it('prepares one template, copies it per fork and drops only its own databases w
 
 it('drops the half-built template and reports migration_failed when the migration fails', async () => {
   const { spec, databases } = technology();
-  const failing = relationalIsolation(spec, [process.execPath, '-e', 'process.exit(2)']);
+  const failing = drivers.relationalIsolation(spec, [process.execPath, '-e', 'process.exit(2)']);
   await expect(failing.prepare({ url: server }, context)).rejects.toMatchObject({
     code: 'migration_failed',
   });
@@ -78,13 +78,14 @@ it('runs the migration against the template, never against the shared database',
     `process.exit(new URL(process.env.DATABASE_URL).pathname === '/${prefix}template' ? 0 : 3)`,
   ];
   await expect(
-    relationalIsolation(spec, command).prepare({ url: server }, context),
+    drivers.relationalIsolation(spec, command).prepare({ url: server }, context),
   ).resolves.toBeDefined();
 });
 
 it('creates nothing when the technology refuses the server, and never leaks the URL', async () => {
   const { spec, log } = technology({ unsupported: 'needs version 13' });
-  const error = await relationalIsolation(spec)
+  const error = await drivers
+    .relationalIsolation(spec)
     .prepare({ url: server }, context)
     .catch((cause: unknown) => cause);
   expect(String(error)).toContain('needs version 13');
@@ -94,7 +95,7 @@ it('creates nothing when the technology refuses the server, and never leaks the 
 
 it('asks the host to prepare when there is no template or no url', async () => {
   const { spec } = technology();
-  const isolation = relationalIsolation(spec);
+  const isolation = drivers.relationalIsolation(spec);
   await expect(
     isolation.fork({ url: server }, { scope: 'test', signal: context.signal }),
   ).rejects.toMatchObject({ code: 'missing_output' });

@@ -1,5 +1,7 @@
-import { TinfraError, container, ref } from '../../../src';
-import type { ContainerPlugin, Ref, Resource } from '../../../src';
+import { TinfraError, ref } from '../../../src';
+import { container } from '../../../src/infrastructure';
+import type { ContainerPlugin } from '../../../src/runtime';
+import type { Ref, Resource } from '../../../src';
 import { describe, expect, it } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Bindings, Tinfra } from '../../../src/runtime/environment';

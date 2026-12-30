@@ -1,51 +1,54 @@
-export type { TinfraSources } from './environment/config';
-export { generated } from './environment/clients/manifest';
-export type { Generated } from './environment/clients/manifest';
-export type { ClientFactory } from './environment/clients';
-export { tinfra } from './environment';
+export { checkResourceSpec, defineContainerResource } from '../infrastructure/resources';
+export type { ContainerResourceSpec } from '../infrastructure/resources';
+export { defineComponent } from '../infrastructure/components';
 export type {
-  Bindings,
-  Handles,
-  Host,
-  Names,
-  NoBindings,
-  Tinfra,
-  ClientBinding,
-  TinfraRegister,
-  TinfraTest,
-  TinfraTestOptions,
-  Runner,
-  RunnerTest,
-  TestContext,
-  ResourceBinding,
-  Scope,
-  SessionScope,
-  StackHandle,
-  StackOptions,
-  StackUse,
-  SuiteScope,
-  ScopeKind,
-  SessionOutputs,
-  Selected,
-  StartOptions,
-  ValueBinding,
-  ValueOf,
-  ValueOptions,
-  UseBindings,
-  Values,
-  WebBindingMetadata,
-} from './environment';
-export type { IntrospectOptions, IntrospectResult } from './environment/introspect';
-
-// resources
-export { TinfraError, handle, ref, template } from './resources';
+  Component,
+  ComponentDeclaration,
+  ComponentRuntime,
+  ComponentSource,
+  ComponentSourceContext,
+} from '../infrastructure/components';
+export { defineComponentResource } from '../infrastructure/service-resources';
+export type {
+  ComponentEntryContext,
+  ComponentEntryResult,
+  ComponentResourceOptions,
+} from '../infrastructure/service-resources';
+export { defineKeyValueDriver, defineRelationalDriver } from './databases';
+export type {
+  ConstraintInfo,
+  CountStatement,
+  Dialect,
+  DocumentConnection,
+  DocumentDriver,
+  DocumentSource,
+  InsertStatement,
+  IsolationSpec,
+  KeyValueConnection,
+  KeyValueDriver,
+  KeyValueDriverSpec,
+  KeyValueSource,
+  RelationalConnection,
+  RelationalDriver,
+  RelationalDriverSpec,
+  SchemaSource,
+  SelectStatement,
+} from './databases';
+export { defineSourceAdapter } from '../sources/core';
+export type {
+  ContractImporter,
+  FrontendAdapter,
+  ProjectFilesPort,
+  SourceAdapter,
+  SourceAdapterDefinition,
+  SourceContext,
+  WebDiscoveryAdapter,
+  WebDiscoveryContext,
+} from '../sources/core';
+export { handle } from './resources';
 export type {
   AcquireContext,
-  ProgressEvent,
-  BindingRef,
   Capabilities,
-  Environment,
-  Fork,
   GeneratorCapability,
   GeneratorContext,
   GeneratorPlan,
@@ -53,118 +56,57 @@ export type {
   Importer,
   Isolation,
   IsolationContext,
-  IsolationScope,
   Lease,
   Plugin,
   Provider,
-  Dependency,
-  Input,
-  Ref,
-  MissingBinary,
   Requirement,
-  Resource,
-  ResourceRef,
-  Template,
 } from './resources';
-
-// graph
-export { CycleError, plan, select } from './execution/graph';
-
-// execution
-export { ResourceError, withSession } from './execution';
-export type { Session, SessionOptions } from './execution';
-
-// databases
-export {
-  ConstraintViolation,
-  defineKeyValueDriver,
-  defineRelationalDriver,
-  documentClient,
-  documentSource,
-  isRow,
-  keyValueClient,
-  keyValueSource,
-  relationalClient,
-  relationalSchemaSource,
-  runDocumentDriverConformance,
-  runKeyValueDriverConformance,
-  runRelationalDriverConformance,
-} from './databases';
+export type { Runner, RunnerTest } from './environment';
+export type { ClientFactory } from './environment/clients';
 export type {
-  ColumnSchema,
-  ColumnType,
-  ConstraintInfo,
-  ConstraintKind,
-  CountStatement,
-  DatabaseSchema,
-  Dialect,
-  Document,
-  DocumentClient,
-  DocumentConformanceCheck,
-  DocumentConformanceOptions,
-  DocumentConnection,
-  DocumentDriver,
-  DocumentFilter,
-  DocumentSchemas,
-  DocumentSource,
-  FilterValue,
-  Insert,
-  InsertStatement,
-  IsolatingSpec,
-  IsolationSpec,
-  Key,
-  KeyValueClient,
-  KeyValueConformanceCheck,
-  KeyValueConformanceOptions,
-  KeyValueConnection,
-  KeyValueDriver,
-  KeyValueDriverSpec,
-  KeyValueSource,
-  RelationalClient,
-  RelationalConformanceCheck,
-  RelationalConformanceOptions,
-  RelationalConnection,
-  RelationalDriver,
-  RelationalDriverSpec,
-  Row,
-  SchemaSource,
-  SelectStatement,
-  SetOptions,
-  SqlQuery,
-  TableSchema,
-  Where,
-} from './databases';
-
-// containers
-export {
-  buildFailure,
-  imageTag,
-  reapOrphans,
-  runContainerConformance,
-  validateHostPorts,
-} from './resources/containers';
-export type {
-  BuildOptions,
   BuildSpec,
-  ContainerConformanceCheck,
-  ContainerConformanceOptions,
   ContainerPlugin,
   ContainerRuntime,
   ContainerSpec,
   RunningContainer,
 } from './resources/containers';
-
-// providers
-export { container, external } from './providers';
-export type { Address, ContainerOptions, ContainerOutputs, Ready } from './providers';
-export { relationalIsolation } from './providers/isolation';
-export { job, logs, port, service, serviceWith } from './providers/processes';
+export type { DiscoveredOperation } from '../protocols/contracts/assembly';
 export type {
-  JobOptions,
-  ServiceDefaults,
-  ServiceLogs,
-  ServiceObserver,
-  ServiceOptions,
-  SocketReady,
-  StartedReady,
-} from './providers/processes';
+  BodyCapabilities,
+  RawFailure,
+  RawPageError,
+  RawRequest,
+  RawResponse,
+  RawWebEvent,
+  WebBrowser,
+  WebContext,
+  WebDriver,
+  WebElement,
+  WebPage,
+} from '../protocols/clients/web';
+export {
+  componentSources,
+  conformance,
+  contracts,
+  digests,
+  drivers,
+  sourceAdapters,
+} from './adapters/groups';
+export type { ComponentConformanceCheck, ComponentDescriptor } from '../infrastructure/components';
+export type {
+  ComponentReady,
+  ComponentResource,
+  ComponentResourceConfig,
+  ComponentResourceConformanceCheck,
+} from '../infrastructure/service-resources';
+export type { ContainerConformanceCheck } from './resources/containers';
+export type { ContainerResourceFactory } from '../infrastructure/resources';
+export type {
+  DocumentConformanceCheck,
+  KeyValueConformanceCheck,
+  RelationalConformanceCheck,
+  Subscription,
+} from './databases';
+export type { RoutePattern } from '../sources/core/route';
+export type { SchemaBundle } from '../protocols/contracts/json-schema';
+export type { WebConformanceCheck } from '../protocols/clients/web/driver';

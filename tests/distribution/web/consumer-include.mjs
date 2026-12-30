@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { generateWebModel, writeArtifacts } from 'tinfra';
-import { external } from 'tinfra';
+import { external } from 'tinfra/resources';
+import { generateWebModel, artifacts } from 'tinfra/codegen';
 import { webClient } from 'tinfra';
 import { tinfra } from 'tinfra';
 
@@ -58,7 +58,7 @@ try {
     const target = join(projectRoot, output, 'site');
     mkdirSync(target, { recursive: true });
     writeFileSync(join(projectRoot, 'web.json'), source);
-    await writeArtifacts(
+    await artifacts.write(
       generateWebModel({ id: 'web.json', model: 'site', bytes: source }),
       target,
     );

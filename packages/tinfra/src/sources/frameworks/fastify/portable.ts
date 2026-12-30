@@ -7,10 +7,10 @@ import type {
 } from '../../../protocols/contracts/assembly';
 import type { JsonValue } from '../../../protocols/contracts/json-schema';
 import type { PortableHttpContract } from '../../../protocols/contracts/http';
-import { parseRoutePattern, sha256 } from '../../core';
+import { parseRoutePattern, sha256, SourceError } from '../../core';
 import type ts from 'typescript';
 import type { SourceProject } from '../../ts/project';
-import { FastifySourceError, sourceError } from './model';
+import { sourceError } from './model';
 import type { FastifyRoute, FastifySourceOptions } from './model';
 import { readRouteSchema } from './schema';
 import type { FastifySchemaNode } from './schema';
@@ -180,7 +180,7 @@ export function portable(
     });
   } catch (error) {
     if (error instanceof ContractAssemblyError)
-      throw new FastifySourceError('INVALID_SCHEMA', error.message, { cause: error });
+      throw new SourceError('fastify', 'INVALID_SCHEMA', error.message, { cause: error });
     throw error;
   }
 }

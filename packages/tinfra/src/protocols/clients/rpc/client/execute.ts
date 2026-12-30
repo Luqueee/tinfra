@@ -1,11 +1,10 @@
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import type {
   DescMessage,
   DescMethodUnary,
   MessageInitShape,
   MessageShape,
 } from '@bufbuild/protobuf';
-import { transport } from './transport';
+import { codec, transport } from './transport';
 import type {
   Client,
   Interceptor,
@@ -34,7 +33,7 @@ function finish<O extends DescMessage>(
   if (state.bytes === undefined)
     return { ...evidence, error: state.error ?? new Error('Missing unary response') };
   try {
-    const data = fromBinary(output, state.bytes);
+    const data = codec().fromBinary(output, state.bytes);
     return state.error ? { ...evidence, error: state.error, data } : { ...evidence, data };
   } catch (cause) {
     const decodeError = new Error('Cannot decode unary response', { cause });
@@ -78,6 +77,7 @@ export async function execute<I extends DescMessage, O extends DescMessage>(
   const program = Effect.callback<UnaryResult<MessageShape<O>>>((resume) => {
     let error: ServiceError | null = null;
     let bytes: Buffer | undefined;
+    const { create, toBinary } = codec();
     const request = Buffer.from(toBinary(method.input, create(method.input, input)));
     const call = client.makeUnaryRequest(
       `/${method.parent.typeName}/${method.name}`,

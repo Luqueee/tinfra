@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { HttpValidationError } from 'tinfra';
+import { HttpValidationError } from 'tinfra/protocols';
 import { createClient as createUserClient } from './create.mjs';
 const { createClient } = await import(process.argv[2] ?? '');
 let requests = 0;

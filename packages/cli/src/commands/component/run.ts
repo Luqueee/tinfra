@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import { components, loadComponents } from 'tinfra';
-import type { ComponentOptions } from 'tinfra';
+import { components } from 'tinfra/project';
+import type { ComponentOptions } from 'tinfra/project';
 import { log } from '../../report';
 import { usage, valueFlag } from '../options';
 
@@ -43,7 +43,7 @@ export async function componentCommand(
   if (!action || file === undefined || file.startsWith('-') || others.length > 0)
     throw new Error(usage);
   await report[action]({
-    components: await loadComponents({ file, signal }),
+    components: await components.load({ file, signal }),
     signal,
     ...(output.value === undefined ? {} : { output: output.value }),
   });

@@ -9,7 +9,7 @@ import type {
   ContainerRuntime,
   ContainerSpec,
   RunningContainer,
-} from './model';
+} from '../model';
 
 export function abortCheck(runtime: ContainerRuntime, image: string): ContainerConformanceCheck {
   return {

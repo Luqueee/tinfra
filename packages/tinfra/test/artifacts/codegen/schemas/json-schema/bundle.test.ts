@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import type { JsonValue, PortableSchema } from 'tinfra';
+import type { JsonValue } from 'tinfra/protocols';
+import type { PortableSchema } from 'tinfra/codegen';
 import { bundleSchemas } from '../../../../../src/artifacts/schemas/json-schema';
 
 function schemas(schema: JsonValue): readonly PortableSchema[] {

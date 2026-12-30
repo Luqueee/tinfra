@@ -1,4 +1,4 @@
-import type { AddOptions } from 'tinfra';
+import type { AddOptions } from 'tinfra/project';
 
 export type ParsedAdd = Pick<AddOptions, 'path' | 'yes' | 'run'>;
 

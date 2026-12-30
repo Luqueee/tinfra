@@ -1,4 +1,4 @@
-export { runWebDriverConformance } from './conformance';
+export { runWebDriverConformance } from './lazy';
 export type {
   WebConformanceCheck,
   WebConformanceFixture,

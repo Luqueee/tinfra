@@ -153,7 +153,12 @@ let endpointBundle: Promise<string> | undefined;
 function bundleEndpointFixture(): Promise<string> {
   return (endpointBundle ??= promisify(execFile)(
     'bun',
-    ['build', './src/protocols/clients/rpc/grpc.ts', '--target=node', '--packages=external'],
+    [
+      'build',
+      './src/protocols/clients/rpc/client/create.ts',
+      '--target=node',
+      '--packages=external',
+    ],
     { cwd: rpcWorkspace },
   ).then(({ stdout }) => stdout));
 }
@@ -191,7 +196,7 @@ it.each([
       const bytes = await readFile(new URL(${JSON.stringify(new URL('../../../../sources/compiler/fixtures/descriptors/complete.pb', import.meta.url).href)}));
       const method = createFileRegistry(decodeDescriptor(FileDescriptorSetSchema, bytes))
         .getService('fixture.Tree').methods.find(item => item.name === 'Get');
-      const probe = grpc.client({ baseUrl: ${JSON.stringify(baseUrl)}, security: { kind: ${JSON.stringify(kind)} } });
+      const probe = client({ baseUrl: ${JSON.stringify(baseUrl)}, security: { kind: ${JSON.stringify(kind)} } });
       try {
         console.error(JSON.stringify((await probe.bind(method).result({}, { timeoutMs: 500 })).status));
       } finally {

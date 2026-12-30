@@ -1,9 +1,9 @@
-import { external, ref } from '../../../src';
+import { external } from '../../../src/infrastructure';
+import { ref, TinfraError } from '../../../src';
 import type { Resource } from '../../../src';
 import type { Runner } from '../../../src/runtime/environment';
 import { describe, expect, it, vi } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
-import { TinfraError } from '../../../src';
 
 /** An owned resource that records its lifecycle in `log`. */
 function owned(log: string[], name: string): Resource<{ url: string }> {

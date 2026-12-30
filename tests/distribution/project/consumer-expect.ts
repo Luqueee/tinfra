@@ -1,4 +1,5 @@
-import { external, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 // `expect.used` receives the outputs of the resource and answers whether it was used.
 export const stack = tinfra.bind('sim', external({ url: 'http://sim' }), {

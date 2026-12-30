@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { writeNewArtifacts, checkArtifacts } from '../../../../dist/index.js';
+import { artifacts } from '../../../../dist/artifacts/codegen/index.js';
 
 assert.equal(process.platform, 'darwin', 'This harness requires macOS and LLDB');
 const plan = { files: { file: 'hello' }, generator: 'test', dependencies: {}, sources: [] };
@@ -33,7 +33,7 @@ try {
   for (const [index, [name, symbol, after]] of cases.entries()) {
     const dir = await mkdtemp(join(root, 'case-'));
     const output = join(dir, 'output');
-    const code = `import {writeNewArtifacts} from ${JSON.stringify(new URL('../../../../dist/index.js', import.meta.url).href)}; await writeNewArtifacts(${JSON.stringify(plan)}, ${JSON.stringify(output)});`;
+    const code = `import {artifacts} from ${JSON.stringify(new URL('../../../../dist/artifacts/codegen/index.js', import.meta.url).href)}; await artifacts.writeNew(${JSON.stringify(plan)}, ${JSON.stringify(output)});`;
     const script = join(dir, 'debug.py');
     // Break in the real libc call, then at its caller's return address on the same thread.
     await writeFile(
@@ -155,16 +155,16 @@ def __lldb_init_module(debugger, internal_dict):
     if (index < 7) {
       assert(!entries.includes('output'), `${name}: unexpected destination`);
       const preserved = await Promise.all(stages.map((stage) => snapshot(join(dir, stage))));
-      await writeNewArtifacts(plan, output);
-      assert.deepEqual(await checkArtifacts(plan, output), []);
+      await artifacts.writeNew(plan, output);
+      assert.deepEqual(await artifacts.check(plan, output), []);
       assert.deepEqual(
         await Promise.all(stages.map((stage) => snapshot(join(dir, stage)))),
         preserved,
       );
     } else {
-      assert.deepEqual(await checkArtifacts(plan, output), []);
+      assert.deepEqual(await artifacts.check(plan, output), []);
       const manifest = await readFile(join(output, 'tinfra-manifest.json'), 'utf8');
-      await assert.rejects(writeNewArtifacts(plan, output));
+      await assert.rejects(artifacts.writeNew(plan, output));
       assert.equal(await readFile(join(output, 'tinfra-manifest.json'), 'utf8'), manifest);
     }
     console.log(`PASS ${after ? 'after' : 'before'} ${name}: real SIGKILL and retry verified`);

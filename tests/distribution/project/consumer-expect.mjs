@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { external, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 const calls = [];
 const t = tinfra.bind('sim', external({ url: 'http://sim' }), {

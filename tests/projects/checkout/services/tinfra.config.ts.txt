@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { tinfra, ref, service } from 'tinfra';
+import { tinfra, ref } from 'tinfra';
+import { service } from 'tinfra/resources';
 import { contract as billingContract } from './.tinfra/billing/contract';
 import { contract as ordersContract } from './.tinfra/orders/contract';
 

@@ -76,7 +76,7 @@ When another process manages the server, skip `add` and run Vitest directly. The
 
 ```ts title="missing-product.test.ts"
 import { expect, test } from 'vitest';
-import { http } from 'tinfra';
+import { http } from 'tinfra/protocols';
 
 const client = http.client({ baseUrl: process.env.API_URL ?? 'http://127.0.0.1:3000' });
 

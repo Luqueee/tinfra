@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { testProjects } from 'tinfra';
+import { testProjects } from 'tinfra/project';
 import { keepLogs, withLogs, type KeepSettings } from '../../src/project/test-run/logs';
 import type { CommandOptions } from '../../src/project/config/options';
 import { redactor } from '../../src/project/test-run/redact';

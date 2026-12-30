@@ -144,7 +144,8 @@ If the run times out before receiving a URL, check the host prerequisites, image
 Readiness proves only that `/health` answers with a 2xx status. To check the shape of what the service returns, give the binding a contract and call the typed client. This version of the [SSH and Docker](#ssh-and-docker) project needs `zod` (`npm install -D zod`); the other runtimes take the same option:
 
 ```ts title="tinfra.config.ts"
-import { http, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import { sshDocker, workspaces } from '@tinfra/workspaces';
 import { z } from 'zod';
 

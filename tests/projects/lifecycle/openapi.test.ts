@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { importOpenApi } from 'tinfra';
+import { importOpenApi } from 'tinfra/codegen';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { cleanup, configure, run, setup } from './support';
 import type { Context } from './support';
@@ -76,7 +76,7 @@ it('checks generated files without writing and reports drift', async () => {
   expect(stale.stderr).toContain('tinfra generate');
   expect(readFileSync(contract, 'utf8')).toBe('corrupt');
   expect(readFileSync(spec, 'utf8')).toContain('# edited');
-  const { checkProjects } = await import('tinfra');
+  const { checkProjects } = await import('tinfra/project');
   expect(await checkProjects({ cwd: context.root, project: 'orders' })).toEqual([
     { project: 'orders', stale: ['.tinfra/orders/contract.ts', 'specs/checked.yaml'] },
   ]);

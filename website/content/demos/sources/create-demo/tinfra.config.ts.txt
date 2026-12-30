@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { tinfra, service } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind('service', service({
   command: ['node', 'server.js'],

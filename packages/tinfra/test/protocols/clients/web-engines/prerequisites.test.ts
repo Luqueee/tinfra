@@ -8,12 +8,13 @@ function typecheck(consumer: string, root: string) {
   writeFileSync(
     join(consumer, 'check.ts'),
     `
-import { playwright, puppeteer, launch } from 'tinfra';
-import type { WebDriver } from 'tinfra';
+import { playwright, puppeteer } from 'tinfra/engines';
+import { web } from 'tinfra/protocols';
+import type { WebDriver } from 'tinfra/adapters';
 const a: WebDriver = playwright();
 const b: WebDriver = puppeteer();
 async function check() {
-  const native: unknown = (await (await launch(a)).page({baseUrl: 'http://fixture.test'})).native;
+  const native: unknown = (await (await web.launch(a)).page({baseUrl: 'http://fixture.test'})).native;
   return [native, b];
 }
 void check;
@@ -89,7 +90,7 @@ export async function resolve(specifier, context, nextResolve) {
       `
 import assert from 'node:assert/strict';
 // Importing the web entry point must not evaluate either SDK, even when both are missing.
-const {playwright, puppeteer} = await import('tinfra');
+const {playwright, puppeteer} = await import('tinfra/engines');
 playwright();
 puppeteer();
 const signal = new AbortController().signal;

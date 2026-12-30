@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { generateWebModel, writeArtifacts } from 'tinfra';
+import { generateWebModel, artifacts } from 'tinfra/codegen';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { playwright, puppeteer, webClient } from '../../../../src/protocols/clients/web';
 
@@ -54,7 +54,7 @@ beforeAll(async () => {
   await mkdir(directory, { recursive: true });
   const bytes = new TextEncoder().encode(JSON.stringify(contract));
   await writeFile(join(root, source), bytes);
-  await writeArtifacts(generateWebModel({ id: source, model: 'realFixture', bytes }), directory);
+  await artifacts.write(generateWebModel({ id: source, model: 'realFixture', bytes }), directory);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('server has no TCP address');

@@ -74,7 +74,8 @@ The demo's `tinfra.config.ts` gives the local HTTP server the name `service`. Wh
 
 ```ts
 import { fileURLToPath } from 'node:url';
-import { tinfra, service } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
   'service',
@@ -103,7 +104,9 @@ The [database example](examples/database/) uses this `tinfra.config.ts` with [it
 
 ```ts
 import { fileURLToPath } from 'node:url';
-import { docker, postgres, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 import { schema } from './schema';
 
 const migration = fileURLToPath(new URL('./migrate.ts', import.meta.url));

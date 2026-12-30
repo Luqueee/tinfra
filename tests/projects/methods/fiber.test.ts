@@ -75,7 +75,7 @@ it('generates typed clients for Fiber GET, PUT and DELETE routes and calls them'
   const configure = (contract: boolean) =>
     writeFileSync(
       join(root, 'tinfra.config.ts'),
-      `import { tinfra, service } from 'tinfra';\n${contract ? "import { contract } from './.tinfra/api/contract';" : ''}\nexport default tinfra.bind('api', service(${JSON.stringify(api.process)}), { source: ${JSON.stringify(api.source)}${contract ? ', contract' : ''} });\n`,
+      `import { tinfra } from 'tinfra'; import { service } from 'tinfra/resources';\n${contract ? "import { contract } from './.tinfra/api/contract';" : ''}\nexport default tinfra.bind('api', service(${JSON.stringify(api.process)}), { source: ${JSON.stringify(api.source)}${contract ? ', contract' : ''} });\n`,
     );
   configure(false);
   const generation = run('generate');

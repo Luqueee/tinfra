@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { components, loadComponents } from 'tinfra';
+import { components } from 'tinfra/project';
 import { compile, prepareRelease } from '../../src/components';
 import { inTemporary, writeComponent } from './fixture';
 
@@ -21,14 +21,14 @@ async function locked(directory: string, notices: readonly string[]): Promise<vo
   };
   await Bun.write(
     join(directory, 'components.mjs'),
-    `import { localFiles } from ${JSON.stringify(import.meta.resolve('tinfra'))};
-export default { id: 'engine', source: localFiles(), manifest: ${JSON.stringify(declaration)} };`,
+    `import { componentSources } from ${JSON.stringify(import.meta.resolve('tinfra/adapters'))};
+export default { id: 'engine', source: componentSources.local(), manifest: ${JSON.stringify(declaration)} };`,
   );
 }
 
 async function lock(directory: string): Promise<void> {
   await compile(directory);
-  const declared = await loadComponents({ file: 'components.mjs', cwd: directory });
+  const declared = await components.load({ file: 'components.mjs', cwd: directory });
   await components.lock({ components: declared, cwd: directory });
 }
 

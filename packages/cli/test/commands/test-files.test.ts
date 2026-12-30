@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { testProjects } from 'tinfra';
+import { testProjects } from 'tinfra/project';
 
 let cwd = '';
 afterAll(async () => {

@@ -102,7 +102,7 @@ function buildBlock(build: Build, context: Context): string {
 function resource(binding: Binding, context: Context): string {
   const { needs, depth } = context;
   if (binding.kind === 'service') {
-    needs.add('tinfra:service');
+    needs.add('resources:service');
     const cwd = binding.cwd;
     return `service(${block(
       pairs(
@@ -116,11 +116,11 @@ function resource(binding: Binding, context: Context): string {
     )})`;
   }
   if (binding.kind === 'database') {
-    needs.add(`containers:${binding.engine}`);
+    needs.add(`resources:${binding.engine}`);
     const options = pairs(optional('image', binding.image), optional('database', binding.database));
     return `${binding.engine}(${options.length ? block(options, depth) : ''})`;
   }
-  needs.add('tinfra:container');
+  needs.add('resources:container');
   const build = binding.build;
   const port = binding.port;
   return `container(${block(
@@ -146,8 +146,8 @@ function destructure(names: readonly string[]): string {
 
 function bindingOptions(binding: Binding, needs: Set<string>): string | undefined {
   if (binding.kind === 'service' && binding.webClient) {
-    needs.add('web:webClient');
-    needs.add(`web:${binding.webClient.driver}`);
+    needs.add('tinfra:webClient');
+    needs.add(`engines:${binding.webClient.driver}`);
     return `{
       clientScope: 'test',
       source: { kind: 'web', driver: ${quote(binding.webClient.driver)} },

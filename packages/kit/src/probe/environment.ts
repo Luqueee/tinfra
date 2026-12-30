@@ -1,15 +1,11 @@
 import { resolve } from 'node:path';
-import { postgres, redis, container, handle, ref, service, KitError } from 'tinfra';
-import type {
-  Address,
-  Environment,
-  Ref,
-  Resource,
-  ServiceObserver,
-  Binding,
-  Manifest,
-  Value,
-} from 'tinfra';
+import { ref } from 'tinfra';
+import type { Ref, Resource } from 'tinfra';
+import { handle } from 'tinfra/adapters';
+import { ProjectError } from 'tinfra/project';
+import type { Binding, Environment, Manifest, Value } from 'tinfra/project';
+import { container, postgres, redis, service } from 'tinfra/resources';
+import type { ServiceObserver } from 'tinfra/resources';
 
 /** What the environment needs from the caller: where files are, where secrets are read, who watches services. */
 export interface Context {
@@ -30,7 +26,7 @@ function values(record: Readonly<Record<string, Value>> | undefined, context: Co
   );
 }
 
-function template(text: string): (found: Address) => string {
+function template(text: string): (found: { host: string; port: number }) => string {
   return (found) =>
     text.replaceAll(/\{(host|port|address)\}/g, (_, key: string) =>
       key === 'address'
@@ -45,7 +41,7 @@ function serviceResource(
 ): Resource {
   const { ready } = binding;
   if (ready.type === 'exec')
-    throw new KitError(
+    throw new ProjectError(
       'bad-ready',
       `${binding.name}: a service cannot use an exec check`,
       'Validate the manifest first',
@@ -66,7 +62,7 @@ function containerResource(
 ): Resource {
   const { ready, build, image } = binding;
   if (ready?.type === 'started')
-    throw new KitError(
+    throw new ProjectError(
       'bad-ready',
       `${binding.name}: a container cannot use a started check`,
       'Validate the manifest first',
@@ -90,7 +86,7 @@ function containerResource(
       build: { ...build, context: resolve(context.root, build.context) },
     });
   if (image === undefined)
-    throw new KitError(
+    throw new ProjectError(
       'image-or-build',
       `${binding.name}: a container needs an image or a build`,
       'Validate the manifest first',

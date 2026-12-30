@@ -1,4 +1,5 @@
 export { defineSourceAdapter } from './adapter';
+export { SourceError } from './error';
 export type { SourceAdapter, SourceAdapterDefinition, SourceContext } from './adapter';
 export type { ContractImporter, ImportDiagnostic, ImportResult } from './importer';
 export { parseRoutePattern } from './route';

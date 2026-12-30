@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { ContainerConformanceCheck, ContainerRuntime } from './model';
+import type { ContainerConformanceCheck, ContainerRuntime } from '../model';
 
 const files: Readonly<Record<string, string>> = {
   '.dockerignore': 'ignored.txt\nsub/ignored.txt\n',

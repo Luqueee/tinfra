@@ -48,9 +48,9 @@ describe('jsdelivr', () => {
       });
   });
 
-  it('points a minified file to npmRegistry', async () => {
+  it('points a minified file to componentSources.npm', async () => {
     const pending = jsdelivr().fetch({ name: 'pkg@1.2.3/a.min.js' }, context());
-    await expect(pending).rejects.toThrow('npmRegistry');
+    await expect(pending).rejects.toThrow('use componentSources.npm');
   });
 
   it('asks the CDN for the named file', async () => {

@@ -36,6 +36,7 @@ export type {
   WebEvent,
 } from './observation';
 export { launch, webClient } from './session';
+export { web } from './group';
 export type {
   LaunchedBrowser,
   LaunchSettings,

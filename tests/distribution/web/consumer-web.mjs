@@ -3,12 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { decodeWebContract } from 'tinfra';
-import { generateWebModel, planArtifacts, writeArtifacts } from 'tinfra';
-import { resolveWebDiscovery } from 'tinfra';
-import { nextAppRouter, reactRouterFramework } from 'tinfra';
+import { webClient } from 'tinfra';
+import { generateWebModel, artifacts, resolveWebDiscovery } from 'tinfra/codegen';
+import { contracts, sourceAdapters } from 'tinfra/adapters';
 import { compareStartPlan, serviceFromStartPlan } from '@tinfra/kit';
-import { observeWebAdapter, webClient } from 'tinfra';
 
 /** @param {string} left @param {string} right */
 function compareSources(left, right) {
@@ -37,8 +35,8 @@ const webContract = {
     },
   ],
 };
-assert.equal(decodeWebContract(webContract).pages[0].elements[0].id, 'login');
-assert.throws(() => decodeWebContract({ ...webContract, unexpected: true }));
+assert.equal(contracts.decodeWeb(webContract).pages[0].elements[0].id, 'login');
+assert.throws(() => contracts.decodeWeb({ ...webContract, unexpected: true }));
 const webModel = generateWebModel({
   id: 'web.json',
   bytes: new TextEncoder().encode(JSON.stringify(webContract)),
@@ -48,9 +46,9 @@ assert.doesNotMatch(webModel.files['web.ts'].split('export const facts')[0], /dy
 assert.match(webModel.files['web.ts'], /No stable locator/);
 assert.equal(webModel.generator, 'tinfra-web-model-2');
 
-/** @type {{ value?: import('tinfra').WebObservationNotice }} */
+/** @type {{ value?: { target: string, limits: { pages: number }, risks: string, coverage: string } }} */
 const notice = {};
-const observation = observeWebAdapter(
+const observation = sourceAdapters.observeWeb(
   {
     name: 'unused',
     bodyCapabilities: { request: false, response: false },
@@ -84,7 +82,7 @@ const root = mkdtempSync(join(tmpdir(), 'tinfra-web-consumer-'));
 try {
   const planned = join(root, 'planned');
   assert.deepEqual(
-    await planArtifacts(webModel, planned),
+    await artifacts.plan(webModel, planned),
     [...Object.keys(webModel.files), 'tinfra-manifest.json'].toSorted(),
   );
   assert.equal(existsSync(planned), false);
@@ -92,7 +90,7 @@ try {
   const directory = join(root, '.tinfra', 'site');
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(root, 'web.json'), bytes);
-  await writeArtifacts(generateWebModel({ id: 'web.json', model: 'site', bytes }), directory);
+  await artifacts.write(generateWebModel({ id: 'web.json', model: 'site', bytes }), directory);
   const calls = [];
   let closed = false;
   const driver = {
@@ -192,11 +190,14 @@ try {
     join(root, 'app', 'routes.ts'),
     'import { route } from "@react-router/dev/routes"; export default [route("users/:id", "routes/users.tsx")];',
   );
-  const discovered = await resolveWebDiscovery([nextAppRouter(), reactRouterFramework()], {
-    cwd: root,
-    signal: new AbortController().signal,
-    levelCap: 'N1',
-  });
+  const discovered = await resolveWebDiscovery(
+    [sourceAdapters.nextAppRouter(), sourceAdapters.reactRouter()],
+    {
+      cwd: root,
+      signal: new AbortController().signal,
+      levelCap: 'N1',
+    },
+  );
   assert.equal(discovered.level, 'N1');
   assert.deepEqual(
     discovered.evidence.map((fact) => fact.provenance.source).toSorted(compareSources),

@@ -54,7 +54,8 @@ Place the configuration and test in the parent directory of `api/`. The `service
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
   'api',

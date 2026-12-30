@@ -1,6 +1,6 @@
 import { EventEmitter, once } from 'node:events';
 import { expect, it } from 'vitest';
-import { http } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import { Fragile, network } from '../../../src/protocols/network';
 import { fragile, openShop, patience, summary } from './shop';
 

@@ -13,7 +13,10 @@ it('generates reports only after refreshing declarations', async () => {
     );
     await Bun.write(
       join(root, 'packages/example/package.json'),
-      JSON.stringify({ name: 'example', exports: { '.': { types: './dist/index.d.ts' } } }),
+      JSON.stringify({
+        name: 'example',
+        exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
+      }),
     );
     const declaration = join(root, 'packages/example/dist/index.d.ts');
     await Bun.write(declaration, 'export declare const value: string;\n');

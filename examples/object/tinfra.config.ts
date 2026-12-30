@@ -3,7 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { external, tinfra, ref, service } from 'tinfra';
+import { tinfra, ref } from 'tinfra';
+import { external, service } from 'tinfra/resources';
 
 const t = tinfra
   // A database that already exists: borrowed, so Tinfra never starts or stops it.

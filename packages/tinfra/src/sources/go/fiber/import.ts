@@ -10,9 +10,8 @@ import {
 import { resolve } from 'node:path';
 import type { PortableHttpContract } from '../../../protocols/contracts/http';
 import { Effect, Schema } from 'effect';
-import { defineSourceAdapter, httpMethods } from '../../core';
+import { defineSourceAdapter, httpMethods, SourceError } from '../../core';
 import type { ContractImporter, ImportResult } from '../../core';
-import { FiberSourceError } from './errors';
 import type { FiberSourceOptions } from './model';
 
 async function importFiberSource(
@@ -24,14 +23,14 @@ async function importFiberSource(
     'fiber',
     input,
     signal,
-    (message, cause) => new FiberSourceError('FIBER_ANALYZER_FAILED', message, { cause }),
+    (message, cause) => new SourceError('fiber', 'FIBER_ANALYZER_FAILED', message, { cause }),
   );
   const report = decodeReport(JSON.parse(output));
   validateReport(report, input);
   return portableContract(
     report,
     'fiber',
-    (error) => new FiberSourceError('FIBER_IMPORT_FAILED', error.message, { cause: error }),
+    (error) => new SourceError('fiber', 'FIBER_IMPORT_FAILED', error.message, { cause: error }),
   );
 }
 
@@ -44,9 +43,10 @@ const loadFiberSource = (options: FiberSourceOptions, caller?: AbortSignal) =>
         diagnostics: [],
       }),
       catch: (cause) =>
-        cause instanceof FiberSourceError
+        cause instanceof SourceError
           ? cause
-          : new FiberSourceError(
+          : new SourceError(
+              'fiber',
               'FIBER_IMPORT_FAILED',
               cause instanceof Error
                 ? `Could not load Fiber source: ${cause.message}`

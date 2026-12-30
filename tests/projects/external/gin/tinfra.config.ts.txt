@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { tinfra, service } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 import { contract } from './.tinfra/basic/contract';
 
 const root = fileURLToPath(new URL('.', import.meta.url));

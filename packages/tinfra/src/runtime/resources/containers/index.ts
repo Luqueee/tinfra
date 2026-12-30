@@ -1,6 +1,6 @@
 export { buildFailure, imageTag } from './build';
 export type { BuildOptions, BuildSpec } from './build';
-export { runContainerConformance } from './conformance';
+export { runContainerConformance } from './conformance/lazy';
 export { currentOwner, formatOwner, ownerLabel } from './owner';
 export { createStateDirectory, reapOrphans, removeStateDirectory } from './sweep';
 export { reapStateDirectories } from './sweep';

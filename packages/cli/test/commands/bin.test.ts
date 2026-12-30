@@ -12,6 +12,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
+const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
+
 const bin = resolve(import.meta.dirname, '../../dist/commands/bin.js');
 let dir = '';
 beforeAll(() => void (dir = mkdtempSync(join(tmpdir(), 'tinfra-bin-'))));
@@ -81,7 +83,7 @@ it('applies the CLI output override to generation and check before the project d
     );
     writeFileSync(
       join(root, 'tinfra.config.ts'),
-      `import { tinfra, external } from ${JSON.stringify(entry)};
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};
        export default Object.assign(
          tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {
            source: { kind: 'web', path: 'web.json' },

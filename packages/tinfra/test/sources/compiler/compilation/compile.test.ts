@@ -1,6 +1,6 @@
 import { Effect, Exit, Layer } from 'effect';
 import { expect, it } from 'vitest';
-import type { PortableHttpContract } from 'tinfra';
+import type { PortableHttpContract } from 'tinfra/codegen';
 import {
   compile,
   type EffectContractImporter as ContractImporter,

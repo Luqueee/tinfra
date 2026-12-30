@@ -28,7 +28,7 @@ Read `package.json`, the lockfile and any existing `tinfra.config.ts`. Identify 
 npx tinfra add .
 ```
 
-There is no dry-run flag. Without a terminal, the command stops unless you pass `--yes`. For a read-only preview in that environment, use Kit's `inspect` and `plan`. Once the proposal has been reviewed, apply it on a clean Git working tree and check both the diff and the list of new files:
+There is no dry-run flag. Without a terminal, the command stops unless you pass `--yes`. For a read-only preview in that environment, use Kit's `inspect` and `manifest.plan`. Once the proposal has been reviewed, apply it on a clean Git working tree and check both the diff and the list of new files:
 
 ```sh title="Terminal"
 npx tinfra add . --yes
@@ -36,7 +36,7 @@ git diff
 git status --short
 ```
 
-For scripted setup, [`@tinfra/kit`](/guides/kit) exposes `inspect`, `plan`, `validate`, `write` and `probe`. `probe` runs project commands, so allow them by name.
+For scripted setup, [`@tinfra/kit`](/guides/kit) exposes `inspect`, `manifest.plan`, `validate`, `write` and `probe`. `probe` runs project commands, so allow them by name.
 
 ## 2. Configure
 
@@ -95,14 +95,15 @@ See [Diagnose a failed run](/guides/troubleshooting) to narrow down the cause. W
 
 ## Common mistakes
 
-| Mistake                                                     | Correct                                                                                                                |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Importing `vitest` from `tinfra`                            | Import from `tinfra/vitest`                                                                                            |
-| Running `vitest` directly for a test that receives bindings | `npx tinfra test`                                                                                                      |
-| Options that do not exist                                   | Check the [API reports](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/packages/tinfra/etc/index.api.md) |
-| Assuming no Docker is needed                                | Container, database, cache and Compose resources need it                                                               |
-| Different `tinfra` and `@tinfra/cli` versions               | Install the same version                                                                                               |
-| Treating `network()` or `atOnce()` as stable                | They are previews whose API can change in a minor version                                                              |
+| Mistake                                                     | Correct                                                                                                   |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Importing `vitest` from `tinfra`                            | Import from `tinfra/vitest`                                                                               |
+| Importing `service` or `docker` from `tinfra`               | Import from `tinfra/resources` and `tinfra/engines`; see the [public API](/reference/api)                 |
+| Running `vitest` directly for a test that receives bindings | `npx tinfra test`                                                                                         |
+| Options that do not exist                                   | Check the [API reports](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/packages/tinfra/etc) |
+| Assuming no Docker is needed                                | Container, database, cache and Compose resources need it                                                  |
+| Different `tinfra` and `@tinfra/cli` versions               | Install the same version                                                                                  |
+| Treating `network()` or `atOnce()` as stable                | They are previews whose API can change in a minor version                                                 |
 
 ## Limits
 

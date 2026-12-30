@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import type { SourceProject } from '../../ts/project';
-import { FastifySourceError, sourceError } from './model';
+import { SourceError } from '../../core';
+import { sourceError } from './model';
 
 export function topLevelConst(declaration: ts.Declaration): declaration is ts.VariableDeclaration {
   return (
@@ -109,7 +110,8 @@ export function factory(project: SourceProject): ts.Identifier {
     }
   }
   if (selected) return selected;
-  throw new FastifySourceError(
+  throw new SourceError(
+    'fastify',
     'INVALID_SOURCE_ENTRY',
     'Could not find a top-level Fastify instance',
   );

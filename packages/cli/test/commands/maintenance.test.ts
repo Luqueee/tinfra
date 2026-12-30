@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { cache, cleanProjects, components as tooling, projectComponents } from 'tinfra';
+import { cache, cleanProjects, components as tooling } from 'tinfra/project';
 import { scratch } from '../../../../tests/projects/scratch';
 
 const dirs: string[] = [];
@@ -55,12 +55,13 @@ afterAll(() => {
   roots.forEach((root) => rmSync(root, { recursive: true, force: true }));
 });
 
-const componentConfig = `import { defineComponent, defineComponentResource, localFiles, tinfra } from 'tinfra';
+const componentConfig = `import { tinfra } from 'tinfra';
+import { defineComponent, defineComponentResource, componentSources } from 'tinfra/adapters';
 const resource = (id: string) => defineComponentResource({
   name: id,
   component: defineComponent({
     id,
-    source: localFiles(),
+    source: componentSources.local(),
     manifest: { version: '1.0.0', license: 'MIT', notices: ['NOTICE'], files: ['NOTICE', id] },
   }),
   entry: 'NOTICE',
@@ -77,7 +78,7 @@ async function componentProject(): Promise<string> {
   writeFileSync(join(root, 'tinfra.config.ts'), componentConfig);
   for (const name of ['NOTICE', 'one', 'two']) writeFileSync(join(root, name), `${name}\n`);
   process.env['TINFRA_CACHE_DIR'] = join(root, 'cache');
-  await tooling.lock({ cwd: root, components: await projectComponents({ cwd: root }) });
+  await tooling.lock({ cwd: root, components: await tooling.project({ cwd: root }) });
   return root;
 }
 
@@ -93,7 +94,7 @@ const cli = (cwd: string, ...args: string[]) => {
 
 async function pulled(root: string, bindings?: readonly string[]) {
   process.env['TINFRA_CACHE_DIR'] = join(root, 'cache');
-  const components = await projectComponents({ cwd: root, ...(bindings && { bindings }) });
+  const components = await tooling.project({ cwd: root, ...(bindings && { bindings }) });
   return cache.pull({ cwd: root, components });
 }
 

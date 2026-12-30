@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
-import { defineKeyValueDriver, keyValueClient } from '../../../../src/runtime';
+import { defineKeyValueDriver, drivers } from '../../../../src/runtime';
 import type { KeyValueDriverSpec } from '../../../../src/runtime';
 import { memoryKeyValueDriver } from './memory-driver';
 
 it('reads, writes, counts and deletes through any driver', async () => {
   const { driver } = memoryKeyValueDriver();
-  await using client = await keyValueClient(driver, {});
+  await using client = await drivers.keyValueClient(driver, {});
   await client.set('session:1', 'a');
   await client.set('session:2', 'b', { ttlSeconds: 60 });
   await client.set('other', 'c');
@@ -20,7 +20,7 @@ it('reads, writes, counts and deletes through any driver', async () => {
 
 it('rejects an invalid key, value, pattern or lifetime before the driver is called', async () => {
   const { driver, store } = memoryKeyValueDriver();
-  await using typed = await keyValueClient(driver, {});
+  await using typed = await drivers.keyValueClient(driver, {});
   // What a caller that ignores the types, or plain JavaScript, can pass.
   const client: {
     get(key: unknown): Promise<unknown>;
@@ -38,7 +38,7 @@ it('rejects an invalid key, value, pattern or lifetime before the driver is call
 
 it('closes the connection once, however often the client is disposed', async () => {
   const { driver, log } = memoryKeyValueDriver();
-  const client = await keyValueClient(driver, {});
+  const client = await drivers.keyValueClient(driver, {});
   await client[Symbol.asyncDispose]();
   await client[Symbol.asyncDispose]();
   expect(log.closes).toBe(1);
@@ -47,7 +47,7 @@ it('closes the connection once, however often the client is disposed', async () 
 it('fails to open with the message of the driver', async () => {
   const { driver, log } = memoryKeyValueDriver();
   log.failWith = new Error('refused');
-  await expect(keyValueClient(driver, {})).rejects.toThrow('refused');
+  await expect(drivers.keyValueClient(driver, {})).rejects.toThrow('refused');
 });
 
 it('builds a driver from a spec and closes the native connection once', async () => {
@@ -77,7 +77,7 @@ it('builds a driver from a spec and closes the native connection once', async ()
 
 it('publishes and subscribes through any driver that offers it', async () => {
   const { driver } = memoryKeyValueDriver();
-  await using client = await keyValueClient(driver, {});
+  await using client = await drivers.keyValueClient(driver, {});
   await using inbox = await client.subscribe(['events:greeter', 'audit:*']);
   expect(await client.channels('events:*')).toEqual(['events:greeter']);
   expect(await client.publish('events:greeter', 'a')).toBe(1);
@@ -96,7 +96,7 @@ it('publishes and subscribes through any driver that offers it', async () => {
 
 it('checks publish and subscribe arguments, and says when the store has no publish/subscribe', async () => {
   const { driver } = memoryKeyValueDriver();
-  await using typed = await keyValueClient(driver, {});
+  await using typed = await drivers.keyValueClient(driver, {});
   const client: {
     publish(channel: unknown, message: unknown): Promise<number>;
     subscribe(channels: unknown): Promise<unknown>;
@@ -119,7 +119,7 @@ it('says so when the store has no publish/subscribe', async () => {
     scan: async () => [],
     ttl: async () => -2,
   };
-  await using client = await keyValueClient(defineKeyValueDriver(spec), {});
+  await using client = await drivers.keyValueClient(defineKeyValueDriver(spec), {});
   await expect(client.publish('c', 'm')).rejects.toThrow('does not support publish/subscribe');
   await expect(client.channels()).rejects.toThrow('does not support publish/subscribe');
   await expect(client.subscribe(['c'])).rejects.toThrow('does not support publish/subscribe');
@@ -127,7 +127,7 @@ it('says so when the store has no publish/subscribe', async () => {
 
 it('ends the subscriptions of a client when the client is disposed, and reads a subscription once', async () => {
   const { driver } = memoryKeyValueDriver();
-  const client = await keyValueClient(driver, {});
+  const client = await drivers.keyValueClient(driver, {});
   const inbox = await client.subscribe(['c']);
   const reading = (async () => {
     for await (const _ of inbox) return 'message';
@@ -140,7 +140,7 @@ it('ends the subscriptions of a client when the client is disposed, and reads a 
 
 it('fails a reader that falls too far behind instead of growing without bound', async () => {
   const { driver } = memoryKeyValueDriver();
-  await using client = await keyValueClient(driver, {});
+  await using client = await drivers.keyValueClient(driver, {});
   await using inbox = await client.subscribe(['c']);
   for (let index = 0; index < 10_001; index += 1) await client.publish('c', String(index));
   await expect(inbox[Symbol.asyncIterator]().next()).rejects.toThrow('buffer exceeded');
@@ -148,7 +148,7 @@ it('fails a reader that falls too far behind instead of growing without bound', 
 
 it('lists keys by pattern up to a limit, and reports the lifetime of a key', async () => {
   const { driver } = memoryKeyValueDriver();
-  await using client = await keyValueClient(driver, {});
+  await using client = await drivers.keyValueClient(driver, {});
   for (const name of ['a:1', 'a:2', 'a:3', 'b:1']) await client.set(name, 'x');
   await client.set('t', 'x', { ttlSeconds: 60 });
   expect((await client.keys('a:*')).toSorted()).toEqual(['a:1', 'a:2', 'a:3']);
@@ -166,7 +166,7 @@ it('lists keys by pattern up to a limit, and reports the lifetime of a key', asy
 
 it('rejects an invalid pattern, limit, ttl key or database before the driver is called', async () => {
   const { driver, log } = memoryKeyValueDriver();
-  await using typed = await keyValueClient(driver, {});
+  await using typed = await drivers.keyValueClient(driver, {});
   const client: {
     keys(pattern?: unknown, options?: unknown): Promise<unknown>;
     ttl(key: unknown): Promise<unknown>;
@@ -184,7 +184,7 @@ it('rejects an invalid pattern, limit, ttl key or database before the driver is 
 
 it('reads several logical databases at once and closes them with the client', async () => {
   const { driver, log } = memoryKeyValueDriver();
-  const client = await keyValueClient(driver, {});
+  const client = await drivers.keyValueClient(driver, {});
   const one = await client.database(1);
   const two = await client.database(2);
   await client.set('k', 'zero');
@@ -208,7 +208,7 @@ it('reads several logical databases at once and closes them with the client', as
 
 it('opens one connection per database number and closes them all with the client', async () => {
   const { driver, log } = memoryKeyValueDriver();
-  const client = await keyValueClient(driver, {});
+  const client = await drivers.keyValueClient(driver, {});
   const [a, b] = await Promise.all([client.database(1), client.database(1)]);
   const c = await client.database(1);
   await client.database(2);
@@ -234,7 +234,7 @@ it('opens one connection per database number and closes them all with the client
 
 it('refuses a database number the store rejects, and leaves no connection open', async () => {
   const { driver, log } = memoryKeyValueDriver();
-  await using client = await keyValueClient(driver, {});
+  await using client = await drivers.keyValueClient(driver, {});
   await expect(client.database(9)).rejects.toThrow('out of range');
   expect(log.connects).toBe(2);
   expect(log.closes).toBe(1);
@@ -242,7 +242,7 @@ it('refuses a database number the store rejects, and leaves no connection open',
 
 it('refuses a database on a store without numbered databases', async () => {
   const { driver, log } = memoryKeyValueDriver(undefined, false);
-  await using client = await keyValueClient(driver, {});
+  await using client = await drivers.keyValueClient(driver, {});
   await expect(client.database(1)).rejects.toThrow('This store has no numbered databases');
   expect(log.closes).toBe(1);
 });

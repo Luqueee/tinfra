@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import { tinfra, service, playwright, webClient } from 'tinfra';
+import { tinfra, webClient } from 'tinfra';
+import { service } from 'tinfra/resources';
+import { playwright } from 'tinfra/engines';
 
 const t = tinfra.bind(
   'routerSite',

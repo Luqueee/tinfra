@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveWebDiscovery } from 'tinfra';
+import { resolveWebDiscovery } from 'tinfra/codegen';
 import { observeWebAdapter } from '../../../../../src/protocols/clients/web';
 import { memoryDriver } from '../driver/memory';
 

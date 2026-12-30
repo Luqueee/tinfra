@@ -1,7 +1,8 @@
 import { expectTypeOf } from 'vitest';
-import { http } from 'tinfra';
+import type { GetOperation } from '../../../../../src/protocols/contracts/http/define';
+import { http } from 'tinfra/protocols';
+import type { HttpContract } from 'tinfra/protocols';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { GetOperation, HttpContract } from 'tinfra';
 
 const params: StandardSchemaV1<{ readonly id: string }, { readonly id: string }> = {
   '~standard': {

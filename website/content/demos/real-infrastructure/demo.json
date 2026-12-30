@@ -49,7 +49,7 @@
       "detail": "`docker()` starts a container on a random local port and waits until it is ready.",
       "state": ["db: ready"],
       "file": "tinfra.config.ts",
-      "lines": "4-8"
+      "lines": "6-10"
     },
     {
       "title": "Start the service",
@@ -57,7 +57,7 @@
       "detail": "`ref(db, 'url')` orders the service after the database and passes it the URL.",
       "state": ["db: ready", "api: ready"],
       "file": "tinfra.config.ts",
-      "lines": "9-15"
+      "lines": "11-17"
     },
     {
       "title": "Assert through the service",

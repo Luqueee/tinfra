@@ -1,7 +1,8 @@
 import ts from 'typescript';
 import { declarationOf } from '../../ts/project';
 import type { SourceProject } from '../../ts/project';
-import { FastifySourceError, sourceError } from './model';
+import { SourceError } from '../../core';
+import { sourceError } from './model';
 import type { FastifyRoute, FastifySourceOptions } from './model';
 import { factory, topLevelConst } from './instance';
 
@@ -201,11 +202,12 @@ export function selectRoute(project: SourceProject, selection: Selection): Fasti
   const matches: FastifyRoute[] = [];
   walk({ project, selection, matches, mount: '', depth: 0 }, project.entry, factory(project));
   if (matches.length !== 1)
-    throw new FastifySourceError(
+    throw new SourceError(
+      'fastify',
       'ROUTE_NOT_FOUND',
       `${selection.method ?? 'POST'} ${selection.path}: expected exactly one route, found ${matches.length}`,
     );
   const match = matches[0];
-  if (!match) throw new FastifySourceError('ROUTE_NOT_FOUND', 'No route');
+  if (!match) throw new SourceError('fastify', 'ROUTE_NOT_FOUND', 'No route');
   return match;
 }

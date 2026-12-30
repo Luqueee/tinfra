@@ -1,5 +1,5 @@
-import { container } from '../../../../src/runtime';
-import type { ContainerOptions } from '../../../../src/runtime';
+import { container } from '../../../../src/infrastructure';
+import type { ContainerOptions } from '../../../../src/infrastructure';
 import { expect, it } from 'vitest';
 import { compose } from '../../../../src/project/generation/compose-adapter';
 

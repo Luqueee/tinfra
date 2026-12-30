@@ -4,8 +4,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { writeGenerated } from 'tinfra';
-import { fiberSourceImporter } from 'tinfra';
+import { artifacts, generateClient, importers } from 'tinfra/codegen';
 
 const fixture = new URL('./app/', import.meta.url);
 const helper = new URL('../../../../packages/tinfra/analyzer/', import.meta.url);
@@ -27,7 +26,7 @@ function buildGo(cwd: URL, directory: string, name: string, target = '.'): strin
 }
 
 async function importFiber(analyzer: string) {
-  const { contract } = await fiberSourceImporter.load({
+  const { contract } = await importers.fiber.load({
     root: fileURLToPath(fixture),
     analyzer,
     operations,
@@ -57,7 +56,7 @@ function consumerSource(directory: string, baseUrl: string): string {
   const relaxed = operationImport(directory, 'relaxed');
   return `
 import assert from 'node:assert/strict';
-import { HttpValidationError } from 'tinfra';
+import { HttpValidationError } from 'tinfra/protocols';
 import { createClient as strictClient } from ${JSON.stringify(strict)};
 import { createClient as relaxedClient } from ${JSON.stringify(relaxed)};
 
@@ -139,7 +138,7 @@ it('generates distinct requests for Fiber handlers sharing the same Go struct', 
       [400, 422, 200],
       [400, 200],
     ]);
-    await writeGenerated(contract, directory);
+    await artifacts.write(await generateClient(contract), directory);
     const app = buildGo(fixture, directory, 'server');
     server = spawn(app, { stdio: ['ignore', 'pipe', 'inherit'] });
     runConsumer(directory, await ready(server));

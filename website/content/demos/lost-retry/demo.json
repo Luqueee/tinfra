@@ -57,7 +57,7 @@
       "detail": "For this test only, `t.with` sends Checkout’s requests to a proxy. The proxy forwards the requests to Billing but can block the replies.",
       "state": ["invoices: 0", "orders: 0"],
       "file": "tinfra.config.ts",
-      "lines": "89-91"
+      "lines": "92-94"
     },
     {
       "title": "Save the first invoice",

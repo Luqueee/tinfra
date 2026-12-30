@@ -14,6 +14,7 @@ const run = (...args: string[]) =>
 beforeAll(async () => {
   cwd = await mkdtemp(join(tmpdir(), 'tinfra-doctor-'));
   const entry = JSON.stringify(resolve('packages/tinfra/src/index.ts'));
+  const resources = JSON.stringify(resolve('packages/tinfra/src/infrastructure/index.ts'));
   await writeFile(join(cwd, 'package.json'), '{"type":"module"}');
   // `tinfra test` only reads this file: the missing executable stops it before the runner starts.
   await writeFile(
@@ -27,7 +28,7 @@ test('uses bad', async ({ bad }) => {});
   // Both services would leave a marker file if they were started.
   await writeFile(
     join(cwd, 'tinfra.config.ts'),
-    `import { tinfra, service } from ${entry};
+    `import { tinfra } from ${entry}; import { service } from ${resources};
 const touch = [process.execPath, '-e', "require('fs').writeFileSync(" + ${JSON.stringify(JSON.stringify(marker()))} + ", '')"];
 const ready = { type: 'started' };
 export default tinfra

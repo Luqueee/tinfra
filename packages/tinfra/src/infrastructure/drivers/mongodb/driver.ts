@@ -73,7 +73,7 @@ function connection(mongo: Mongo, client: MongoClient, database: string): Docume
  *
  * @example
  * ```ts
- * await using client = await documentClient(mongoDriver, { url: 'mongodb://127.0.0.1:27017' }, { database: 'app' });
+ * await using client = await drivers.documentClient(drivers.mongo, { url: 'mongodb://127.0.0.1:27017' }, { database: 'app' });
  * ```
  */
 export const mongoDriver: DocumentDriver = {
