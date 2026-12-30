@@ -5,9 +5,6 @@
 ## Exports
 
 ````text
-/** The options of `bun:test` for one test: `timeout`, `retry` and `repeats`. */
-export type BunTestOptions = TestOptions;
-
 /**
  * `bun:test` as a Tinfra {@link Runner}: pass it to `Tinfra.test`.
  *
@@ -71,4 +68,7 @@ export interface Runner<O extends object = object> {
     /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
     outputs(): SessionOutputs | undefined;
 }
+
+/** The options of `bun:test` for one test: `timeout`, `retry` and `repeats`. */
+export type BunTestOptions = TestOptions;
 ```

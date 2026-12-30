@@ -43,7 +43,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { external, ref, service, tinfra } from 'tinfra';
+import { ref, tinfra } from 'tinfra';
+import { external, service } from 'tinfra/resources';
 
 export default tinfra
   .bind('inventory', external({ url: 'http://localhost:4000' }))
@@ -162,7 +163,9 @@ Keep one `tinfra.config.ts` at the root and give each service its package direct
 Chain one `bind` per resource. `docker()` is what starts the containers, so register it first, and have Docker running. Tinfra owns these containers and removes them when the run ends.
 
 ```ts title="tinfra.config.ts"
-import { docker, postgres, redis, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres, redis } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind('db', postgres()).bind('cache', redis());
 ```
@@ -170,7 +173,8 @@ export default tinfra.use(docker()).bind('db', postgres()).bind('cache', redis()
 If the database already runs somewhere, bind its URL with `external` instead. You keep ownership: Tinfra starts and stops nothing, so there is no `docker()`. The check below is your code, and it stops the run when the URL is missing:
 
 ```ts title="tinfra.config.ts"
-import { external, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('Set DATABASE_URL to the database the tests use');
@@ -183,7 +187,9 @@ export default tinfra.bind('db', external({ url }));
 You don't need `pipe` to declare resources. It is useful when you want to define a step once, as a function, and apply it in a chain: `project.pipe(fn)` returns `fn(project)`. This config is equivalent to `.bind('db', postgres()).bind('cache', redis())`:
 
 ```ts title="tinfra.config.ts"
-import { docker, postgres, redis, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres, redis } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra
   .use(docker())
@@ -196,7 +202,8 @@ export default tinfra
 If you replace a dependency with a simulator and the redirect to it stops working, your tests may still pass while the application talks to something else, or to nothing. `expect` makes such a run fail.
 
 ```ts title="tinfra.config.ts"
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
   'discord',

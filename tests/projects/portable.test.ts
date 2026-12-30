@@ -36,7 +36,8 @@ server.listen(0, '127.0.0.1', () => {
 `;
 
 const config = `
-import { external, service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { external, service } from 'tinfra/resources';
 
 // The tests are declared in users.ts and need inference only reads the test files.
 const project = tinfra

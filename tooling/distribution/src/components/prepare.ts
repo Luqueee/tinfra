@@ -1,16 +1,19 @@
 import { copyFile, mkdir, readdir } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { Effect } from 'effect';
-import { components, loadComponents, runComponentConformance } from 'tinfra';
-import type { Component, PackedComponent } from 'tinfra';
+import { conformance } from 'tinfra/adapters';
+import type { Component } from 'tinfra/adapters';
+import { components } from 'tinfra/project';
 import { compile, temporary } from './recipe';
+
+type PackedComponent = Awaited<ReturnType<typeof components.pack>>[number];
 
 /** The one component `<directory>/components.ts`, or `.mjs`, declares. */
 async function declared(directory: string, signal?: AbortSignal): Promise<readonly Component[]> {
   const file = (await Bun.file(join(directory, 'components.ts')).exists())
     ? 'components.ts'
     : 'components.mjs';
-  const found = await loadComponents({ file, cwd: directory, ...(signal ? { signal } : {}) });
+  const found = await components.load({ file, cwd: directory, ...(signal ? { signal } : {}) });
   if (found.length !== 1) throw new Error(`${file} must declare exactly one component`);
   return found;
 }
@@ -31,7 +34,7 @@ async function packChecked(
   await components.verify(options);
   const [packed] = await components.pack(options);
   if (!packed) throw new Error('Nothing was packed');
-  for (const check of runComponentConformance({ descriptor: packed.descriptor })) await check.run();
+  for (const check of conformance.component({ descriptor: packed.descriptor })) await check.run();
   return packed;
 }
 

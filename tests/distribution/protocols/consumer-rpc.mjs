@@ -3,9 +3,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importDescriptorSet, DescriptorImportError } from 'tinfra';
-import { checkArtifacts, writeArtifacts, writeNewArtifacts, generateClients } from 'tinfra';
-import { grpc, UnaryCallError } from 'tinfra';
+import { grpc, StreamCallError, UnaryCallError } from 'tinfra/protocols';
+import {
+  importDescriptorSet,
+  DescriptorImportError,
+  artifacts,
+  generateClients,
+} from 'tinfra/codegen';
 
 const client = grpc.client({ baseUrl: 'http://localhost:5000', security: { kind: 'insecure' } });
 await client[Symbol.asyncDispose]();
@@ -16,6 +20,7 @@ const unaryFailure = {
   error: new Error('invalid argument'),
 };
 assert.equal(new UnaryCallError(unaryFailure).result, unaryFailure);
+assert.equal(new StreamCallError({ code: 1, message: 'cancelled' }).status.code, 1);
 
 const descriptor = fileURLToPath(new URL('../clients-tls/complete.pb', import.meta.url));
 const descriptorRoot = fileURLToPath(new URL('../clients-tls/', import.meta.url));
@@ -36,12 +41,12 @@ const rpcArtifacts = await generateClients({ ...rpcContract, services }, readFil
 assert.match(rpcArtifacts.files['client.ts'], /grpc\.client/);
 const directory = mkdtempSync(join(tmpdir(), 'tinfra-rpc-consumer-'));
 try {
-  await writeArtifacts(rpcArtifacts, directory);
-  assert.deepEqual(await checkArtifacts(rpcArtifacts, directory), []);
+  await artifacts.write(rpcArtifacts, directory);
+  assert.deepEqual(await artifacts.check(rpcArtifacts, directory), []);
   const fresh = join(directory, 'fresh');
-  await writeNewArtifacts(rpcArtifacts, fresh);
-  assert.deepEqual(await checkArtifacts(rpcArtifacts, fresh), []);
-  await assert.rejects(writeNewArtifacts(rpcArtifacts, fresh));
+  await artifacts.writeNew(rpcArtifacts, fresh);
+  assert.deepEqual(await artifacts.check(rpcArtifacts, fresh), []);
+  await assert.rejects(artifacts.writeNew(rpcArtifacts, fresh));
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

@@ -1,8 +1,9 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { external } from '../../../../src';
-import type { DatabaseSchema, SchemaSource } from '../../../../src';
+import { external } from '../../../../src/infrastructure';
+import type { DatabaseSchema } from '../../../../src/protocols';
+import type { SchemaSource } from '../../../../src/runtime';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
 import { renderSchema } from '../../../../src/runtime/environment/introspect/render';

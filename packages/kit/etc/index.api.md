@@ -5,237 +5,133 @@
 ## Exports
 
 ```text
-export type { AddChoice } from 'tinfra';
+export type { AddChoice } from 'tinfra/project';
 
-export type { AddDecision } from 'tinfra';
+export type { AddDecision } from 'tinfra/project';
 
-export type { AddEvent } from 'tinfra';
+export type { AddEvent } from 'tinfra/project';
 
-export type { AddOptions } from 'tinfra';
+export type { AddOptions } from 'tinfra/project';
 
-export type { AddPort } from 'tinfra';
+export type { AddPort } from 'tinfra/project';
 
-export { addProject } from 'tinfra';
+export { addProject } from 'tinfra/project';
 
-export type { AddQuestion } from 'tinfra';
+export type { AddQuestion } from 'tinfra/project';
 
-export type { AddResult } from 'tinfra';
+export type { AddResult } from 'tinfra/project';
 
-export type { Binding } from 'tinfra';
+export type { Binding } from 'tinfra/project';
 
-export type { BuiltComponent } from 'tinfra';
+export { cache } from 'tinfra/project';
 
-export { cache } from 'tinfra';
+export type { CacheCleanup } from 'tinfra/project';
 
-export type { CacheCheck } from 'tinfra';
+export type { CacheEntry } from 'tinfra/project';
 
-export type { CacheCleanup } from 'tinfra';
+export type { CacheOptions } from 'tinfra/project';
 
-export type { CachedComponent } from 'tinfra';
+export type { CheckedProject } from 'tinfra/project';
 
-export type { CacheEntry } from 'tinfra';
+export { checkProjects } from 'tinfra/project';
 
-export type { CacheOptions } from 'tinfra';
+export { cleanProjects } from 'tinfra/project';
 
-export type { CachePruneOptions } from 'tinfra';
+export type { CleanupOptions } from 'tinfra/project';
 
-export type { CachePullOptions } from 'tinfra';
+export { ComponentError } from 'tinfra/project';
 
-export type { CacheRemoveOptions } from 'tinfra';
+export type { ComponentErrorCode } from 'tinfra/project';
 
-export type { CacheSkipped } from 'tinfra';
+export type { ComponentEvent } from 'tinfra/project';
 
-export type { CheckedProject } from 'tinfra';
+export type { ComponentManifest } from 'tinfra/project';
 
-export { checkProjects } from 'tinfra';
+export type { ComponentOptions } from 'tinfra/project';
 
-export { cleanProjects } from 'tinfra';
+export type { ComponentPackage } from 'tinfra/project';
 
-export type { CleanupOptions } from 'tinfra';
+export { components } from 'tinfra/project';
 
-export type { Component } from 'tinfra';
+export { composeInfra } from 'tinfra/project';
 
-export type { ComponentArtifact } from 'tinfra';
+export type { ComposeOptions } from 'tinfra/project';
 
-export type { ComponentConformanceCheck } from 'tinfra';
+export type { ProjectContainerSpec as ContainerSpec } from 'tinfra/project';
 
-export type { ComponentConformanceOptions } from 'tinfra';
+export { createDemo } from 'tinfra/project';
 
-export type { ComponentDeclaration } from 'tinfra';
+export type { DatabaseSpec } from 'tinfra/project';
 
-export type { ComponentDescriptor } from 'tinfra';
+export type { DemoManager } from 'tinfra/project';
 
-export type { ComponentEntryContext } from 'tinfra';
+export type { DemoOptions } from 'tinfra/project';
 
-export type { ComponentEntryResult } from 'tinfra';
+export type { DemoResult } from 'tinfra/project';
 
-export { ComponentError } from 'tinfra';
+export { discoverWeb } from 'tinfra/project';
 
-export type { ComponentErrorCode } from 'tinfra';
+export type { DoctorOptions } from 'tinfra/project';
 
-export type { ComponentEvent } from 'tinfra';
+export { doctorProjects } from 'tinfra/project';
 
-export type { ComponentFile } from 'tinfra';
+export type { Facts } from 'tinfra/project';
 
-export type { ComponentManifest } from 'tinfra';
+export type { GeneratedProject } from 'tinfra/project';
 
-export type { ComponentManifestFile } from 'tinfra';
+export { generateProjects } from 'tinfra/project';
 
-export type { ComponentOptions } from 'tinfra';
+export type { GenerationOptions } from 'tinfra/project';
 
-export type { ComponentPackage } from 'tinfra';
+export { inspect } from 'tinfra/project';
 
-export type { ComponentReady } from 'tinfra';
+export type { InspectOptions } from 'tinfra/project';
 
-export type { ComponentResource } from 'tinfra';
+export type { IntrospectionOptions } from 'tinfra/project';
 
-export type { ComponentResourceConfig } from 'tinfra';
+export { introspectProject } from 'tinfra/project';
 
-export type { ComponentResourceConformanceCheck } from 'tinfra';
+export type { LoadComponentsOptions } from 'tinfra/project';
 
-export type { ComponentResourceConformanceOptions } from 'tinfra';
+export { manifest } from 'tinfra/project';
 
-export type { ComponentResourceOptions } from 'tinfra';
+export type { Manifest } from 'tinfra/project';
 
-export type { ComponentRuntime } from 'tinfra';
+export type { ManifestBuilder } from 'tinfra/project';
 
-export { components } from 'tinfra';
+export type { Problem } from 'tinfra/project';
 
-export type { ComponentSource } from 'tinfra';
+export type { ProjectComponentsOptions } from 'tinfra/project';
 
-export type { ComponentSourceConformanceOptions } from 'tinfra';
+export { ProjectError } from 'tinfra/project';
 
-export type { ComponentSourceContext } from 'tinfra';
+export type { ProjectReady as Ready } from 'tinfra/project';
 
-export { composeInfra } from 'tinfra';
+export type { ProjectRef as Ref } from 'tinfra/project';
 
-export type { ComposeOptions } from 'tinfra';
+export type { Secret } from 'tinfra/project';
 
-export type { ConsentNotice } from 'tinfra';
+export type { ServiceSpec } from 'tinfra/project';
 
-export type { ProjectContainerSpec as ContainerSpec } from 'tinfra';
+export type { Start } from 'tinfra/project';
 
-export { createDemo } from 'tinfra';
+export type { TestOptions } from 'tinfra/project';
 
-export type { DatabaseSpec } from 'tinfra';
+export { testProjects } from 'tinfra/project';
 
-export { defineComponent } from 'tinfra';
+export { validate } from 'tinfra/project';
 
-export { defineComponentResource } from 'tinfra';
+export type { Value } from 'tinfra/project';
 
-export type { DemoManager } from 'tinfra';
+export { workspace } from 'tinfra/project';
 
-export type { DemoOptions } from 'tinfra';
+export type { WorkspaceProject } from 'tinfra/project';
 
-export type { DemoResult } from 'tinfra';
+export { write } from 'tinfra/project';
 
-export { discoverWeb } from 'tinfra';
+export type { WriteOptions } from 'tinfra/project';
 
-export type { DoctorOptions } from 'tinfra';
-
-export { doctorProjects } from 'tinfra';
-
-export type { Facts } from 'tinfra';
-
-export type { GeneratedProject } from 'tinfra';
-
-export { generateProjects } from 'tinfra';
-
-export type { GenerationOptions } from 'tinfra';
-
-export { httpArtifacts } from 'tinfra';
-
-export type { HttpArtifactsOptions } from 'tinfra';
-
-export type { ImageBuild } from 'tinfra';
-
-export { inspect } from 'tinfra';
-
-export type { InspectOptions } from 'tinfra';
-
-export type { IntrospectionOptions } from 'tinfra';
-
-export { introspectProject } from 'tinfra';
-
-export { jsdelivr } from 'tinfra';
-
-export type { Kind } from 'tinfra';
-
-export { KitError } from 'tinfra';
-
-export { loadComponents } from 'tinfra';
-
-export type { LoadComponentsOptions } from 'tinfra';
-
-export { localFiles } from 'tinfra';
-
-export type { LockedComponent } from 'tinfra';
-
-export type { Manifest } from 'tinfra';
-
-export type { ManifestBuilder } from 'tinfra';
-
-export type { MissingBinary } from 'tinfra';
-
-export { npmRegistry } from 'tinfra';
-
-export type { NpmRegistryOptions } from 'tinfra';
-
-export type { PackedComponent } from 'tinfra';
-
-export { projectPlan as plan } from 'tinfra';
-
-export type { PortSetting } from 'tinfra';
-
-export type { Problem } from 'tinfra';
-
-export { projectComponents } from 'tinfra';
-
-export type { ProjectComponentsOptions } from 'tinfra';
-
-export type { ProjectLimits } from 'tinfra';
-
-export type { ProjectReady as Ready } from 'tinfra';
-
-export { projectRef as ref } from 'tinfra';
-
-export type { ProjectRef as Ref } from 'tinfra';
-
-export { runComponentConformance } from 'tinfra';
-
-export { runComponentResourceConformance } from 'tinfra';
-
-export { runComponentSourceConformance } from 'tinfra';
-
-export { secret } from 'tinfra';
-
-export type { Secret } from 'tinfra';
-
-export type { ServiceSpec } from 'tinfra';
-
-export type { Start } from 'tinfra';
-
-export type { TestOptions } from 'tinfra';
-
-export { testProjects } from 'tinfra';
-
-export type { Untrusted } from 'tinfra';
-
-export { validate } from 'tinfra';
-
-export type { Value } from 'tinfra';
-
-export type { WebClientSpec } from 'tinfra';
-
-export { workspace } from 'tinfra';
-
-export type { WorkspaceProject } from 'tinfra';
-
-export { write } from 'tinfra';
-
-export type { WriteOptions } from 'tinfra';
-
-export type { WriteResult } from 'tinfra';
+export type { WriteResult } from 'tinfra/project';
 
 /** Result of comparing manifest data, not a loaded or executed configuration file. */
 export interface StartPlanComparison {

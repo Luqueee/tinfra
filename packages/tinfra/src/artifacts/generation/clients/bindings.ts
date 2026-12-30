@@ -52,7 +52,7 @@ export function bindings(
   }
   if (!services.length) throw new Error('No selected methods');
   return [
-    "import { grpc, type GrpcClientOptions } from 'tinfra';",
+    "import { grpc, type GrpcClientOptions } from 'tinfra/protocols';",
     ...imports,
     '',
     "export function createClient(options: Pick<GrpcClientOptions, 'security'>) {",

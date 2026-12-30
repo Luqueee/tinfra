@@ -1,4 +1,4 @@
-import { composeInfra as compose } from 'tinfra';
+import { composeInfra as compose } from 'tinfra/project';
 import { log } from '../report';
 
 export async function composeInfra(options: Parameters<typeof compose>[0]): Promise<void> {

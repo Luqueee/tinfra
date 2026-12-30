@@ -1,4 +1,4 @@
-import { external } from '../../../../src';
+import { external } from '../../../../src/infrastructure';
 import { expect, it } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
 

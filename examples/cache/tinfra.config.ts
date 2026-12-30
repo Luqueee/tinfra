@@ -1,4 +1,6 @@
-import { docker, dragonfly, redis, valkey, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { dragonfly, redis, valkey } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 // One driver serves every server of the Redis protocol; `store: true` gives each a typed `client`.
 // `fresh: 'test'` starts a new server for every test and removes it when the test ends, so the

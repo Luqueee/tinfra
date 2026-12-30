@@ -2,7 +2,9 @@ import { lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { checkProjects, generateProjects, testProjects } from 'tinfra';
+import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
+
+const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
 
 let cwd = '';
 function singleResult<T>(results: readonly T[]): T {
@@ -58,7 +60,7 @@ it('generates and checks source-backed bindings', { timeout: 30_000 }, async () 
   await writeFile(
     join(cwd, 'tinfra.config.ts'),
     `
-    import { tinfra, external } from ${JSON.stringify(entry)};
+    import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};
     const adapters = [{ kind: 'custom', version: '1', fingerprint: async () => undefined,
       discover: async () => ({ contract: ${JSON.stringify(contract)} }) }];
     export default Object.assign(tinfra.bind('api', external({ url: 'http://example.test' }),
@@ -127,7 +129,7 @@ it('generates and checks source-backed bindings', { timeout: 30_000 }, async () 
   await expect(generateProjects({ cwd })).rejects.toThrow('ADR 0012');
   await writeFile(
     join(cwd, 'tinfra.config.ts'),
-    `import { tinfra, external } from ${JSON.stringify(entry)};
+    `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};
      export default tinfra.bind('api', external({ url: 'http://example.test' }), { openapi: 'api.json' });`,
   );
   await expect(generateProjects({ cwd })).rejects.toThrow('OpenAPI output requires a source');
@@ -158,7 +160,7 @@ it('rejects duplicate generator outputs before writing any binding', async () =>
     };
     await writeFile(
       join(root, 'tinfra.config.ts'),
-      `import { tinfra, external } from ${JSON.stringify(entry)};
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};
        const adapters = [{kind:'custom',version:'1',fingerprint:async()=>undefined,
          discover:async()=>({contract:${JSON.stringify(contract)}})}];
        const api = external({url:'http://example.test'});
@@ -287,7 +289,7 @@ it('rejects unsupported source generator types before writing artifacts', async 
     const entry = resolve('packages/tinfra/src/index.ts');
     await writeFile(
       join(root, 'tinfra.config.ts'),
-      `import { external, tinfra } from ${JSON.stringify(entry)};
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};
        export default tinfra.bind('api', external({ url: 'http://example.test' }), {
          source: { kind: 'unsupported' },
        });`,

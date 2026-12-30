@@ -15,17 +15,39 @@ const resolutions = [
   ['NodeNext', ts.ModuleResolutionKind.NodeNext, ts.ModuleKind.NodeNext],
 ] as const;
 
+/** What a consumer exports has a name to prove, so an export typed `never` or `any` proves nothing. */
+function unproven(program: ts.Program, file: ts.SourceFile): ts.Diagnostic[] {
+  const checker = program.getTypeChecker();
+  return file.statements
+    .flatMap((node) =>
+      ts.isVariableStatement(node) &&
+      node.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)
+        ? node.declarationList.declarations
+        : [],
+    )
+    .filter(
+      ({ name }) => checker.getTypeAtLocation(name).flags & (ts.TypeFlags.Never | ts.TypeFlags.Any),
+    )
+    .map((node) => ({
+      file,
+      start: node.getStart(),
+      length: node.getWidth(),
+      category: ts.DiagnosticCategory.Error,
+      code: 0,
+      messageText: `Proves nothing: it is \`${checker.typeToString(checker.getTypeAtLocation(node.name))}\``,
+    }));
+}
+
 export function options(
   moduleResolution: ts.ModuleResolutionKind,
   module: ts.ModuleKind,
-  skipLibCheck = false,
 ): ts.CompilerOptions {
   return {
     declaration: true,
     emitDeclarationOnly: true,
     strict: true,
-    // Off by default: the published declarations have to type check, their references included.
-    skipLibCheck,
+    // The published declarations have to type check, their references included.
+    skipLibCheck: false,
     target: ts.ScriptTarget.ES2023,
     // Both are installed: the bun runner's declarations need Bun's.
     types: ['node', 'bun'],
@@ -38,11 +60,7 @@ export function options(
 export class Compiler {
   private readonly parsed = new Map<string, ts.SourceFile>();
 
-  /** A prototype cannot type check the declarations: it deletes files that others still import. */
-  constructor(
-    private readonly directory: string,
-    private readonly skipLibCheck = false,
-  ) {}
+  constructor(private readonly directory: string) {}
 
   program(files: readonly string[], compilerOptions: ts.CompilerOptions): ts.Program {
     const host = ts.createCompilerHost(compilerOptions, true);
@@ -66,8 +84,10 @@ export class Compiler {
     file: string,
     [resolution, moduleResolution, module]: (typeof resolutions)[number],
   ): Failure[] {
-    const program = this.program([file], options(moduleResolution, module, this.skipLibCheck));
-    return ts.getPreEmitDiagnostics(program).map((diagnostic): Failure => {
+    const program = this.program([file], options(moduleResolution, module));
+    const own = program.getSourceFile(join(this.directory, file));
+    const unnamed = own ? unproven(program, own) : [];
+    return [...ts.getPreEmitDiagnostics(program), ...unnamed].map((diagnostic): Failure => {
       const { file: source, start = 0 } = diagnostic;
       const at = source?.getLineAndCharacterOfPosition(start).line;
       return {
@@ -85,16 +105,5 @@ export class Compiler {
     return resolutions.flatMap((resolution) =>
       consumers.flatMap((file) => this.check(file, resolution)),
     );
-  }
-
-  /** Whether any consumer fails, compiling `first` before the rest and stopping at one failure. */
-  firstFailure(consumers: readonly string[], first: string): Failure | undefined {
-    const ordered = [first, ...consumers.filter((file) => file !== first)];
-    for (const resolution of resolutions)
-      for (const file of ordered) {
-        const [failure] = this.check(file, resolution);
-        if (failure) return failure;
-      }
-    return undefined;
   }
 }

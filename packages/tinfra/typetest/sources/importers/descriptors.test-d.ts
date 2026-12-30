@@ -1,5 +1,6 @@
 import { expectTypeOf } from 'vitest';
-import type { PortableRpcContract, RpcScalarType } from 'tinfra';
+import type { RpcScalarType } from '../../../src/protocols/contracts/rpc/model';
+import type { PortableRpcContract } from 'tinfra/codegen';
 import { importDescriptorSet } from '../../../src/sources';
 
 expectTypeOf(importDescriptorSet('service.pb', { roots: ['.'] })).toEqualTypeOf<

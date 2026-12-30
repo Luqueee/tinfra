@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { runRelationalDriverConformance } from '../../../../src/runtime';
-import type { DatabaseSchema } from '../../../../src/runtime';
+import { conformance } from '../../../../src/runtime';
+import type { DatabaseSchema } from '../../../../src/protocols';
 import { memoryDriver } from './memory-driver';
 
 const schema = {
@@ -14,7 +14,7 @@ const rows = [
   { id: 2, note: 'x' },
 ];
 
-for (const check of runRelationalDriverConformance(memoryDriver(schema, { items: rows }).driver, {
+for (const check of conformance.relational(memoryDriver(schema, { items: rows }).driver, {
   outputs: {},
   table: 'items',
   schema: schema.items,
@@ -26,7 +26,7 @@ it('fails a driver that returns the wrong rows', async () => {
   const wrong = memoryDriver(schema, {
     items: [rows[1] ?? {}, rows[0] ?? {}, { id: 3, note: null }],
   });
-  const [catalog, select] = runRelationalDriverConformance(wrong.driver, {
+  const [catalog, select] = conformance.relational(wrong.driver, {
     outputs: {},
     table: 'items',
     schema: schema.items,

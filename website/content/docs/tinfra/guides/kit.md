@@ -28,7 +28,7 @@ The sample is a greeter that exits if `GREETING` is not set.
 
 ```ts title="setup.ts"
 import { join, resolve } from 'node:path';
-import { inspect, plan, probe, validate, write } from '@tinfra/kit';
+import { inspect, manifest, probe, validate, write } from '@tinfra/kit';
 
 const dir = resolve(process.argv[2] ?? 'examples/kit/sample');
 
@@ -39,24 +39,24 @@ console.log('starts:', facts.starts.map((start) => start.via).join(', '));
 console.log('required:', facts.requiredEnv.join(', ') || '(none)');
 
 // 2. Your judgment: the command, the port variable and the plain settings.
-const manifest = plan().service('greeter', {
+const config = manifest.plan().service('greeter', {
   command: ['node', 'server.js'],
   env: { PORT: '{port}', GREETING: 'hello' },
   ready: { type: 'http', path: '/', timeoutMs: 10_000 },
 });
 
 // 3. Validate, then write. An existing configuration is extended, never regenerated.
-const problems = validate(manifest);
+const problems = validate(config);
 if (problems.length > 0) {
   for (const problem of problems)
     console.error(`${problem.code}: ${problem.message} (${problem.hint})`);
   process.exit(1);
 }
-const written = await write(manifest, join(dir, 'tinfra.config.ts'));
+const written = await write(config, join(dir, 'tinfra.config.ts'));
 console.log(`${written.status}: ${written.file}`);
 
 // 4. Probe. This runs project code, so you allow commands by name.
-const result = await probe(manifest, { root: dir, allow: ['node'], deadlineMs: 30_000 });
+const result = await probe(config, { root: dir, allow: ['node'], deadlineMs: 30_000 });
 if (!result.ok) {
   for (const problem of result.problems)
     console.error(
@@ -83,12 +83,12 @@ If you run it again, the fourth line says `unchanged` instead of `created`. A va
 
 ## Review before you trust it
 
-| Step       | Check                                                                                                                                                                                                                |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inspect`  | It reads files and runs no project code. Compare the classification, candidate starts, port settings and required variable names with the project's README. A lockfile is not permission to install or run anything. |
-| `plan`     | Use `{port}` for a free port. For a fixed port, check the working directory and that the port is free, and don't combine it with `{port}`.                                                                           |
-| `validate` | Fix every problem before `write`, then read the written file. Keep credentials out of the manifest and the configuration.                                                                                            |
-| `probe`    | It runs the allowed commands. Allow only commands you reviewed, set a deadline and use a disposable environment.                                                                                                     |
+| Step            | Check                                                                                                                                                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inspect`       | It reads files and runs no project code. Compare the classification, candidate starts, port settings and required variable names with the project's README. A lockfile is not permission to install or run anything. |
+| `manifest.plan` | Use `{port}` for a free port. For a fixed port, check the working directory and that the port is free, and don't combine it with `{port}`.                                                                           |
+| `validate`      | Fix every problem before `write`, then read the written file. Keep credentials out of the manifest and the configuration.                                                                                            |
+| `probe`         | It runs the allowed commands. Allow only commands you reviewed, set a deadline and use a disposable environment.                                                                                                     |
 
 A successful probe shows that the planned services became ready once with these settings; it does not test what they do. If the probe fails, compare the command, working directory, environment and health path with the application. Read logs locally, since they can contain application data.
 

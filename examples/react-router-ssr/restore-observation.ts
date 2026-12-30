@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkProjects, writeNewArtifacts } from 'tinfra';
+import { artifacts } from 'tinfra/codegen';
+import { checkProjects } from 'tinfra/project';
 
 const cwd = await realpath(fileURLToPath(new URL('.', import.meta.url)));
 const rootPath = resolve(cwd, '.tinfra');
@@ -69,7 +70,7 @@ if (exists && (!(await lstat(output)).isDirectory() || !samePath(await realpath(
   throw new Error('Unsafe generated artifact directory');
 if (!exists) {
   const files = Object.fromEntries(names.map((name) => [name, content(name)]));
-  await writeNewArtifacts(
+  await artifacts.writeNew(
     {
       files,
       generator: 'tinfra-web-model-2',

@@ -30,6 +30,7 @@ it.each([
 
 it('ignores instances created from other modules', async () => {
   await expect(discover(`const app = require('express')(); ${route}`)).rejects.toMatchObject({
-    name: 'FastifySourceError',
+    name: 'SourceError',
+    kind: 'fastify',
   });
 });

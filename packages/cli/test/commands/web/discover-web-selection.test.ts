@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { checkProjects, generateProjects } from 'tinfra';
+import { checkProjects, generateProjects } from 'tinfra/project';
 
 it('does not guess between multiple detected framework targets', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'tinfra-discover-web-ambiguous-'));

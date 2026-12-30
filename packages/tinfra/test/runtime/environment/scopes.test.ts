@@ -1,4 +1,4 @@
-import { external } from '../../../src';
+import { external } from '../../../src/infrastructure';
 import { describe, expect, it } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Bindings, Tinfra, ScopeKind, ValueOptions } from '../../../src/runtime/environment';

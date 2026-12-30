@@ -1,4 +1,4 @@
-import { external } from '../../../src';
+import { external } from '../../../src/infrastructure';
 import { expectTypeOf } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import { vitest } from '../../../src/runtime/execution/runners/vitest';

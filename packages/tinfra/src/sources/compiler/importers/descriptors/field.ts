@@ -5,9 +5,24 @@ import {
   FieldDescriptorProto_Type,
   FieldOptionsSchema,
 } from '@bufbuild/protobuf/wkt';
+import type { DescMessage, MessageShape } from '@bufbuild/protobuf';
 import type { DescriptorProto, FieldDescriptorProto } from '@bufbuild/protobuf/wkt';
 import type { PortableRpcField, RpcScalarType } from '../../../../protocols/contracts/rpc';
-import { validateOptions } from './options';
+
+export function validateOptions<TSchema extends DescMessage>(
+  options: MessageShape<TSchema> | undefined,
+  schema: TSchema,
+  allowed: readonly string[],
+  where: string,
+): void {
+  if (!options) return;
+  if (options.$unknown?.length) throw new Error(`${where}: unsupported custom options`);
+  for (const field of schema.fields) {
+    if (!allowed.includes(field.localName) && isFieldSet(options, field)) {
+      throw new Error(`${where}: unsupported option ${field.name}`);
+    }
+  }
+}
 
 type Syntax = 'proto2' | 'proto3';
 const scalarTypes: Readonly<Record<number, RpcScalarType>> = {

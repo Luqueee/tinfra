@@ -1,5 +1,6 @@
 // What a project keeps and exports from its configuration and its tests. Consumed by
 // tooling/distribution/src/api/consumer-types/proof.ts, which compiles it with `declaration: true`.
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { ref, tinfra } from 'tinfra';
 import { dragonfly, external, job, mongo, mysql, postgres, redis, service } from 'tinfra/resources';
 import { http } from 'tinfra/protocols';
@@ -7,8 +8,12 @@ import { bunTest } from 'tinfra/bun-test';
 import { nodeTest } from 'tinfra/node-test';
 import { vitest } from 'tinfra/vitest';
 
+const account: StandardSchemaV1<unknown, { readonly id: string }> = {
+  '~standard': { version: 1, vendor: 'scenario', validate: () => ({ value: { id: '1' } }) },
+};
+
 export const contract = http.define({
-  getUser: { method: 'GET', path: '/users/:id', responses: {} },
+  getUser: { method: 'GET', path: '/users/:id', responses: { 200: account } },
 });
 
 export const databases = tinfra

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { fiberSourceImporter } from 'tinfra';
+import { importers } from 'tinfra/codegen';
 
 const helper = new URL('../../../../packages/tinfra/analyzer/', import.meta.url);
 const root = fileURLToPath(new URL('./app/server', import.meta.url));
@@ -17,7 +17,7 @@ it('imports routes registered in another package through handler factories', asy
       cwd: helper,
       timeout: 45_000,
     });
-    const { contract } = await fiberSourceImporter.load({
+    const { contract } = await importers.fiber.load({
       root,
       analyzer,
       operations: [
@@ -35,7 +35,7 @@ it('imports routes registered in another package through handler factories', asy
     expect(JSON.stringify(search)).toContain('Authorization');
     expect(JSON.stringify(search)).toContain('"q"');
     await expect(
-      fiberSourceImporter.load({
+      importers.fiber.load({
         root,
         analyzer,
         operations: [{ id: 'missing', method: 'GET', path: '/not-registered' }],

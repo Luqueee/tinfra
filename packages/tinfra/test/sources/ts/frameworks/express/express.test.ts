@@ -3,7 +3,7 @@ import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { writeGenerated } from '../../../../../src/artifacts';
+import { generateClient, writeArtifacts } from '../../../../../src/artifacts';
 import { expressSourceImporter } from '../../../../../src/sources/ts';
 
 const fixtures = fileURLToPath(new URL('../../fixtures/express/', import.meta.url));
@@ -75,7 +75,7 @@ it('generates and runs a typed client against a mounted Express router', async (
     copyFixtures(directory, ['app.mjs', 'users.mjs', 'validate-email.mjs', 'consumer.mjs']);
     const contract = await importContract(directory);
     expect(contract.operations[0]?.responses.map(({ status }) => status)).toEqual([400, 200]);
-    await writeGenerated(contract, directory);
+    await writeArtifacts(await generateClient(contract), directory);
     const operationPath = generatedOperation(directory);
     checkTypes(directory, operationPath);
     const client = join(directory, 'client.mjs');

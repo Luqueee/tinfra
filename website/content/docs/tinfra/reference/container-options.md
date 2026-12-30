@@ -5,7 +5,7 @@ group: Reference
 order: 520
 ---
 
-`container(options)` from `tinfra` declares a container resource. Tinfra starts the container for the session and removes it when the session ends. See [Manage resources](/guides/resources) for an example that connects a service to a container.
+`container(options)` from `tinfra/resources` declares a container resource. Tinfra starts the container for the session and removes it when the session ends. See [Manage resources](/guides/resources) for an example that connects a service to a container.
 
 ## Options
 
@@ -42,7 +42,9 @@ Use `network: 'host'` when a container needs to reach the host's `127.0.0.1` or 
 Host networking bypasses port publishing. Set `port` to the port the program listens on and omit `hostPort`, which Tinfra rejects in this mode. Two concurrent sessions cannot both bind the same address and port. The following proxy needs port 18081 to be free:
 
 ```ts title="tinfra.config.ts"
-import { container, tinfra, docker } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { container } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind(
   'proxy',

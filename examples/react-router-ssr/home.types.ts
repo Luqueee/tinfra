@@ -1,4 +1,5 @@
-import type { WebClient, WebModels } from 'tinfra';
+import type { WebModels } from 'tinfra';
+import type { WebClient } from 'tinfra/protocols';
 
 export async function checkModelTypes(client: WebClient<WebModels['routerSite']>) {
   const home = await client.open('page-root');

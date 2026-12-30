@@ -38,7 +38,8 @@ export { server };
 ```
 
 ```ts title="tinfra.config.ts"
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
   'api',
@@ -78,7 +79,8 @@ Review both files, then commit them. Don't commit `.tinfra/*/source-*.json`, whi
 Generating the files does not change your configuration. Add the import and the `contract` line to the binding, and keep `source`:
 
 ```ts title="tinfra.config.ts" {2,12}
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 import { contract } from './.tinfra/api/contract';
 
 export default tinfra.bind(
@@ -170,7 +172,8 @@ npx buf build proto --as-file-descriptor-set -o proto/service.binpb
 ```
 
 ```ts title="tinfra.config.ts"
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
   'api',
@@ -190,7 +193,8 @@ npx tinfra generate api
 This writes `.tinfra/api/client.ts` and the message types beside it. Add the generated `createClient` as the binding's client:
 
 ```ts title="tinfra.config.ts" {2,12}
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 import { createClient } from './.tinfra/api/client';
 
 export default tinfra.bind(
@@ -226,20 +230,28 @@ Unary methods have `call` and streaming methods have `open`. To generate only so
 
 ### Generate from code
 
-Outside a project, these functions do the same work:
+Outside a project, these functions of `tinfra/codegen` do the same work:
 
-| Function                                            | Does                                                            |
-| --------------------------------------------------- | --------------------------------------------------------------- |
-| `importOpenApi(path, { roots })`                    | Reads OpenAPI into a portable contract                          |
-| `generateClient(httpContract)`                      | Plans standalone HTTP clients                                   |
-| `writeGenerated`, `checkGenerated`                  | Write those clients into an existing directory, or return drift |
-| `generateOpenApi(httpContract, title)`              | Produces an OpenAPI document                                    |
-| `importDescriptorSet(path, { roots, methods })`     | Reads a descriptor set into an RPC contract                     |
-| `generateClients(rpcContract, descriptorBytes)`     | Plans gRPC clients from the same descriptor bytes               |
-| `planArtifacts`, `writeArtifacts`, `checkArtifacts` | Plan, write or check a plan against a directory                 |
-| `writeNewArtifacts`                                 | Writes only into a destination that does not exist              |
+| Function                                               | Does                                               |
+| ------------------------------------------------------ | -------------------------------------------------- |
+| `importOpenApi(path, { roots })`                       | Reads OpenAPI into a portable contract             |
+| `generateClient(httpContract)`                         | Plans a standalone HTTP client                     |
+| `generateOpenApi(httpContract, title)`                 | Produces an OpenAPI document                       |
+| `importDescriptorSet(path, { roots, methods })`        | Reads a descriptor set into an RPC contract        |
+| `generateClients(rpcContract, descriptorBytes)`        | Plans gRPC clients from the same descriptor bytes  |
+| `artifacts.plan`, `artifacts.write`, `artifacts.check` | Plan, write or check a plan against a directory    |
+| `artifacts.writeNew`                                   | Writes only into a destination that does not exist |
 
-`generateProjects`, `checkProjects`, `testProjects` and `cleanProjects` run the project workflows from code and return results instead of setting the exit code.
+A plan lists the files and who owns them. `generateClient` and `generateClients` return one, ready to write:
+
+```ts title="write-client.ts"
+import { artifacts, generateClient, importOpenApi } from 'tinfra/codegen';
+
+const contract = await importOpenApi('openapi.json', { roots: ['.'] });
+await artifacts.write(await generateClient(contract), 'generated');
+```
+
+`generateProjects`, `checkProjects`, `testProjects` and `cleanProjects`, from `tinfra/project`, run the project workflows from code and return results instead of setting the exit code.
 
 ## Other sources
 

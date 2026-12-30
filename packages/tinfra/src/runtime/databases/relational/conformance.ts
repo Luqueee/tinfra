@@ -106,7 +106,7 @@ function statements(driver: RelationalDriver, options: RelationalConformanceOpti
  * @returns Checks to run one by one from your test runner; they need the database in `options`.
  * @example
  * ```ts
- * for (const check of runRelationalDriverConformance(driver, { outputs, table, schema, rows }))
+ * for (const check of conformance.relational(driver, { outputs, table, schema, rows }))
  *   it(check.name, () => check.run());
  * ```
  */

@@ -27,8 +27,7 @@ import type {
 } from '../../../../protocols/contracts/rpc';
 import type { PortableSource } from '../../../../protocols/contracts/portable';
 import { validateMethods } from './validate';
-import { validateOptions } from './options';
-import { convertField, reference } from './field';
+import { convertField, reference, validateOptions } from './field';
 import { enumReservations, messageReservations } from './reservations';
 
 const qualified = (prefix: string, name: string) => (prefix ? `${prefix}.${name}` : name);

@@ -1,20 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { connect, createServer, type Server } from 'node:net';
 import { Effect, Result, Schedule } from 'effect';
-import { buildCheck } from './conformance-build';
-import {
-  abortCheck,
-  hostNetworkCheck,
-  hostOptionsCheck,
-  neverPullCheck,
-} from './conformance-checks';
+import { buildCheck } from './build';
+import { abortCheck, hostNetworkCheck, hostOptionsCheck, neverPullCheck } from './checks';
 import type {
   ContainerConformanceCheck,
   ContainerConformanceOptions,
   ContainerRuntime,
   ContainerSpec,
   RunningContainer,
-} from './model';
+} from '../model';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
@@ -233,7 +228,7 @@ function pinnedCheck(runtime: ContainerRuntime, image: string): ContainerConform
  * @remarks Pinned ports can collide across sessions; the default random port avoids this.
  * @example
  * ```ts
- * for (const check of runContainerConformance(docker())) it(check.name, () => check.run());
+ * for (const check of conformance.container(docker())) it(check.name, () => check.run());
  * ```
  */
 export function runContainerConformance(

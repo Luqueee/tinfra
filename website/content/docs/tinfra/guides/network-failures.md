@@ -74,7 +74,8 @@ export function createCheckout(billingUrl: string, { sendKey }: { sendKey: boole
 ```ts title="network.test.ts"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Fragile, network } from 'tinfra';
+import { Fragile } from 'tinfra';
+import { network } from 'tinfra/resources';
 import { createBilling, createCheckout } from './shop.ts';
 
 async function scenario(sendKey: boolean) {

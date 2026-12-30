@@ -49,10 +49,13 @@ function chainEnd(text: string, from: number): number | undefined {
 
 /** Imports that are not there yet, as lines. */
 function newImports(text: string, parts: Pieces): string[] {
-  const have = (module: string, name: string) =>
-    new RegExp(
-      `import\\s+(?:type\\s+)?\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*['"]${module}['"]`,
+  const have = (module: string, name: string) => {
+    // Any tinfra entry that already gives the name will do: a second import of it cannot compile.
+    const from = module.startsWith('tinfra') ? 'tinfra(?:/[\\w-]+)?' : module;
+    return new RegExp(
+      `import\\s+(?:type\\s+)?\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*['"]${from}['"]`,
     ).test(text);
+  };
   const missing = new Map(
     [...parts.imports].map(([module, names]) => [
       module,

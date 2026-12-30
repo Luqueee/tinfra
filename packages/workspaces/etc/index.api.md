@@ -110,11 +110,6 @@ export interface WorkspaceConformanceCheck {
     run(): Promise<void>;
 }
 
-/** What the runtime needs to start a workspace that stays up until released. */
-export interface WorkspaceConformanceOptions<Spec> {
-    readonly spec: Spec;
-}
-
 /**
  * The checks every {@link WorkspaceRuntime} must pass; a runtime is accepted when it does.
  *
@@ -210,3 +205,12 @@ export type WorkspaceFactory<Spec> = (spec: Spec, options?: WorkspaceHttpOptions
  */
 export declare function workspaces<Spec>(runtime: WorkspaceRuntime<Spec>): WorkspaceFactory<Spec>;
 ````
+
+## Referenced, not exported
+
+```text
+/** What the runtime needs to start a workspace that stays up until released. */
+export interface WorkspaceConformanceOptions<Spec> {
+    readonly spec: Spec;
+}
+```

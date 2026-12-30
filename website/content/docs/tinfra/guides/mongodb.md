@@ -21,7 +21,9 @@ npm install -D tinfra @tinfra/cli vitest@5
 The `fresh` option sets how long a server, and therefore its data, lasts. `fresh: 'test'` starts a separate server for each test. `'suite'` starts one per test file.
 
 ```ts title="tinfra.config.ts"
-import { tinfra, docker, mongo } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { mongo } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind('db', mongo(), {
   documents: { database: 'app' },
@@ -85,7 +87,9 @@ AssertionError: expected 1 to be +0 // Object.is equality
 MongoDB accepts documents of any shape. To catch mistakes, give a collection a [Standard Schema](https://standardschema.dev): it types `insert`, `get` and `find`, and the client checks what is written and read. This example uses Zod (`npm install -D zod`).
 
 ```ts title="tinfra.config.ts"
-import { tinfra, docker, mongo } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { mongo } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 import { z } from 'zod';
 
 export default tinfra.use(docker()).bind('db', mongo(), {

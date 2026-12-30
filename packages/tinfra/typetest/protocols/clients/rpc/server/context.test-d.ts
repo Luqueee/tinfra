@@ -1,4 +1,4 @@
-import type { CallContext } from 'tinfra';
+import type { CallContext } from 'tinfra/protocols';
 
 export const context: CallContext = {
   metadata: {},

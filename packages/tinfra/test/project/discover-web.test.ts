@@ -2,11 +2,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { generateWebModel, checkProjects, generateProjects, testProjects } from 'tinfra';
+import type { WebEvidence } from '../../src/sources/core/adapter';
+import { generateWebModel } from 'tinfra/codegen';
+import type { WebDiscoveryAdapter } from 'tinfra/adapters';
+import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
 import { checkSources } from '../../src/project/generation/generate';
 import { context } from '../../src/project/generation/context';
-import type { WebDiscoveryAdapter, WebEvidence } from 'tinfra';
 import { discoverWeb, resolveWebModel } from '../../src/project/observation';
+
+const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
 
 function observation(evidence: readonly WebEvidence[]): WebDiscoveryAdapter {
   return {
@@ -330,7 +334,7 @@ it('generates and checks a pathless web binding from static evidence without sta
     const entry = resolve('packages/tinfra/src/index.ts');
     writeFileSync(
       join(cwd, 'tinfra.config.ts'),
-      `import { tinfra, service } from ${JSON.stringify(entry)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, port: 43991, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
+      `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, port: 43991, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
     );
 
     expect(await generateProjects({ cwd })).toMatchObject([{ project: 'site' }]);
@@ -375,7 +379,7 @@ it('generates React Router static route evidence without starting its configured
     const entry = resolve('packages/tinfra/src/index.ts');
     writeFileSync(
       join(cwd, 'tinfra.config.ts'),
-      `import { tinfra, service } from ${JSON.stringify(entry)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, port: 43992, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
+      `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, port: 43992, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
     );
 
     expect(await generateProjects({ cwd, type: 'web' })).toMatchObject([{ project: 'site' }]);

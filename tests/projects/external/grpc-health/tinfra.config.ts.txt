@@ -1,5 +1,5 @@
 import { tinfra } from 'tinfra';
-import { external } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 export default tinfra.bind('health', external({ url: 'http://127.0.0.1:1' }), {
   source: { kind: 'descriptor', path: 'health.pb', methods: ['grpc.health.v1.Health.Check'] },

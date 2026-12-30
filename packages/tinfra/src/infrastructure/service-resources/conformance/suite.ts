@@ -1,8 +1,8 @@
 import { deepStrictEqual, notDeepStrictEqual, ok, rejects } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { succeedsSync } from '../../runtime/providers/processes';
-import { cache } from '../components';
-import type { ComponentResource, ComponentResourceConfig } from './model';
+import { succeedsSync } from '../../../runtime/providers/processes';
+import { cache } from '../../components';
+import type { ComponentResource, ComponentResourceConfig } from '../model';
 
 /** One check of the component resource conformance suite. */
 export interface ComponentResourceConformanceCheck {
@@ -184,7 +184,7 @@ const checks = [
  * @returns Checks to run one by one from your test runner.
  * @example
  * ```ts
- * for (const check of runComponentResourceConformance({ resource: () => queue }))
+ * for (const check of conformance.componentResource({ resource: () => queue }))
  *   it(check.name, () => check.run());
  * ```
  */

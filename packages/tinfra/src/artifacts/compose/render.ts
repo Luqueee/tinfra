@@ -16,7 +16,7 @@ type InfraOutputs = {
  * @returns Deterministic generated TypeScript text.
  * @example
  * ```ts
- * writeFileSync('.tinfra/stack/infra.ts', renderInfra(compose('./compose.yaml').topology));
+ * writeFileSync('.tinfra/stack/infra.ts', infra.render(compose('./compose.yaml').topology));
  * ```
  */
 export function renderInfra(topology: InfraOutputs): string {

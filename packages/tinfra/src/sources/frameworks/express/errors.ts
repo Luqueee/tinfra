@@ -1,21 +1,11 @@
 import type ts from 'typescript';
+import { SourceError } from '../../core';
 
-export class ExpressSourceError extends Error {
-  override readonly name = 'ExpressSourceError';
-
-  constructor(
-    readonly code: string,
-    message: string,
-    options?: ErrorOptions,
-  ) {
-    super(message, options);
-  }
-}
-
-export function sourceError(code: string, node: ts.Node, message: string): ExpressSourceError {
+export function sourceError(code: string, node: ts.Node, message: string): SourceError {
   const file = node.getSourceFile();
   const at = file.getLineAndCharacterOfPosition(node.getStart(file));
-  return new ExpressSourceError(
+  return new SourceError(
+    'express',
     code,
     `${file.fileName}:${at.line + 1}:${at.character + 1}: ${message}`,
   );

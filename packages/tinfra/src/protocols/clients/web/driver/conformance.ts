@@ -1,12 +1,65 @@
-import { isolationCheck } from './isolation-check';
-import { leakCheck, lifecycleChecks } from './lifecycle-checks';
+import { Effect } from 'effect';
+import type { RawWebEvent } from '../observation';
+import { attempt, run } from './effect';
+import { leakCheck, lifecycleChecks, withBrowser, withContext } from './lifecycle-checks';
 import { fixtureChecks } from './fixture-checks';
 import type { WebConformanceFixture } from './fixture-checks';
 import type { WebConformanceCheck } from './lifecycle-checks';
-import type { WebDriver, WebPage } from './model';
+import type { WebContext, WebDriver, WebPage } from './model';
 
 export type { WebConformanceCheck } from './lifecycle-checks';
 export type { WebConformanceFixture } from './fixture-checks';
+
+async function collect(context: WebContext): Promise<readonly RawWebEvent[]> {
+  const seen: RawWebEvent[] = [];
+  for await (const event of context.events) seen.push(event);
+  return seen;
+}
+
+/** Only the context whose page made a request may observe it. */
+function isolationCheck(
+  driver: WebDriver,
+  exercise: (page: WebPage) => Promise<void>,
+  timeoutMs: number,
+): WebConformanceCheck {
+  return {
+    name: 'keeps the events of one context out of another',
+    run: () =>
+      run(
+        withBrowser(driver, (browser) =>
+          withContext(browser, (active) =>
+            withContext(browser, (idle) =>
+              Effect.gen(function* () {
+                const activeSeen = collect(active);
+                const idleSeen = collect(idle);
+                const page = yield* attempt(() => active.newPage());
+                yield* attempt(() => exercise(page));
+                yield* attempt(() => active.close());
+                yield* attempt(() => idle.close());
+                const [mine, theirs] = yield* attempt(() =>
+                  Promise.all([activeSeen, idleSeen]),
+                ).pipe(
+                  Effect.timeoutOrElse({
+                    duration: timeoutMs,
+                    orElse: () => Effect.fail(new Error('closing a context must end its events')),
+                  }),
+                );
+                if (!mine.some((event) => event.kind === 'request'))
+                  return yield* Effect.fail(
+                    new Error('the context that made a request must observe it'),
+                  );
+                if (theirs.some((event) => event.kind === 'request'))
+                  return yield* Effect.fail(
+                    new Error('a request must not be observed by another context'),
+                  );
+                return undefined;
+              }),
+            ),
+          ),
+        ),
+      ),
+  };
+}
 
 /** Optional inputs that switch on the checks that need them; without one the check is not listed. */
 export interface WebConformanceOptions {
@@ -31,7 +84,7 @@ export interface WebConformanceOptions {
  * @remarks The fixture enables real-page checks; it is optional for browser-free drivers.
  * @example
  * ```ts
- * for (const check of runWebDriverConformance(driver)) it(check.name, () => check.run());
+ * for (const check of conformance.web(driver)) it(check.name, () => check.run());
  * ```
  */
 export function runWebDriverConformance(

@@ -2,8 +2,12 @@ import ts from 'typescript';
 
 const depth = 4;
 const helpers = [
-  // Conditional types, so that a generic function is accepted and instantiated with its constraints.
-  'declare function ret<F>(call: F): F extends (...args: never[]) => infer R ? Awaited<R> : never;',
+  // Two patterns, because each one alone gives `never` for some generics: `never` parameters
+  // instantiate with the constraints, and inferred ones accept what those cannot, such as
+  // `<S>(schema: S) => Client<S>` when `Client` is invariant in `S`.
+  `declare function ret<F>(call: F): F extends (...args: never) => infer R
+  ? Awaited<R>
+  : F extends (...args: infer _) => infer R ? Awaited<R> : never;`,
   'declare function make<F>(create: F): F extends abstract new (...args: never[]) => infer R ? R : never;',
 ];
 const ownFile = /\/node_modules\/(?:tinfra|@tinfra\/[^/]+)\//;
@@ -52,7 +56,7 @@ function visit(walk: Walk, expression: string, type: ts.Type, level: number): vo
   const call = present.getCallSignatures().at(-1);
   const construct = present.getConstructSignatures().at(-1);
   // A function by itself is `typeof import(…).name`, which can always be written.
-  if (!call && !construct) exportValue(walk, value);
+  if (!call && !construct && !(present.flags & empty)) exportValue(walk, value);
   // Once per declaration: `Tinfra<A>` and `Tinfra<B>` have the same members to name.
   const declared = present.symbol ?? present;
   if (level === depth || walk.seen.has(declared)) return;

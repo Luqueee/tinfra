@@ -76,7 +76,7 @@ function readSource(path: string, roots: readonly string[]) {
   );
 }
 
-export const descriptorImporter = {
+const descriptorImporter = {
   id: 'tinfra.descriptor-set',
   version: '1',
   sourceFormat: 'protobuf-file-descriptor-set',

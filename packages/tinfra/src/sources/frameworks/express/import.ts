@@ -3,9 +3,9 @@ import { assembleHttpContract, ContractAssemblyError } from '../../../protocols/
 import type { DiscoveredSchema } from '../../../protocols/contracts/assembly';
 import type { PortableHttpContract } from '../../../protocols/contracts/http';
 import { Effect } from 'effect';
-import { parseRoutePattern, sha256, validateSelections } from '../../core';
+import { parseRoutePattern, sha256, SourceError, validateSelections } from '../../core';
 import type { ContractImporter, ImportResult } from '../../core';
-import { ExpressSourceError, sourceError } from './errors';
+import { sourceError } from './errors';
 import type { ExpressProject, ExpressSchema, ExpressRoute, ExpressSourceOptions } from './model';
 import { loadProject } from '../../ts/project';
 import { selectRoute } from './routes';
@@ -29,10 +29,15 @@ function routeWire(
   try {
     wire = analyzeWire(route.handler, project.checker);
   } catch (error) {
-    if (error instanceof ExpressSourceError)
-      throw new ExpressSourceError(error.code, `${method} ${operation.path}: ${error.message}`, {
-        cause: error,
-      });
+    if (error instanceof SourceError)
+      throw new SourceError(
+        'express',
+        error.code,
+        `${method} ${operation.path}: ${error.message}`,
+        {
+          cause: error,
+        },
+      );
     throw error;
   }
   if (wire.body && (method === 'GET' || method === 'DELETE'))
@@ -58,7 +63,8 @@ function discoveredOperation(
   const method = operation.method ?? 'POST';
   const pattern = parseRoutePattern(operation.path);
   if (!pattern)
-    throw new ExpressSourceError(
+    throw new SourceError(
+      'express',
       'UNRESOLVED_ROUTE',
       `Unsupported ${method} path: ${operation.path}`,
     );
@@ -102,8 +108,8 @@ function discoveredOperation(
 function importExpressSource(input: ExpressSourceOptions): PortableHttpContract {
   const { operation } = input;
   const problem = validateSelections([operation]);
-  if (problem) throw new ExpressSourceError('INVALID_OPERATION', problem);
-  const project = loadProject(input, (code, message) => new ExpressSourceError(code, message));
+  if (problem) throw new SourceError('express', 'INVALID_OPERATION', problem);
+  const project = loadProject(input, (code, message) => new SourceError('express', code, message));
   const route = selectRoute(project, operation.path, operation.method ?? 'POST');
   try {
     return assembleHttpContract({
@@ -115,7 +121,7 @@ function importExpressSource(input: ExpressSourceOptions): PortableHttpContract 
     });
   } catch (error) {
     if (error instanceof ContractAssemblyError)
-      throw new ExpressSourceError('INVALID_OPERATION', error.message, { cause: error });
+      throw new SourceError('express', 'INVALID_OPERATION', error.message, { cause: error });
     throw error;
   }
 }
@@ -130,9 +136,9 @@ export const expressSourceImporter = {
       Effect.try({
         try: () => ({ contract: importExpressSource(options), diagnostics: [] }),
         catch: (cause) =>
-          cause instanceof ExpressSourceError
+          cause instanceof SourceError
             ? cause
-            : new ExpressSourceError('EXPRESS_IMPORT_FAILED', 'Could not load Express source', {
+            : new SourceError('express', 'EXPRESS_IMPORT_FAILED', 'Could not load Express source', {
                 cause,
               }),
       }),

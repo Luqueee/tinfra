@@ -1,8 +1,8 @@
-import { KitError } from '../../errors';
+import { ProjectError } from '../../errors';
 import type { AddOptions, AddQuestion } from './types';
 
-export function answerRequired(message: string): KitError {
-  return new KitError('answer-required', message, 'Pass ask to answer, or yes to not be asked');
+export function answerRequired(message: string): ProjectError {
+  return new ProjectError('answer-required', message, 'Pass ask to answer, or yes to not be asked');
 }
 
 /** Asks the caller and accepts only one of the offered values. */
@@ -15,7 +15,7 @@ export async function pose(
   const answer = await ask(question);
   signal?.throwIfAborted();
   if (!question.choices.some(({ value }) => value === answer))
-    throw new KitError(
+    throw new ProjectError(
       'answer-invalid',
       `${JSON.stringify(answer)} is not an answer to: ${question.message}`,
       `Answer one of: ${question.choices.map(({ value }) => value).join(', ')}`,

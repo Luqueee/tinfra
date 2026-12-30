@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { testProjects } from 'tinfra';
+import { testProjects } from 'tinfra/project';
 import { main } from '../../src/commands/main';
 
 let cwd = '';

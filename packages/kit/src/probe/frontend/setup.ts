@@ -1,14 +1,14 @@
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import type { StartPlan } from 'tinfra';
+import type { StartPlan } from 'tinfra/codegen';
 import { Effect, Result } from 'effect';
-import { KitError } from 'tinfra';
-import type { ServiceSpec } from 'tinfra';
+import { ProjectError } from 'tinfra/project';
+import type { ServiceSpec } from 'tinfra/project';
 
 const inside = (value: string) =>
   value === '' || (!isAbsolute(value) && value !== '..' && !value.startsWith(`..${sep}`));
 const escaped = () =>
-  new KitError(
+  new ProjectError(
     'path-escape',
     'Service cwd leaves the project',
     'Choose a working directory inside the project',
@@ -17,7 +17,7 @@ const readRealpath = (file: string) =>
   Effect.tryPromise({
     try: () => realpath(file),
     catch: (cause) =>
-      new KitError(
+      new ProjectError(
         'cwd-unavailable',
         'Cannot resolve the project or service working directory',
         'Ensure both directories exist and are accessible',

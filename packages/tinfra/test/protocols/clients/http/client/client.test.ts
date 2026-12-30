@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { http, HttpResponseParseError, type HttpValidationError } from 'tinfra';
+import { http, HttpResponseParseError, type HttpValidationError } from 'tinfra/protocols';
 import { contract } from './fixtures';
 
 describe('HTTP client', () => {

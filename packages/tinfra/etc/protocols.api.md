@@ -1,0 +1,1172 @@
+# Public API: tinfra/protocols
+
+<!-- Changes require maintainer review. -->
+
+## Exports
+
+````text
+export * as grpc { bidiStream: bidiStream, client: client, clientStream: clientStream, handle: handle, serve: serve, serverStream: serverStream, unary: unary };
+
+export * as web { launch: launch };
+
+export declare class HttpStatusError extends Error {
+    readonly response: Response;
+    readonly data: unknown;
+    constructor(response: Response, data?: unknown);
+}
+
+export declare const http: {
+    readonly client: typeof createHttpClient;
+    readonly define: typeof defineHttpContract;
+};
+
+export interface HttpClientOptions<TContract extends HttpContract = HttpContract> {
+    readonly baseUrl: string;
+    readonly contract?: TContract;
+    readonly fetch?: typeof globalThis.fetch;
+    readonly credentials?: HttpCredentials;
+}
+
+/** What the client sends to authenticate every request. */
+export type HttpCredentials = {
+    readonly type: 'bearer';
+    readonly token: string;
+} | {
+    readonly type: 'api-key';
+    readonly name: string;
+    readonly value: string;
+    readonly in: 'header';
+};
+
+export interface HttpRequestOptions {
+    readonly signal?: AbortSignal;
+    readonly validateRequest?: boolean;
+}
+
+export type HttpOperationResult<TOperation> = TOperation extends {
+    readonly responses: infer TResponses;
+} ? {
+    [TStatus in keyof TResponses]: StatusResult<TStatus, TResponses[TStatus]>;
+}[keyof TResponses] : ({
+    readonly ok: true;
+    readonly status: number;
+    readonly data: OperationOutput<TOperation>;
+} | {
+    readonly ok: false;
+    readonly status: number;
+    readonly data: undefined;
+}) & HttpResponseEvidence;
+
+export interface HttpClient<TContract extends HttpContract = HttpContract> {
+    readonly get: (path: string, options?: HttpRequestOptions) => Promise<Response>;
+    readonly call: <TKey extends keyof TContract & string>(name: TKey, ...args: OperationArguments<TContract[TKey]>) => Promise<OperationOutput<TContract[TKey]>>;
+    readonly result: <TKey extends keyof TContract & string>(name: TKey, ...args: OperationArguments<TContract[TKey]>) => Promise<HttpOperationResult<TContract[TKey]>>;
+    readonly raw: {
+        <TKey extends keyof TContract & string>(name: TKey, ...args: OperationArguments<TContract[TKey]>): Promise<HttpRawResult>;
+        <TKey extends keyof TContract & string>(name: TContract[TKey] extends {
+            readonly input: HttpInput;
+        } ? TKey : never, input: {
+            path?: unknown;
+            query?: unknown;
+            headers?: unknown;
+            body?: unknown;
+        }, options: HttpRequestOptions & {
+            readonly validateRequest: false;
+        }): Promise<HttpRawResult>;
+    };
+}
+
+export declare class HttpResponseParseError extends Error {
+    readonly response: Response;
+    constructor(response: Response, cause: unknown);
+}
+
+export declare class HttpValidationError extends Error {
+    readonly phase: 'request' | 'response';
+    readonly issues: readonly StandardSchemaV1.Issue[];
+    constructor(phase: 'request' | 'response', issues: readonly StandardSchemaV1.Issue[]);
+}
+
+export declare function client(options: GrpcClientOptions): GrpcClient;
+
+export declare class UnaryCallError extends Error {
+    readonly result: UnaryResult<unknown>;
+    constructor(result: UnaryResult<unknown>);
+}
+
+/** A stream call ended with a status other than OK (or could not be completed). */
+export declare class StreamCallError extends Error {
+    readonly status: {
+        readonly code: number;
+        readonly message: string;
+    };
+    readonly trailers: Readonly<Record<string, readonly (string | Uint8Array)[]>>;
+    constructor(status: {
+        readonly code: number;
+        readonly message: string;
+    }, trailers?: Readonly<Record<string, readonly (string | Uint8Array)[]>>, cause?: unknown);
+}
+
+export type Metadata = Readonly<Record<string, readonly (string | Uint8Array)[]>>;
+
+export interface UnaryStatus {
+    readonly code: number;
+    readonly message: string;
+}
+
+export type UnaryResult<T> = {
+    readonly status: UnaryStatus;
+    readonly headers: Metadata;
+    readonly trailers: Metadata;
+    readonly data: T;
+} | {
+    readonly status: UnaryStatus;
+    readonly headers: Metadata;
+    readonly trailers: Metadata;
+    readonly error: Error;
+    readonly data?: T;
+    readonly decodeError?: Error;
+};
+
+export type GrpcClientOptions = {
+    readonly baseUrl: string;
+    readonly socketPath?: never;
+    readonly security: ClientSecurity;
+} | {
+    readonly socketPath: string;
+    readonly baseUrl?: never;
+    readonly security: {
+        readonly kind: 'insecure';
+    };
+};
+
+/** How a stream ended; it carries what unary results carry. */
+export interface StreamStatus {
+    readonly status: UnaryStatus;
+    readonly headers: Metadata;
+    readonly trailers: Metadata;
+}
+
+/** The messages of a server-streaming call; iterate once. A status other than OK throws `StreamCallError`. */
+export interface ServerStream<O> extends StreamCall, AsyncIterable<O> {
+}
+
+/** A client-streaming call: send messages, then `finish()` for the single response. */
+export interface ClientStream<I, O> extends StreamCall {
+    /** Resolves when the transport has accepted the message. */
+    send(message: I): Promise<void>;
+    /** Half-closes the call and resolves with the response, or throws `StreamCallError`. */
+    finish(): Promise<O>;
+}
+
+/** A bidirectional call: `send`, iterate the replies once, and `end()` to half-close. */
+export interface BidiStream<I, O> extends StreamCall, AsyncIterable<O> {
+    send(message: I): Promise<void>;
+    /** Half-closes the sending side and resolves when it has been flushed. */
+    end(): Promise<void>;
+}
+
+export interface BidiStreamMethod<I, O> {
+    open(options?: StreamOptions): BidiStream<I, O>;
+}
+
+export interface GrpcClient extends AsyncDisposable {
+    bind<M extends DescMethodUnary>(method: M): UnaryMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
+    bind<M extends DescMethodServerStreaming>(method: M): ServerStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
+    bind<M extends DescMethodClientStreaming>(method: M): ClientStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
+    bind<M extends DescMethodBiDiStreaming>(method: M): BidiStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
+}
+
+/**
+ * Finds a unary method of a descriptor registry and types its messages.
+ *
+ * @param registry - Where the service lives, for example `createFileRegistry(descriptorSet)`.
+ * @param name - `package.Service/Method`, as on the wire.
+ * @returns The method, ready for `client.bind` or `grpc.handle`; `I` and `O` are what you declare of the request and the reply.
+ * @throws If the service or method does not exist, or the method is not unary.
+ * @example
+ * ```ts
+ * const register = grpc.unary<{ name: string }, { accepted: boolean }>(registry, 'pkg.Registry/Register');
+ * const { accepted } = await client.bind(register).call({ name: 'bot' });
+ * ```
+ */
+export declare function unary<I extends object, O extends object>(registry: ServiceLookup, name: string): DescMethodUnary<GenMessage<Message & I>, GenMessage<Message & O>>;
+
+/** Like {@link unary}, for a server-streaming method. */
+export declare function serverStream<I extends object, O extends object>(registry: ServiceLookup, name: string): DescMethodServerStreaming<GenMessage<Message & I>, GenMessage<Message & O>>;
+
+/** Like {@link unary}, for a client-streaming method. */
+export declare function clientStream<I extends object, O extends object>(registry: ServiceLookup, name: string): DescMethodClientStreaming<GenMessage<Message & I>, GenMessage<Message & O>>;
+
+/** Like {@link unary}, for a bidirectional-streaming method. */
+export declare function bidiStream<I extends object, O extends object>(registry: ServiceLookup, name: string): DescMethodBiDiStreaming<GenMessage<Message & I>, GenMessage<Message & O>>;
+
+/**
+ * Pairs a method with the function that answers it. Pass the handlers to `grpc.serve`.
+ *
+ * @param method - A unary or streaming method descriptor.
+ * @param run - Answers the call; throw `GrpcStatusError` to fail it with a status.
+ * @returns The handler for `grpc.serve`.
+ */
+export declare function handle<M extends DescMethodUnary>(method: M, run: UnaryHandler<M>): Handler;
+
+export declare function handle<M extends DescMethodServerStreaming>(method: M, run: ServerStreamHandler<M>): Handler;
+
+export declare function handle<M extends DescMethodClientStreaming>(method: M, run: ClientStreamHandler<M>): Handler;
+
+export declare function handle<M extends DescMethodBiDiStreaming>(method: M, run: BidiStreamHandler<M>): Handler;
+
+/** What a handler knows about the call it answers. */
+export interface CallContext {
+    /** The request metadata the client sent. */
+    readonly metadata: Metadata;
+    /** Fecha límite real en milisegundos Unix, o Infinity si no hay plazo. */
+    readonly deadline?: number;
+    /** Aborts when the client cancels the call or the server closes. */
+    readonly signal: AbortSignal;
+}
+
+/** Sends messages of a streaming response. */
+export interface ServerWriter<TOutput> {
+    /** Sends one message; resolves once it is written. */
+    send(message: TOutput): Promise<void>;
+}
+
+/** A method with the function that answers it; build one with `grpc.handle`. */
+export interface Handler {
+    readonly method: DescMethod;
+    readonly run: HandlerFunction;
+}
+
+/** One call the server received. `status` is set when the call ends. */
+export interface RecordedCall {
+    /** `package.Service/Method`. */
+    readonly method: string;
+    readonly metadata: Metadata;
+    /** False when no handler was given and the server answered `UNIMPLEMENTED`. */
+    readonly handled: boolean;
+    status: UnaryStatus | undefined;
+}
+
+export interface GrpcServer extends AsyncDisposable {
+    /** Origin to pass as `baseUrl` of `grpc.client` with an insecure security mode. */
+    readonly address: string;
+    /** Every call received so far, in arrival order. */
+    readonly calls: readonly RecordedCall[];
+    /** Resolves with the first call that satisfies `predicate` and has ended; rejects after `timeoutMs` (default 5000). */
+    waitFor(predicate: (call: RecordedCall) => boolean, options?: {
+        readonly timeoutMs?: number;
+    }): Promise<RecordedCall>;
+    /** Stops accepting calls, cancels the open ones and releases the port. */
+    close(): Promise<void>;
+}
+
+export interface GrpcServeOptions {
+    /** Port on 127.0.0.1; defaults to a free one. */
+    readonly port?: number;
+}
+
+/**
+ * Starts a gRPC server on 127.0.0.1 inside the test process, answering the given methods.
+ * Methods of the same services without a handler answer `UNIMPLEMENTED` and are recorded.
+ *
+ * @param handlers - Handlers from `grpc.handle`; at least one.
+ * @param options - Optional fixed port.
+ * @returns The running server; `await using` closes it.
+ * @example
+ * ```ts
+ * await using peer = await grpc.serve([grpc.handle(register, () => ({ accepted: true }))]);
+ * const client = await grpc.client(service, { baseUrl: peer.address, security: { kind: 'insecure' } });
+ * ```
+ */
+export declare function serve(handlers: readonly Handler[], options?: GrpcServeOptions): Promise<GrpcServer>;
+
+/** Fails a call with a gRPC status; throw it from a handler. */
+export declare class GrpcStatusError extends Error {
+    readonly code: number;
+    constructor(code: number, message: string);
+}
+
+/**
+ * How an element is found. Prefer them in this order: role and accessible name, label, test
+ * identifier, text. Raw CSS and positional selectors are deliberately not part of the port.
+ */
+export type Locator = {
+    readonly by: 'role';
+    readonly role: string;
+    readonly name?: string;
+    readonly exact?: boolean;
+} | {
+    readonly by: 'label';
+    readonly label: string;
+} | {
+    readonly by: 'testId';
+    readonly id: string;
+} | {
+    readonly by: 'text';
+    readonly text: string;
+};
+
+/** What a driver may be asked to launch; it rejects what it does not support. */
+export interface LaunchOptions {
+    readonly browser?: 'chromium' | 'firefox' | 'webkit';
+    readonly headless?: boolean;
+}
+
+/** What the log exposes: redacted, stamped, and with bodies only if the log was asked to keep them. */
+export type WebEvent = RequestEvent | ResponseEvent | FailedEvent | PageErrorEvent;
+
+/** What a context's browser was seen doing, oldest first. */
+export interface RequestLog {
+    /** Events discarded because the log was full. */
+    readonly dropped: number;
+    /** Every kept event. */
+    events(): readonly WebEvent[];
+    /** The kept requests that match, oldest first; empty when nothing does. */
+    find(match?: RequestMatch): readonly RequestEvent[];
+}
+
+export interface WebClientPage<Element extends string> {
+    fill(element: Element, value: string): Promise<void>;
+    click(element: Element): Promise<void>;
+    text(element: Element): Promise<string>;
+}
+
+export interface WebClient<Model> extends AsyncDisposable {
+    open<Page extends keyof Model & string>(page: Page): Promise<WebClientPage<Elements<Model, Page>>>;
+}
+
+/** A browser started by `launch`. */
+export interface LaunchedBrowser<Native = unknown> extends AsyncDisposable {
+    readonly bodyCapabilities: WebDriver['bodyCapabilities'];
+    /** A page in a context of its own; close it, or dispose it, when the test ends. */
+    page(options: PageOptions): Promise<ObservedPage<Native>>;
+    /** Idempotent; closes the contexts left open. */
+    close(): Promise<void>;
+}
+
+/**
+ * Starts a browser with a driver.
+ *
+ * @param driver - The browser technology, for example the result of an engine factory.
+ * @param settings - Driver options and an abort signal.
+ * @returns The browser; dispose it with `await using` or close it.
+ * @throws The reason of `settings.signal` if it aborts before the browser is ready, with the
+ * browser closed.
+ * @example
+ * ```ts
+ * tinfra.value('browser', () => launch(driver), { scope: 'session' });
+ * ```
+ */
+export declare function launch<Native>(driver: WebDriver<Native>, settings?: LaunchSettings): Promise<LaunchedBrowser<Native>>;
+
+/** A page in a context of its own, with the log of what its browser sent. */
+export interface ObservedPage<Native = unknown> extends AsyncDisposable {
+    readonly bodyCapabilities: WebBrowser['bodyCapabilities'];
+    /** The driver's own page object. */
+    readonly native: Native;
+    readonly requests: RequestLog;
+    /** @param path - Resolved against the base URL, so `/users` keeps the origin and replaces the path. */
+    goto(path: string, options?: {
+        readonly signal?: AbortSignal;
+    }): Promise<void>;
+    locate(locator: Locator): WebElement;
+    url(): string;
+    /** Closes the page's context. Idempotent. */
+    close(): Promise<void>;
+}
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface HttpInput {
+    readonly path?: StandardSchemaV1;
+    readonly query?: StandardSchemaV1;
+    readonly headers?: StandardSchemaV1;
+    readonly body?: StandardSchemaV1;
+}
+
+export type HttpOperation = {
+    readonly method: HttpMethod;
+    readonly path: string;
+} & ({
+    readonly response: StandardSchemaV1;
+    readonly responses?: Readonly<Record<number, StandardSchemaV1 | undefined>>;
+} | {
+    readonly response?: StandardSchemaV1 | undefined;
+    readonly responses: Readonly<Record<number, StandardSchemaV1 | undefined>>;
+}) & ({
+    readonly params?: StandardSchemaV1;
+    readonly input?: never;
+} | {
+    readonly input: HttpInput;
+    readonly params?: never;
+});
+
+export type HttpContract = Readonly<Record<string, HttpOperation>>;
+
+export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
+    readonly [key: string]: JsonValue;
+};
+
+export type WebContract = {
+    readonly version: 1;
+    readonly protocol: 'web';
+    readonly pages: readonly Page[];
+    readonly routeEvidence?: readonly RouteEvidence[];
+    readonly routeAssociations?: readonly RouteAssociation[];
+};
+
+/** A document as a store holds it; an `_id` that the store generated is given back as a string. */
+export type Document = Readonly<Record<string, unknown>>;
+
+/** Equality on top-level fields; every field must match. */
+export type DocumentFilter = Readonly<Record<string, FilterValue>>;
+
+/**
+ * Typed access to the keys of a key-value store, for assertions and fixtures. It offers no command
+ * outside this list, no schema and no pipeline.
+ *
+ * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
+ * resources that Tinfra itself starts offer one, so a borrowed store is never written.
+ */
+export interface KeyValueClient extends AsyncDisposable {
+    /**
+     * The value of a key.
+     *
+     * @param key - A non-empty string.
+     * @returns The value, or `undefined` when there is none.
+     */
+    get(key: string): Promise<string | undefined>;
+    /**
+     * Stores a value, replacing any previous one and its lifetime.
+     *
+     * @param key - A non-empty string.
+     * @param value - A string.
+     * @param options - `ttlSeconds` makes the key expire; a whole number of at least 1.
+     */
+    set(key: string, value: string, options?: {
+        readonly ttlSeconds?: number;
+    }): Promise<void>;
+    /**
+     * Removes a key.
+     *
+     * @param key - A non-empty string.
+     * @returns `true` when the key existed.
+     */
+    delete(key: string): Promise<boolean>;
+    /**
+     * Whether a key exists.
+     *
+     * @param key - A non-empty string.
+     */
+    exists(key: string): Promise<boolean>;
+    /**
+     * How many keys match a glob pattern.
+     *
+     * @param pattern - `*` and `?` wildcards; every key when omitted.
+     */
+    count(pattern?: string): Promise<number>;
+    /**
+     * The keys that match a glob pattern (in the store's own order). A result that would be cut at
+     * `limit` is an error unless `partial` says a cut is fine.
+     *
+     * @param pattern - `*` and `?` wildcards; every key when omitted.
+     * @param options - `limit` is how many keys may be returned; a whole number of at least 1, 1000
+     * by default. `partial: true` returns the first `limit` keys when more match, instead of failing.
+     * @returns Every matching key, or with `partial: true` at most `limit` of them.
+     * @throws An error with code `keys_truncated` when more than `limit` keys match and
+     * `partial` is not `true`; use a narrower pattern, a higher `limit` or `partial: true`.
+     */
+    keys(pattern?: string, options?: {
+        readonly limit?: number;
+        readonly partial?: boolean;
+    }): Promise<readonly string[]>;
+    /**
+     * The time left before a key expires.
+     *
+     * @param key - A non-empty string.
+     * @returns The seconds left; `null` when the key exists and never expires; `undefined` when the key does not exist.
+     */
+    ttl(key: string): Promise<number | null | undefined>;
+    /**
+     * A client for one of the numbered logical databases of the same store, such as Redis `SELECT`.
+     * The commands of the returned client act on that database; this client keeps its own.
+     *
+     * @param database - A whole number of at least 0; the store decides which ones exist.
+     * @returns A client on that database. Calls with the same number share one connection while any
+     * of them is open; disposing one releases only that caller, and the connection closes when the
+     * last one is disposed (the next call opens a new one). Disposing this client closes them all,
+     * so one `await using` covers every database client it made.
+     * @throws If the number is invalid, the store refuses it, or the store has no numbered databases.
+     */
+    database(database: number): Promise<KeyValueClient>;
+    /**
+     * Publishes a message to a channel.
+     *
+     * @param channel - A non-empty string.
+     * @param message - A string.
+     * @returns How many subscribers received it; 0 when nobody listens (the message is not kept).
+     * @throws If the store has no publish/subscribe.
+     */
+    publish(channel: string, message: string): Promise<number>;
+    /**
+     * The channels somebody is subscribed to that match a glob pattern. Subscribing to a pattern
+     * does not create a channel in this list.
+     *
+     * @param pattern - `*` and `?` wildcards; every channel when omitted.
+     * @throws If the store has no publish/subscribe.
+     */
+    channels(pattern?: string): Promise<readonly string[]>;
+    /**
+     * Receives the messages of channels or glob patterns. It resolves once the store confirms the
+     * subscription, so what is published next is delivered; delivery is at most once.
+     *
+     * @param channels - Channel names or patterns (`*`, `?`, `[...]`); at least one.
+     * @returns Messages to read with `for await`, once. `await using` (or disposing the client) ends it.
+     * @throws If the store has no publish/subscribe, or a reader falls 10 000 messages behind.
+     */
+    subscribe(channels: readonly string[]): Promise<Subscription>;
+}
+
+/**
+ * Typed access to the rows of a database, generated from its schema. For assertions on persisted
+ * state and for inserting fixtures; there is no update or delete.
+ *
+ * @typeParam S - The generated `schema`, so table names, keys, filters and rows are checked.
+ * @remarks Disposing it (`await using`, or the scope that built it) closes its connection.
+ */
+export interface RelationalClient<S extends DatabaseSchema> extends AsyncDisposable {
+    /**
+     * One row by primary key.
+     *
+     * @param table - A table of the schema; it needs a primary key.
+     * @param key - The key value, or an object of the key columns when the key has several.
+     * @returns The row, or `undefined` when none has that key.
+     * @throws If the table has no primary key, or the row does not match the schema (stale `schema.ts`).
+     */
+    get<const T extends keyof S & string>(table: T, key: Key<S[T]>): Promise<Row<S[T]> | undefined>;
+    /**
+     * The rows whose columns equal the filter, ordered by primary key.
+     *
+     * @param table - A table of the schema.
+     * @param where - Equality filter; every row when omitted.
+     * @returns The rows.
+     * @throws If a row does not match the schema (stale `schema.ts`).
+     */
+    find<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<readonly Row<S[T]>[]>;
+    /**
+     * How many rows equal the filter.
+     *
+     * @param table - A table of the schema.
+     * @param where - Equality filter; every row when omitted.
+     * @returns The count.
+     */
+    count<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<number>;
+    /**
+     * Inserts one row and returns it as stored, with the values the database generated.
+     *
+     * @param table - A table of the schema.
+     * @param values - The columns to set; the database fills defaults and identities for the rest.
+     * @returns The stored row.
+     * @throws If a column is unknown or always generated, or the database rejects the row (constraint).
+     * @remarks Only resources that Tinfra itself starts offer a client, so fixtures are never written to
+     * a borrowed database.
+     */
+    insert<const T extends keyof S & string>(table: T, values: Insert<S[T]>): Promise<Row<S[T]>>;
+}
+
+/** Standard Schemas by collection name, to type and validate what a document client reads and inserts. */
+export type DocumentSchemas = Readonly<Record<string, StandardSchemaV1>>;
+
+/**
+ * Typed access to the collections of a document database, for assertions and fixtures. It offers
+ * no update, delete, aggregation or operator: a filter is equality on top-level fields.
+ *
+ * @typeParam C - The Standard Schemas given by collection; their collections are typed and validated, the others are plain {@link Document}s.
+ * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
+ * resources that Tinfra itself starts offer one, so fixtures are never written to a borrowed database.
+ */
+export interface DocumentClient<C extends DocumentSchemas = NoSchemas> extends AsyncDisposable {
+    /**
+     * The first document that matches, by `_id` order.
+     *
+     * @param collection - A non-empty name without `$` or NUL, not starting with `system.`.
+     * @param filter - Equality on top-level fields (string, number, boolean or null).
+     * @returns The document, or `undefined` when none matches.
+     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
+     */
+    get<const K extends string>(collection: K, filter: DocumentFilter): Promise<Output<C, K> | undefined>;
+    /**
+     * The documents that match, ordered by `_id`.
+     *
+     * @param collection - A collection name.
+     * @param filter - Equality on top-level fields; every document when omitted.
+     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
+     */
+    find<const K extends string>(collection: K, filter?: DocumentFilter): Promise<readonly Output<C, K>[]>;
+    /**
+     * How many documents match.
+     *
+     * @param collection - A collection name.
+     * @param filter - Equality on top-level fields; every document when omitted.
+     */
+    count(collection: string, filter?: DocumentFilter): Promise<number>;
+    /**
+     * Stores one document, creating the collection when it is new.
+     *
+     * @param collection - A collection name.
+     * @param document - An object whose fields do not start with `$`; checked against the collection's schema if it has one.
+     * @returns The document as stored, with the `_id` the database generated (as a string) when none was given.
+     * @throws If the document does not match its schema or the database rejects it.
+     */
+    insert<const K extends string>(collection: K, document: Input<C, K>): Promise<Output<C, K>>;
+}
+
+/**
+ * A statement broke an integrity rule of the database, whatever the technology; nothing was stored.
+ *
+ * @remarks The message names the table and the rule, never a value or the connection URL; `cause`
+ * keeps the native error.
+ */
+export declare class ConstraintViolation extends Error {
+    readonly kind: ConstraintKind;
+    readonly table: string;
+    readonly column: string | undefined;
+    readonly code = "constraint_violation";
+    /**
+     * @param kind - The rule that was broken.
+     * @param table - The table of the statement.
+     * @param column - The column involved, when the database says which.
+     * @param cause - The native error.
+     */
+    constructor(kind: ConstraintKind, table: string, column: string | undefined, cause: unknown);
+}
+
+/** A parameterized query: the text never contains a value. */
+export interface SqlQuery {
+    readonly text: string;
+    readonly values: readonly unknown[];
+}
+
+/** The kind of integrity rule a statement broke. */
+export type ConstraintKind = 'unique' | 'foreignKey' | 'notNull' | 'check';
+
+/** One table: its columns by name and the columns of its primary key, in key order. */
+export interface TableSchema {
+    readonly columns: Readonly<Record<string, ColumnSchema>>;
+    readonly primaryKey: readonly string[];
+}
+
+/** The tables of a database by name; what introspection reads and generation writes. */
+export type DatabaseSchema = Readonly<Record<string, TableSchema>>;
+
+/**
+ * The row type of a table: one property per column, `null` where the column is nullable.
+ *
+ * @typeParam T - A table of a {@link DatabaseSchema}, usually `typeof schema.users` of a generated file.
+ */
+export type Row<T extends TableSchema> = {
+    readonly [K in keyof T['columns']]: T['columns'][K]['nullable'] extends true ? ValueOf<T['columns'][K]> | null : ValueOf<T['columns'][K]>;
+};
+
+/**
+ * The values of an insert: columns that need one are required; nullable columns and columns with a
+ * database default may be omitted; columns the database always generates are not accepted.
+ */
+export type Insert<T extends TableSchema> = {
+    readonly [K in keyof T['columns'] as InsertMode<T['columns'][K]> extends 'required' ? K : never]: Row<T>[K];
+} & {
+    readonly [K in keyof T['columns'] as InsertMode<T['columns'][K]> extends 'optional' ? K : never]?: Row<T>[K];
+};
+
+/**
+ * Equality filter of a table: columns and the value each must have (`null` matches `NULL`).
+ * `json` and `bytes` columns cannot be compared and are not offered.
+ */
+export type Where<T extends TableSchema> = {
+    readonly [K in keyof T['columns'] as T['columns'][K]['type'] extends Comparable ? K : never]?: Row<T>[K & keyof Row<T>];
+};
+
+/**
+ * Whether `value` has the shape the table declares: every column present with a value of its type,
+ * `null` only where it is nullable. A guard, not a conversion: it is how a client tells a row it
+ * can trust from a stale schema.
+ *
+ * @param table - The table of the generated schema.
+ * @param value - A row as the driver returned it.
+ * @returns `true` when `value` is a `Row<T>`.
+ */
+export declare function isRow<T extends TableSchema>(table: T, value: unknown): value is Row<T>;
+````
+
+## Referenced, not exported
+
+```text
+export declare function createHttpClient<const TContract extends HttpContract = Record<string, never>>(options: HttpClientOptions<TContract>): HttpClient<TContract>;
+
+type ParamsInput<TOperation> = TOperation extends {
+    readonly params: infer TSchema extends StandardSchemaV1;
+} ? StandardSchemaV1.InferInput<TSchema> : never;
+
+export type OperationOutput<TOperation> = TOperation extends {
+    readonly responses: infer TResponses;
+} ? {
+    [TStatus in keyof TResponses]: StatusNumber<TStatus> extends infer N extends number ? `${N}` extends `2${string}` ? SchemaOutput<TResponses[TStatus]> : never : never;
+}[keyof TResponses] : TOperation extends {
+    readonly response: infer TSchema extends StandardSchemaV1;
+} ? StandardSchemaV1.InferOutput<TSchema> : never;
+
+type LocationInput<TInput> = {
+    readonly [K in keyof TInput as TInput[K] extends StandardSchemaV1 ? undefined extends StandardSchemaV1.InferInput<TInput[K]> ? never : K : never]: TInput[K] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TInput[K]> : never;
+} & {
+    readonly [K in keyof TInput as TInput[K] extends StandardSchemaV1 ? undefined extends StandardSchemaV1.InferInput<TInput[K]> ? K : never : never]?: TInput[K] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TInput[K]> : never;
+};
+
+export type OperationArguments<TOperation> = HttpContract[string] extends TOperation ? [input: never] : [TOperation] extends [{
+    readonly params: StandardSchemaV1;
+}] ? [input: ParamsInput<TOperation>, options?: HttpRequestOptions] : TOperation extends {
+    readonly input: infer TInput;
+} ? {
+    [K in keyof TInput]-?: {} extends Pick<TInput, K> ? K : never;
+}[keyof TInput] extends never ? {} extends LocationInput<TInput> ? [input?: LocationInput<TInput>, options?: HttpRequestOptions] : [input: LocationInput<TInput>, options?: HttpRequestOptions] : [input: never] : 'params' extends keyof TOperation ? [TOperation] extends [{
+    readonly params?: never;
+}] ? [options?: HttpRequestOptions] : [input: never] : [options?: HttpRequestOptions];
+
+type SchemaOutput<TSchema> = TSchema extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<TSchema> : undefined;
+
+type StatusNumber<TStatus> = TStatus extends number ? TStatus : TStatus extends `${infer N extends number}` ? N : never;
+
+type HttpResponseEvidence = {
+    /** Declared response bodies are consumed; use body to inspect their captured text. */
+    readonly response: Response;
+    /** Undefined when no body was read, including a failed or oversized read. */
+    readonly body: string | undefined;
+};
+
+type StatusResult<TStatus, TSchema> = StatusNumber<TStatus> extends infer N extends number ? `${N}` extends `2${string}` ? {
+    readonly ok: true;
+    readonly status: N;
+    readonly data: SchemaOutput<TSchema>;
+} & HttpResponseEvidence : {
+    readonly ok: false;
+    readonly status: N;
+    readonly data: SchemaOutput<TSchema>;
+} & HttpResponseEvidence : never;
+
+export type HttpRawResult = HttpResponseEvidence & {
+    readonly requestValidation: 'valid' | 'skipped' | 'not-applicable';
+    readonly responseValidation: {
+        readonly ok: true;
+        readonly data: unknown;
+    } | {
+        readonly ok: false;
+        readonly error: HttpValidationError | HttpResponseParseError | HttpStatusError;
+    };
+};
+
+export interface UnaryOptions {
+    readonly metadata?: Metadata;
+    readonly signal?: AbortSignal;
+    readonly timeoutMs?: number;
+}
+
+export interface UnaryMethod<I, O> {
+    call(input: I, options?: UnaryOptions): Promise<O>;
+    result(input: I, options?: UnaryOptions): Promise<UnaryResult<O>>;
+}
+
+export type ClientSecurity = {
+    readonly kind: 'insecure';
+} | {
+    readonly kind: 'tls';
+    readonly ca?: string | Uint8Array;
+    readonly cert?: string | Uint8Array;
+    readonly key?: string | Uint8Array;
+};
+
+/** What a stream call accepts: call metadata, a signal that cancels it, and a deadline for the whole stream. */
+export type StreamOptions = UnaryOptions;
+
+interface StreamCall extends AsyncDisposable {
+    /** Ends the call now. Whatever the transport reports afterwards for it is absorbed, never thrown. */
+    cancel(): void;
+    /** Settles, never rejects, when the call has ended, however it ended. */
+    readonly done: Promise<StreamStatus>;
+}
+
+export interface ServerStreamMethod<I, O> {
+    open(input: I, options?: StreamOptions): ServerStream<O>;
+}
+
+export interface ClientStreamMethod<I, O> {
+    open(options?: StreamOptions): ClientStream<I, O>;
+}
+
+/** Anything that finds a service by its full name: a `FileRegistry`, or a registry of generated code. */
+export interface ServiceLookup {
+    getService(typeName: string): DescService | undefined;
+}
+
+export type UnaryHandler<M extends DescMethodUnary> = (request: MessageShape<M['input']>, call: CallContext) => MessageInitShape<M['output']> | Promise<MessageInitShape<M['output']>>;
+
+export type ServerStreamHandler<M extends DescMethodServerStreaming> = (request: MessageShape<M['input']>, stream: ServerWriter<MessageInitShape<M['output']>>, call: CallContext) => void | Promise<void>;
+
+export type ClientStreamHandler<M extends DescMethodClientStreaming> = (requests: AsyncIterable<MessageShape<M['input']>>, call: CallContext) => MessageInitShape<M['output']> | Promise<MessageInitShape<M['output']>>;
+
+export type BidiStreamHandler<M extends DescMethodBiDiStreaming> = (requests: AsyncIterable<MessageShape<M['input']>>, stream: ServerWriter<MessageInitShape<M['output']>>, call: CallContext) => void | Promise<void>;
+
+/** A handler of any kind, as the server calls it. */
+export type HandlerFunction = (...args: never[]) => unknown;
+
+/** Bounds how long an action waits for its element. */
+export interface ElementOptions {
+    readonly timeoutMs?: number;
+}
+
+/** One element, found when an action runs, not when the locator is made. */
+export interface WebElement {
+    click(options?: ElementOptions): Promise<void>;
+    fill(value: string, options?: ElementOptions): Promise<void>;
+    text(options?: ElementOptions): Promise<string>;
+    /** Resolves when the element is on the page. */
+    waitFor(options?: ElementOptions): Promise<void>;
+}
+
+/** Bounded raw facts from one page. URLs and names may contain sensitive data. */
+export interface WebPageFacts {
+    /** Conservatively identified roles and names; unsupported semantics are omitted. */
+    readonly elements: readonly {
+        readonly role: string;
+        readonly name: string;
+    }[];
+    /** Test identifiers with their associated semantic fact, when one was available. */
+    readonly testIds?: readonly {
+        readonly id: string;
+        readonly role?: string;
+        readonly name?: string;
+    }[];
+    /** At least one observed candidate matched multiple elements in the executable locator scope. */
+    readonly ambiguous?: boolean;
+    /** Anchor destinations as resolved by the browser, including any query or fragment. */
+    readonly links: readonly string[];
+    /** Whether more supported elements were observed than the requested bound. */
+    readonly elementsTruncated: boolean;
+    /** Whether more anchor destinations were observed than the requested bound. */
+    readonly linksTruncated: boolean;
+}
+
+/** Positive safe-integer per-page enumeration limits. */
+export interface WebPageFactLimits {
+    /** Maximum semantic elements returned. */
+    readonly elements: number;
+    /** Maximum anchor destinations returned. */
+    readonly links: number;
+}
+
+/** One page of a context. */
+export interface WebPage<Native = unknown> {
+    /** The driver's own page object, for what the port does not offer. */
+    readonly native: Native;
+    /** @param url - Absolute. */
+    goto(url: string, options?: {
+        readonly signal?: AbortSignal;
+    }): Promise<void>;
+    locate(locator: Locator): WebElement;
+    /**
+     * Enumerates a conservative semantic subset and anchor links without interacting with controls.
+     *
+     * @param limits - Positive per-page bounds.
+     * @param options - An optional signal that interrupts enumeration.
+     * @returns Raw facts and truncation flags, not a complete accessibility tree.
+     * @throws If limits are invalid, enumeration fails, or the signal is aborted.
+     */
+    enumerate(limits: WebPageFactLimits, options?: {
+        readonly signal?: AbortSignal;
+    }): Promise<WebPageFacts>;
+    url(): string;
+}
+
+/** Whether the driver can collect each body direction within a strict bound. */
+export interface BodyCapabilities {
+    readonly request: boolean;
+    readonly response: boolean;
+}
+
+/** Body collection requested for a context; omitted means no bodies are collected. */
+export interface WebContextOptions {
+    readonly bodies?: {
+        readonly maxBytes: number;
+    };
+}
+
+/**
+ * An isolated browser session: cookies, storage and observed events belong to it alone.
+ *
+ * Closing it closes its pages and ends `events`, after delivering what was already observed.
+ */
+export interface WebContext<Native = unknown> extends AsyncDisposable {
+    /** Events from the moment the context exists, even if nobody iterates yet. */
+    readonly events: AsyncIterable<RawWebEvent>;
+    newPage(): Promise<WebPage<Native>>;
+    /** Idempotent. */
+    close(): Promise<void>;
+}
+
+export interface WebBrowser<Native = unknown> extends AsyncDisposable {
+    readonly bodyCapabilities: BodyCapabilities;
+    newContext(options?: WebContextOptions): Promise<WebContext<Native>>;
+    /** Idempotent; also closes every context left open. */
+    close(): Promise<void>;
+}
+
+/** A browser technology, as a value: Tinfra never imports one. */
+export interface WebDriver<Native = unknown> {
+    readonly name: string;
+    readonly bodyCapabilities: BodyCapabilities;
+    /**
+     * Starts a browser.
+     *
+     * @throws When `signal` aborts, with nothing left running.
+     */
+    launch(options: LaunchOptions, context: {
+        readonly signal: AbortSignal;
+    }): Promise<WebBrowser<Native>>;
+}
+
+/** Header names and values as the browser reported them. */
+export type Headers = Readonly<Record<string, string>>;
+
+/** What kind of request the browser made. */
+export type ResourceKind = 'fetch' | 'xhr' | 'document' | 'other';
+
+/** A request, as a driver reports it. */
+export interface RawRequest {
+    readonly kind: 'request';
+    /** Unique per request within a context; the response and failure of the request carry it too. */
+    readonly id: string;
+    readonly method: string;
+    readonly url: string;
+    readonly resource: ResourceKind;
+    readonly headers: Headers;
+    /** False when closure may have prevented complete headers; absent means complete. */
+    readonly headersComplete?: false;
+    readonly body?: Uint8Array;
+}
+
+/** A response, as a driver reports it. */
+export interface RawResponse {
+    readonly kind: 'response';
+    readonly id: string;
+    readonly method: string;
+    readonly url: string;
+    readonly status: number;
+    readonly headers: Headers;
+    /** False when closure may have prevented complete headers; absent means complete. */
+    readonly headersComplete?: false;
+    readonly body?: Uint8Array;
+}
+
+/** A request that failed before any response, as a driver reports it. */
+export interface RawFailure {
+    readonly kind: 'failed';
+    readonly id: string;
+    readonly method: string;
+    readonly url: string;
+    readonly error: string;
+}
+
+/** An error thrown inside the page, as a driver reports it. */
+export interface RawPageError {
+    readonly kind: 'pageerror';
+    readonly message: string;
+}
+
+/** What a driver emits on a context: no sequence number, no redaction, no evidence label yet. */
+export type RawWebEvent = RawRequest | RawResponse | RawFailure | RawPageError;
+
+/** A body kept because the log was asked to, cut to its limit. */
+export interface ObservedBody {
+    readonly bytes: Uint8Array;
+    /** The browser sent more bytes than the configured limit. */
+    readonly truncated: boolean;
+}
+
+interface Stamp {
+    /** Position in the order the log recorded events, starting at 1. */
+    readonly seq: number;
+    /** Direct observation of the browser, never an inference (spec §8.3). */
+    readonly evidence: 'observed';
+}
+
+export interface RequestEvent extends Stamp, Omit<RawRequest, 'body'> {
+    readonly body?: ObservedBody;
+}
+
+export interface ResponseEvent extends Stamp, Omit<RawResponse, 'body'> {
+    readonly body?: ObservedBody;
+}
+
+export interface FailedEvent extends Stamp, RawFailure {
+}
+
+export interface PageErrorEvent extends Stamp, RawPageError {
+}
+
+/** What a request log keeps. */
+export interface ObserveOptions {
+    /** Most events kept; the oldest are discarded and counted in `dropped`. Defaults to 1000. */
+    readonly capacity?: number;
+    /** Keep bodies, cut to this many bytes. Bodies are not kept unless this is set. */
+    readonly bodies?: {
+        readonly maxBytes: number;
+    };
+}
+
+/** Which requests {@link RequestLog.find} returns; every field given must match. */
+export interface RequestMatch {
+    /** Compared without regard to case. */
+    readonly method?: string;
+    /** A string must equal the whole URL. */
+    readonly url?: string | RegExp;
+    readonly resource?: ResourceKind;
+}
+
+type Elements<Model, Page extends keyof Model> = Model[Page] extends {
+    readonly elements: infer E;
+} ? keyof E & string : never;
+
+/** What `launch` accepts: the driver's options and a signal that cancels the launch. */
+export interface LaunchSettings extends LaunchOptions {
+    readonly signal?: AbortSignal;
+}
+
+/** How to open a page. */
+export interface PageOptions {
+    /** Where relative navigation starts; every `goto` path is resolved against it. */
+    readonly baseUrl: string;
+    /** What the page's request log keeps. */
+    readonly observe?: ObserveOptions;
+}
+
+export declare function defineHttpContract<const TContract extends HttpContract>(contract: TContract): TContract;
+
+type Provenance = {
+    readonly kind: 'declared' | 'static' | 'observed';
+    readonly source: string;
+};
+
+type Route = {
+    readonly pattern: string;
+    readonly parameters: readonly string[];
+};
+
+type RouteEvidence = {
+    readonly subject: string;
+    readonly route: Route;
+    readonly file?: string;
+    readonly provenance: {
+        readonly kind: 'static' | 'observed';
+        readonly source: string;
+    };
+};
+
+type RouteAssociation = {
+    readonly pageId: string;
+    readonly subject: string;
+    readonly source: string;
+};
+
+type ElementLocator = {
+    readonly by: 'role';
+    readonly role: string;
+    readonly name?: string;
+    readonly exact?: boolean;
+} | {
+    readonly by: 'label';
+    readonly label: string;
+} | {
+    readonly by: 'testId';
+    readonly id: string;
+} | {
+    readonly by: 'text';
+    readonly text: string;
+};
+
+type PageElement = {
+    readonly id: string;
+    readonly provenance: Provenance;
+    readonly locator: ElementLocator;
+} | {
+    readonly id: string;
+    readonly provenance: Provenance;
+    readonly opaque: string;
+};
+
+type Page = {
+    readonly id: string;
+    readonly path: string;
+    readonly route?: Route;
+    readonly provenance: Provenance;
+    readonly elements: readonly PageElement[];
+};
+
+/** The values a filter can compare with equality. */
+export type FilterValue = string | number | boolean | null;
+
+/** One message received on a channel. */
+export interface ChannelMessage {
+    /** The channel it was published to. */
+    readonly channel: string;
+    readonly message: string;
+}
+
+/**
+ * Messages from the channels of a subscription, read with `for await`. Iterate it once; disposing it
+ * ends the iteration and releases its connection.
+ */
+export interface Subscription extends AsyncIterable<ChannelMessage>, AsyncDisposable {
+}
+
+/** No collection has a schema: the default of {@link DocumentClient}. */
+export type NoSchemas = Readonly<Record<string, never>>;
+
+type Output<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferOutput<C[K]> : Document;
+
+type Input<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferInput<C[K]> : Document;
+
+/** The kinds of value a column holds in TypeScript, whatever its database type is. */
+export type ColumnType = 'string' | 'number' | 'boolean' | 'json' | 'date' | 'bytes';
+
+/** One column of a table. */
+export interface ColumnSchema {
+    readonly type: ColumnType;
+    /** Whether the column accepts `NULL`, so its value is `T | null`. */
+    readonly nullable: boolean;
+    /** The database fills the column when an insert omits it (default, serial, identity). */
+    readonly default?: boolean;
+    /** The database always computes the column (generated expression, `GENERATED ALWAYS` identity): inserts cannot set it. */
+    readonly generated?: boolean;
+}
+
+type ValueOf<C extends ColumnSchema> = {
+    string: string;
+    number: number;
+    boolean: boolean;
+    json: unknown;
+    date: Date;
+    bytes: Uint8Array;
+}[C['type']];
+
+type InsertMode<C extends ColumnSchema> = C extends {
+    readonly generated: true;
+} ? 'never' : C extends {
+    readonly default: true;
+} | {
+    readonly nullable: true;
+} ? 'optional' : 'required';
+
+type Comparable = 'string' | 'number' | 'boolean' | 'date';
+
+/** The primary key of a table: the value of a single-column key, or an object of its columns. */
+export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
+```

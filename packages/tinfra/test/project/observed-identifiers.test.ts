@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { generateWebModel } from 'tinfra';
-import type { WebEvidence } from 'tinfra';
+import { generateWebModel } from 'tinfra/codegen';
+import type { WebEvidence } from '../../src/sources/core/adapter';
 import { observedPages } from '../../src/project/observation/observed-model';
 
 const source = 'http://example.test/';
@@ -296,7 +296,7 @@ it('typechecks observed test identifier consumers and rejects removed or changed
       join(cwd, 'consumer.ts'),
       [
         "import { webClient } from 'tinfra';",
-        "import type { WebDriver } from 'tinfra';",
+        "import type { WebDriver } from 'tinfra/adapters';",
         'declare const driver: WebDriver;',
         "const factory = webClient({ driver, model: 'site', root: new URL('.', import.meta.url) });",
         "const client = await factory({ url: 'http://localhost' }, { signal: new AbortController().signal });",
@@ -317,7 +317,10 @@ it('typechecks observed test identifier consumers and rejects removed or changed
           lib: ['ESNext', 'DOM'],
           types: ['node'],
           typeRoots: [resolve('node_modules/@types')],
-          paths: { tinfra: [resolve('packages/tinfra/src/protocols/clients/web/index.ts')] },
+          paths: {
+            tinfra: [resolve('packages/tinfra/src/protocols/clients/web/index.ts')],
+            'tinfra/*': [resolve('packages/tinfra/src/protocols/clients/web/index.ts')],
+          },
         },
         files: ['consumer.ts', 'registry.d.ts'],
       }),

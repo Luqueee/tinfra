@@ -115,7 +115,9 @@ One command produces a working state, and the code shows the only idea the reade
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { docker, postgres, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 const migrate = [process.execPath, fileURLToPath(new URL('./migrate.ts', import.meta.url))];
 
@@ -157,7 +159,9 @@ The migration default matters to a reader expecting a populated server. The URL 
 Add `store: true` to get a typed key-value client, and `fresh: 'test'` to start a new server for each test.
 
 ```ts title="tinfra.config.ts"
-import { docker, redis, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { redis } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind('cache', redis(), { store: true, fresh: 'test' });
 ```
@@ -196,7 +200,9 @@ The two options are the whole lesson, so they lead. The cost of `fresh` and the 
 Use `container()` for a dependency that has no dedicated resource such as `postgres()` or `redis()`. You give it an image, the port inside the container, a readiness check and the outputs your tests need.
 
 ```ts title="tinfra.config.ts"
-import { container, docker, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { container } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind(
   'web',
@@ -232,7 +238,8 @@ It opens with when to choose this API, which a reader comparing resources needs 
 If the inventory API is already running, set `INVENTORY_URL` to its address before loading the project. `external()` exposes that address to the tests.
 
 ```ts title="tinfra.config.ts"
-import { external, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 const url = process.env.INVENTORY_URL;
 if (!url) throw new Error('Set INVENTORY_URL');
@@ -304,7 +311,9 @@ With Docker running, use the migration from the [PostgreSQL recipe](/recipes/par
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { docker, postgres, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 const migrate = [process.execPath, fileURLToPath(new URL('./migrate.ts', import.meta.url))];
 
@@ -403,7 +412,7 @@ The service, the test setup and the proxy have separate responsibilities. Follow
 Describes infrastructure that Tinfra does not own.
 
 ```ts
-import { external } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 const db = external({ url: 'postgres://localhost:5432/shop' });
 ```

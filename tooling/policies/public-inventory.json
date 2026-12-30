@@ -1,5 +1,5 @@
 {
-  "finishedPhases": [],
+  "finishedPhases": [1],
   "entries": {
     "tinfra": {
       "values": ["CycleError", "open", "ref", "ResourceError", "template", "tinfra", "TinfraError"],
@@ -188,7 +188,6 @@
         "FrontendDiagnostic",
         "FrontendEvidence",
         "FrontendManager",
-        "GeneratedArtifacts",
         "GoSourceOptions",
         "ImportDiagnostic",
         "ImportResult",
@@ -805,6 +804,7 @@
     "HttpRawResult": "exchange for validated evidence, http.transport for free requests",
     "createHttpClient": "http.client, http.define; regenerate HTTP clients",
     "defineHttpContract": "http.client, http.define; regenerate HTTP clients",
+    "GeneratedArtifacts": "ArtifactInputs, which generateClient returns",
     "writeGenerated": "generate the plan, then artifacts.write or artifacts.check",
     "checkGenerated": "generate the plan, then artifacts.write or artifacts.check",
     "@tinfra/kit:Component": "tinfra/adapters",

@@ -7,9 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Schema } from 'effect';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { importOpenApi } from 'tinfra';
-import { generateClient, writeGenerated } from 'tinfra';
-import { http, HttpStatusError, HttpValidationError } from 'tinfra';
+import { http, HttpStatusError, HttpValidationError } from 'tinfra/protocols';
+import { artifacts, importOpenApi, generateClient } from 'tinfra/codegen';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 
 const responseSchema: StandardSchemaV1<unknown, { readonly id: string; readonly name: string }> = {
@@ -146,16 +145,17 @@ async function executeGoConformance(): Promise<void> {
   );
   try {
     const imported = await importOpenApi(join(fixture, 'openapi.yaml'), { roots: [fixture] });
-    const artifacts = await generateClient(imported);
-    await writeGenerated(imported, generatedDirectory);
-    bundleGeneratedOperations(artifacts.files, generatedDirectory);
-    checkGeneratedTypes(artifacts.files, generatedDirectory);
+    const plan = await generateClient(imported);
+    const { files } = plan;
+    await artifacts.write(plan, generatedDirectory);
+    bundleGeneratedOperations(files, generatedDirectory);
+    checkGeneratedTypes(files, generatedDirectory);
     const runner = join(generatedDirectory, 'runner.mjs');
     writeFileSync(
       runner,
       `
         import assert from 'node:assert/strict';
-        import { HttpStatusError, HttpValidationError } from 'tinfra';
+        import { HttpStatusError, HttpValidationError } from 'tinfra/protocols';
         import { createClient } from './getUser.mjs';
         import { createClient as createItem } from './createItem.mjs';
         import { createClient as getItem } from './getItem.mjs';

@@ -6,7 +6,7 @@ import { createSecureServer } from 'node:http2';
 import { connect } from 'node:net';
 import { createFileRegistry, fromBinary } from '@bufbuild/protobuf';
 import { FileDescriptorSetSchema } from '@bufbuild/protobuf/wkt';
-import { grpc } from 'tinfra';
+import { grpc } from 'tinfra/protocols';
 
 const [descriptorPath, certPath, keyPath] = process.argv.slice(2);
 const [descriptor, cert, key] = await Promise.all([

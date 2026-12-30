@@ -98,7 +98,7 @@ function protectFailure<T>(promise: Promise<T>, contains?: (text: string) => boo
  * browser failure or cancellation through the resolver's signal.
  * @example
  * ```ts
- * const adapter = observeWebAdapter(playwright(), {
+ * const adapter = sourceAdapters.observeWeb(playwright(), {
  *   target: 'http://localhost:3000/',
  *   consent: (notice) => askForConsent(notice),
  * });

@@ -24,7 +24,9 @@ Two bindings share the work. `container()` starts S3Mock on a free port and wait
 
 ```ts title="tinfra.config.ts"
 import { S3Client } from '@aws-sdk/client-s3';
-import { container, docker, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { container } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra
   .use(docker())
@@ -93,7 +95,8 @@ A pass shows that the SDK client can create a bucket, write an object and read t
 To test against a real provider or a shared test store, borrow it with `external` instead of starting a container. Keep the check on the endpoint: with an empty one, the AWS SDK sends the requests to AWS.
 
 ```ts title="tinfra.config.ts"
-import { external, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 const url = process.env.S3_ENDPOINT;
 if (!url) throw new Error('Set S3_ENDPOINT to a test object store');

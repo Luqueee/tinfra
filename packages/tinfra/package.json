@@ -42,6 +42,30 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./resources": {
+      "types": "./dist/infrastructure/index.d.ts",
+      "import": "./dist/infrastructure/index.js"
+    },
+    "./engines": {
+      "types": "./dist/infrastructure/engines/index.d.ts",
+      "import": "./dist/infrastructure/engines/index.js"
+    },
+    "./protocols": {
+      "types": "./dist/protocols/index.d.ts",
+      "import": "./dist/protocols/index.js"
+    },
+    "./codegen": {
+      "types": "./dist/artifacts/codegen/index.d.ts",
+      "import": "./dist/artifacts/codegen/index.js"
+    },
+    "./adapters": {
+      "types": "./dist/runtime/index.d.ts",
+      "import": "./dist/runtime/index.js"
+    },
+    "./project": {
+      "types": "./dist/project/index.d.ts",
+      "import": "./dist/project/index.js"
+    },
     "./vitest": {
       "types": "./dist/runtime/execution/runners/vitest/index.d.ts",
       "import": "./dist/runtime/execution/runners/vitest/index.js"

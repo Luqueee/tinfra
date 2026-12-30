@@ -1,7 +1,6 @@
 export { residentLaunch } from './launch';
 export type { ResidentLaunch } from './launch';
-export { runComponentConformance } from './packed';
-export { runComponentSourceConformance } from './source';
+export { runComponentConformance, runComponentSourceConformance } from './lazy';
 export type {
   ComponentConformanceCheck,
   ComponentConformanceOptions,

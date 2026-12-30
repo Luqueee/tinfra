@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFileRegistry, fromBinary } from '@bufbuild/protobuf';
 import { FileDescriptorSetSchema } from '@bufbuild/protobuf/wkt';
-import { grpc } from 'tinfra';
+import { grpc } from 'tinfra/protocols';
 
 const registry = createFileRegistry(
   fromBinary(FileDescriptorSetSchema, await readFile('./clients-tls/complete.pb')),

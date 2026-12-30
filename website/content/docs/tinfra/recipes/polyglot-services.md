@@ -48,7 +48,8 @@ The reference `ref(api, 'url')` tells Tinfra to wait for `api` before starting `
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { ref, service, tinfra } from 'tinfra';
+import { ref, tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra
   .bind(

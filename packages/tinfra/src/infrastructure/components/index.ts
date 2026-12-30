@@ -38,7 +38,7 @@ export type {
   LockedComponent,
   PackedComponent,
 } from './model';
-export { cache, components, holdComponent } from './operations';
+export { build, cache, components, holdComponent, lock, pack, verify } from './operations';
 export { localFiles } from './sources/local';
 export { httpArtifacts } from './sources/http';
 export type { HttpArtifactsOptions } from './sources/http';

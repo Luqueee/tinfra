@@ -1,7 +1,7 @@
 import { expectTypeOf } from 'vitest';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { http } from 'tinfra';
-import type { HttpInput } from 'tinfra';
+import { http } from 'tinfra/protocols';
+import type { HttpInput } from 'tinfra/protocols';
 
 declare const path: StandardSchemaV1<{ id: number }, { id: string }>;
 declare const query: StandardSchemaV1<{ tag: string[] } | undefined, { tag: string[] } | undefined>;

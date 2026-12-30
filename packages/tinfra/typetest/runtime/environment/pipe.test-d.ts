@@ -1,5 +1,6 @@
 import { expectTypeOf } from 'vitest';
-import { external, ref, service } from '../../../src';
+import { external, service } from '../../../src/infrastructure';
+import { ref } from '../../../src';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Bindings, ResourceBinding, Tinfra } from '../../../src/runtime/environment';
 

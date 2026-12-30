@@ -1,5 +1,6 @@
 import { expectTypeOf } from 'vitest';
-import type { JsonValue, PortableHttpContract } from 'tinfra';
+import type { JsonValue } from 'tinfra/protocols';
+import type { PortableHttpContract } from 'tinfra/codegen';
 
 const contract: PortableHttpContract = {
   version: 1,

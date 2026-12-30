@@ -19,7 +19,7 @@ export type {
 } from './model';
 export { documentClient } from './documents/client';
 export { documentSource } from './documents/source';
-export { runDocumentDriverConformance } from './documents/conformance';
+export { runDocumentDriverConformance } from './lazy';
 export type { DocumentConformanceCheck, DocumentConformanceOptions } from './documents/conformance';
 export type {
   Document,
@@ -30,7 +30,7 @@ export type {
 } from './documents/driver';
 export type { KeyValueClient, KeyValueSource } from './keyvalue/model';
 export { keyValueClient } from './keyvalue/client';
-export { runKeyValueDriverConformance } from './keyvalue/conformance';
+export { runKeyValueDriverConformance } from './lazy';
 export { keyValueSource } from './keyvalue/source';
 export { defineKeyValueDriver } from './keyvalue/spec/define';
 export type {
@@ -43,7 +43,7 @@ export type {
 export type { KeyValueConformanceCheck, KeyValueConformanceOptions } from './keyvalue/conformance';
 export type { KeyValueDriverSpec } from './keyvalue/spec/model';
 export { relationalClient } from './relational/client';
-export { runRelationalDriverConformance } from './relational/conformance';
+export { runRelationalDriverConformance } from './lazy';
 export { relationalSchemaSource } from './relational/source';
 export type {
   CountStatement,

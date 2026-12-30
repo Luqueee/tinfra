@@ -1,5 +1,5 @@
-import { addProject } from 'tinfra';
-import type { AddOptions, AddQuestion, AddResult } from 'tinfra';
+import { addProject } from 'tinfra/project';
+import type { AddOptions, AddQuestion, AddResult } from 'tinfra/project';
 import { confirm, select, terminal } from './prompt';
 import type { Ask } from './prompt';
 import { presenter } from './report';

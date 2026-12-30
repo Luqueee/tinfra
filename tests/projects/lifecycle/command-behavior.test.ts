@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as kit from '@tinfra/kit';
-import * as sdk from 'tinfra';
+import * as sdk from 'tinfra/project';
 import { afterAll, expect, it } from 'vitest';
 import { scratch } from '../scratch';
 
@@ -49,10 +49,10 @@ const snapshot = (root: string, encoding: 'utf8' | 'base64' = 'utf8') =>
   );
 
 const component = {
-  'components.ts': `import { defineComponent, localFiles } from 'tinfra';
+  'components.ts': `import { defineComponent, componentSources } from 'tinfra/adapters';
 export default defineComponent({
   id: 'sample',
-  source: localFiles(),
+  source: componentSources.local(),
   manifest: { version: '1.0.0', license: 'MIT', notices: ['NOTICE'], files: ['index.mjs', 'NOTICE'], entry: 'index.mjs' },
 });
 `,
@@ -67,7 +67,7 @@ it('cache pull, verify and remove give the same entries and reasons as the libra
   const [library, command] = twins(component);
   const before = process.env['TINFRA_CACHE_DIR'];
   const pull = async () => {
-    const components = await kit.loadComponents({ cwd: library, file: 'components.ts' });
+    const components = await kit.components.load({ cwd: library, file: 'components.ts' });
     for (const root of [library, command]) await kit.components.lock({ cwd: root, components });
     use(library);
     const [pulled] = await kit.cache.pull({ cwd: library, components });
@@ -118,7 +118,7 @@ it('component lock, build and pack write the same bytes and report the same drif
   const exitCode = process.exitCode;
   const options = {
     cwd: library,
-    components: await kit.loadComponents({ cwd: library, file: 'components.ts' }),
+    components: await kit.components.load({ cwd: library, file: 'components.ts' }),
   };
   await kit.components.lock(options);
   await kit.components.build(options);
@@ -159,7 +159,8 @@ it('compose writes the same files and reports the same stale output', async () =
 it('doctor returns the missing binary that the command line prints', async () => {
   const [library, command] = twins({
     'package.json': '{"type":"module"}',
-    'tinfra.config.ts': `import { tinfra, service } from 'tinfra';
+    'tinfra.config.ts': `import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 export default tinfra.bind('api', service({
   command: ['node', '-e', ''],
   ready: { type: 'started' },

@@ -2,12 +2,11 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { nextAppRouter, reactRouterFramework } from 'tinfra';
-import type { StartPlan } from 'tinfra';
+import type { StartPlan } from 'tinfra/codegen';
+import { sourceAdapters } from 'tinfra/adapters';
+import { inspect, manifest, validate, write } from 'tinfra/project';
 import { describe, expect, it } from 'vitest';
-import { inspect, projectPlan as plan, secret } from 'tinfra';
 import { compareStartPlan, probe, serviceFromStartPlan } from '../../src/probe';
-import { validate, write } from 'tinfra';
 import { project } from './project';
 
 describe('frontend evidence', () => {
@@ -110,7 +109,7 @@ it('detects an installed supported frontend and prepares only its selected confi
       routeFile: 'app/page.tsx',
       route: 'export default function Page() { return null; }',
       command: 'next dev --port 3100',
-      adapter: nextAppRouter(),
+      adapter: sourceAdapters.nextAppRouter(),
     },
     {
       packageName: 'react-router',
@@ -119,7 +118,7 @@ it('detects an installed supported frontend and prepares only its selected confi
       route:
         "import { index } from '@react-router/dev/routes'; export default [index('home.tsx')];",
       command: 'react-router dev --port 3100',
-      adapter: reactRouterFramework(),
+      adapter: sourceAdapters.reactRouter(),
     },
   ] as const) {
     const dir = await project({
@@ -149,7 +148,7 @@ it('detects an installed supported frontend and prepares only its selected confi
     if (!startPlan.ok) throw new Error('Expected the evidenced start plan');
     const service = await serviceFromStartPlan(startPlan.plan, dir);
     await write(
-      plan().service('site', { ...service, webClient: { driver: 'playwright' } }),
+      manifest.plan().service('site', { ...service, webClient: { driver: 'playwright' } }),
       join(dir, 'tinfra.config.ts'),
     );
     const text = await readFile(join(dir, 'tinfra.config.ts'), 'utf8');
@@ -256,7 +255,12 @@ describe('fixed start plans', () => {
     expect(
       await compareStartPlan(
         data,
-        { ...spec, command: ['other'], port: 4000, env: { PORT: secret('PORT'), EXTRA: 'x' } },
+        {
+          ...spec,
+          command: ['other'],
+          port: 4000,
+          env: { PORT: manifest.secret('PORT'), EXTRA: 'x' },
+        },
         dir,
       ),
     ).toEqual({
@@ -264,17 +268,17 @@ describe('fixed start plans', () => {
       unverifiable: ['tinfra.config.ts', 'env.PORT'],
     });
     expect(await readFile(file, 'utf8')).toBe(config);
-    const manifest = plan().service('web', spec);
-    expect(validate(manifest)).toEqual([]);
+    const declared = manifest.plan().service('web', spec);
+    expect(validate(declared)).toEqual([]);
     const output = join(dir, 'new.config.ts');
-    await write(manifest, output);
+    await write(declared, output);
     expect(await readFile(output, 'utf8')).toContain('port: 4173');
     expect(
       (await compareStartPlan(data, { ...spec, ready: { type: 'tcp' } }, dir)).differences,
     ).toContain('readiness');
-    expect(validate(plan().service('web', { ...spec, port: 65536 })).map((p) => p.code)).toContain(
-      'bad-port',
-    );
+    expect(
+      validate(manifest.plan().service('web', { ...spec, port: 65536 })).map((p) => p.code),
+    ).toContain('bad-port');
   });
 
   it('rejects cwd escapes including symlinks', async () => {
@@ -319,10 +323,10 @@ describe('fixed start plan probes', () => {
       { command, port: 4173, env: { PORT: '{port}' }, ready: { type: 'tcp' } as const },
       { command, port: 4173, ready: { type: 'started' } as const },
     ]) {
-      const manifest = plan().service('web', spec);
+      const declared = manifest.plan().service('web', spec);
       const output = join(dir, 'invalid.config.ts');
-      await expect(write(manifest, output)).rejects.toMatchObject({ code: 'invalid-manifest' });
-      expect((await probe(manifest, { root: dir, confirm: true })).ok).toBe(false);
+      await expect(write(declared, output)).rejects.toMatchObject({ code: 'invalid-manifest' });
+      expect((await probe(declared, { root: dir, confirm: true })).ok).toBe(false);
       expect(existsSync(output)).toBe(false);
       expect(existsSync(marker)).toBe(false);
     }
@@ -339,9 +343,12 @@ describe('fixed start plan probes', () => {
         `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`,
       ],
     };
-    const result = await probe(plan().service('web', await serviceFromStartPlan(data, dir)), {
-      root: dir,
-    });
+    const result = await probe(
+      manifest.plan().service('web', await serviceFromStartPlan(data, dir)),
+      {
+        root: dir,
+      },
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.problems.map((p) => p.code)).toContain('consent-required');
     expect(existsSync(marker)).toBe(false);
@@ -373,11 +380,14 @@ describe('fixed start plan probes', () => {
         "require('node:http').createServer((_, r) => r.end('ok')).listen(Number(process.env.PORT), '127.0.0.1')",
       ],
     };
-    const result = await probe(plan().service('web', await serviceFromStartPlan(data, dir)), {
-      root: dir,
-      confirm: true,
-      deadlineMs: 10000,
-    });
+    const result = await probe(
+      manifest.plan().service('web', await serviceFromStartPlan(data, dir)),
+      {
+        root: dir,
+        confirm: true,
+        deadlineMs: 10000,
+      },
+    );
     expect(result).toEqual({ ok: true, ready: ['web'] });
     await new Promise<void>((resolve, reject) => {
       reservation.once('error', reject);

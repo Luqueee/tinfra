@@ -1,4 +1,4 @@
-import { docker } from 'tinfra';
+import { docker } from 'tinfra/engines';
 import { expect, it, vi } from 'vitest';
 import type { WorkspaceRuntime } from '../../../src';
 import { runWorkspaceRuntimeConformance } from '../../../src';

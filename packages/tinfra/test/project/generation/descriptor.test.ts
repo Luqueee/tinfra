@@ -48,7 +48,7 @@ it('generates descriptor clients deterministically and protects owned files', as
       usage,
       `
 import { tinfra } from 'tinfra';
-import { external } from 'tinfra';
+import { external } from 'tinfra/resources';
 import { createClient } from './.tinfra/api/client.js';
 async function probe() {
   const generated = await createClient({ security: { kind: 'insecure' } })({ url: 'http://localhost:5000' });

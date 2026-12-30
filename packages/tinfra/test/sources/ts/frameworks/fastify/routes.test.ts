@@ -58,7 +58,7 @@ it.each([
   `const app = fastify(); app.get('/x', { schema: { params: { type: 'object', properties: { extra: { type: 'string' } } }, response: { 200: { type: 'string' } } } }, () => {});`,
   `const app = fastify(); app.get('/x', { ${schema} }, () => {}); app.get('/x', { ${schema} }, () => {});`,
 ])('rejects unsupported routes', async (source) => {
-  await expect(discover(source)).rejects.toMatchObject({ name: 'FastifySourceError' });
+  await expect(discover(source)).rejects.toMatchObject({ name: 'SourceError', kind: 'fastify' });
 });
 
 it('rejects regex paths', async () => {
@@ -67,5 +67,5 @@ it('rejects regex paths', async () => {
       `const app = fastify(); app.get('/x/:id(\\\\d+)', { ${schema} }, () => {});`,
       '/x/:id(\\d+)',
     ),
-  ).rejects.toMatchObject({ name: 'FastifySourceError' });
+  ).rejects.toMatchObject({ name: 'SourceError', kind: 'fastify' });
 });

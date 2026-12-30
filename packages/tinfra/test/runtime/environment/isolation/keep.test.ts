@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Isolation, Resource } from '../../../../src';
+import type { Isolation } from '../../../../src/runtime';
+import type { Resource } from '../../../../src';
 import { tinfra } from '../../../../src/runtime/environment';
 import type { Runner } from '../../../../src/runtime/environment';
 

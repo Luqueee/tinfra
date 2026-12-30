@@ -11,7 +11,7 @@ const commandsWithoutCli = `
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import * as sdk from 'tinfra';
+import * as sdk from 'tinfra/project';
 import * as kit from '@tinfra/kit';
 
 assert.equal(existsSync('node_modules/@tinfra/cli'), false);
@@ -45,23 +45,23 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { basename, dirname, join } from 'node:path';
-import { components, loadComponents, runComponentConformance } from '@tinfra/kit';
-import { cache, defineComponent, httpArtifacts } from '@tinfra/kit';
+import { conformance, defineComponent, componentSources } from 'tinfra/adapters';
+import { components, cache } from '@tinfra/kit';
 
 assert.equal(existsSync('node_modules/@tinfra/cli'), false);
 await mkdir('external-component', { recursive: true });
 await writeFile('external-component/index.mjs', 'export default 1;');
 await writeFile('external-component/NOTICE', 'notice');
 await writeFile('external-component/components.mjs', \`
-import { defineComponent, localFiles } from 'tinfra';
+import { defineComponent, componentSources } from 'tinfra/adapters';
 export default defineComponent({
   id: 'external',
-  source: localFiles(),
+  source: componentSources.local(),
   manifest: { version: '1.0.0', license: 'MIT', notices: ['NOTICE'], files: ['index.mjs', 'NOTICE'], entry: 'index.mjs', runtimes: ['node'] },
 });
 \`);
 const cwd = process.cwd() + '/external-component';
-const options = { cwd, components: await loadComponents({ cwd, file: 'components.mjs' }) };
+const options = { cwd, components: await components.load({ cwd, file: 'components.mjs' }) };
 await components.lock(options);
 const archives = [];
 let packed;
@@ -69,7 +69,7 @@ for (let round = 0; round < 2; round++) {
   await components.build(options);
   await components.verify(options);
   [packed] = await components.pack(options);
-  for (const check of runComponentConformance({ descriptor: packed.descriptor })) await check.run();
+  for (const check of conformance.component({ descriptor: packed.descriptor })) await check.run();
   archives.push(await readFile(packed.archive));
 }
 assert.ok(archives[0].equals(archives[1]));
@@ -86,7 +86,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 process.env.TINFRA_CACHE_DIR = cwd + '/cache';
 const remote = defineComponent({
   id: 'external',
-  source: httpArtifacts('http://127.0.0.1:' + server.address().port),
+  source: componentSources.http('http://127.0.0.1:' + server.address().port),
   manifest: JSON.parse(await readFile(packed.descriptor, 'utf8')),
 });
 const [installed] = await cache.pull({ components: [remote] });
@@ -233,7 +233,7 @@ export async function verifyColdConsumers(
     await checkDeclarations(isolated);
     exec(
       'node',
-      ['--input-type=module', '-e', "import { projectPlan } from 'tinfra'; projectPlan();"],
+      ['--input-type=module', '-e', "import { manifest } from 'tinfra/project'; manifest.plan();"],
       { cwd: isolated, stdio: 'inherit' },
     );
     verifyCompanions(isolated, packages, archives);

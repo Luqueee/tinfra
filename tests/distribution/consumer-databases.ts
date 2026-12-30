@@ -1,13 +1,8 @@
 import type {
   MicrosandboxOptions,
-  MicrosandboxWorkspace,
   NestletCapabilityError,
-  NestletWorkspace,
   SshDockerOptions,
-  SshDockerWorkspace,
   WorkspaceConfig,
-  WorkspaceConformanceCheck,
-  WorkspaceConformanceOptions,
   WorkspaceConnection,
   WorkspaceEndpoint,
   WorkspaceFactory,
@@ -20,62 +15,45 @@ import type {
   sshDocker,
   workspaces,
 } from '@tinfra/workspaces';
-import type { dragonfly, mysql, MysqlOptions, RedisOptions, redis, valkey } from 'tinfra';
+import type { dragonfly, mysql, MysqlOptions, RedisOptions, redis, valkey } from 'tinfra/resources';
 import type {
-  mysqlDriver,
-  mysqlIsolation,
-  redisDriver,
-  postgresDriver,
-  postgresIsolation,
-} from 'tinfra';
-import type { KeyValueClient as FacadeKeyValueClient } from 'tinfra';
-import type {
+  KeyValueClient as FacadeKeyValueClient,
   ConstraintViolation,
+  Insert,
+  KeyValueClient,
+  SqlQuery,
+} from 'tinfra/protocols';
+import type {
+  drivers,
   defineKeyValueDriver,
   defineRelationalDriver,
-  keyValueClient,
-  keyValueSource,
-  runKeyValueDriverConformance,
-  relationalClient,
-  relationalIsolation,
-  relationalSchemaSource,
-  runRelationalDriverConformance,
+  conformance,
   ConstraintInfo,
-  ConstraintKind,
   CountStatement,
   Dialect,
-  Insert,
   InsertStatement,
-  IsolatingSpec,
   IsolationSpec,
-  KeyValueClient,
-  KeyValueConformanceCheck,
-  KeyValueConformanceOptions,
   KeyValueConnection,
   KeyValueDriver,
   KeyValueDriverSpec,
   KeyValueSource,
-  RelationalConformanceCheck,
-  RelationalConformanceOptions,
   RelationalConnection,
   RelationalDriver,
   RelationalDriverSpec,
   SelectStatement,
-  SetOptions,
-  SqlQuery,
-} from 'tinfra';
+} from 'tinfra/adapters';
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 
-export type PostgresDriverExports = [typeof postgresDriver, typeof postgresIsolation];
-export type MysqlDriverExports = [typeof mysqlDriver, typeof mysqlIsolation];
+export type PostgresDriverExports = [typeof drivers.postgres, typeof drivers.postgresIsolation];
+export type MysqlDriverExports = [typeof drivers.mysql, typeof drivers.mysqlIsolation];
 export type KeyValueExports = [
   typeof defineKeyValueDriver,
-  typeof keyValueClient,
-  typeof keyValueSource,
-  typeof runKeyValueDriverConformance,
-  [KeyValueClient, KeyValueConformanceCheck, KeyValueConformanceOptions, KeyValueConnection],
-  [KeyValueDriver, KeyValueDriverSpec<null>, KeyValueSource, SetOptions],
+  typeof drivers.keyValueClient,
+  typeof drivers.keyValueSource,
+  typeof conformance.keyValue,
+  [KeyValueClient, KeyValueConnection],
+  [KeyValueDriver, KeyValueDriverSpec<null>, KeyValueSource],
 ];
 export const facadeKeyValue: Same<FacadeKeyValueClient, KeyValueClient> = true;
 export type KeyValueInspection = [
@@ -88,10 +66,10 @@ export type KeyValueInspection = [
   Same<ReturnType<KeyValueClient['database']>, Promise<KeyValueClient>>,
   Same<Awaited<ReturnType<KeyValueConnection['ttl']>>, number>,
   Same<Parameters<NonNullable<KeyValueConnection['select']>>, [database: number]>,
-  Same<NonNullable<KeyValueConformanceOptions['databases']>, boolean>,
+  Same<NonNullable<Parameters<typeof conformance.keyValue>[1]['databases']>, boolean>,
 ];
 export type RedisExports = [
-  typeof redisDriver,
+  typeof drivers.redis,
   typeof redis,
   typeof valkey,
   typeof dragonfly,
@@ -99,21 +77,19 @@ export type RedisExports = [
 ];
 export type MysqlResourceExports = [typeof mysql, MysqlOptions];
 export type DatabaseExports = [
-  typeof relationalClient,
-  typeof relationalSchemaSource,
+  typeof drivers.relationalClient,
+  typeof drivers.relationalSchemaSource,
   typeof defineRelationalDriver,
   typeof ConstraintViolation,
-  typeof relationalIsolation,
-  typeof runRelationalDriverConformance,
-  RelationalConformanceCheck,
-  RelationalConformanceOptions,
+  typeof drivers.relationalIsolation,
+  typeof conformance.relational,
   RelationalConnection,
   RelationalDriver,
   CountStatement,
   SelectStatement,
   InsertStatement,
-  [Dialect, SqlQuery, ConstraintInfo, ConstraintKind],
-  [RelationalDriverSpec<null>, IsolatingSpec<null>, IsolationSpec<null>],
+  [Dialect, SqlQuery, ConstraintInfo],
+  [RelationalDriverSpec<null>, IsolationSpec<null>],
 ];
 
 type Users = {
@@ -129,12 +105,14 @@ export const insertShape: Same<
   { readonly name: string; readonly id?: number }
 > = true;
 
+type Workspace<T> = T extends WorkspaceRuntime<infer W> ? W : never;
+type Runtime<T> = WorkspaceRuntime<Workspace<T>>;
 export type WorkspaceExports = [
-  Same<ReturnType<typeof nestlet>, WorkspaceRuntime<NestletWorkspace>>,
+  Same<ReturnType<typeof nestlet>, Runtime<ReturnType<typeof nestlet>>>,
   Same<InstanceType<typeof NestletCapabilityError>['capability'], 'nat' | 'tcp_forward'>,
-  Same<ReturnType<typeof sshDocker>, WorkspaceRuntime<SshDockerWorkspace>>,
+  Same<ReturnType<typeof sshDocker>, Runtime<ReturnType<typeof sshDocker>>>,
   Same<Parameters<typeof sshDocker>[1], SshDockerOptions | undefined>,
-  Same<ReturnType<typeof microsandbox>, WorkspaceRuntime<MicrosandboxWorkspace>>,
+  Same<ReturnType<typeof microsandbox>, Runtime<ReturnType<typeof microsandbox>>>,
   Same<Parameters<typeof microsandbox>[0], MicrosandboxOptions | undefined>,
   Same<ReturnType<typeof workspaces<number>>, WorkspaceFactory<number>>,
   Same<Awaited<ReturnType<WorkspaceRuntime<number>['connect']>>, WorkspaceConnection<number>>,
@@ -142,9 +120,6 @@ export type WorkspaceExports = [
   Same<Awaited<ReturnType<WorkspaceInstance['ready']>>, WorkspaceEndpoint>,
   Same<Parameters<WorkspaceFactory<number>>[1], WorkspaceHttpOptions | undefined>,
   Same<ReturnType<WorkspaceFactory<number>>['config'], WorkspaceConfig<number>>,
-  Same<
-    ReturnType<typeof runWorkspaceRuntimeConformance<number>>,
-    readonly WorkspaceConformanceCheck[]
-  >,
-  Same<WorkspaceConformanceOptions<number>['spec'], number>,
+  Same<ReturnType<typeof runWorkspaceRuntimeConformance<number>>[number]['name'], string>,
+  Same<Parameters<typeof runWorkspaceRuntimeConformance<number>>[1]['spec'], number>,
 ];

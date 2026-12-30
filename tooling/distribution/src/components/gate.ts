@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Data, Effect, Schema } from 'effect';
-import { cache, ComponentError, httpArtifacts } from 'tinfra';
+import { componentSources } from 'tinfra/adapters';
+import { cache, ComponentError } from 'tinfra/project';
 import { createTempDirectory } from '../process';
 import { releaseBase, releaseTag } from './release-name';
 
@@ -75,7 +76,7 @@ function check(root: string, name: string, options: ReferenceOptions) {
       try: async (signal) => {
         const base = options.base ?? (await releaseBase(root));
         const redirects = options.redirects ?? githubDownloads;
-        const source = httpArtifacts(`${base}${tag}`, { redirects });
+        const source = componentSources.http(`${base}${tag}`, { redirects });
         await cache.pull({ components: [{ id, source, manifest: value }], signal });
       },
       catch: (cause) => cause,

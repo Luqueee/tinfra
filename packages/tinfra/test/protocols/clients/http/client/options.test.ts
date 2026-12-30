@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { http, type HttpStatusError } from 'tinfra';
-import type { GetOperation } from 'tinfra';
+import { http, type HttpStatusError } from 'tinfra/protocols';
+import type { GetOperation } from '../../../../../src/protocols/contracts/http/define';
 import { contract, paramsSchema, stringSchema, userSchema } from './fixtures';
 
 describe('HTTP client operation and request options', () => {

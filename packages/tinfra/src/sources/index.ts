@@ -1,5 +1,6 @@
 export {
   defineSourceAdapter,
+  SourceError,
   parseRoutePattern,
   httpMethods,
   validateSelections,
@@ -43,20 +44,16 @@ export type {
 export {
   expressSourceAdapter,
   expressSourceImporter,
-  ExpressSourceError,
   fastifySourceAdapter,
   fastifySourceImporter,
-  FastifySourceError,
   nextAppRouter,
   reactRouterFramework,
 } from './frameworks';
 export {
   fiberSourceAdapter,
   fiberSourceImporter,
-  FiberSourceError,
   ginSourceAdapter,
   ginSourceImporter,
-  GinSourceError,
   resolveGoAnalyzer,
 } from './go';
 export {

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { ConstraintViolation, defineRelationalDriver } from '../../../../src/runtime';
+import { ConstraintViolation } from '../../../../src/protocols';
+import { defineRelationalDriver } from '../../../../src/runtime';
 import type { InsertStatement, RelationalDriverSpec } from '../../../../src/runtime';
 
 const signal = () => new AbortController().signal;
