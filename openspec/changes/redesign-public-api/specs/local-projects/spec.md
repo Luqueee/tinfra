@@ -296,7 +296,7 @@ A request to the run host SHALL carry only the version, run and request identity
 
 A managed run SHALL succeed only after workers report results, then confirmed closure for the same run and version, without failures, and exit with code 0. A thrown value SHALL be a failure even when falsy. A missing, duplicate or incompatible report, lost channel or unconfirmed closure SHALL fail the run, and no later report SHALL clear a failure.
 
-The released Vitest launcher does not meet this requirement; [#285](https://github.com/tinfra-dev/tinfra/pull/285) corrects it separately. This delta does not.
+The released Vitest launcher does not meet this requirement; pull request 285 corrects it separately.
 
 #### Scenario: A falsy rejection
 
