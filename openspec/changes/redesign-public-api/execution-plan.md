@@ -233,31 +233,31 @@ Each step needs its own authorization. Nothing of the redesign enters `main` bef
 
 ## Progress
 
-**Current state: wave 0 is finished. The three blocks of wave 1 are written and tested. Next step: the maintainer approves the public API; then 1A, 1B and 1C merge in that order. Stop before wave 2.**
+**Current state: wave 0 is finished. In wave 1, 1A and 1B are merged and 1C is the last block. Next step: merge 1C, run the joint tests with the packages of the integrated commit and stop before wave 2.**
 
 States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
 
-| Wave | Block                                     | State     | PR                                                    | Notes                                        |
-| ---- | ----------------------------------------- | --------- | ----------------------------------------------------- | -------------------------------------------- |
-| 0    | Sync of two canonical requirements        | merged    | [#291](https://github.com/tinfra-dev/tinfra/pull/291) |                                              |
-| 0    | Overlapping requirements and this plan    | merged    | [#284](https://github.com/tinfra-dev/tinfra/pull/284) |                                              |
-| 0    | Branch `redesign/0.12`                    | merged    |                                                       | Created at `8e535608`                        |
-| 1    | Protection, CI and previews of the branch | merged    | [#292](https://github.com/tinfra-dev/tinfra/pull/292) | Ruleset active                               |
-| 1    | 1A                                        | in review | [#293](https://github.com/tinfra-dev/tinfra/pull/293) | Waits for the approval of one API report     |
-| 1    | 1B                                        | in review | [#294](https://github.com/tinfra-dev/tinfra/pull/294) | Waits for 1A and for the approval of the API |
-| 1    | 1C                                        | in review | [#295](https://github.com/tinfra-dev/tinfra/pull/295) | Merges after 1B                              |
-| 2    | 2, 4K, 6K, 8K, 9K                         | pending   |                                                       |                                              |
-| 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending   |                                                       |                                              |
-| 4    | 6T, 6I, 7I, 45X, 11                       | pending   |                                                       |                                              |
-| 5    | R1, R2, R3, R4, release                   | pending   |                                                       |                                              |
+| Wave | Block                                     | State   | PR                                                    | Notes                                  |
+| ---- | ----------------------------------------- | ------- | ----------------------------------------------------- | -------------------------------------- |
+| 0    | Sync of two canonical requirements        | merged  | [#291](https://github.com/tinfra-dev/tinfra/pull/291) |                                        |
+| 0    | Overlapping requirements and this plan    | merged  | [#284](https://github.com/tinfra-dev/tinfra/pull/284) |                                        |
+| 0    | Branch `redesign/0.12`                    | merged  |                                                       | Created at `8e535608`                  |
+| 1    | Protection, CI and previews of the branch | merged  | [#292](https://github.com/tinfra-dev/tinfra/pull/292) | Ruleset active                         |
+| 1    | 1A                                        | merged  | [#293](https://github.com/tinfra-dev/tinfra/pull/293) | `5a668d2f`                             |
+| 1    | 1B                                        | merged  | [#294](https://github.com/tinfra-dev/tinfra/pull/294) | API reports approved by the maintainer |
+| 1    | 1C                                        | merged  | [#295](https://github.com/tinfra-dev/tinfra/pull/295) | No public change                       |
+| 2    | 2, 4K, 6K, 8K, 9K                         | pending |                                                       |                                        |
+| 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending |                                                       |                                        |
+| 4    | 6T, 6I, 7I, 45X, 11                       | pending |                                                       |                                        |
+| 5    | R1, R2, R3, R4, release                   | pending |                                                       |                                        |
 
 ### Lane records
 
 At the end of each block, its lane leaves here what the next one needs: decisions, traps found, tests that prove the behavior and pending work.
 
-**1A, gates.** A phase is closed by adding its number to `finishedPhases` in `tooling/policies/public-inventory.json`; from then on, a name of that phase left in its old place fails `check:api`. Hiding a type can break a project that writes its own declarations: the consumer proof decides, not the size of the list. It added 77 types.
+**1A, gates.** A phase is closed by adding its number to `finishedPhases` in `tooling/policies/public-inventory.json`; from then on, a name of that phase left in its old place fails `check:api`. Hiding a type can break a project that writes its own declarations: the consumer proof decides, not the size of the list. It added 77 types: 62 that the first list hid, 4 that it made private and 11 that 0.11.0 did not export. [public-inventory.md](public-inventory.md) says which ones users write (20) and which only inference needs (57). The proof accepts no error, and a result typed `never` or `any` fails it, because it proves nothing.
 
-**1B, entries.** Groups must be namespaces: an object literal gives TS2883 in projects with `declaration: true`. Each built entry references the declarations of the others, or TypeScript cannot name a type that lives in another entry. `create demo` installs the released version from npm, so `test:preview` makes it use the packages under test. Pending: `tinfra` still loads `effect` and `ajv` until phase 4 moves the last HTTP functions out of it.
+**1B, entries.** Groups must be namespaces, a form the maintainer approved: an object literal gives TS2883 in projects with `declaration: true`. Each built entry references the declarations of the others, or TypeScript cannot name a type that lives in another entry. `create demo` installs the released version from npm, so `test:preview` makes it use the packages under test. Pending: `tinfra` still loads `effect` and `ajv` until phase 4 moves the last HTTP functions out of it.
 
 **1C, contracts.** Block 6K registers `effectExecution` in `protocols/checks` and replaces the two copies of `answerOf` (`at-once/perform.ts` and `network/attempt.ts`). Blocks 4K, 5, 6F and 11 add `protocols/checks` to their module lists. Block 5 records who ended a gRPC call. `Outcome` carries no trailers and `Diagnostic` no message: blocks 3 and 6 confirm it. A fault that cannot be tied to one of several concurrent submissions is `'unproven'`.
 
@@ -277,13 +277,15 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 ### Log
 
-| Date       | What happened                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------- |
-| 2026-12-30 | Design and parallel plan approved. Wave 0 authorized, and nothing else                                  |
-| 2026-12-30 | Wave 0 finished: #291 and #284 merged, `redesign/0.12` created                                          |
-| 2026-12-30 | Wave 1 authorized, with the three requests listed in the approved rules                                 |
-| 2026-12-30 | #292 merged: CI, previews and `test:preview` for the shared branch                                      |
-| 2026-12-30 | 1A, 1B and 1C written. `test:preview` passes with the packages of 1B. The public API waits for approval |
+| Date       | What happened                                                                                                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-30 | Design and parallel plan approved. Wave 0 authorized, and nothing else                                                                                                                                                                           |
+| 2026-12-30 | Wave 0 finished: #291 and #284 merged, `redesign/0.12` created                                                                                                                                                                                   |
+| 2026-12-30 | Wave 1 authorized, with the three requests listed in the approved rules                                                                                                                                                                          |
+| 2026-12-30 | #292 merged: CI, previews and `test:preview` for the shared branch                                                                                                                                                                               |
+| 2026-12-30 | 1A, 1B and 1C written. `test:preview` passes with the packages of 1B. The public API waits for approval                                                                                                                                          |
+| 2026-12-30 | The maintainer approved the public API, its reports and the internal contracts, with three conditions: the count of added types, no accepted errors in the consumer proof, and a runner with a host and several workers in C4. The three are met |
+| 2026-12-30 | #293 and #294 merged with the full CI                                                                                                                                                                                                            |
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

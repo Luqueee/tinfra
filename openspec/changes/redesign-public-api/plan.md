@@ -1680,9 +1680,9 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 **Tests:** `tests/distribution/{import-graph,cold-import}.ts`, `bundled-sdks.mjs`, clean ESM and type consumers, SDK/Kit/CLI parity and scaffold smoke cases.
 
-- [ ] 1.1 Recheck the [public inventory](public-inventory.md) against the then-current API reports and classify what is new. Prove with installed `declaration: true` consumers that the hidden types can be hidden. Resolve the installation policy, overlapping release deltas and registry approval. Automate the inventory check by kind (value, type, group member) with a list of names pending for a later phase, and make it fail when a finished phase leaves one. Remove `effect` from every reachable declaration and make the gate follow types across files.
-- [ ] 1.2 Move the reviewed entries and all producers/consumers atomically, retaining only lightweight definitions and lazy operational dependencies; update examples, docs, reports and release notes under review.
-- [ ] 1.3 Run the phase gates. Measure cold import, first use and type resolution separately in clean Node/Bun processes and packed npm/pnpm/Bun consumers, including a deliberately absent optional peer.
+- [x] 1.1 Recheck the [public inventory](public-inventory.md) against the then-current API reports and classify what is new. Prove with installed `declaration: true` consumers that the hidden types can be hidden. Resolve the installation policy, overlapping release deltas and registry approval. Automate the inventory check by kind (value, type, group member) with a list of names pending for a later phase, and make it fail when a finished phase leaves one. Remove `effect` from every reachable declaration and make the gate follow types across files.
+- [x] 1.2 Move the reviewed entries and all producers/consumers atomically, retaining only lightweight definitions and lazy operational dependencies; update examples, docs, reports and release notes under review.
+- [x] 1.3 Run the phase gates. Measure cold import, first use and type resolution separately in clean Node/Bun processes and packed npm/pnpm/Bun consumers, including a deliberately absent optional peer.
 
 ## Phase 2: Compose and acquire a typed environment incrementally
 
