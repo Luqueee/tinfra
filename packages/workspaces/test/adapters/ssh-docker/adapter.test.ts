@@ -2,13 +2,16 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inspect } from 'node:util';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { runWorkspaceRuntimeConformance, sshDocker } from '../../../src';
 
 /**
  * A stand-in for `ssh` that logs its arguments and plays a Docker host: `docker run` prints a
  * container id, `docker port` a mapping, and a tunnel listens on its local port like the real
- * one. `FAKE_SSH_FAIL` is a regular expression of the remote commands that fail.
+ * one. `FAKE_SSH_FAIL` is a regular expression of the remote commands that fail,
+ * `FAKE_SSH_SILENT` of those that fail without a message and `FAKE_SSH_HANG` of those that
+ * hang for 20 seconds.
  */
 const script = `#!/usr/bin/env node
 const { appendFileSync } = require('node:fs');
@@ -27,6 +30,10 @@ if (forward >= 0) {
     console.error('boom ' + failing);
     process.exit(1);
   }
+  const silent = process.env.FAKE_SSH_SILENT;
+  if (silent && new RegExp(silent).test(command)) process.exit(255);
+  const hanging = process.env.FAKE_SSH_HANG;
+  if (hanging && new RegExp(hanging).test(command)) return setTimeout(() => {}, 20_000);
   if (command.includes("'run'")) console.log('abc123');
   if (command.includes("'port'")) console.log('127.0.0.1:32768');
 }
@@ -42,6 +49,8 @@ process.env['FAKE_SSH_LOG'] = log;
 beforeEach(() => {
   writeFileSync(log, '');
   delete process.env['FAKE_SSH_FAIL'];
+  delete process.env['FAKE_SSH_SILENT'];
+  delete process.env['FAKE_SSH_HANG'];
   delete process.env['FAKE_SSH_TUNNEL'];
 });
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -117,6 +126,60 @@ it('reports ssh failures without the command, which may carry secrets', async ()
   await expect(failure).rejects.toThrow('ssh to "lab" failed: boom \'run\'');
   await expect(failure).rejects.not.toThrow('topsecret');
   expect(remoteCommands()).toHaveLength(1);
+});
+
+const secret = { ...spec, env: { TOKEN: 'topsecret' } };
+/** The rejection of `acquiring`, checked to hold the secret nowhere. */
+const rejectionWithoutSecret = async (acquiring: Promise<unknown>): Promise<unknown> => {
+  const error = await acquiring.then(
+    () => {
+      throw new Error('The workspace was acquired');
+    },
+    (reason: unknown) => reason,
+  );
+  expect(String(error)).not.toContain('topsecret');
+  expect(inspect(error, { depth: null, showHidden: true })).not.toContain('topsecret');
+  return error;
+};
+
+it('keeps the command out of a failure that ssh says nothing about', async () => {
+  process.env['FAKE_SSH_SILENT'] = "'run'";
+  const acquiring = (await open()).acquire(secret, { signal: signal() });
+  await expect(rejectionWithoutSecret(acquiring)).resolves.toHaveProperty(
+    'message',
+    'ssh to "lab" failed: exit code 255',
+  );
+});
+
+it('rejects a cancelled start with the abort reason', async () => {
+  process.env['FAKE_SSH_HANG'] = "'run'";
+  const controller = new AbortController();
+  const reason = new Error('cancelled');
+  const acquiring = (await open()).acquire(secret, { signal: controller.signal });
+  const rejection = rejectionWithoutSecret(acquiring);
+  await vi.waitFor(() => expect(calls()).toHaveLength(1), { timeout: 10_000 });
+  controller.abort(reason);
+  await expect(rejection).resolves.toBe(reason);
+});
+
+it('names why ssh could not be started', async () => {
+  const runtime = sshDocker('lab', { ssh: join(directory, 'missing') });
+  const acquiring = (await runtime.connect()).acquire(secret, { signal: signal() });
+  await expect(rejectionWithoutSecret(acquiring)).resolves.toHaveProperty(
+    'message',
+    'ssh to "lab" failed: ENOENT',
+  );
+});
+
+it('rejects a null byte without repeating the argument', async () => {
+  const acquiring = (await open()).acquire(
+    { ...spec, env: { TOKEN: 'topsecret\0' } },
+    { signal: signal() },
+  );
+  await expect(rejectionWithoutSecret(acquiring)).resolves.toHaveProperty(
+    'message',
+    'An argument for the SSH host cannot contain a null byte',
+  );
 });
 
 it('removes the container when the port cannot be read', async () => {
