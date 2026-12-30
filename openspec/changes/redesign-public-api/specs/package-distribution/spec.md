@@ -10,6 +10,7 @@
 
 - **WHEN** a clean consumer installs packed `tinfra`, imports the root and makes a manual HTTP request through the protocol entry
 - **THEN** it succeeds without installing the CLI, Kit or a runner, evaluating unrelated implementations, downloading components, opening unrelated connections or modifying process-wide configuration
+- **AND** a public project operation called from `tinfra/project` returns structured results without terminal prompts or output
 
 #### Scenario: Declarations stay self-contained
 
@@ -39,6 +40,34 @@ The proposed library SHALL keep a single non-executing owner of the source optio
 
 - **WHEN** a source kind is neither built in nor added to the map
 - **THEN** the declaration fails type checking
+
+### Requirement: Technologies ship as components, not npm packages
+
+Tinfra SHALL publish only the npm packages `tinfra`, `@tinfra/cli`, `@tinfra/kit` and `@tinfra/workspaces`. It MUST NOT add a per-technology or per-component npm package. Authors SHALL define components with `tinfra/adapters`. `tinfra/project` and `@tinfra/kit` SHALL operate them with one behavior and one `components.lock` format, and the CLI SHALL expose it as `tinfra component <verb>` and `tinfra cache <verb>`.
+
+#### Scenario: A new first-party component
+
+- **WHEN** Tinfra adds a component for another technology
+- **THEN** no new npm package is published
+
+#### Scenario: SDK and Kit interoperate
+
+- **WHEN** a lock written through one SDK is built or verified through the other or through the CLI
+- **THEN** the result is the same
+
+### Requirement: Contracts ship within the Tinfra library
+
+The `tinfra` package SHALL contain the contract implementation and expose the contract API from `tinfra/protocols` and `tinfra/codegen`. The release SHALL NOT require or publish a separate package for contracts.
+
+#### Scenario: Installing the library alone
+
+- **WHEN** a consumer installs the packed `tinfra` library and no other Tinfra package
+- **THEN** contract runtime imports and TypeScript declarations resolve from `tinfra`
+
+#### Scenario: Using contract capabilities
+
+- **WHEN** a consumer builds an HTTP, RPC or web contract from the `tinfra` domain entries and passes it to the relevant Tinfra capability
+- **THEN** the contract is accepted
 
 ## ADDED Requirements
 
@@ -136,3 +165,11 @@ Importing a proposed catalog and synchronously declaring entries SHALL NOT evalu
 
 - **WHEN** a consumer imports the engines catalog without launching a browser or starting a container
 - **THEN** no browser is provisioned, daemon contacted, plugin globally registered or unrelated SDK loaded, including through shared emitted chunks
+
+## REMOVED Requirements
+
+### Requirement: One library entry for non-runner capabilities
+
+**Reason:** The root no longer exposes every capability. `Import by responsibility` defines the entries.
+
+**Migration:** Import each name from the root, its domain entry or its runner entry, as the [public inventory](../../public-inventory.md) lists. Regenerate generated code.

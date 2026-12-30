@@ -123,12 +123,37 @@ A requested injection SHALL require evidence that the target was exercised. Miss
 
 ### Requirement: Try two clients at once
 
-Concurrent repetition of one intent SHALL belong to `check.idempotency` rather than running automatically as part of every resilience scenario. It SHALL retain the same key and data for both clients and may use bounded coordination of matching calls on an isolated proxy. A client crash SHALL NOT be hidden by a correct final row count.
+Concurrent repetition of one intent SHALL belong to `check.idempotency`, not run automatically in every resilience scenario. Both clients SHALL keep the same key and data; matching calls on an isolated proxy may be held for a bounded time. `verify` SHALL hold. A client crash SHALL NOT be hidden by a correct final row count, and there is no `allowCrashes`. A crash SHALL NOT by itself break an attempt with a broken call.
 
 #### Scenario: A repeated purchase
 
 - **WHEN** two clients submit a purchase with one key and an explicitly selected reply loss
 - **THEN** both observations are available to compare with the persisted effect, and a client is not resent just because both responses failed
+
+#### Scenario: One of two clients crashes
+
+- **WHEN** no fault is selected, the application answers 500 to the second concurrent client and `verify` holds
+- **THEN** the check fails and names the concurrent mode, while an application that answers 409 is judged by `verify`
+
+#### Scenario: What a crash is
+
+- **WHEN** `run` returns a status of 500 or more, or throws an error whose `response` is a `Response` with such a status, also on an authorized retry
+- **THEN** that client crashed; any other thrown error, a bare `TypeError` included, is reported as itself and never counted as a refusal, and a refused or lost connection is told only by the adapter's error code
+
+#### Scenario: A crash and a failed check
+
+- **WHEN** a client crashes and `verify` fails
+- **THEN** the report says what `verify` said; when only the crash is wrong, it says not to crash and offers no option to accept it
+
+#### Scenario: A crash that is expected
+
+- **WHEN** an application answers 500 by design and `verify` holds
+- **THEN** the concurrent mode still fails, because no blanket `allowCrashes` exempts it
+
+#### Scenario: A service is unreachable
+
+- **WHEN** the application answers 503 because `check.resilience` made the call to its service `unreachable`, and an explicit `retryOnce` replay leaves the state that `verify` expects
+- **THEN** the attempt passes
 
 ### Requirement: Break one call at a time
 
@@ -232,7 +257,7 @@ For an explicitly varied case the check SHALL stop exploring a field after its f
 
 ### Requirement: Tell refused data from broken behavior
 
-An explicitly generated input refused by the application SHALL be distinguished from an accepted input that violates the invariant, a server crash and an invalid test. Schema failures and arbitrary thrown errors SHALL NOT be silently counted as expected application refusals. An unexpected server failure SHALL NOT be excused by blanket `allowCrashes`.
+An explicitly generated input refused by the application SHALL be distinguished from an accepted input that violates the invariant, a server crash and an invalid test. Schema failures and arbitrary thrown errors SHALL NOT be silently counted as expected application refusals. An unbroken change whose client crashed SHALL be broken, as in concurrent repetition; no blanket `allowCrashes` excuses it.
 
 #### Scenario: Validation works
 
@@ -249,6 +274,11 @@ An explicitly generated input refused by the application SHALL be distinguished 
 - **WHEN** refusals prompt a control check of the original case within budget and it no longer works
 - **THEN** the report identifies the exhausted control instead of silently counting the remaining cases as healthy
 
+#### Scenario: A small change crashes and crashes are allowed
+
+- **WHEN** `run` throws `HttpStatusError` with status 500 for a generated `total: 0`, in an application where that crash is expected
+- **THEN** the change is broken, because there is no `allowCrashes` to set
+
 ### Requirement: Report what broke in the words of the test
 
 The report SHALL identify counts by outcome, selected and observed fault, service, operation, occurrence, client outcomes, retries, safe assertion differences and the seed when used. It SHALL distinguish refused, deduplicated, missed and interrupted work from successful injections.
@@ -260,12 +290,12 @@ The report SHALL identify counts by outcome, selected and observed fault, servic
 
 ### Requirement: Fail the test when something broke
 
-`check.resilience` SHALL resolve to a report on a pass and reject with `CheckError` for a failed or incomplete verdict. Configuration errors, cancellation and release failures remain distinct. The report SHALL point to the user's check and keep injected conditions distinct from observed client errors and failed invariants.
+`check.resilience` SHALL resolve to a report on a pass and reject with `CheckError` for a failed or incomplete verdict. Configuration errors, cancellation and release failures remain distinct. The report SHALL point to the user's check and keep injected conditions distinct from observed client errors and failed invariants. The trace of any `TinfraError` it rejects with, except `signal.reason`, SHALL start where `check.resilience` was called.
 
 #### Scenario: Any test runner
 
 - **WHEN** a check detects a duplicated invoice in Vitest, `node:test` or `bun:test`
-- **THEN** that test fails with the selected call, what the client saw and the verification failure, without requiring the author to inspect a boolean
+- **THEN** that test fails with the selected call, what the client saw, the verification failure and the line of the test, without requiring the author to inspect a boolean
 
 ### Requirement: Run one cancellable scenario at a time
 

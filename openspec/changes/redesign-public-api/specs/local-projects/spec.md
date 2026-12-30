@@ -130,7 +130,7 @@
 
 ### Requirement: Execute a project
 
-`tinfra test` SHALL host one incremental infrastructure session per managed run, serve authorized requests on demand and release shared resources at run end. Launcher and SDK SHALL use one engine. Workers instantiate local values, clients and shorter scopes from re-imported configuration. Only authorized serializable outputs, endpoint descriptions and coordination data cross the boundary; never proxy controllers or live transports.
+`tinfra test` SHALL host one incremental infrastructure session per managed run, serve authorized requests on demand and release shared resources at run end. Launcher and SDK (`tinfra/project`, no `@tinfra/cli`) SHALL use one engine. Workers instantiate local values, clients and shorter scopes from re-imported configuration. Only authorized serializable outputs, endpoint descriptions and coordination data cross the boundary; never proxy controllers or live transports.
 
 #### Scenario: Use a generated client in a project test
 
@@ -139,7 +139,7 @@
 
 #### Scenario: Invoke project commands programmatically
 
-- **WHEN** a caller uses the SDK counterparts of CLI commands through the reviewed project entry
+- **WHEN** a caller uses `generateProjects`, `checkProjects` or `testProjects` from `tinfra/project`
 - **THEN** `generateProjects` and `checkProjects` accept source selection, working directory and cancellation, and `testProjects` accepts working directory, runner and cancellation options without requiring the CLI
 
 #### Scenario: Report programmatic generation and drift
@@ -186,10 +186,20 @@ Acquisition SHALL be driven by the tests that actually run. Inferred first-param
 - **WHEN** one runnable test requests `api` and only skipped, filtered or unexecuted tests name `cache`
 - **THEN** no `cache` is acquired absent an explicit startup request, even if its name appears in a loaded test file
 
+#### Scenario: Disable inference
+
+- **WHEN** a project that relied on `testing({ inferNeeds: false })` runs `tinfra test` without `--only`
+- **THEN** that setting no longer exists: the run acquires what its running tests request, and starting more takes an explicit preload request
+
 #### Scenario: Infer the resources of selected files
 
 - **WHEN** a selected file registers a callback imported from a helper and the original signature destructures `{ api, sql: db }`
 - **THEN** runtime selection requests `api` and `sql` and their prerequisites without reading the helper's source file to plan acquisition
+
+#### Scenario: Same-file registrations
+
+- **WHEN** a selected file declares a managed test directly using its imported runner adapter
+- **THEN** its selection is read when the test runs, from the inline callback or literal `needs`, without pre-executing the file to plan; importing a prebuilt test function is not a request to host all resources
 
 #### Scenario: Reject dynamic argument keys
 
@@ -209,6 +219,72 @@ Acquisition SHALL be driven by the tests that actually run. Inferred first-param
 
 - **WHEN** the project has no Vitest configuration
 - **THEN** native defaults remain in effect
+
+### Requirement: Share project operations across terminal and programmatic callers
+
+`tinfra/project` SHALL export Promise-based project operations (inspect, plan and write a setup, add, generate, check, web discovery, introspect, compose, doctor, clean, components and test) that the CLI also uses. Callers SHALL receive structured results, failures and events without installing the CLI, parsing terminal text or changing the process exit status. Trust, consent, cancellation and ownership rules SHALL apply to both.
+
+#### Scenario: Check generated outputs from either surface
+
+- **WHEN** a CLI command and a programmatic caller check the same projects and output root
+- **THEN** the same operation returns the same drift and unknown paths without writing files or starting resources; each caller presents the outcome independently
+
+#### Scenario: Run a command in the terminal
+
+- **WHEN** the CLI invokes a shared project operation
+- **THEN** it translates the result at the terminal boundary and preserves the command's outcome, output semantics and exit status
+
+#### Scenario: Run and cancel the same tests programmatically
+
+- **WHEN** a caller uses the same runner, filters and signal without invoking the CLI
+- **THEN** resource selection, startup, inference, runner cancellation and teardown follow the same rules as the command, and runner and cleanup failures are both preserved
+
+#### Scenario: Configure a project without starting it
+
+- **WHEN** a caller inspects a project or plans its setup
+- **THEN** it receives bounded evidence and the proposed action without project execution, browser observation or writes until an explicit permitted operation is invoked
+
+### Requirement: Run a project's tests with Bun
+
+`tinfra test` SHALL accept `--runner=bun:test`, as SHALL the `runner` option of `testProjects`. It SHALL host the run's shared resources, start `bun test --isolate` so each file has its own module registry, connect those files to the host, fail when `bun test` fails and close the host afterwards. Files and name filters SHALL be passed to `bun test`.
+
+#### Scenario: Run the tests with Bun
+
+- **WHEN** the caller runs `tinfra test --runner=bun:test` in a project whose tests use `bunTest`
+- **THEN** each shared resource that the tests need starts once, every file takes it from the host, and the command succeeds when `bun test` does and fails otherwise, naming its exit code
+
+#### Scenario: Bun is not installed
+
+- **WHEN** `tinfra test --runner=bun:test` runs where no `bun` executable is on the `PATH`
+- **THEN** it fails before acquiring any resource, saying that Bun is required for this runner
+
+#### Scenario: Select Bun test files
+
+- **WHEN** the caller runs `tinfra test --runner=bun:test` with or without files
+- **THEN** without files every file that `bun test` discovers runs, and with files or filters only those run
+
+#### Scenario: Reject an unknown runner
+
+- **WHEN** a caller passes a runner other than `vitest`, `node:test` or `bun:test`
+- **THEN** the CLI fails with usage guidance that lists the three runners
+
+### Requirement: One launcher for process test runners
+
+`node --test` and `bun test` SHALL be launched by one shared implementation; each runner only declares its command, arguments, default file patterns and which executable must be on the `PATH`.
+
+#### Scenario: Both process runners receive the outputs
+
+- **WHEN** `tinfra test` runs with `--runner=node:test` or `--runner=bun:test`
+- **THEN** the same launcher starts the runner's command over the selected files, connected to the run's host
+
+### Requirement: Include directly registered tests in resource inference
+
+Tinfra SHALL apply the inference rules to direct `t.test(runner)(...)` registrations, including explicit `needs` and supported inline destructuring.
+
+#### Scenario: A direct registration needs a binding
+
+- **WHEN** a selected direct registration declares or infers a binding
+- **THEN** Tinfra hosts the binding and passes it to the test as for a registration through a local variable
 
 ## ADDED Requirements
 

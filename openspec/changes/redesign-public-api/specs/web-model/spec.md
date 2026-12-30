@@ -1,5 +1,18 @@
 # Proposed 1.0 delta: optional models and control capabilities ([D18–D19](../../plan.md), draft ADR 0014, TINFRA-SPECIFICATION §§6.3, 8.3–8.4, 10.5, 11)
 
+## REMOVED Requirements
+
+### Requirement: Register generated web models with the installed client entry
+
+**Reason:** Q01 withdraws `WebModels`. A model is local to its web binding, so nothing augments an entry for it.
+
+**Migration:** Select the model through the web binding ("Associate a model through the web binding"). Page and control types come from that binding, with no registry augmentation.
+
+#### Scenario: A model is used outside the workspace
+
+- **WHEN** an external fixture uses a model selected by its binding with the installed package
+- **THEN** unknown pages or elements still fail type checking, and no entry is augmented
+
 ## ADDED Requirements
 
 ### Requirement: Associate a model through the web binding

@@ -57,12 +57,12 @@ The check SHALL compare accepted operation names and `read` projections, ignorin
 
 ### Requirement: Reject a scenario that cannot be judged
 
-The check SHALL reject before trying the pair concurrently when an order is unstable, an operation is refused in both orders, setup or observation throws during learning, or `read` returns an opaque Fetch `Response` rather than comparable data. It SHALL identify the order and up to ten differing paths with bounded, redacted values. A scenario failure is not evidence of a race.
+The check SHALL reject before trying the pair concurrently when an order is unstable, an operation is refused in both orders, setup or observation throws during learning, or `read` returns an opaque Fetch `Response` rather than comparable data. It SHALL name the order when its runs differ or `read` throws in it and, when `read` differs, up to ten differing paths with both values, bounded, redacted and without ids. A scenario failure is not evidence of a race.
 
 #### Scenario: A value that is always different
 
 - **WHEN** only `updatedAt` and `updatedBy` change between samples of an order
-- **THEN** the diagnostic names both paths and their values, explains how to exclude unstable fields and points to preparation if they should have been stable
+- **THEN** the diagnostic names both paths with both of their values, explains how to leave out of `read` what is new each time and says to check what `given` creates if a value should be the same
 
 #### Scenario: An operation that never works
 
@@ -94,12 +94,17 @@ After stable references, the check SHALL run up to `attempts` pairs, one fresh c
 
 ### Requirement: Fail the test with the difference
 
-The check SHALL stop at the first established mismatch, reject with `CheckError` carrying a structured report and retain `neither_order` semantics: name both operations, their actual outcomes, the trial number and the difference from the closest comparable order. A completed successful plan SHALL resolve to a report rather than `void`.
+The check SHALL stop at the first established mismatch, reject with `CheckError` carrying a structured report and retain `neither_order`: name both operations, their outcomes, the trial and the difference from the closest comparable order, or what `read` returned when only acceptance differs. The trace of any `TinfraError` it rejects with, except `signal.reason`, SHALL start where the check was called. A passing plan SHALL resolve to a report, not `void`.
 
 #### Scenario: Any test runner
 
 - **WHEN** the comparison fails in Vitest, `node:test` or `bun:test`
-- **THEN** the test fails at the user's call site with the nearest reference and the differing paths or acceptance decisions, not merely an internal stack trace
+- **THEN** the test fails and its output contains the message and the line of the test, with the nearest reference and the differing paths or acceptance decisions, not merely an internal stack trace
+
+#### Scenario: Only what was accepted differs
+
+- **WHEN** both members are in the team as after either order, but the application refused one of them
+- **THEN** the message says which one was refused and shows what `read` returned
 
 ### Requirement: Cancel
 
@@ -109,6 +114,26 @@ The check SHALL stop at the first established mismatch, reject with `CheckError`
 
 - **WHEN** the signal aborts while a pair is running
 - **THEN** no further attempt starts and the caller receives the cancellation reason
+
+### Requirement: Fail when an operation crashes
+
+A crash that leaves what one of the orders leaves SHALL NOT stop the attempts. When all attempts end and at least one had a crash, `check.concurrency` SHALL reject with `CheckError` carrying `operation_crashed` evidence, naming each operation that crashed, what it got and in how many attempts. A result that neither order leaves SHALL still reject with `neither_order` at the first broken attempt, keeping the crash evidence.
+
+#### Scenario: A crash beside a worse defect
+
+- **WHEN** the application answers 500 in the first attempt and leaves a result that neither order leaves in the third
+- **THEN** `check.concurrency` rejects with `neither_order` in the third attempt
+- **AND** the report keeps the crash of the first attempt
+
+### Requirement: Fail when an operation crashes without concurrency
+
+When an operation crashes in either order, `check.concurrency` SHALL stop learning and reject with `CheckError` carrying `operation_crashed` evidence before trying both at once. The message SHALL name that order and operation. A crash in both orders is still a crash, not a scenario that cannot be judged.
+
+#### Scenario: A crash without concurrency
+
+- **WHEN** an operation answers 500 when it goes second, and 200 when it goes first
+- **THEN** `check.concurrency` rejects with `operation_crashed` and names that order, without trying both at once
+- **AND** it does so even if the remaining state matches an ordinary refusal, and no race is inferred
 
 ## REMOVED Requirements
 
@@ -139,11 +164,6 @@ An unexpected HTTP 5xx SHALL fail the check independently of acceptance and `rea
 
 - **WHEN** one comparable pair produces an unexpected 500 through a typed result, a thrown HTTP status error or a Fetch response whose body is cut short
 - **THEN** the observed 500 remains a failure even if later pairs match or a budget expires, and an independent `neither_order` violation is not lost
-
-#### Scenario: A control crashes before concurrency
-
-- **WHEN** an unexpected 500 occurs while learning one of the serial orders, even if the remaining state matches an ordinary refusal
-- **THEN** learning stops before the concurrent trials, the check fails naming that control and operation, and no race is inferred
 
 ### Requirement: Explain adverse conditions without inventing causality
 

@@ -23,7 +23,7 @@ A driver value SHALL own launch, contexts and pages through a technology-neutral
 
 ### Requirement: Keep browsers out of the minimal path
 
-Import, installation, declaration and unrelated calls SHALL NOT launch or provision a browser. Only the selected adapter may evaluate its SDK on launch. Exporting native page types SHALL NOT introduce a runtime import or require a consumer to install an unrelated optional peer. Distribution and authorized launch-time provisioning follow D01 and the applicable packaging policy.
+`tinfra` SHALL ship the JavaScript browser SDKs as dependencies. Import, installation, declaration and unrelated calls SHALL NOT launch or provision a browser. Only the selected adapter may evaluate its SDK on launch. Exporting native page types SHALL NOT introduce a runtime import or require a consumer to install an unrelated optional peer. Distribution and authorized launch-time provisioning follow D01 and the applicable packaging policy.
 
 #### Scenario: Cold import
 
@@ -32,7 +32,7 @@ Import, installation, declaration and unrelated calls SHALL NOT launch or provis
 
 ### Requirement: Provide a Playwright driver value
 
-The Playwright adapter SHALL preserve the SDK's own page type on `native`, including through a managed binding. Its concrete implementation SHALL load only at launch. An explicitly selected browser SHALL NOT silently fall back to another one. Missing prerequisites SHALL be reported according to the installed distribution and launch policy.
+`playwright()` from `tinfra/engines` SHALL preserve the SDK's own page type on `native`, including through a managed binding. Its packaged SDK SHALL resolve without a separate install and load only at launch. Default Chromium launches SHALL follow the provisioning requirement. Explicit Firefox or WebKit selections SHALL use the installed browser and SHALL NOT silently fall back.
 
 #### Scenario: Drive an installed browser
 
@@ -41,17 +41,22 @@ The Playwright adapter SHALL preserve the SDK's own page type on `native`, inclu
 
 #### Scenario: Browser is absent
 
-- **WHEN** a required browser is unavailable
-- **THEN** only explicitly authorized launch-time provisioning may acquire it; otherwise launch identifies the missing prerequisite, with no implicit switch from Firefox or WebKit to Chromium
+- **WHEN** the default Chromium browser is absent
+- **THEN** the driver provisions a compatible revision under the launch contract
 
 #### Scenario: Peer is absent
 
-- **WHEN** the selected SDK cannot load
-- **THEN** launch identifies a broken bundled installation or a missing approved optional dependency as applicable; unrelated operations still work
+- **WHEN** the packaged Playwright SDK cannot be loaded despite being an installed dependency
+- **THEN** launch reports the broken Tinfra installation rather than asking the caller to manage a separate peer; unrelated operations still work
+
+#### Scenario: A requested non-Chromium browser is absent
+
+- **WHEN** a caller explicitly requests Firefox or WebKit and the selected browser is not available
+- **THEN** launch reports that prerequisite without downloading Chromium or switching browser types
 
 ### Requirement: Provide a second engine for the shared browser port
 
-The Puppeteer adapter SHALL implement the same portable contract and preserve the Puppeteer page type on `native`. An erased or unproven native type SHALL remain `unknown`. Importing a driver SHALL NOT load the SDK or download browsers. Its supported engine set SHALL be explicit and separate from any discovery or capture claims.
+`puppeteer()` from `tinfra/engines` SHALL implement the same portable contract and preserve the Puppeteer page type on `native`. An erased or unproven native type SHALL remain `unknown`. Its packaged SDK SHALL resolve only on launch; importing SHALL NOT load it or download browsers. A default Chromium launch SHALL follow the provisioning requirement. Its supported engine set SHALL be explicit and separate from any discovery or capture claims.
 
 #### Scenario: Both engines serve the same consumer
 
@@ -60,18 +65,13 @@ The Puppeteer adapter SHALL implement the same portable contract and preserve th
 
 #### Scenario: An unsupported browser is requested
 
-- **WHEN** a caller selects a browser the driver cannot launch
-- **THEN** launch rejects before using a substitute
-
-#### Scenario: Puppeteer is asked for an unsupported browser
-
-- **WHEN** a Chromium-only Puppeteer adapter receives a Firefox or WebKit selection
-- **THEN** it rejects the request without fetching or opening Chromium
+- **WHEN** a caller requests Firefox, WebKit or another browser family the selected Puppeteer driver does not support
+- **THEN** the driver rejects the request explicitly, without fetching or opening Chromium as a substitute
 
 #### Scenario: Puppeteer prerequisites are absent
 
-- **WHEN** an SDK or browser required by Puppeteer is missing
-- **THEN** the same distribution and provisioning policy applies as for Playwright; a missing prerequisite that cannot be provisioned produces an actionable error
+- **WHEN** the default Chromium browser is absent or the packaged Puppeteer SDK cannot be resolved
+- **THEN** it provisions Chromium if the installation is intact, or reports an actionable Tinfra installation error if the SDK is missing
 
 ### Requirement: Inject a typed web client into tests
 
@@ -98,6 +98,34 @@ The Puppeteer adapter SHALL implement the same portable contract and preserve th
 - **WHEN** a model-free binding uses a dynamic endpoint and the test opens the site root
 - **THEN** relative navigation resolves against the address reachable by the browser; no generated file, discovery, network controller or configured application request ID is needed
 - **AND** selecting no web client does not launch a browser and an incompatible endpoint is rejected rather than inferred from a string
+
+### Requirement: Provide browser and page values for a project
+
+`tinfra/protocols` SHALL provide `web.launch`, which returns a disposable browser from a driver value, and a page opener that resolves relative navigation against a base URL and attaches the request log of its context. Disposing a page SHALL close its context.
+
+#### Scenario: Relative navigation
+
+- **WHEN** a page opened with a base URL navigates to `/users`
+- **THEN** the driver receives the absolute URL formed from the base URL and the path
+
+#### Scenario: Dispose a page
+
+- **WHEN** a disposable page goes out of scope
+- **THEN** its context is closed and its events stop
+
+### Requirement: Verify drivers with a conformance suite
+
+`tinfra/adapters` SHALL export the conformance suite `conformance.web`, which every driver must pass. The suite SHALL reject a driver that does not close idempotently, leaks events between contexts, or leaves resources after an aborted launch.
+
+#### Scenario: A conforming driver passes
+
+- **WHEN** the suite runs against a driver that honors the lifecycle and isolation rules
+- **THEN** every check passes
+
+#### Scenario: A violating driver is rejected
+
+- **WHEN** the suite runs against a driver whose second `close` throws
+- **THEN** the suite reports a failing check that names that rule
 
 ## ADDED Requirements
 

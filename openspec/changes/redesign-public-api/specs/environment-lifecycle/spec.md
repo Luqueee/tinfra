@@ -214,6 +214,106 @@ Each fresh scope SHALL bind its primary and named clients to that instance's end
 - **WHEN** one named client fails after another client was created for the same attempt
 - **THEN** the created local client is released without closing another test's session-owned transport or masking the initialization error
 
+### Requirement: Run a project outside a test runner
+
+`Tinfra.run({ needs }, fn)` SHALL acquire `needs` and what they need, call `fn` with the selected values and a context with `get` and `signal`, return what `fn` returns and release everything afterwards, whether `fn` returned, threw or was aborted by `signal`, SIGINT or SIGTERM. Bindings outside `needs` SHALL be acquired only when `get` asks for them.
+
+#### Scenario: The callback returns
+
+- **WHEN** `run({ needs: ['api'] }, fn)` is called and `fn` returns a value
+- **THEN** only `api` and its dependencies were acquired, the value is returned and they are released
+
+#### Scenario: The callback throws
+
+- **WHEN** `fn` throws
+- **THEN** everything acquired is released and the same error is thrown
+
+### Requirement: Report a failed expectation without hiding the cause
+
+A `used` that returns `false` or rejects SHALL fail with a `TinfraError` coded `expectation_failed` whose message names the binding and includes `reason`; a rejection SHALL be its `cause`. Several failures SHALL be one `AggregateError`; `run`, `start` and tests without an explicit `needs` wrap even one in it. Tinfra SHALL NOT print the outputs of the resource. When the scope closes with `failed: true`, including when `tinfra test` fails, the checks SHALL NOT run.
+
+#### Scenario: The message names the binding
+
+- **WHEN** `expect.used` resolves to `false` with `reason: 'the Core never reached the simulator'`
+- **THEN** the error says that binding "was expected to be used during the session" followed by the reason
+
+#### Scenario: The check cannot be made
+
+- **WHEN** `expect.used` throws
+- **THEN** the session fails with `expectation_failed` and the thrown error is its cause
+
+#### Scenario: A probe never settles
+
+- **WHEN** `expect.used` has not settled after its deadline, 30 seconds unless `expect.timeoutMs` says otherwise
+- **THEN** the session fails with `expectation_failed`, its cause says the check did not settle within that deadline in milliseconds, and the resources are still released
+
+#### Scenario: A slower deadline
+
+- **WHEN** `expect.timeoutMs` is `60000` and `expect.used` answers after 40 seconds
+- **THEN** the answer counts and the session ends as it would for any other answer
+
+#### Scenario: A test already failed
+
+- **WHEN** a test fails and a binding with `expect` was not used
+- **THEN** only the test failure is reported and `expect.used` is not called
+
+### Requirement: Check expectations where the resources are released
+
+The check SHALL run once at the end of `tinfra test`, whatever the runner, and when a `start()` scope is disposed, a `project.runtime.session` scope closes or an on-demand test scope closes. A process that takes resources from a host SHALL NOT run it. A binding that changes per suite or per test (`isolate`, `fresh` or a dependency on one) SHALL NOT declare `expect`: starting it SHALL fail with `isolation_unsupported`.
+
+#### Scenario: Per-scope binding
+
+- **WHEN** `expect` is set on a binding with `fresh: 'test'`
+- **THEN** starting it fails with `isolation_unsupported`
+
+#### Scenario: A worker attaches to a host
+
+- **WHEN** test workers take shared resources from a host through the runner port
+- **THEN** they never call `expect.used`; only the host calls it, once, when it closes
+
+#### Scenario: A standalone `use()`
+
+- **WHEN** a test outside `tinfra test` acquires a binding, by inferred needs or with `get`, and its scope closes
+- **THEN** the check runs once at that point for the bindings the test requested and not for the others
+
+#### Scenario: Programmatic session
+
+- **WHEN** a scope from `start()` is disposed and its binding was not used
+- **THEN** the disposal fails with `expectation_failed`
+
+### Requirement: Fail a session when a binding that had to be used was not
+
+`Tinfra.bind` SHALL accept `expect: { used, reason?, timeoutMs? }` for any resource kind; `used` receives the outputs of the resource and answers whether it was used. Tinfra SHALL evaluate it once per session, after the code that uses the session finishes and before the resource is released, only for a binding started in that session, and SHALL release every resource even when a check fails.
+
+#### Scenario: The simulator was used
+
+- **WHEN** a binding declares `expect.used` and it resolves to `true` after the tests
+- **THEN** the session ends without error
+
+#### Scenario: The simulator was not used
+
+- **WHEN** every test passes but `expect.used` resolves to `false`
+- **THEN** `tinfra test` exits with a non-zero code and the resource was released after the check
+
+#### Scenario: The binding was not started
+
+- **WHEN** a session starts only other bindings, for example because no test needed this one
+- **THEN** `expect.used` is not called and the session does not fail
+
+### Requirement: Integrate Bun's test runner
+
+The environment SHALL offer `bunTest` from `tinfra/bun-test`, a `Runner` over `bun:test` that implements the same runner port as `vitest` and `nodeTest`. Its per-test options SHALL be Bun's own (`timeout`, `retry`, `repeats`), passed next to `needs`. Under `tinfra test` each test process SHALL take shared resources from the host through that port, as `nodeTest` does, and every test file SHALL open its own suite scope.
+
+#### Scenario: Declare tests with Bun
+
+- **WHEN** a test file calls `t.test(bunTest)` and runs under `tinfra test --runner=bun:test`
+- **THEN** each test receives the bindings listed in its `needs`, and the file's scopes close after its last test
+
+#### Scenario: Run a Bun test file directly
+
+- **WHEN** a file whose `bunTest` tests declare `needs` runs with plain `bun test`, outside `tinfra test`
+- **THEN** the file owns what it opens, as `Integrate test runners` defines, and releases it at its end
+
 ## ADDED Requirements
 
 ### Requirement: Name composition by what it adds
@@ -334,6 +434,11 @@ Public Tinfra duration inputs and outputs SHALL use milliseconds with explicit `
 - **WHEN** a project has bindings called `get` and `close` and a user closes the handle manually and via `await using`
 - **THEN** `env.values.get` and `env.values.close` remain bindings, neither shadows a handle operation, and resources are released only once
 
+#### Scenario: A signal ends the process while a handle is open
+
+- **WHEN** the process receives SIGINT or SIGTERM while a `project.start` handle is open
+- **THEN** what the handle opened is released and the process then ends as the signal would have
+
 ### Requirement: Deliver each release failure once
 
 `await using` SHALL suffice; `close()` SHALL stay optional and idempotent. Scope exit SHALL throw a release failure only if no `close()` call already delivered it. `project.test` and `project.run` SHALL report the body's failure first and release failures after it. Release SHALL have one deadline, with a Tinfra default that the project MAY change; exceeding it SHALL fail the test or run.
@@ -372,3 +477,11 @@ The proposed HTTP and gRPC managed clients SHALL inherit cancellation from the o
 
 - **WHEN** Vitest or Node gives a test signal, or Bun supplies only an explicit per-test timeout
 - **THEN** managed clients observe the signal or that timeout respectively, and scope exit still ends the attempt without promising early notification of a runner event Bun did not expose
+
+## REMOVED Requirements
+
+### Requirement: Keep a stack alive until stopped
+
+**Reason:** `up` is replaced by the `project.start` handle of `Choose the owner of the environment`.
+
+**Migration:** Replace `up({ needs })` with `start({ needs })`, `use` with `values` and `get`, and `stop()` with `close()` or `await using`.

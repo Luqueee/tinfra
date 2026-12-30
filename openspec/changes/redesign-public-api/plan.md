@@ -1474,6 +1474,11 @@ These rules fit §21.3: a breaking change before 1.0 needs at least a minor vers
 | SDK function behind `tinfra discover <binding>`                                                          | Phase 4                     |
 | Default cleanup deadline, exploration limits and body copy that `when` reads                             | Before the phase using each |
 | Wait before 1.0                                                                                          | After 0.12                  |
+| When to check deadlines and missing executables, now that resources start on demand                      | Before phase 2              |
+| What a check does with an application that answers 500 by design, once `allowCrashes` is gone             | Before phase 6              |
+| Whether a connection that the application closes fails a check, and under which name                     | Before phase 6              |
+
+Until the last three are decided, these current requirements keep their text although the redesign affects them: "Fail early when a declared executable is missing", "Validate the deadline of a check before starting", "Tell a crash from a refusal" and "Accept crashes that the user expects".
 
 ## Breaking changes and consumer migration
 

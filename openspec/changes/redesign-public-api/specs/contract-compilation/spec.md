@@ -4,7 +4,7 @@
 
 ### Requirement: Generate HTTP clients
 
-The generator SHALL turn a portable contract into typed metadata and validators for the manual HTTP runtime, preserving schema semantics and dependency pins. Emission SHALL NOT read framework source or start services. Standalone and project artifacts SHALL use public entries without `@tinfra/http`, a runtime generator dependency, a second transport or a separate result policy.
+The generator SHALL turn a portable contract into typed metadata and validators for the manual HTTP runtime, preserving schema semantics. Emission SHALL NOT read framework source or start services. Standalone and project artifacts SHALL use public entries, with `tinfra` and `ajv@8.17.1` as runtime dependencies, and no `@tinfra/http`, runtime generator dependency, second transport or separate result policy.
 
 #### Scenario: Generate a facade
 
@@ -18,7 +18,7 @@ The generator SHALL turn a portable contract into typed metadata and validators 
 
 ### Requirement: Generate contracts for source-backed bindings
 
-`source` SHALL remain authoritative for generation and drift checks. Publish each HTTP binding's public contract module under the effective output root (`.tinfra` by default) and any configured, project-owned OpenAPI output, which requires a source. Other emitted files, including any `contract.ts`, are internal. The contract SHALL work with `http.bind` without the generating configuration importing it. Handwritten destinations and symbolic links SHALL NOT be replaced.
+`source` SHALL remain authoritative for generation and drift checks. Publish each HTTP binding's public contract module under the effective output root (`.tinfra` by default) and any configured, project-owned OpenAPI output, which requires a source. Other emitted files, including any `contract.ts`, are internal. The contract SHALL work with `http.bind` without its configuration importing it. A symbolic link, or a file without the binding's Tinfra-generated header, SHALL NOT be replaced.
 
 #### Scenario: Check a source-backed binding
 
@@ -29,6 +29,16 @@ The generator SHALL turn a portable contract into typed metadata and validators 
 
 - **WHEN** selection names an unknown source binding
 - **THEN** configuration loading reports it rather than generating an unrelated binding
+
+#### Scenario: A hand-written contract occupies the output path
+
+- **WHEN** generation finds a hand-written file or a symbolic link at a planned public contract path
+- **THEN** it refuses to overwrite it and reports the conflicting path
+
+#### Scenario: A previously generated contract is stale
+
+- **WHEN** a prior public contract module has the binding's Tinfra-generated header and its content differs from fresh generation
+- **THEN** generation replaces it
 
 #### Scenario: Generate from the final configuration on a clean checkout
 
@@ -53,7 +63,7 @@ From supported portable contracts, the generator SHALL produce typed service and
 #### Scenario: Bind each method kind
 
 - **WHEN** a descriptor set includes unary and streaming methods
-- **THEN** the runtime binds the proper method descriptor and exposes unary `call` and `result` or streaming `open`, typed by the descriptor, without requiring the user to index a generated table by a fully qualified string
+- **THEN** the runtime imported from `tinfra/protocols` binds the proper method descriptor and exposes unary `call` and `result` or streaming `open`, typed by the descriptor, without requiring the user to index a generated table by a fully qualified string
 
 #### Scenario: Generate streaming bindings
 
@@ -98,6 +108,15 @@ A binding SHALL accept `source: { kind: 'openapi', files, roots?, ignore?, limit
 
 - **WHEN** a referenced document is missing or now resolves outside the roots
 - **THEN** generation and checks fail naming it instead of using an earlier cached contract
+
+### Requirement: Coordinate project-wide generation
+
+The CLI and programmatic callers SHALL use the same `tinfra/project` operations, `generateProjects` and `checkProjects`, which derive one project plan from source-adapter and resource/importer capabilities without a separate user-maintained registry. Only generators plannable and checkable from local inputs participate. Public planning, checking and writing SHALL remain Promise-based. TINFRA-SPECIFICATION §§6.3–6.4, 8.3 and 10.5 and ADR 0005 apply.
+
+#### Scenario: Plan source and resource capabilities before writes
+
+- **WHEN** a project configures generators contributed by source adapters and resources or importers
+- **THEN** Tinfra derives one deterministic plan without a second user-maintained registry and reports unsupported types, missing or invalid dependencies, cycles, duplicate destinations, and detectable ownership conflicts before writing any output
 
 ## ADDED Requirements
 

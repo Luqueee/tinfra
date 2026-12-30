@@ -70,6 +70,15 @@ A capable store SHALL expose `publish(channel, message)`, `channels(pattern?)` a
 - **WHEN** another read starts during an outstanding `receive`
 - **THEN** the second fails immediately without disturbing the first; if the transport disconnects the reader sees a terminal failure, not a silent resubscription
 
+### Requirement: Report the lifetime of a key
+
+`ttl(key)` SHALL return the milliseconds left, `null` when the key exists without a lifetime and `undefined` when the key does not exist, matching `get` returning `undefined` for a missing key. A driver SHALL answer the milliseconds left, `-1` for no lifetime and `-2` for no key, and the client alone SHALL give those two values their meaning.
+
+#### Scenario: Tell a key without a lifetime from a missing key
+
+- **WHEN** a test asks `ttl` of a key set with `ttlMs`, of a key set without it and of a key that does not exist
+- **THEN** it receives the milliseconds left, `null` and `undefined`
+
 ## ADDED Requirements
 
 ### Requirement: Cancel a wait without consuming a delivery

@@ -4,11 +4,11 @@
 
 ### Requirement: Define container resources
 
-Resource factories SHALL return inert descriptions. PostgreSQL, MySQL, MongoDB and key-value resources SHALL own their technology options and accept applicable execution overrides in a common `container` block. Relational resources SHALL use their declared schema, migration and driver for typed access and isolation. Isolation requires database creation privileges. Pinned host ports can collide; the default is dynamic.
+`tinfra/resources` factories SHALL return inert descriptions. PostgreSQL, MySQL, MongoDB and key-value resources SHALL own their technology options and accept applicable execution overrides in a common `container` block. Relational resources SHALL use their declared schema, migration and driver for typed access and isolation. Isolation requires database creation privileges. Pinned host ports can collide; the default is dynamic.
 
 #### Scenario: Override a resource default
 
-- **WHEN** a caller supplies a supported image, port, environment or readiness override
+- **WHEN** a caller supplies a supported image, port, environment or readiness timeout override
 - **THEN** the resource uses that override without requiring a new binding option or loading another technology's SDK
 
 #### Scenario: Configure a relational resource
@@ -112,6 +112,103 @@ A declared `migrate` command SHALL run once per newly created, owned effective d
 
 - **WHEN** one prepared target has two identifiable owners of the same migration
 - **THEN** planning rejects the duplicate rather than invoking it twice; an unrelated seed job may run after preparation, and arbitrary scripts are not assumed equivalent by textual similarity
+
+### Requirement: Run a container on the host network
+
+`container()` SHALL accept `network: 'host'`, which runs the container in the network namespace of the host. Nothing is published: the runtime receives no ports, and an endpoint's port is the port the container listens on at `127.0.0.1`. The outputs SHALL be the declared endpoint outputs only, with no implicit `host`, `port` or `address`. They and the TCP and HTTP readiness probes SHALL use that port.
+
+#### Scenario: Port on the host network
+
+- **WHEN** `container({ image, network: 'host', endpoints: { url: { protocol: 'http', port: 8081 } } })` is acquired
+- **THEN** the runtime receives `network: 'host'` and `ports: []`, and the only endpoint output is `url`, at `127.0.0.1:8081`
+
+### Requirement: Reject nonsensical host network options
+
+`container()` SHALL throw when `network` is not `host` and when an endpoint pins a host port with `network: 'host'`. Every container runtime SHALL reject a `ContainerSpec` with `network: 'host'` and a non-empty `ports` before they create anything.
+
+#### Scenario: Pinned host port on the host network
+
+- **WHEN** a container with `network: 'host'` declares an endpoint on port 80 pinned to host port 8080
+- **THEN** it throws and names the pinned host port
+
+#### Scenario: Engine receives ports on the host network
+
+- **WHEN** a Docker or Testcontainers runtime runs a spec with `network: 'host'` and `ports: [80]`
+- **THEN** it rejects with a message about the host network
+
+### Requirement: Mount host paths
+
+`container()` SHALL accept bind entries in `mounts`, each with a host path as `source`, a container path as `target` and an optional `readOnly`. A relative host path SHALL be resolved against the working directory, and a host path that does not exist SHALL fail the resource before the container is created.
+
+#### Scenario: Read-only bind
+
+- **WHEN** a container is started with `mounts: [{ type: 'bind', source: file, target: '/mnt/seed', readOnly: true }]`
+- **THEN** the container reads the file at `/mnt/seed` and cannot write to it
+
+#### Scenario: Relative host path
+
+- **WHEN** a bind uses the host path `./proxy.conf`
+- **THEN** the runtime receives that path resolved against the working directory
+
+#### Scenario: Missing host path
+
+- **WHEN** a bind host path does not exist
+- **THEN** the resource fails with a message naming the path and no container is created
+
+### Requirement: Back container paths with anonymous volumes
+
+`container()` SHALL accept volume entries in `mounts`, each a container path as `target`, backed by an anonymous volume that every engine removes with the container.
+
+#### Scenario: Anonymous volume
+
+- **WHEN** a container is started with `mounts: [{ type: 'volume', target: '/vol' }]` and then released
+- **THEN** `/vol` is writable storage inside it and the volume no longer exists afterwards
+
+### Requirement: Validate mount paths
+
+The `target` paths of `mounts` MUST be absolute, MUST NOT contain `:` and MUST NOT repeat; `container()` SHALL throw otherwise.
+
+#### Scenario: Invalid mount
+
+- **WHEN** a container path is relative, contains `:`, or is used by two mounts
+- **THEN** `container()` throws
+
+### Requirement: Bound the stop time
+
+`container()` SHALL accept `stopTimeoutMs`, a whole number of milliseconds from 0 between the stop signal and kill, and SHALL throw for a negative or fractional value.
+
+#### Scenario: Stop timeout
+
+- **WHEN** a container is started with `stopTimeoutMs: 7000`
+- **THEN** the engine reports a stop timeout of 7 seconds for it
+
+#### Scenario: Invalid value
+
+- **WHEN** `stopTimeoutMs` is `-1`
+- **THEN** `container()` throws
+
+### Requirement: Check the host options of a container runtime
+
+`conformance.container` SHALL observe bind and volume `mounts`, `capDrop`, `capAdd` and `network: 'host'` on the container a runtime starts, so that a runtime that ignores one of them fails a check instead of starting the container without it. Stop behavior is checked as in `Enforce one graceful shutdown policy`.
+
+#### Scenario: Runtime ignores a read-only bind
+
+- **WHEN** a runtime mounts a `readOnly` bind as writable
+- **THEN** the conformance check "binds, anonymous volumes and capabilities" rejects and says the bind was writable
+
+#### Scenario: Runtime ignores the host network
+
+- **WHEN** a runtime runs a server in its own network namespace although the spec asks for `network: 'host'`
+- **THEN** the conformance check "host network" rejects because nothing answers on the host port
+
+### Requirement: Refuse ports on the host network in conformance
+
+`conformance.container` SHALL require a runtime to reject `ports` together with `network: 'host'` and to leave no container behind. The check cannot tell a rejection before creation from a container that the runtime creates and then removes.
+
+#### Scenario: Runtime accepts ports on the host network
+
+- **WHEN** a runtime starts a container for `network: 'host'` with `ports: [8080]`
+- **THEN** the conformance check "host network" rejects and says the ports were accepted
 
 ## ADDED Requirements
 
