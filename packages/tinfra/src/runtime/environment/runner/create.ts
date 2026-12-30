@@ -26,6 +26,16 @@ export interface Attachable<B extends Bindings> {
   ): Promise<SessionScope<B, Names<B>>>;
 }
 
+/** Closes after a failure; a cleanup that fails too is reported with it, never instead of it. */
+export async function closeFailed(error: unknown, close: () => Promise<unknown>): Promise<never> {
+  await close().catch((cleanupError: unknown) => {
+    throw new AggregateError([error, cleanupError], 'Execution and cleanup failed', {
+      cause: error,
+    });
+  });
+  throw error;
+}
+
 export async function runScoped<B extends Bindings, N extends Names<B>>(
   open: () => Promise<Scope<B, N>>,
   fn: (values: Scope<B, N>['values']) => unknown,
@@ -54,8 +64,11 @@ export async function runScoped<B extends Bindings, N extends Names<B>>(
     }),
   );
   const result = await Effect.runPromise(Effect.result(program));
-  if (cleanupFailed) throw cleanupError;
-  if (Result.isFailure(result)) throw result.failure;
+  const cleanup = async () => {
+    if (cleanupFailed) throw cleanupError;
+  };
+  if (Result.isFailure(result)) await closeFailed(result.failure, cleanup);
+  await cleanup();
 }
 
 /** The `use` of a test without `needs` and of a stack: acquires the binding, and what it needs, on first ask. */
@@ -95,13 +108,12 @@ async function standalone(
       },
     },
   );
-  let failed = true;
   try {
     await Reflect.apply(fn, undefined, [values, context]);
-    failed = false;
-  } finally {
-    await resources.close({ name, failed });
+  } catch (error) {
+    await closeFailed(error, () => resources.close({ name, failed: true }));
   }
+  await resources.close({ name, failed: false });
 }
 
 /** Closes the session if it opened; a failure to open was already reported by the tests. */

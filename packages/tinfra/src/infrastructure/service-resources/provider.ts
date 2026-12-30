@@ -132,7 +132,15 @@ export function componentProvider<Output extends string>(
         const { child, stop, replies } = await start(config, inputs, context, undo);
         const outputs = Object.fromEntries(names.map((name) => [name, '']));
         if (!hasOutputs(outputs, names)) throw new Error('Outputs were not prepared');
-        const values = () => [...Object.values(inputs), ...Object.values<string>(outputs)];
+        // What the child sent counts even when it is rejected: its log may repeat it.
+        const values = () => {
+          const sent = replies.received();
+          return [
+            ...Object.values(inputs),
+            ...Object.values<string>(outputs),
+            ...(sent?.type === 'ready' ? Object.values(sent.outputs) : []),
+          ];
+        };
         const redact = (text: string) => redacted(text, values);
         return leaseOf({ config, names, child, replies, stop, redact }, outputs, undo);
       } catch (error) {

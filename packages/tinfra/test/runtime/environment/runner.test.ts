@@ -1,5 +1,5 @@
 import { external } from '../../../src';
-import { expect, it, vi } from 'vitest';
+import { assert, expect, it, vi } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Runner, TestContext } from '../../../src/runtime/environment';
 
@@ -300,4 +300,97 @@ it('stops an open up stack on a signal and then raises it', async () => {
     kill.mockRestore();
   }
   expect(raised).toEqual([['SIGTERM', ['build dep', 'release dep']]]);
+});
+
+/** `leak` fails to release; `slow` needs it and interrupts the stack that is opening it. */
+function leaky(releaseFails = true) {
+  const failed = { body: new Error('body'), release: new Error('release') };
+  const interrupt = new AbortController();
+  const project = t
+    .value('leak', () => ({}), {
+      scope: 'test',
+      needs: ['db'],
+      dispose: () => {
+        if (releaseFails) throw failed.release;
+      },
+    })
+    .value(
+      'slow',
+      () => {
+        interrupt.abort(failed.body);
+        return {};
+      },
+      { scope: 'test', needs: ['leak'] },
+    );
+  return { project, failed, signal: interrupt.signal };
+}
+
+type Project = ReturnType<typeof leaky>['project'];
+
+function declared(project: Project, needs: boolean, body: () => unknown) {
+  const { runner, tests } = fake({ db: { url: 'x' } });
+  if (needs) project.test(runner)('a', { needs: ['leak'] }, body);
+  else
+    project.test(runner)('a', async ({ use }) => {
+      await use('leak');
+      await body();
+    });
+  return async () => tests[0]?.fn();
+}
+
+type Path = [
+  name: string,
+  execute: (project: Project, body: () => unknown) => Promise<unknown>,
+  onlyCleanup: string,
+];
+
+const onDemandFailure = 'Failed closing standalone test bindings';
+
+const paths: Path[] = [
+  ['a test with needs', (project, body) => declared(project, true, body)(), 'release'],
+  ['a test without needs', (project, body) => declared(project, false, body)(), onDemandFailure],
+  ['run', (project, body) => project.run({ needs: ['leak'] }, body), onDemandFailure],
+];
+
+const caught = (running: Promise<unknown>): Promise<unknown> =>
+  running.then(
+    () => new Error('it passed'),
+    (error: unknown) => error,
+  );
+
+it.each(paths)('keeps the error of the body when %s also fails to clean up', async (_, execute) => {
+  const { project } = leaky();
+  const cleanup = await caught(execute(project, () => 1));
+  for (const thrown of [new Error('boom'), undefined]) {
+    const error = await caught(
+      execute(project, () => {
+        throw thrown;
+      }),
+    );
+    assert(error instanceof AggregateError);
+    expect(error.message).toBe('Execution and cleanup failed');
+    expect(error.errors).toHaveLength(2);
+    expect(error.errors[0]).toBe(thrown);
+    expect(error.cause).toBe(thrown);
+    expect(error.errors[1]).toEqual(cleanup);
+  }
+});
+
+it.each(paths)('throws the only error unchanged in %s', async (_, execute, onlyCleanup) => {
+  const { project, failed } = leaky();
+  expect(await caught(execute(project, () => 1))).toHaveProperty('message', onlyCleanup);
+  const body = () => {
+    throw failed.body;
+  };
+  expect(await caught(execute(leaky(false).project, body))).toBe(failed.body);
+});
+
+it('keeps the interrupt of a stack that was opening when it also fails to clean up', async () => {
+  const { project, failed, signal } = leaky();
+  const error = await caught(project.run({ needs: ['slow'], signal }, () => 1));
+  assert(error instanceof AggregateError);
+  expect(error.message).toBe('Execution and cleanup failed');
+  expect(error.errors).toHaveLength(2);
+  expect(error.errors[0]).toBe(failed.body);
+  expect(error.errors[1]).toHaveProperty('message', onDemandFailure);
 });

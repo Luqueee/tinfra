@@ -1,9 +1,11 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { prepareBinding } from '../../../src/project/generation/prepare';
 import { openApiSourceAdapter } from '../../../src/project/generation/adapters';
+import { checkProjects, generateProjects } from '../../../src/project/generation/generate';
 
 const operation = (id: string) => ({
   operationId: id,
@@ -89,3 +91,33 @@ it('rejects what the documents carry unless the source ignores it, and names the
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+it.each(['file', 'symbolic link'])(
+  'writes nothing when the contract of a later binding is a handwritten %s',
+  async (kind) => {
+    const { cwd, options } = await project();
+    try {
+      const binding = (name: string) =>
+        `.bind('${name}', external({ url: 'http://${name}' }), { source: ${JSON.stringify(options.source)} })`;
+      await writeFile(
+        join(cwd, 'tinfra.config.ts'),
+        `import { tinfra, external } from ${JSON.stringify(resolve('packages/tinfra/src/index.ts'))};\nexport default tinfra${binding('first')}${binding('second')};\n`,
+      );
+      await mkdir(join(cwd, '.tinfra/second'), { recursive: true });
+      const contract = join(cwd, '.tinfra/second/contract.ts');
+      const handwritten = join(cwd, kind === 'file' ? '.tinfra/second/contract.ts' : 'mine.ts');
+      await writeFile(handwritten, 'export const mine = 1;\n');
+      if (kind !== 'file') await symlink(handwritten, contract);
+
+      expect(await checkProjects({ cwd })).toContainEqual({
+        project: 'second',
+        stale: ['.tinfra/second/contract.ts'],
+      });
+      await expect(generateProjects({ cwd })).rejects.toThrow('.tinfra/second/contract.ts');
+      expect(existsSync(join(cwd, '.tinfra/first'))).toBe(false);
+      expect(await readFile(contract, 'utf8')).toBe('export const mine = 1;\n');
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);

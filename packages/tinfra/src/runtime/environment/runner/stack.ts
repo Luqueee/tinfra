@@ -1,6 +1,6 @@
 import type { onDemand } from '../core';
 import type { Bindings, StackHandle, StackOptions, StackUse } from '../types';
-import { useOf } from './create';
+import { closeFailed, useOf } from './create';
 
 const interrupts = ['SIGINT', 'SIGTERM'] as const;
 const noop = () => undefined;
@@ -57,8 +57,7 @@ async function open<B extends Bindings>(
   try {
     if (options.needs.length) await Promise.race([resources.get(options.needs), interrupted]);
   } catch (error) {
-    await stack.stop(true);
-    throw error;
+    return closeFailed(error, () => stack.stop(true));
   }
   return stack;
 }
@@ -70,14 +69,14 @@ export async function runStack<B extends Bindings, R>(
   fn: (stack: StackUse<B>) => R | Promise<R>,
 ): Promise<Awaited<R>> {
   const stack = await open<B>(create, options, () => undefined);
-  let failed = true;
+  let result: Awaited<R>;
   try {
-    const result = await Promise.race([fn({ use: stack.use }), stack.interrupted]);
-    failed = false;
-    return result;
-  } finally {
-    await stack.stop(failed);
+    result = await Promise.race([fn({ use: stack.use }), stack.interrupted]);
+  } catch (error) {
+    return closeFailed(error, () => stack.stop(true));
   }
+  await stack.stop(false);
+  return result;
 }
 
 /** `Tinfra.up`: the stack lives until `stop()`; a SIGINT or SIGTERM stops it and then lets the process die as it would have. */

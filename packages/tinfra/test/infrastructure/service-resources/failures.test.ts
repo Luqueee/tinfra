@@ -40,6 +40,16 @@ describe('a component that does not start', () => {
     30_000,
   );
 
+  it.each(['missing', 'undeclared'])(
+    'redacts the values of a rejected %s reply from its output',
+    async (mode) => {
+      const message = await failure({ inputs: { mode } });
+      expect(message).toContain('generated [redacted]');
+      expect(message).not.toContain('hunter2-value');
+    },
+    30_000,
+  );
+
   it('names both protocol versions', async () => {
     const message = await failure({ entry: 'other.js' });
     expect(message).toContain('protocol 2, Tinfra speaks 1');
