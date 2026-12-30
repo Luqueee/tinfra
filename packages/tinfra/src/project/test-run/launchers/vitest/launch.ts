@@ -92,25 +92,57 @@ async function runVitest(
   await promise;
 }
 
+/** The worker's one final outcome: what failed, or nothing when the run passed. */
+function reportedFailures(message: unknown): readonly string[] | undefined {
+  if (typeof message !== 'object' || message === null || !('tinfraOutcome' in message))
+    return undefined;
+  const failures: unknown = message.tinfraOutcome;
+  if (!Array.isArray(failures)) return undefined;
+  return failures.every((failure): failure is string => typeof failure === 'string')
+    ? failures
+    : undefined;
+}
+
+function outcomeError(failures: readonly string[]): Error | undefined {
+  const errors = failures.map((failure) => new Error(failure));
+  return errors.length > 1
+    ? new AggregateError(errors, 'Vitest execution and shutdown failed')
+    : errors[0];
+}
+
+/** Why a run that nobody aborted failed, if it did. */
+function runError(
+  code: number | null,
+  failures: readonly string[] | undefined,
+  transport: Error | undefined,
+): Error | undefined {
+  const failure = outcomeError(failures ?? []) ?? transport;
+  if (failure) return failure;
+  if (code !== 0) return new Error(`Vitest test run failed (exit code ${code})`);
+  // Exit code 0 alone proves nothing: project code can exit before any test runs.
+  return failures ? undefined : new Error('Vitest exited before reporting its result');
+}
+
 function waitForVitest(child: ChildProcess, signal: AbortSignal): Promise<void> {
   return new Promise<void>((done, fail) => {
-    let failure: Error | undefined;
+    let failures: readonly string[] | undefined;
+    let transport: Error | undefined;
     const cancel = () => {
       if (child.connected) child.send({ cancel: true });
     };
     signal.addEventListener('abort', cancel, { once: true });
+    // Project code shares this channel: anything but an outcome is not ours.
     child.on('message', (message: unknown) => {
-      if (typeof message === 'object' && message !== null && 'error' in message)
-        failure = new Error(String(message.error));
+      failures = reportedFailures(message) ?? failures;
     });
     child.once('error', (error) => {
-      failure = error;
+      transport = error;
     });
     child.once('close', (code) => {
       signal.removeEventListener('abort', cancel);
+      const failure = runError(code, failures, transport);
       if (signal.aborted) fail(signal.reason);
       else if (failure) fail(failure);
-      else if (code !== 0) fail(new Error(`Vitest test run failed (exit code ${code})`));
       else done();
     });
   });
@@ -121,6 +153,14 @@ const vitestWorker = `
 let runner;
 let cancellation;
 let cancelled = false;
+function describe(error) {
+  try {
+    const text = error ? String(error.message ?? error) : 'Vitest threw ' + (error === '' ? "''" : String(error));
+    return text.length > 65536 ? text.slice(0, 65536) + ' (truncated)' : text;
+  } catch {
+    return 'Vitest threw a value that cannot be shown';
+  }
+}
 process.on('message', async (message) => {
   if (message.cancel) {
     cancelled = true;
@@ -130,7 +170,8 @@ process.on('message', async (message) => {
     }
     return;
   }
-  let failure;
+  // An array, because a thrown value can be falsy.
+  const failures = [];
   try {
     const { createVitest } = await import(message.vitest);
     const changes = message.changes ? new Map(message.changes) : undefined;
@@ -148,17 +189,19 @@ process.on('message', async (message) => {
         throw new Error('Vitest test run failed');
     }
   } catch (error) {
-    failure = error;
+    failures.push(error);
   }
   for (const cleanup of [() => cancellation, () => runner?.close()]) {
     try {
       await cleanup();
     } catch (error) {
-      failure = failure ? new AggregateError([failure, error], 'Vitest execution and shutdown failed') : error;
+      failures.push(error);
     }
   }
-  if (failure) process.send?.({ error: failure.message ?? String(failure) });
-  process.disconnect?.();
+  // Disconnecting before the message is delivered loses a large one.
+  process.send?.({ tinfraOutcome: failures.map(describe) }, () => {
+    if (process.connected) process.disconnect();
+  });
 });
 `;
 
