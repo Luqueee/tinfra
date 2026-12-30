@@ -55,7 +55,7 @@ The host SHALL run only `go env` and `go list` with fixed arguments, the module 
 
 ### Requirement: Each analysis is isolated and cancellable
 
-Every analysis SHALL run in its own Go runtime outside the caller's JavaScript context, share a 30 second timeout, honour `AbortSignal` from the adapter's discovery context, bound captured output, and leave the caller's arguments, environment, globals and exit status unchanged.
+Every analysis SHALL run in its own Go runtime outside the caller's JavaScript context, honour `AbortSignal` from the adapter's discovery context, bound captured output, and leave the caller's arguments, environment, globals and exit status unchanged.
 
 #### Scenario: Cancellation
 
@@ -89,3 +89,17 @@ The source fingerprint SHALL identify the analyzer that would run, so that chang
 
 - **WHEN** the bundled analyzer of an upgraded package differs
 - **THEN** cached discovery is not reused
+
+### Requirement: Compiling dependencies does not count against the analysis limit
+
+The host `go env` and `go list`, which compiles the dependencies, SHALL share a 5 minute limit, and the analysis that follows SHALL have its own 30 second limit. An explicit `analyzer` executable runs both steps itself and SHALL have 5 minutes 30 seconds. A failure at a limit MUST name the step and the limit.
+
+#### Scenario: Cold Go build cache
+
+- **WHEN** `go env` and `go list` take longer than 30 seconds but less than 5 minutes
+- **THEN** discovery continues to the analysis
+
+#### Scenario: A step exceeds its limit
+
+- **WHEN** the Go commands, the analysis or the explicit executable exceed their limit
+- **THEN** they are terminated and discovery fails naming that step and its limit

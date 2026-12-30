@@ -1,6 +1,6 @@
 ## Purpose
 
-Describe supported OpenAPI import, portable HTTP contracts and generated artifacts. Evidence: `packages/compiler/README.md`, `packages/codegen/README.md`, `packages/compiler/test/importers/openapi/` and `packages/codegen/test/`.
+Describe supported OpenAPI import, portable HTTP contracts and generated artifacts. Evidence: `packages/tinfra/test/sources/compiler/` and `packages/tinfra/test/artifacts/codegen/`.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ The compiler SHALL import the documented OpenAPI 3.1 subset into portable HTTP c
 #### Scenario: Raise the slice limits explicitly
 
 - **WHEN** a document exceeds 20 operations or 128 schemas
-- **THEN** import fails with the limits in the message unless the caller passes larger `limits`
+- **THEN** import fails unless the caller passes larger `limits`, and the message has the operation and schema counts of the document, the limits and the `limits` value that raises each exceeded one
 
 #### Scenario: Import `format` as an annotation
 
@@ -59,7 +59,7 @@ The OpenAPI importer SHALL accept a response whose only media type is `applicati
 
 ### Requirement: Generate HTTP clients
 
-The generator SHALL produce HTTP clients from a portable contract without starting services or reading framework source. Generated clients SHALL use `@tinfra/http` and `ajv@8.17.1` as runtime dependencies.
+The generator SHALL produce HTTP clients from a portable contract without starting services or reading framework source. Generated clients SHALL use `tinfra` and `ajv@8.17.1` as runtime dependencies.
 
 #### Scenario: Generate a facade
 
@@ -68,7 +68,7 @@ The generator SHALL produce HTTP clients from a portable contract without starti
 
 #### Scenario: Reserved operation names
 
-- **WHEN** an operation ID is `raw` or `result`
+- **WHEN** an operation ID of a standalone generated client is `raw` or `result`
 - **THEN** generation rejects the ID because those names belong to the facade
 
 ### Requirement: Manage generated artifacts
@@ -91,7 +91,7 @@ The code generator SHALL be able to produce an in-memory OpenAPI 3.1 YAML docume
 
 ### Requirement: Generate contracts for source-backed bindings
 
-The CLI SHALL discover sources declared on bindings of the exported `tinfra` object and generate `.tinfra/<name>/contract.ts`. A configured OpenAPI output requires a source. The generated contract can be imported and bound to the resource to provide its typed client.
+`tinfra generate` SHALL discover sources declared on bindings of the exported `tinfra` object and write `.tinfra/<name>/contract.ts`. It SHALL refuse to replace a contract output that is a symbolic link or lacks the binding's Tinfra-generated header. A configured OpenAPI output requires a source. The generated contract can be imported and bound to the resource to provide its typed client.
 
 #### Scenario: Check a source-backed binding
 
@@ -103,7 +103,17 @@ The CLI SHALL discover sources declared on bindings of the exported `tinfra` obj
 - **WHEN** a caller selects a name that is not a source-backed binding
 - **THEN** configuration loading reports an unknown source binding
 
-The CLI contract writer is separate from the manifest-based artifact manager below: it does not check the previous generated contract against a manifest or reject a handwritten `contract.ts` before replacement.
+#### Scenario: A hand-written contract occupies the output path
+
+- **WHEN** generation finds a hand-written `contract.ts` or a symbolic link at the planned output path
+- **THEN** it refuses to overwrite it and reports the conflicting path
+
+#### Scenario: A previously generated contract is stale
+
+- **WHEN** a prior contract has the binding's Tinfra-generated header and its content differs from fresh generation
+- **THEN** generation replaces it
+
+The contract writer is separate from the manifest-based artifact manager below: it recognizes its own output by the header and does not check it against a manifest.
 
 ### Requirement: Protect owned artifact paths
 
@@ -138,7 +148,7 @@ Static generation SHALL NOT start managed services. The optional CLI OpenAPI out
 - **WHEN** a generated artifact or manifest is missing, changed or obsolete
 - **THEN** the artifact check reports sorted drift without rewriting files
 
-Evidence: [ADR 0003](../../../docs/decisions/0003-http-contract-vertical-slice.md), [ADR 0005](../../../docs/decisions/0005-extensible-compiler.md), [artifact manager](../../../packages/codegen/src/artifacts/manage.ts), [artifact tests](../../../packages/codegen/test/artifacts/manage.test.ts), [binding preparation](../../../packages/tinfra/src/cli/prepare.ts), [OpenAPI output](../../../packages/tinfra/src/cli/openapi.ts). Parser and generator operations do not currently support cooperative cancellation; the manifest is not a guarantee of transaction-wide atomicity.
+Evidence: [ADR 0003](../../../docs/decisions/0003-http-contract-vertical-slice.md), [ADR 0005](../../../docs/decisions/0005-extensible-compiler.md), [artifact manager](../../../packages/tinfra/src/artifacts/artifacts/manage.ts), [artifact tests](../../../packages/tinfra/test/artifacts/codegen/artifacts/manage.test.ts), [binding preparation](../../../packages/tinfra/src/project/generation/prepare.ts), [OpenAPI output](../../../packages/tinfra/src/project/generation/openapi.ts). The manifest is not a guarantee of transaction-wide atomicity.
 
 ### Requirement: Import static Protobuf descriptors
 
@@ -181,7 +191,7 @@ The generator SHALL produce typed client bindings for unary, server-streaming, c
 #### Scenario: Bind each method kind
 
 - **WHEN** a descriptor set contains unary and streaming methods
-- **THEN** each generated binding is the runtime client's `bind` of the descriptor method, so a unary method exposes `call()` and a streaming method exposes `open()`, both typed by the descriptor
+- **THEN** each generated binding is the `bind` of the runtime client imported from `tinfra`, applied to the descriptor method, so a unary method exposes `call()` and a streaming method exposes `open()`, both typed by the descriptor
 
 #### Scenario: Generate streaming bindings
 
@@ -195,9 +205,7 @@ The generator SHALL produce typed client bindings for unary, server-streaming, c
 
 ### Requirement: Coordinate project-wide generation
 
-The coordinated generation contract is implemented. TINFRA-SPECIFICATION §§6.3–6.4, 8.3 and 10.5, ADR 0005 and existing ownership and consent policies apply.
-
-The CLI SHALL derive one project plan from existing source-adapter and resource/importer capabilities without a separate user-maintained registry. Only generators plannable and checkable from local inputs participate. Public planning, checking, and writing APIs SHALL remain Promise-based; implementations MAY use Effect internally.
+The CLI and programmatic callers SHALL use the same `tinfra` operations, `generateProjects` and `checkProjects`, which derive one project plan from source-adapter and resource/importer capabilities without a separate user-maintained registry. Only generators plannable and checkable from local inputs participate. Public planning, checking and writing SHALL remain Promise-based. TINFRA-SPECIFICATION §§6.3–6.4, 8.3 and 10.5 and ADR 0005 apply.
 
 #### Scenario: Plan source and resource capabilities before writes
 
