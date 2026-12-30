@@ -263,7 +263,7 @@ At the end of each block, its lane leaves here what the next one needs: decision
 
 ### Measurements
 
-0.11.0 from npm against the packages of `73fe6bce` (1B), Node 26.15.0 and Bun 1.5.0, one Linux machine with no other load. Medians in fresh processes, installed with npm; pnpm and Bun installs give the same numbers within 4%. `vitest` and `@typespec/*` were not installed.
+0.11.0 from npm against the packages of `73fe6bce` (1B), Node 26.15.0 and Bun 1.5.0, one Linux machine with no other load. Medians in fresh processes, installed with npm; pnpm and Bun installs give the same numbers within 6%. `vitest` and `@typespec/*` were not installed.
 
 | Measure                                                     | 0.11.0             | 1B                 |
 | ----------------------------------------------------------- | ------------------ | ------------------ |
