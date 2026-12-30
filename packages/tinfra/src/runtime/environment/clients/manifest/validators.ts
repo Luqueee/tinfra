@@ -1,6 +1,6 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { BodySpec, HeaderSpec, ManifestService } from './schema';
+import type { BodySpec, HeaderSpec, ManifestService } from './model';
 
 const schemaId = 'https://tinfra.invalid/project-client';
 

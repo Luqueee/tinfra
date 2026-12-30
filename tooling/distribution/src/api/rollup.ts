@@ -8,7 +8,7 @@ export interface Rollup {
   readonly referenced: readonly string[];
 }
 
-const options: ts.CompilerOptions = {
+export const declarationOptions: ts.CompilerOptions = {
   noEmit: true,
   skipLibCheck: true,
   types: [],
@@ -19,7 +19,7 @@ const options: ts.CompilerOptions = {
 };
 
 /** The top-level statement a declaration belongs to (a variable declaration lives two levels down). */
-function statementOf(node: ts.Node): ts.Statement {
+export function statementOf(node: ts.Node): ts.Statement {
   let current = node;
   while (current.parent && !ts.isSourceFile(current.parent)) current = current.parent;
   if (!ts.isStatement(current)) throw new Error('Declaration outside a statement');
@@ -56,7 +56,10 @@ function reexport(alias: ts.Symbol): string | undefined {
   return `export ${type}{ ${original}${specifier.name.text} } from '${from.text}';`;
 }
 
-function resolved(checker: ts.TypeChecker, symbol: ts.Symbol | undefined): ts.Symbol | undefined {
+export function resolved(
+  checker: ts.TypeChecker,
+  symbol: ts.Symbol | undefined,
+): ts.Symbol | undefined {
   return symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 }
 
@@ -78,18 +81,31 @@ function exportedStatements(
   const symbols = checker
     .getExportsOfModule(module)
     .toSorted((a, b) => a.name.localeCompare(b.name));
-  for (const symbol of symbols) {
-    const declarations = resolved(checker, symbol)?.declarations ?? [];
-    if (declarations.length === 0) throw new Error(`Unresolved export ${symbol.name} in ${entry}`);
+  const include = (symbol: ts.Symbol, name: string): void => {
+    const target = resolved(checker, symbol);
+    const declarations = target?.declarations ?? [];
+    if (!target || declarations.length === 0)
+      throw new Error(`Unresolved export ${name} in ${entry}`);
     if (!declarations.every(local)) {
-      outside.push(reexport(symbol) ?? `// ${symbol.name}: declared by another package`);
-      continue;
+      outside.push(reexport(symbol) ?? `// ${name}: declared by another package`);
+      return;
     }
     for (const declaration of declarations) {
-      const statement = statementOf(declaration);
-      statements.set(statement, declarationText(statement, context));
+      if (!ts.isSourceFile(declaration)) {
+        const statement = statementOf(declaration);
+        statements.set(statement, declarationText(statement, context));
+        continue;
+      }
+      // A group, `import * as name`: its members by name, then the declaration of each.
+      const members = checker
+        .getExportsOfModule(target)
+        .toSorted((a, b) => a.name.localeCompare(b.name));
+      const list = members.map((item) => `${item.name}: ${resolved(checker, item)?.name}`);
+      outside.push(`export * as ${name} { ${list.join(', ')} };`);
+      for (const member of members) include(member, `${name}.${member.name}`);
     }
-  }
+  };
+  for (const symbol of symbols) include(symbol, symbol.name);
   return { statements, outside };
 }
 
@@ -135,7 +151,7 @@ const ordered = (statements: ReadonlyMap<ts.Statement, string>): string[] =>
  * declarations they refer to. Files and statements nobody can reach through the entry are left out.
  */
 export function rollup(packageRoot: string, entry: string): Rollup {
-  const program = ts.createProgram([entry], options);
+  const program = ts.createProgram([entry], declarationOptions);
   const checker = program.getTypeChecker();
   const file = program.getSourceFile(entry);
   const module = file && checker.getSymbolAtLocation(file);
