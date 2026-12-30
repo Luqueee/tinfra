@@ -12,12 +12,12 @@
 #### Scenario: Vitest exits before reporting
 
 - **WHEN** project code ends the Vitest process with code 0 before the result is reported
-- **THEN** the command fails saying that Vitest exited before reporting its result
+- **THEN** the command fails saying that Vitest exited before reporting its result, even if that code sent a message that imitates a passed result
 
 #### Scenario: A very large error
 
 - **WHEN** the run fails with an error message of about 1 MiB
-- **THEN** the command fails with the message cut to a bounded length
+- **THEN** the command fails with the message cut to at most 64 KiB, whatever its characters
 
 #### Scenario: The run and the shutdown fail
 

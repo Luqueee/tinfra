@@ -76,8 +76,8 @@ it.each([
   ['setup', 'export default () => process.exit(0);'],
   ['teardown', 'export default () => () => process.exit(0);'],
   [
-    'setup after forging an outcome',
-    "export default () => { process.send({ tinfraOutcome: 'passed' }); process.exit(0); };",
+    'setup after forging a passed outcome',
+    'export default () => { process.send({ tinfraOutcome: [] }, () => process.exit(0)); return new Promise(() => {}); };',
   ],
 ])(
   'fails when Vitest exits with code 0 in its global %s',
@@ -89,12 +89,16 @@ it.each([
   20_000,
 );
 
-it('fails with a bounded message when the error is about 1 MiB', async () => {
-  const result = await run(reporter("throw new Error('x'.repeat(1 << 20));"));
-  if (!(result instanceof Error)) throw new Error(`Expected a failure: ${String(result)}`);
-  expect(result.message.startsWith('xxx')).toBe(true);
-  expect(result.message.length).toBeLessThan(70_000);
-}, 20_000);
+it.each(['x', '界', '😀'])(
+  'fails with at most 64 KiB of message when the error repeats %s about a million times',
+  async (character) => {
+    const result = await run(reporter(`throw new Error('${character}'.repeat(1 << 20));`));
+    if (!(result instanceof Error)) throw new Error(`Expected a failure: ${String(result)}`);
+    expect(result.message).toMatch(new RegExp(`^(?:${character})+ \\(truncated\\)$`, 'u'));
+    expect(Buffer.byteLength(result.message)).toBeLessThanOrEqual(65_536);
+  },
+  20_000,
+);
 
 it('reports the failed run first and the failed shutdown after it', async () => {
   expect(messages(await run(onClose("throw new Error('teardown');"), failing))).toEqual([

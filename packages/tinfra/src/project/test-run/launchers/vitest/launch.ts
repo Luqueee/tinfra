@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -78,8 +79,10 @@ async function runVitest(
   });
   child.stdout?.on('data', (chunk: Buffer) => options.onOutput?.('stdout', chunk.toString()));
   child.stderr?.on('data', (chunk: Buffer) => options.onOutput?.('stderr', chunk.toString()));
-  const promise = waitForVitest(child, signal);
+  const run = randomUUID();
+  const promise = waitForVitest(child, signal, run);
   child.send({
+    run,
     vitest,
     cwd,
     config: await vitestConfig(cwd),
@@ -92,10 +95,11 @@ async function runVitest(
   await promise;
 }
 
-/** The worker's one final outcome: what failed, or nothing when the run passed. */
-function reportedFailures(message: unknown): readonly string[] | undefined {
+/** The worker's one final outcome for this run: what failed, or nothing when the run passed. */
+function reportedFailures(message: unknown, run: string): readonly string[] | undefined {
   if (typeof message !== 'object' || message === null || !('tinfraOutcome' in message))
     return undefined;
+  if (!('run' in message) || message.run !== run) return undefined;
   const failures: unknown = message.tinfraOutcome;
   if (!Array.isArray(failures)) return undefined;
   return failures.every((failure): failure is string => typeof failure === 'string')
@@ -123,7 +127,7 @@ function runError(
   return failures ? undefined : new Error('Vitest exited before reporting its result');
 }
 
-function waitForVitest(child: ChildProcess, signal: AbortSignal): Promise<void> {
+function waitForVitest(child: ChildProcess, signal: AbortSignal, run: string): Promise<void> {
   return new Promise<void>((done, fail) => {
     let failures: readonly string[] | undefined;
     let transport: Error | undefined;
@@ -131,9 +135,9 @@ function waitForVitest(child: ChildProcess, signal: AbortSignal): Promise<void> 
       if (child.connected) child.send({ cancel: true });
     };
     signal.addEventListener('abort', cancel, { once: true });
-    // Project code shares this channel: anything but an outcome is not ours.
+    // Project code shares this channel: anything but the outcome of this run is not ours.
     child.on('message', (message: unknown) => {
-      failures = reportedFailures(message) ?? failures;
+      failures = reportedFailures(message, run) ?? failures;
     });
     child.once('error', (error) => {
       transport = error;
@@ -156,7 +160,11 @@ let cancelled = false;
 function describe(error) {
   try {
     const text = error ? String(error.message ?? error) : 'Vitest threw ' + (error === '' ? "''" : String(error));
-    return text.length > 65536 ? text.slice(0, 65536) + ' (truncated)' : text;
+    if (Buffer.byteLength(text) <= 65536) return text;
+    const suffix = ' (truncated)';
+    // Fills the bytes that are left without splitting a character.
+    const { read } = new TextEncoder().encodeInto(text, new Uint8Array(65536 - suffix.length));
+    return text.slice(0, read) + suffix;
   } catch {
     return 'Vitest threw a value that cannot be shown';
   }
@@ -199,7 +207,7 @@ process.on('message', async (message) => {
     }
   }
   // Disconnecting before the message is delivered loses a large one.
-  process.send?.({ tinfraOutcome: failures.map(describe) }, () => {
+  process.send?.({ run: message.run, tinfraOutcome: failures.map(describe) }, () => {
     if (process.connected) process.disconnect();
   });
 });

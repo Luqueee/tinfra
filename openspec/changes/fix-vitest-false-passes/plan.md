@@ -4,8 +4,8 @@
 
 ## Decisions
 
-1. **Success is explicit:** the Vitest process sends one final outcome after it has shut down. Without one, exit code 0 is a failure.
-2. **Bounded messages:** an error message is cut at 64 KiB and delivery is awaited.
+1. **Success is explicit:** the Vitest process sends one final outcome after it has shut down. Without one, exit code 0 is a failure. The outcome carries an identifier of the run, so a message from project code does not count as one.
+2. **Bounded messages:** an error message is cut at 64 KiB of UTF-8, without splitting a character, and delivery is awaited.
 3. **No new time limit.** A shutdown that never settles, or a handle that keeps the process alive, still hangs as before.
 4. **`node:test` and `bun:test` are unchanged.** Their launcher relays the exit code of the runner itself, so a test that calls `process.exit(0)` can still end their run early.
 5. **Planning is unchanged.** Tinfra also loads `vitest.config.*` in its own process to find the resources of the tests. A config that calls `process.exit(0)` there still ends the command with code 0.
