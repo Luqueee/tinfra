@@ -34,8 +34,8 @@ function worker(received: string): void {
     expectTypeOf(values.db).toEqualTypeOf<{ readonly url: string }>();
     expectTypeOf(values.users).toEqualTypeOf<{ source: string }>();
     expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
-    // @ts-expect-error -- a test gets only what it asks for
-    void values.queue;
+    // A test gets only what it asks for.
+    expectTypeOf(values).not.toHaveProperty('queue');
   });
 }
 export function workers(first: string, second: string): void {
