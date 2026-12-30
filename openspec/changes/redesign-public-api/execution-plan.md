@@ -1,0 +1,261 @@
+# Execution plan
+
+How the eleven phases of [plan.md](plan.md) are implemented in parallel. `plan.md` says **what** each phase does and tests. This file says **in which order, by whom and in which branch**, and where the work stands.
+
+## Resume here
+
+This file and `plan.md` are enough to continue from a new session. No conversation is needed.
+
+1. Read [Progress](#progress): it names the current wave, the open blocks and the next step.
+2. Check it against the repository: `git fetch`, `gh pr list --base redesign/0.12 --state all` and `wt list`. If they disagree, the repository is right: correct this file first.
+3. Read the blocks of the current wave, the contracts that they use and the record of their lane.
+4. **Start a wave only with the maintainer's explicit authorization for that wave.** Approving one does not approve the next.
+
+This file in `main` and the branch `redesign/0.12` in `origin` mean that wave 0 is finished.
+
+## Approved rules
+
+The maintainer approved these on 2026-12-30:
+
+- **Order exception.** [AGENTS.md](../../../AGENTS.md) says to apply one phase at a time and stop after each one. This change is an exception: phases are split into blocks that run in parallel, and the review stop is at the end of each **wave**. It holds only for `redesign-public-api` and ends with 0.12. `AGENTS.md` does not change.
+- **What the exception does not relax.** Every PR passes its own checks and its own review. Every wave passes joint tests with installed packages. Lint, types, architecture, API and release policies stay as they are.
+- **Subagents.** Up to four at once, only for this redesign. Each one keeps its lane and its context between waves.
+- **A shared contract that changes** stops only the blocks that use it, until it is settled.
+- **`packages/tinfra/src/protocols/checks`** is the home of the checks. Its core stays independent of concrete protocols, browsers and runners.
+
+Each of these still needs its own approval: every wave, API reports, public entries, dependencies, policy exceptions, the values to measure, the merge to `main` and the publication.
+
+## Dependencies
+
+Most phases have a **core**, which lives in its own folders, and an **integration**, which touches shared files. The cores of HTTP, checks, data and key-value import almost nothing from the environment or the runners, so they can go first.
+
+```mermaid
+graph TD
+  W0[Wave 0: canonical sync, #284, shared branch] --> P1[1 Public entries]
+  P1 --> C[1C Internal contracts]
+  C --> P2[2 Environment]
+  C --> K4[4K HTTP core]
+  C --> K6[6K Checks core]
+  C --> K8[8K and 9K Data cores]
+  P2 --> P3[3 Runners]
+  P2 --> I4[4I HTTP integration]
+  K4 --> I4
+  I4 --> P5[5 gRPC]
+  P3 --> P5
+  P2 --> I8[8I and 9I Data integration]
+  K8 --> I8
+  I4 --> I8
+  P2 --> P10[10 Web sessions]
+  I4 --> P10
+  K6 --> F6[6F Faults and proxy]
+  F6 --> I6[6T and 6I Checks integration]
+  P3 --> I6
+  I4 --> I6
+  P5 --> I6
+  K6 --> K7[7K Concurrency core]
+  K7 --> I7[7I Concurrency integration]
+  I6 --> I7
+  I6 --> P11[11 Browser exchanges]
+  P10 --> P11
+  I7 --> R[0.12 candidate]
+  P11 --> R
+  I8 --> R
+  classDef critical stroke-width:4px
+  class W0,P1,C,P2,P3,I6,P11,R critical
+```
+
+**Critical path** (thick border): wave 0 → 1 → 1C → 2 → 3 → 6 → 11 → candidate. A delay there delays 0.12. The branch 4I → 5 → 6 is almost as tight.
+
+The order comes from reading imports, file limits and the text of the phases. No block has been compiled on its own. If one needs something that is missing here, correct the diagram before continuing.
+
+## Internal contracts
+
+Block 1C fixes them in one short PR, with types and type tests and no behavior. They are internal: none is a public entry.
+
+| Contract                | What it fixes                                                                                             | Used by           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- | ----------------- |
+| C1 Client connection    | How a client attaches to a resource, its endpoints and the address each consumer sees                     | 2, 4, 5, 8, 9, 10 |
+| C2 Operation            | The shape shared by HTTP and gRPC operations, their input and their typed result                          | 4, 5, 6, 11       |
+| C3 Outcome and evidence | Refused, crashed, transport failure or unclassified; safe label, received trailers and who ended the call | 4, 5, 6, 7, 11    |
+| C4 Runner and host      | The runner port, the connection of the host, cancellation and the shared budget                           | 3, 6, 7           |
+| C5 Injected fault       | Activation, use and attribution: which submission a fault reached, or that it cannot be proven            | 6, 7, 11          |
+| C6 Generated code       | Format, version, public imports that it emits and the refusal of old formats                              | 4, 5, 8, 10       |
+| C7 Errors               | Classes, codes and the data that `TinfraError.diagnose` may show                                          | All               |
+
+**Independence of the checks core.** `protocols/checks` receives outcomes through C3, faults through C5 and the runner through C4. HTTP, gRPC, network, browser and runner modules may depend on the core, never the reverse. The dependency list of the module in `tooling/policies/registry.json` enforces it: it names no client, network, web or runner module. Block 1C decides where protocol classifiers are connected and keeps that rule. A block that cannot respect it stops.
+
+**When a contract has to change:**
+
+1. The block that finds the problem stops and gives the case that the contract cannot express.
+2. The coordinator lists the affected blocks with the table above. Only those stop.
+3. The change goes in its own PR, `redesign/contract-<name>`, with its type tests. If it changes something approved, the maintainer decides first.
+4. After the merge, the affected branches bring in the shared branch and continue. The [log](#log) records the change and its reason.
+
+## Waves
+
+A block is one PR, or a few if it is large. A checkbox of `plan.md` is ticked when every block that covers it is merged.
+
+### Lanes
+
+| Lane             | Responsibility                                                                 | Main folders                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Coordinator      | Contracts, shared files, review of each diff, git, PRs, integration, this file | See [shared files](#shared-files)                                                                           |
+| A · Environment  | Composition, acquisition, runners and hosts                                    | `runtime/{environment,execution,resources,providers}`, `project/test-run`                                   |
+| B · Protocols    | HTTP, gRPC, sources and generation                                             | `protocols/{contracts,clients/http,clients/rpc}`, `sources`, `artifacts`, `project/generation`              |
+| C · Checks       | Outcomes, budgets, faults and concurrency                                      | `protocols/{checks,network,at-once}`                                                                        |
+| D · Data and web | Databases, key-value and browsers                                              | `runtime/databases`, `infrastructure/drivers`, `protocols/clients/{web,web-engines}`, `project/observation` |
+
+The paths are under `packages/tinfra/src`. Each lane also owns the tests and guides of its folders.
+
+### Blocks
+
+| Wave | Block                                                            | Lane        | Tasks of `plan.md`                  | Starts after                         |
+| ---- | ---------------------------------------------------------------- | ----------- | ----------------------------------- | ------------------------------------ |
+| 1    | 1A Inventory and `effect` gates, consumer proof                  | B           | 1.1                                 | Wave 0                               |
+| 1    | 1B Move the public entries                                       | A           | 1.2, 1.3                            | Wave 0; merges after 1A              |
+| 1    | 1C Internal contracts                                            | Coordinator | None; C1–C7                         | 1B                                   |
+| 2    | 2 Environment                                                    | A           | 2.1–2.6                             | 1C and the approved cleanup deadline |
+| 2    | 4K Contracts, HTTP client, TypeSpec source                       | B           | 4.1, 4.2 and 4.5, without bindings  | 1C                                   |
+| 2    | 6K Classification, budget, `eventually`, idempotency engine      | C           | 6.1, 6.3 and 6.4, without protocols | 1C and the approved limits           |
+| 2    | 8K Rows, SQL tag, documents                                      | D           | 8.1–8.3                             | 1C                                   |
+| 2    | 9K Key-value and messages                                        | D           | 9.1, 9.2                            | 8K, same lane                        |
+| 3    | 3 Shared infrastructure and runners                              | A           | 3.1–3.5                             | 2                                    |
+| 3    | 4I Bindings, final configuration, generation                     | B           | 4.1–4.6, the rest                   | 2, 4K                                |
+| 3    | 5 gRPC                                                           | B           | 5.1–5.3                             | 4I; 5.2 closes after 3               |
+| 3    | 6F Faults, proxy and `when`                                      | C           | 6.1, the fault part; R5             | 6K and the approved body copy        |
+| 3    | 7K Pairs and outcomes                                            | C           | 7.1                                 | 6K; after 6F, same lane              |
+| 3    | 8I and 9I Bindings, generated schemas, examples                  | D           | 8.4, 9.3                            | 2, 4I                                |
+| 3    | 10 Web sessions                                                  | D           | 10.1–10.3                           | 2, 4I                                |
+| 4    | 6T `check.sweep` and the four process and container combinations | A           | 6.2, 6.5                            | 3, 6F                                |
+| 4    | 6I Checks with real clients and cases                            | C           | 6.1, 6.3, 6.4, 6.6, the rest        | 3, 4I, 5, 6F                         |
+| 4    | 7I Concurrency with real clients                                 | C           | 7.2, 7.3                            | 6I, 7K                               |
+| 4    | 45X HTTP and gRPC examples and guides                            | B           | What 4.6 and 5.3 leave open         | 5                                    |
+| 4    | 11 Browser exchanges                                             | D           | 11.1–11.5                           | 6I, 10                               |
+| 5    | R1 Migration guide                                               | A           | 11.6                                | Wave 4                               |
+| 5    | R2 Trial projects from 0.11 to 0.12                              | B           | 11.6                                | Wave 4                               |
+| 5    | R3 Full fault matrix                                             | C           | 11.6                                | Wave 4                               |
+| 5    | R4 Browser matrix                                                | D           | 11.6                                | Wave 4                               |
+
+**Folders shared by two lanes in wave 3.** Lane A keeps `runtime/environment/{core,runner}` and `types/runner.ts`. Lane B takes `runtime/environment/{clients,introspect}`, the other files of `types/` and `project/config`. Lane D asks the coordinator for its changes there after 4I. In wave 2 only lane A edits `runtime/environment`.
+
+**Full folders and files.** `packages/tinfra/src` already has its 6 folders, so nothing new goes at that level: `protocols` has 4 and takes `checks`. `protocols/network`, `runtime/execution` and `protocols/clients/web/driver` have their 8 files. `types/model.ts`, `types/runner.ts`, `tinfra.ts`, `resources/model.ts`, `generation/prepare.ts` and `execution/session.ts` have between 248 and 250 lines of a maximum of 250. Their lane splits them by responsibility before adding to them, not just to pass the limit.
+
+### Brief of a subagent
+
+It inherits nothing, so each brief carries: the block and its tasks; `AGENTS.md`, the deltas and the P, Q and R decisions that apply; its worktree and the folders it may edit; the contracts, which it must not change; the acceptance of the block; and the last record of its lane. It does not use git, open PRs, approve reports or start other agents. When a session ends, the next one starts the lane again with that record.
+
+## Branches and integration
+
+- **Shared branch:** `redesign/0.12`, created from `main`. Nothing is written on it directly, except the merges of `main`.
+- **Block branch:** `redesign/<block>-<topic>`, for example `redesign/2-environment`, with a PR against the shared branch and squash merge.
+- **Worktree:** one per block, inside the repository. `wt` is in `~/.local/bin`.
+
+  ```sh
+  git fetch
+  wt switch --create redesign/2-environment --base origin/redesign/0.12 --no-cd -y
+  cd .worktree/redesign-2-environment && bun install --frozen-lockfile
+  # After the merge:
+  wt remove redesign/2-environment -y
+  ```
+
+- **Order:** PRs are merged one at a time. After each merge, the open branches bring in the shared branch and repeat their focused checks before continuing.
+- **Fixes in `main`:** 0.11.x continues there. The coordinator merges `main` into the shared branch with a merge commit, never with a squash PR, at the start of each wave and before the final merge.
+- **Protection:** GitHub protects only `main`. In the shared branch CI runs on each PR but does not block it, so the coordinator merges only with every check green.
+- **Old code:** a core may live next to the code it replaces. Its integration moves every use and deletes the old code in the same PR. No alias stays.
+
+### Shared files
+
+Only the coordinator edits these. A lane describes in its PR the change that it needs.
+
+| File                                                                                      | How it is integrated                                                                                           |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `tooling/policies/registry.json`, `package.json`, `src/index.ts` and other public barrels | By hand, one PR at a time                                                                                      |
+| `bun.lock`                                                                                | Regenerated with `bun install`                                                                                 |
+| `packages/*/etc/*.api.md`                                                                 | Regenerated with `bun run propose:api -- <new directory>` and approved by the maintainer, never merged by hand |
+| `examples/go-checkout`, `website/content/docs/tinfra/reference/api.md`, both README files | By hand, with the block that changes them                                                                      |
+| `plan.md`, `public-inventory.md`, this file                                               | After each merge                                                                                               |
+
+Each PR that changes a package adds its own changeset, so they do not conflict.
+
+## Acceptance
+
+**Every PR:** the focused tests of the block, `bun run verify:fast`, the full CI and a review of the real diff by the coordinator. If entries, the CLI, generated imports or declarations change, also `bun run check:api` and `bun run test:distribution`. `bun run test:external` runs only where it is authorized. The PR lists real commands, results and what was not tested.
+
+| Block  | Accepted when                                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1A, 1B | No public type reaches `effect`, installed consumers compile and the inventory gate fails with a name left behind                     |
+| 1C     | The type tests of the seven contracts pass and `protocols/checks` can be registered without a protocol, browser or runner in its list |
+| 2      | Acquisition, cancellation and cleanup pass with real Docker and PostgreSQL                                                            |
+| 3      | Two workers of each runner share only infrastructure, and an adapter outside the repository passes `conformance.runner`               |
+| 4K, 4I | One final configuration generates, checks and tests without being rewritten                                                           |
+| 5      | Node and Bun give the same verdict in every tested status, including a reply over 4 MiB                                               |
+| 6K, 6F | The core passes with fake protocols and runners, and a pair whose fault cannot be attributed ends `incomplete`                        |
+| 6T, 6I | The same test passes in the four process and container combinations, with overlapping faults and a clean control                      |
+| 7K, 7I | It finds the known defects and does not fail the protected versions                                                                   |
+| 8K, 8I | PostgreSQL, MySQL and MongoDB pass with real servers                                                                                  |
+| 9K, 9I | Redis, Valkey and Dragonfly pass with real servers                                                                                    |
+| 10, 11 | They pass in real browsers and never present an exchange that was not observed                                                        |
+| R1–R4  | Trial projects move from 0.11 to 0.12 with only the guide, and no inventory name is pending                                           |
+
+**Every wave**, on the last commit of the shared branch:
+
+1. `bun run verify:fast` and `bun run test:distribution`.
+2. The joint tests with installed packages: `tinfra`, `@tinfra/cli`, `@tinfra/kit` and `@tinfra/workspaces` of the same preview, in the trial projects and the website demos. Record which CLI ran, as the [release plan](plan.md#q06--approved-release-plan) asks.
+3. A report for the maintainer: merged PRs, results, contract changes, what was not tested and proposed values. Then stop.
+
+If the joint tests fail, the wave stays open.
+
+## Values to approve on the way
+
+| Value                         | Before   |
+| ----------------------------- | -------- |
+| Default cleanup deadline      | Block 2  |
+| Default limits of the checks  | Block 6K |
+| Body copy that `when` reads   | Block 6F |
+| Capture limits of the browser | Block 11 |
+
+They are measured first and proposed with the figures. The other open points are in [plan.md](plan.md#q06--approved-release-plan).
+
+## Release
+
+1. With wave 5 accepted, one squash PR takes `redesign/0.12` to `main`.
+2. Another PR syncs these deltas into the canonical specs and archives this change. It also removes the proposal wording, such as the purpose of `behavior-checks`. The `test-sweeps` spec is retired: `check.sweep` replaces it.
+3. The version PR and the publication of 0.12.0 follow. A merge without a new version publishes nothing to npm.
+
+Each step needs its own authorization. Nothing of the redesign enters `main` before step 1, because an unfinished part would go out with the next 0.11.x.
+
+## Progress
+
+**Current state: wave 0 finishes with the merge of #284 and the creation of `redesign/0.12`. Next step: ask for authorization for wave 1.**
+
+States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
+
+| Wave | Block                                  | State     | PR                                                    | Notes                             |
+| ---- | -------------------------------------- | --------- | ----------------------------------------------------- | --------------------------------- |
+| 0    | Sync of two canonical requirements     | merged    | [#291](https://github.com/tinfra-dev/tinfra/pull/291) |                                   |
+| 0    | Overlapping requirements and this plan | in review | [#284](https://github.com/tinfra-dev/tinfra/pull/284) | Merged if you read this in `main` |
+| 0    | Branch `redesign/0.12`                 | pending   |                                                       | Created after #284                |
+| 1    | 1A, 1B, 1C                             | pending   |                                                       | Needs authorization               |
+| 2    | 2, 4K, 6K, 8K, 9K                      | pending   |                                                       |                                   |
+| 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10           | pending   |                                                       |                                   |
+| 4    | 6T, 6I, 7I, 45X, 11                    | pending   |                                                       |                                   |
+| 5    | R1, R2, R3, R4, release                | pending   |                                                       |                                   |
+
+### Lane records
+
+At the end of each block, its lane leaves here what the next one needs: decisions, traps found, tests that prove the behavior and pending work. No lane has started.
+
+### Log
+
+| Date       | What happened                                                          |
+| ---------- | ---------------------------------------------------------------------- |
+| 2026-12-30 | Design and parallel plan approved. Wave 0 authorized, and nothing else |
+
+**Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
+
+## Risks
+
+- **`runtime/environment`** is where phases 2, 3 and 4 meet. That is why it has one owner per folder and one merge at a time.
+- **Design errors show at the end of a wave**, not of a phase. The joint tests with installed packages are the control.
+- **A core without its integration proves little.** Its phase is not accepted until the integration passes with real services.
+- **Two copies during the work.** The inventory gate and the review of each integration must confirm that the old code is gone.
