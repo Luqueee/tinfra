@@ -1,5 +1,5 @@
 import { expectTypeOf } from 'vitest';
-import type { Runner, RunnerTest } from '../../../src';
+import type { Runner, RunnerTest } from '../../../src/runtime';
 import type {
   ArmedFault,
   Budget,
