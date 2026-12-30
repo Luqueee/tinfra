@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { validate } from '../check';
-import { KitError } from '../errors';
+import { ProjectError } from '../errors';
 import type { Manifest } from '../manifest';
 import { boundNames, extend, snippet } from './existing';
 import { pieces, renderFile } from './pieces';
@@ -36,8 +36,8 @@ export async function current(file: string): Promise<string | undefined> {
   });
 }
 
-export function changed(file: string): KitError {
-  return new KitError(
+export function changed(file: string): ProjectError {
+  return new ProjectError(
     'file-changed',
     `${file} changed after it was read, so nothing was written`,
     'Read the file again, check what changed and call write again',
@@ -73,16 +73,16 @@ export const replace = (file: string, text: string, expected: string | undefined
     }),
   );
 
-function invalid(manifest: Manifest): KitError | undefined {
+function invalid(manifest: Manifest): ProjectError | undefined {
   if (manifest.version !== 1)
-    return new KitError(
+    return new ProjectError(
       'unsupported-version',
       `Manifest version ${String(manifest.version)} is not supported`,
       'Build the manifest with plan() from the installed @tinfra/kit',
     );
   const problems = validate(manifest);
   return problems.length
-    ? new KitError(
+    ? new ProjectError(
         'invalid-manifest',
         problems.map((item) => `${item.code}: ${item.message}`).join('\n'),
         'Call validate(manifest), fix each problem following its hint and write again',
@@ -99,7 +99,7 @@ function invalid(manifest: Manifest): KitError | undefined {
  * @param manifest - A valid manifest.
  * @param file - The configuration path.
  * @param options - `read`: the content the caller last saw, to refuse over a newer edit.
- * @throws {KitError} `invalid-manifest`, `unsupported-version` or `file-changed`.
+ * @throws {ProjectError} `invalid-manifest`, `unsupported-version` or `file-changed`.
  */
 export async function write(
   manifest: Manifest,

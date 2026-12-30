@@ -1,1 +1,1 @@
-export { KitError } from './error';
+export { ProjectError } from './error';

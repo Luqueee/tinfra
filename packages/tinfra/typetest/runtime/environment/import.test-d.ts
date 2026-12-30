@@ -1,5 +1,5 @@
-import { external } from '../../../src';
-import type { Importer } from '../../../src';
+import { external } from '../../../src/infrastructure';
+import type { Importer } from '../../../src/runtime';
 import { expectTypeOf } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 

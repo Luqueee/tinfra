@@ -1,42 +1,31 @@
-import { cache, defineComponent, localFiles } from 'tinfra';
-import { defineComponentResource, projectComponents } from 'tinfra';
-import { runComponentResourceConformance, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import {
+  defineComponent,
+  componentSources,
+  defineComponentResource,
+  conformance,
+} from 'tinfra/adapters';
 import type {
   ComponentEntryContext,
   ComponentEntryResult,
-  ComponentReady,
-  ComponentResource,
-  ComponentResourceConfig,
-  ComponentResourceConformanceCheck,
-  ComponentResourceConformanceOptions,
   ComponentResourceOptions,
-  ProjectComponentsOptions,
-} from 'tinfra';
+} from 'tinfra/adapters';
+import { cache, components } from 'tinfra/project';
+import type { ProjectComponentsOptions } from 'tinfra/project';
 import type {
-  defineComponentResource as KitDefineComponentResource,
-  projectComponents as KitProjectComponents,
-  runComponentResourceConformance as KitRunComponentResourceConformance,
-  ComponentEntryContext as KitComponentEntryContext,
-  ComponentEntryResult as KitComponentEntryResult,
-  ComponentReady as KitComponentReady,
-  ComponentResource as KitComponentResource,
-  ComponentResourceConfig as KitComponentResourceConfig,
-  ComponentResourceConformanceCheck as KitComponentResourceConformanceCheck,
-  ComponentResourceConformanceOptions as KitComponentResourceConformanceOptions,
-  ComponentResourceOptions as KitComponentResourceOptions,
+  components as KitComponents,
   ProjectComponentsOptions as KitProjectComponentsOptions,
 } from '@tinfra/kit';
 
 const component = defineComponent({
   id: 'service',
-  source: localFiles(),
+  source: componentSources.local(),
   manifest: { version: '1.0.0', license: 'MIT', notices: ['NOTICE'], files: ['NOTICE'] },
 });
 
 const options: ComponentResourceOptions<'url'> = { name: 'service', component, outputs: ['url'] };
-const service: ComponentResource<'url'> = defineComponentResource(options);
-const config: ComponentResourceConfig = service.config;
-const ready: ComponentReady = config.ready;
+const service = defineComponentResource(options);
+const ready = service.config.ready;
 
 export async function serve(context: ComponentEntryContext): Promise<ComponentEntryResult> {
   context.signal.throwIfAborted();
@@ -44,27 +33,12 @@ export async function serve(context: ComponentEntryContext): Promise<ComponentEn
 }
 
 export async function preload(selection: ProjectComponentsOptions): Promise<void> {
-  await cache.pull({ components: await projectComponents(selection) });
+  await cache.pull({ components: await components.project(selection) });
   await using env = await tinfra.bind('service', service).start(['service']);
   const url: string = env.service.url;
   await fetch(url);
 }
 
-const conformance: ComponentResourceConformanceOptions = { resource: () => service };
-export const serviceChecks: readonly ComponentResourceConformanceCheck[] =
-  runComponentResourceConformance(conformance);
+export const serviceChecks = conformance.componentResource({ resource: () => service });
 
-export type KitServiceExports = [
-  typeof KitDefineComponentResource,
-  typeof KitProjectComponents,
-  typeof KitRunComponentResourceConformance,
-  KitComponentEntryContext,
-  KitComponentEntryResult,
-  KitComponentReady,
-  KitComponentResource<'url'>,
-  KitComponentResourceConfig,
-  KitComponentResourceConformanceCheck,
-  KitComponentResourceConformanceOptions,
-  KitComponentResourceOptions<'url'>,
-  KitProjectComponentsOptions,
-];
+export type KitServiceExports = [typeof KitComponents.project, KitProjectComponentsOptions];

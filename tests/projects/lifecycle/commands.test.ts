@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as kit from '@tinfra/kit';
-import * as sdk from 'tinfra';
+import * as sdk from 'tinfra/project';
 import { expect, it } from 'vitest';
 
 const bin = fileURLToPath(new URL('../../../packages/cli/dist/commands/bin.js', import.meta.url));
@@ -17,17 +17,17 @@ interface Options {
   introspectProject: kit.IntrospectionOptions;
   composeInfra: kit.ComposeOptions;
   cleanProjects: kit.CleanupOptions;
-  projectComponents: kit.ProjectComponentsOptions;
-  loadComponents: kit.LoadComponentsOptions;
+  'components.project': kit.ProjectComponentsOptions;
+  'components.load': kit.LoadComponentsOptions;
   'components.lock': kit.ComponentOptions;
   'components.build': kit.ComponentOptions;
   'components.verify': kit.ComponentOptions;
   'components.pack': kit.ComponentOptions;
-  'cache.pull': kit.CachePullOptions;
+  'cache.pull': NonNullable<Parameters<typeof kit.cache.pull>[0]>;
   'cache.list': kit.CacheOptions;
   'cache.verify': kit.CacheOptions;
-  'cache.remove': kit.CacheRemoveOptions;
-  'cache.prune': kit.CachePruneOptions;
+  'cache.remove': NonNullable<Parameters<typeof kit.cache.remove>[0]>;
+  'cache.prune': NonNullable<Parameters<typeof kit.cache.prune>[0]>;
 }
 type Operation = keyof Options | 'discoverWeb';
 /** An operation, or one of its options; the compiler rejects a name that does not exist. */
@@ -51,28 +51,28 @@ const matrix = {
   'discover-web': { operations: ['discoverWeb'], flags: {} },
   component: {
     operations: [
-      'loadComponents',
+      'components.load',
       'components.lock',
       'components.build',
       'components.verify',
       'components.pack',
     ],
-    args: ['loadComponents.file'],
+    args: ['components.load.file'],
     flags: { '--output': 'components.build.output' },
   },
   cache: {
     operations: [
-      'loadComponents',
-      'projectComponents',
+      'components.load',
+      'components.project',
       'cache.pull',
       'cache.list',
       'cache.verify',
       'cache.remove',
       'cache.prune',
     ],
-    args: ['loadComponents.file', 'cache.remove.component'],
+    args: ['components.load.file', 'cache.remove.component'],
     flags: {
-      '--only': 'projectComponents.bindings',
+      '--only': 'components.project.bindings',
       '--offline': 'cache.pull.offline',
       '--older-than': 'cache.prune.olderThanDays',
     },
@@ -169,5 +169,9 @@ it('offers every cache operation as a verb of `tinfra cache`', () => {
 it('offers every components operation as a verb of `tinfra component`', () => {
   const usage = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }).stdout;
   const verbs = /component <([^>]+)>/.exec(usage)?.[1]?.split('|');
-  expect(verbs).toEqual(Object.keys(kit.components));
+  // `load` and `project` only read declarations; every command does that itself.
+  const operations = Object.keys(kit.components).filter(
+    (name) => !['load', 'project'].includes(name),
+  );
+  expect(verbs?.toSorted()).toEqual(operations.toSorted());
 });

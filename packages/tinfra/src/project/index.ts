@@ -6,15 +6,12 @@ export {
   doctorProjects,
   generateProjects,
   introspectProject,
-  loadComponents,
-  projectComponents,
   testProjects,
 } from './operations';
 export type {
   CheckedProject,
   CleanupOptions,
   ComposeOptions,
-  ConsentNotice,
   DoctorOptions,
   GeneratedProject,
   GenerationOptions,
@@ -24,15 +21,7 @@ export type {
   SelectionOptions,
   TestOptions,
 } from './operations';
-export { ComposeError, compose, renderInfra } from './generation/compose-adapter';
-export type {
-  ComposeDiagnostic,
-  ComposeImporter,
-  ComposeInput,
-  ComposeOptions as ComposeSourceOptions,
-  Services,
-} from './generation/compose-adapter';
-export { KitError, inspect, plan, ref, secret, validate, workspace, write } from './setup';
+export { inspect, ProjectError, validate, workspace, write } from './setup';
 export { addProject, createDemo } from './setup';
 export type {
   AddChoice,
@@ -46,26 +35,53 @@ export type {
   DemoOptions,
   DemoResult,
   Binding,
-  ContainerSpec,
+  ContainerSpec as ProjectContainerSpec,
   DatabaseSpec,
   Facts,
-  ImageBuild,
   InspectOptions,
-  Kind,
   Manifest,
   ManifestBuilder,
-  PortSetting,
   Problem,
-  ProjectLimits,
-  Ready,
-  Ref,
+  Ready as ProjectReady,
+  Ref as ProjectRef,
   Secret,
   ServiceSpec,
   Start,
-  Untrusted,
   Value,
-  WebClientSpec,
   WorkspaceProject,
   WriteOptions,
   WriteResult,
 } from './setup';
+export { cache, ComponentError } from '../infrastructure/components';
+export type {
+  CacheCleanup,
+  CacheEntry,
+  CacheOptions,
+  ComponentErrorCode,
+  ComponentEvent,
+  ComponentManifest,
+  ComponentOptions,
+  ComponentPackage,
+} from '../infrastructure/components';
+export type { Environment } from '../runtime/resources';
+export type { Host, Scope, SessionScope, SuiteScope } from '../runtime/environment';
+export type { Session, SessionOptions } from '../runtime/execution';
+export type { IntrospectOptions, IntrospectResult } from '../runtime/environment/introspect';
+export { components } from './groups';
+export { infra } from './generation/compose-adapter';
+export { manifest } from './setup';
+export type {
+  BuiltComponent,
+  CacheCheck,
+  CachePruneOptions,
+  CachePullOptions,
+  CacheRemoveOptions,
+  CacheSkipped,
+  CachedComponent,
+  LockedComponent,
+  PackedComponent,
+} from '../infrastructure/components';
+export type { Fork, MissingBinary } from '../runtime/resources';
+export type { PortSetting, Untrusted, WebClientSpec } from './setup';
+export type { WebBindingMetadata } from '../runtime/environment/types';
+export type { Kind } from './setup';

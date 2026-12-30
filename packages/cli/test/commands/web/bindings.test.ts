@@ -4,9 +4,12 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, it, vi } from 'vitest';
 
-import { plan, write } from '@tinfra/kit';
-import { webClient, checkProjects, generateProjects, testProjects } from 'tinfra';
-import type { WebDriver } from 'tinfra';
+import { webClient } from 'tinfra';
+import type { WebDriver } from 'tinfra/adapters';
+import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
+import { manifest, write } from '@tinfra/kit';
+
+const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
 
 // These tests generate and check artifacts; a loaded CI runner needs more than the 5 s default.
 vi.setConfig({ testTimeout: 30_000 });
@@ -40,7 +43,7 @@ it('uses a Kit-prepared binding to generate the model loaded by its web client',
     symlinkSync(resolve('packages/tinfra'), join(cwd, 'node_modules', 'tinfra'), 'dir');
     symlinkSync(resolve('packages/web'), join(cwd, 'node_modules', '@tinfra', 'web'), 'dir');
     await write(
-      plan().service('kit-fixture', {
+      manifest.plan().service('kit-fixture', {
         cwd: '.',
         command: ['node', 'server.js'],
         port: 43991,
@@ -104,7 +107,7 @@ it('does not turn incidental unsupported or unverified web detection into an HTT
     writeFileSync(
       join(cwd, 'tinfra.config.ts'),
       `
-      import { tinfra, external } from ${JSON.stringify(entry)};
+      import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};
       const adapters = [{ kind: 'custom', version: '1', fingerprint: async () => undefined,
         discover: async () => ({ contract: ${JSON.stringify(contract)} }) }];
       export default Object.assign(tinfra.bind('api', external({ url: 'http://example.test' }),
@@ -131,7 +134,7 @@ it('plans separate web roots together and checks shared-root bindings independen
     const entry = resolve('packages/tinfra/src/index.ts');
     const config = (
       other: string,
-    ) => `import { tinfra, service, external } from ${JSON.stringify(entry)};
+    ) => `import { tinfra } from ${JSON.stringify(entry)}; import { service, external } from ${JSON.stringify(resources)};
       const site = (cwd, port) => service({ cwd, command: ['node', '-e', 'process.exit(1)'], port, ready: { type: 'http', path: '/' } });
       export default tinfra.bind('first', site(${JSON.stringify(first)}, 43991), { source: { kind: 'web', driver: 'playwright' } })
         .bind('second', site(${JSON.stringify(other)}, 43992), { source: { kind: 'web', driver: 'playwright' } })

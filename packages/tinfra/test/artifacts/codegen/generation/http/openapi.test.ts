@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { parse } from 'yaml';
-import type { PortableHttpContract } from 'tinfra';
+import type { PortableHttpContract } from 'tinfra/codegen';
 import { generateOpenApi } from '../../../../../src/artifacts/generation/http/openapi';
 
 const contract: PortableHttpContract = {

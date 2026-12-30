@@ -55,7 +55,9 @@ Here `source` names a browser driver instead of a contract file, which tells Tin
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { playwright, service, tinfra, webClient } from 'tinfra';
+import { tinfra, webClient } from 'tinfra';
+import { service } from 'tinfra/resources';
+import { playwright } from 'tinfra/engines';
 
 const root = new URL('.', import.meta.url);
 

@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { KitError } from '../../../../src/project/setup/errors';
+import { ProjectError } from '../../../../src/project/setup/errors';
 import { plan, ref, secret } from '../../../../src/project/setup/manifest';
 import type { Manifest } from '../../../../src/project/setup/manifest';
 import { write } from '../../../../src/project/setup/render/write';
@@ -60,7 +60,7 @@ describe('write: a new file', () => {
     expect(text.indexOf("'db-main'")).toBeLessThan(text.indexOf("'mongo'"));
     expect(text.indexOf("'mongo'")).toBeLessThan(text.indexOf("'billing'"));
     expect(text).toMatch(
-      /^import \{ fileURLToPath \} from 'node:url';\nimport \{ container, docker, postgres, ref, service, tinfra \} from 'tinfra';/,
+      /^import \{ fileURLToPath \} from 'node:url';\nimport \{ ref, tinfra \} from 'tinfra';\nimport \{ docker \} from 'tinfra\/engines';\nimport \{ container, postgres, service \} from 'tinfra\/resources';/,
     );
   });
 
@@ -74,7 +74,9 @@ describe('write: a new file', () => {
     });
     await write(site, file);
     const text = await readFile(file, 'utf8');
-    expect(text).toContain("import { playwright, service, tinfra, webClient } from 'tinfra';");
+    expect(text).toContain(
+      "import { tinfra, webClient } from 'tinfra';\nimport { playwright } from 'tinfra/engines';\nimport { service } from 'tinfra/resources';",
+    );
     expect(text).toContain("clientScope: 'test'");
     expect(text).toContain('driver: playwright()');
     expect(text).toContain("model: 'site'");
@@ -110,8 +112,8 @@ describe('write: a new file', () => {
     const error = await write(plan().service('Bad', { command: [], ready: health }), file).catch(
       (cause: unknown) => cause,
     );
-    expect(error).toBeInstanceOf(KitError);
-    expect(error instanceof KitError && error.code).toBe('invalid-manifest');
+    expect(error).toBeInstanceOf(ProjectError);
+    expect(error instanceof ProjectError && error.code).toBe('invalid-manifest');
     expect(error instanceof Error && error.message).toContain('bad-name');
     expect(error instanceof Error && error.message).toContain('empty-command');
     expect(await readdir(dir)).toEqual([]);
@@ -127,8 +129,9 @@ describe('write: a new file', () => {
 });
 
 describe('write: an existing file', () => {
-  const existing = `import { docker } from 'tinfra';
-import { container, tinfra } from 'tinfra';
+  const existing = `import { tinfra } from 'tinfra';
+import { docker } from 'tinfra/engines';
+import { container } from 'tinfra/resources';
 
 // my own config
 const t = tinfra
@@ -154,7 +157,9 @@ export default t;
     expect(text).toContain("image: 'mongo:6'");
     expect(text.match(/\.use\(docker\(\)\)/g)).toHaveLength(1);
     expect(text.match(/'mongo'/g)).toHaveLength(1);
-    expect(text).toContain("import { postgres, ref, service } from 'tinfra';");
+    expect(text).toContain("import { ref } from 'tinfra';");
+    expect(text).toContain("import { postgres, service } from 'tinfra/resources';");
+    expect(text.match(/import \{ docker \}/g)).toHaveLength(1);
     expect(text).toContain('const required = ');
     expect(text.endsWith('export default t;\n')).toBe(true);
   });
@@ -197,7 +202,8 @@ export default t;
   });
 });
 it('adds an explicitly selected web service without running it or replacing an existing source', async () => {
-  const input = `import { external, tinfra } from 'tinfra';
+  const input = `import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
 const t = tinfra.bind('api', external({ url: 'http://127.0.0.1:1' }), {
   source: { kind: 'express', root: '.', entry: 'server.ts', operation: { id: 'health', path: '/health' } },
 });

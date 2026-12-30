@@ -1,89 +1,57 @@
-import type { importOpenApi, OpenApiImportOptions } from 'tinfra';
-import type { checkGenerated, generateClient, writeGenerated, GeneratedArtifacts } from 'tinfra';
-import type {
-  checkGenerated as codegenCheck,
-  generateClient as codegenGenerate,
-  writeGenerated as codegenWrite,
-  GeneratedArtifacts as CodegenArtifacts,
-  bundleSchemas,
-  listKeys,
-  mapKeys,
-  scalarKeys,
-  schemaKeys,
-  generateOpenApi,
-  generateServiceContract,
+import {
+  createHttpClient,
+  defineHttpContract as contractDefinition,
+  defineHttpContract,
 } from 'tinfra';
-import type {
-  ContractImporter,
-  ImportDiagnostic,
-  ImportResult,
-  SourceAdapter,
-  SourceAdapterDefinition,
-  SourceContext,
-  defineSourceAdapter,
-} from 'tinfra';
-import type { parseRoutePattern, RoutePattern, httpMethods, DiscoveryMethod } from 'tinfra';
-import type { OperationSelection, validateSelections, sha256, treeDigest } from 'tinfra';
-import type {
-  ExpressSourceOptions as CoreExpressOptions,
-  FastifySourceOptions as CoreFastifyOptions,
-  FiberSourceOptions as CoreFiberOptions,
-  GinSourceOptions as CoreGinOptions,
-  GoSourceOptions,
-} from 'tinfra';
-import type { assembleHttpContract, ContractAssemblyError } from 'tinfra';
-import type { DiscoveredSchema, DiscoveredParameter, DiscoveredOperation } from 'tinfra';
-import type {
-  validateHttpOperations,
-  HttpOperationRules,
-  SchemaBundle,
-  jsonSchemaCodec,
-} from 'tinfra';
-import type {
-  fiberSourceImporter,
-  fiberSourceAdapter,
-  resolveGoAnalyzer,
-  FiberSourceOptions,
-  FiberSourceError,
-} from 'tinfra';
-import type {
-  expressSourceImporter,
-  expressSourceAdapter,
-  ExpressSourceOptions,
-  ExpressSourceError,
-  fastifySourceImporter,
-  fastifySourceAdapter,
-  FastifySourceOptions,
-  FastifySourceError,
-} from 'tinfra';
-import type { TinfraSources } from 'tinfra';
-import { createHttpClient, http } from 'tinfra';
+import type { HttpRawResult } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import type {
   HttpClient,
   HttpClientOptions,
   HttpOperationResult,
-  HttpRawResult,
   HttpRequestOptions,
-} from 'tinfra';
-import { defineHttpContract as contractDefinition } from 'tinfra';
-import type {
-  GetOperation as ContractGetOperation,
   HttpContract as ContractHttpContract,
   HttpInput,
   HttpMethod,
   HttpOperation,
   JsonValue,
+  HttpContract,
+  HttpResponseParseError,
+  HttpStatusError,
+  HttpValidationError,
+} from 'tinfra/protocols';
+import type {
+  importOpenApi,
+  OpenApiImportOptions,
+  generateClient,
+  GeneratedArtifacts,
+  generateClient as codegenGenerate,
+  GeneratedArtifacts as CodegenArtifacts,
+  generateOpenApi,
+  generateServiceContract,
+  ImportDiagnostic,
+  ImportResult,
+  OperationSelection,
+  ContractAssemblyError,
+  importers,
+  SourceError,
+  TinfraSources,
   PortableContract,
   PortableHttpContract,
   PortableHttpOperation,
-  PortableHttpParameter,
-  PortableHttpResponse,
   PortableSchema,
-  PortableSource,
-} from 'tinfra';
-import { defineHttpContract } from 'tinfra';
-import type { GetOperation, HttpContract } from 'tinfra';
-import type { HttpResponseParseError, HttpStatusError, HttpValidationError } from 'tinfra';
+} from 'tinfra/codegen';
+import type {
+  contracts,
+  ContractImporter,
+  SourceAdapter,
+  SourceAdapterDefinition,
+  SourceContext,
+  defineSourceAdapter,
+  digests,
+  DiscoveredOperation,
+  sourceAdapters,
+} from 'tinfra/adapters';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 
 type Equal<TActual, TExpected> = 0 extends 1 & TActual
@@ -95,7 +63,7 @@ type Equal<TActual, TExpected> = 0 extends 1 & TActual
     : false;
 type Assert<TValue extends true> = TValue;
 
-declare module 'tinfra' {
+declare module 'tinfra/codegen' {
   interface TinfraSources {
     readonly custom: { readonly endpoint: string };
   }
@@ -104,10 +72,15 @@ declare module 'tinfra' {
 export type CustomSource = Assert<Equal<TinfraSources['custom'], { readonly endpoint: string }>>;
 
 export type DiscoveryHelpers = [
-  [typeof parseRoutePattern, RoutePattern, typeof httpMethods, DiscoveryMethod],
-  [OperationSelection, typeof validateSelections, typeof sha256, typeof treeDigest],
-  [typeof assembleHttpContract, ContractAssemblyError, DiscoveredSchema],
-  [DiscoveredParameter, DiscoveredOperation, typeof validateHttpOperations, HttpOperationRules],
+  [typeof contracts.parseRoute],
+  [
+    OperationSelection,
+    typeof contracts.validateSelections,
+    typeof digests.sha256,
+    typeof digests.tree,
+  ],
+  [typeof contracts.assembleHttp, ContractAssemblyError],
+  [DiscoveredOperation, typeof contracts.validateHttp],
 ];
 export type SourceAdapterExports = [
   TinfraSources,
@@ -115,9 +88,9 @@ export type SourceAdapterExports = [
   SourceAdapterDefinition<unknown, PortableHttpContract>,
   SourceContext,
   typeof defineSourceAdapter,
-  typeof fiberSourceAdapter,
-  typeof expressSourceAdapter,
-  typeof fastifySourceAdapter,
+  typeof sourceAdapters.fiber,
+  typeof sourceAdapters.express,
+  typeof sourceAdapters.fastify,
 ];
 export type ServiceContract = Assert<
   Equal<ReturnType<typeof generateServiceContract>, Promise<string>>
@@ -125,30 +98,15 @@ export type ServiceContract = Assert<
 export type OpenApiEmitter = Assert<
   Equal<ReturnType<typeof generateOpenApi>, { readonly files: Readonly<Record<string, string>> }>
 >;
-export type GoResolver = typeof resolveGoAnalyzer;
-export type FiberOptions = Assert<
-  Equal<Parameters<typeof fiberSourceImporter.load>[0], FiberSourceOptions>
+export type SourceShapes = Assert<
+  Equal<Parameters<typeof importers.gin.load>[0], TinfraSources['gin']>
 >;
-export type ExpressOptions = Assert<
-  Equal<Parameters<typeof expressSourceImporter.load>[0], ExpressSourceOptions>
+export type DiscoveryErrors = Assert<
+  Equal<SourceError['kind'], 'express' | 'fastify' | 'fiber' | 'gin'>
 >;
-export type FastifyOptions = Assert<
-  Equal<Parameters<typeof fastifySourceImporter.load>[0], FastifySourceOptions>
->;
-/** The parser packages re-export the shapes that live in `tinfra`. */
-export type SourceShapes = [
-  Assert<Equal<CoreExpressOptions, ExpressSourceOptions>>,
-  Assert<Equal<CoreFastifyOptions, FastifySourceOptions>>,
-  Assert<Equal<CoreFiberOptions, FiberSourceOptions>>,
-  Assert<Equal<CoreGinOptions, TinfraSources['gin']>>,
-  GoSourceOptions,
-];
-export type DiscoveryErrors = FiberSourceError | ExpressSourceError | FastifySourceError;
 
 export type CodegenPublicFunctions = [
   Assert<Equal<typeof codegenGenerate, typeof generateClient>>,
-  Assert<Equal<typeof codegenCheck, typeof checkGenerated>>,
-  Assert<Equal<typeof codegenWrite, typeof writeGenerated>>,
   Assert<Equal<CodegenArtifacts, GeneratedArtifacts>>,
 ];
 export type DiscoveryResult = Assert<
@@ -161,12 +119,13 @@ export type DiscoveryOptions = Assert<
   >
 >;
 export type SchemaEntrypoint = [
-  Parameters<typeof bundleSchemas>[0],
-  Assert<Equal<ReturnType<typeof jsonSchemaCodec.bundleSchemas>, SchemaBundle>>,
-  typeof listKeys,
-  typeof mapKeys,
-  typeof scalarKeys,
-  typeof schemaKeys,
+  Parameters<typeof contracts.bundleSchemas>[0],
+  Assert<
+    Equal<
+      ReturnType<typeof contracts.jsonSchemaCodec.bundleSchemas>,
+      ReturnType<typeof contracts.bundleSchemas>
+    >
+  >,
 ];
 
 const params: StandardSchemaV1<{ id: string }> = {
@@ -188,7 +147,6 @@ void client.call('missing', { id: '1' });
 // @ts-expect-error required parameters cannot be omitted
 void client.call('user');
 export type FacadeContractMatchesOwner = Assert<Equal<HttpContract, ContractHttpContract>>;
-export type FacadeOperationMatchesOwner = Assert<Equal<GetOperation, ContractGetOperation>>;
 export type ClientMatchesFactory = Assert<Equal<typeof client, HttpClient<typeof clientContract>>>;
 const clientContract = contractDefinition({
   user: { method: 'GET', path: '/:id', params, response },
@@ -212,15 +170,8 @@ export type PortableExports =
   | PortableContract
   | PortableHttpContract
   | PortableHttpOperation
-  | PortableHttpParameter
-  | PortableHttpResponse
   | PortableSchema
-  | PortableSource
   | HttpOperationResult<typeof clientContract.user>
   | HttpRawResult;
-export type CompilerFunctions =
-  | typeof checkGenerated
-  | typeof generateClient
-  | typeof importOpenApi
-  | typeof writeGenerated;
+export type CompilerFunctions = typeof generateClient | typeof importOpenApi;
 export type CompilerTypes = GeneratedArtifacts | OpenApiImportOptions;

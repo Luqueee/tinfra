@@ -1,14 +1,4 @@
-import { client } from './client';
-import { bidiStream, clientStream, serverStream, unary } from './methods';
-import { handle, serve } from './server';
+// A namespace, not an object literal: a `declaration: true` consumer can name every member of it.
+import * as grpc from './members';
 
-/** Talks to gRPC services (`client`), plays one inside a test (`serve`, `handle`) and types methods found at runtime. */
-export const grpc = {
-  client,
-  serve,
-  handle,
-  unary,
-  serverStream,
-  clientStream,
-  bidiStream,
-} as const;
+export { grpc };

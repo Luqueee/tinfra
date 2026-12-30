@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { external } from '../../../src';
+import { external } from '../../../src/infrastructure';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Bindings, Tinfra } from '../../../src/runtime/environment';
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { LogLevels } from 'consola';
-import { ComponentError } from 'tinfra';
+import { ComponentError } from 'tinfra/project';
 import { describeError, log } from '../report';
 import { main } from './main';
 

@@ -2,13 +2,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { components } from '../../../src/project';
 import {
-  components,
   defineComponent,
   defineComponentResource,
-  localFiles,
-  runComponentResourceConformance,
-} from '../../../src';
+  componentSources,
+  conformance,
+} from '../../../src/runtime';
 
 /** `extra` runs at startup, which is how the broken service below writes beside its files. */
 const service = (extra: string) => `import { writeFileSync } from 'node:fs';
@@ -31,7 +31,7 @@ async function greeter(id: string, extra: string) {
   await writeFile(join(cwd, 'NOTICE'), 'notice\n');
   const component = defineComponent({
     id,
-    source: localFiles(),
+    source: componentSources.local(),
     manifest: {
       version: '1.0.0',
       license: 'MIT',
@@ -67,13 +67,13 @@ afterAll(async () => {
 });
 
 describe('a conforming third-party service', () => {
-  for (const check of runComponentResourceConformance({ resource: good }))
+  for (const check of conformance.componentResource({ resource: good }))
     it(check.name, () => check.run(), 60_000);
 });
 
 it('fails a service that writes among its cached files', async () => {
-  const check = runComponentResourceConformance({ resource: writer }).find(
-    ({ name }) => name === 'leaves the cached files unchanged',
-  );
+  const check = conformance
+    .componentResource({ resource: writer })
+    .find(({ name }) => name === 'leaves the cached files unchanged');
   await expect(check?.run()).rejects.toThrow('use changed the cached files');
 }, 60_000);

@@ -23,9 +23,9 @@ export interface Pieces {
 
 const modules: Readonly<Record<string, string>> = {
   url: 'node:url',
-  containers: 'tinfra',
   tinfra: 'tinfra',
-  web: 'tinfra',
+  engines: 'tinfra/engines',
+  resources: 'tinfra/resources',
 };
 
 function importsOf(needs: ReadonlySet<string>): Imports {
@@ -57,7 +57,7 @@ export function pieces(manifest: Manifest, skip: ReadonlySet<string> = new Set()
   const docker =
     binds.length > 0 &&
     manifest.bindings.some((item) => item.kind !== 'service' && !skip.has(item.name));
-  if (docker) needs.add('containers:docker');
+  if (docker) needs.add('engines:docker');
   const used = needs.has('helper:required');
   return {
     imports: importsOf(needs),
@@ -69,7 +69,7 @@ export function pieces(manifest: Manifest, skip: ReadonlySet<string> = new Set()
 
 /** `import { a, b } from 'module';` lines, modules in a fixed order. */
 export function importLines(imports: Imports): string[] {
-  const order = ['node:url', 'tinfra'];
+  const order = ['node:url', 'tinfra', 'tinfra/engines', 'tinfra/resources'];
   return order.flatMap((module) => {
     const names = imports.get(module);
     return names?.length ? [`import { ${names.join(', ')} } from '${module}';`] : [];

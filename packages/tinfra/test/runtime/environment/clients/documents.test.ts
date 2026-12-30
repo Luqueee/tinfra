@@ -1,5 +1,5 @@
-import { external } from '../../../../src';
-import type { DocumentSource } from '../../../../src';
+import { external } from '../../../../src/infrastructure';
+import type { DocumentSource } from '../../../../src/runtime';
 import { expect, it } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
 

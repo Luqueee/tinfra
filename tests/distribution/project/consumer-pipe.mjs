@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { external, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 // pipe passes the same description to the function once and returns its result.
 const calls = [];

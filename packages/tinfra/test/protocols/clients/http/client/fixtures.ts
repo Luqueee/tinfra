@@ -1,5 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { http } from 'tinfra';
+import { http } from 'tinfra/protocols';
 
 export const stringSchema: StandardSchemaV1<unknown, string> = {
   '~standard': {

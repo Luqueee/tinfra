@@ -1,14 +1,14 @@
 import { it } from 'vitest';
-import { runKeyValueDriverConformance } from '../../../../src/runtime';
+import { conformance } from '../../../../src/runtime';
 import { memoryKeyValueDriver } from './memory-driver';
 
-for (const check of runKeyValueDriverConformance(memoryKeyValueDriver().driver, {
+for (const check of conformance.keyValue(memoryKeyValueDriver().driver, {
   outputs: {},
   prefix: 'tinfra:conf:',
 }))
   it(`the in-memory driver ${check.name}`, () => check.run());
 
-for (const check of runKeyValueDriverConformance(memoryKeyValueDriver(undefined, false).driver, {
+for (const check of conformance.keyValue(memoryKeyValueDriver(undefined, false).driver, {
   outputs: {},
   prefix: 'tinfra:conf:',
   databases: false,

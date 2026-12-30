@@ -10,9 +10,8 @@ import {
 import { resolve } from 'node:path';
 import type { PortableHttpContract } from '../../../protocols/contracts/http';
 import { Effect, Schema } from 'effect';
-import { defineSourceAdapter, httpMethods } from '../../core';
+import { defineSourceAdapter, httpMethods, SourceError } from '../../core';
 import type { ContractImporter, ImportResult } from '../../core';
-import { GinSourceError } from './errors';
 import type { GinSourceOptions } from './model';
 
 async function importGinSource(
@@ -24,14 +23,14 @@ async function importGinSource(
     'gin',
     input,
     signal,
-    (message, cause) => new GinSourceError('GIN_ANALYZER_FAILED', message, { cause }),
+    (message, cause) => new SourceError('gin', 'GIN_ANALYZER_FAILED', message, { cause }),
   );
   const report = decodeReport(JSON.parse(output));
   validateReport(report, input);
   return portableContract(
     report,
     'gin',
-    (error) => new GinSourceError('GIN_IMPORT_FAILED', error.message, { cause: error }),
+    (error) => new SourceError('gin', 'GIN_IMPORT_FAILED', error.message, { cause: error }),
   );
 }
 
@@ -44,9 +43,10 @@ const loadGinSource = (options: GinSourceOptions, caller?: AbortSignal) =>
         diagnostics: [],
       }),
       catch: (cause) =>
-        cause instanceof GinSourceError
+        cause instanceof SourceError
           ? cause
-          : new GinSourceError(
+          : new SourceError(
+              'gin',
               'GIN_IMPORT_FAILED',
               cause instanceof Error
                 ? `Could not load Gin source: ${cause.message}`

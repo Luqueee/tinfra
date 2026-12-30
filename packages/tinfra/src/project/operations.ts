@@ -63,7 +63,7 @@ export async function loadComponents(
 export async function projectComponents(
   options: ProjectComponentsOptions = {},
 ): Promise<readonly Component[]> {
-  return (await import('./maintenance')).projectComponents(options);
+  return (await import('./test-run')).projectComponents(options);
 }
 export async function generateProjects(
   options: GenerationOptions = {},
@@ -79,15 +79,15 @@ export async function testProjects(options: TestOptions = {}): Promise<void> {
   return (await import('./test-run')).testProjects(options);
 }
 export async function cleanProjects(options: CleanupOptions = {}): Promise<readonly string[]> {
-  return (await import('./maintenance')).cleanProjects(options);
+  return (await import('./test-run')).cleanProjects(options);
 }
 export async function doctorProjects(
   options: DoctorOptions = {},
 ): Promise<readonly MissingBinary[]> {
-  return (await import('./maintenance')).doctorProjects(options);
+  return (await import('./test-run')).doctorProjects(options);
 }
 export async function introspectProject(options: IntrospectionOptions): Promise<string> {
-  return (await import('./maintenance')).introspectProject(options);
+  return (await import('./test-run')).introspectProject(options);
 }
 export async function composeInfra(options: ComposeOptions): Promise<string> {
   return (await import('./generation')).composeInfra(options);

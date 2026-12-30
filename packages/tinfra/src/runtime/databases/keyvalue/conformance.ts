@@ -208,7 +208,7 @@ function pubsub(driver: KeyValueDriver, options: KeyValueConformanceOptions) {
  * @returns Checks to run one by one from your test runner; they need the store in `options`.
  * @example
  * ```ts
- * for (const check of runKeyValueDriverConformance(driver, { outputs, prefix: 'tinfra:conf:' }))
+ * for (const check of conformance.keyValue(driver, { outputs, prefix: 'tinfra:conf:' }))
  *   it(check.name, () => check.run());
  * ```
  */

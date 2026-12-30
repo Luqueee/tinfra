@@ -2,8 +2,8 @@ import { createServer } from 'node:net';
 import { existsSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { nextAppRouter } from 'tinfra';
-import { inspect, plan, probe, serviceFromStartPlan } from '@tinfra/kit';
+import { sourceAdapters } from 'tinfra/adapters';
+import { inspect, manifest, probe, serviceFromStartPlan } from '@tinfra/kit';
 import { scratch } from '../scratch';
 
 const root = scratch('.tinfra-frontend-');
@@ -35,7 +35,7 @@ it('starts the script on its existing port and refuses an occupied port', async 
   `,
   );
   const facts = await inspect(root);
-  const result = nextAppRouter().planStart({
+  const result = sourceAdapters.nextAppRouter().planStart({
     projectRoot: root,
     manager: 'npm',
     script: 'dev',
@@ -44,9 +44,9 @@ it('starts the script on its existing port and refuses an occupied port', async 
   });
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error('No start plan');
-  const manifest = plan().service('web', await serviceFromStartPlan(result.plan, root));
+  const declared = manifest.plan().service('web', await serviceFromStartPlan(result.plan, root));
   try {
-    expect((await probe(manifest, { root, confirm: true })).ok).toBe(false);
+    expect((await probe(declared, { root, confirm: true })).ok).toBe(false);
     expect(existsSync(marker)).toBe(false);
     expect(listener.listening).toBe(true);
   } finally {
@@ -54,7 +54,7 @@ it('starts the script on its existing port and refuses an occupied port', async 
       listener.close((error) => (error ? reject(error) : resolve())),
     );
   }
-  expect(await probe(manifest, { root, confirm: true, deadlineMs: 20_000 })).toEqual({
+  expect(await probe(declared, { root, confirm: true, deadlineMs: 20_000 })).toEqual({
     ok: true,
     ready: ['web'],
   });

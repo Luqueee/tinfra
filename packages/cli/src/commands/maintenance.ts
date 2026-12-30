@@ -2,8 +2,8 @@ import {
   cleanProjects as clean,
   doctorProjects as doctor,
   introspectProject as introspect,
-} from 'tinfra';
-import type { CleanupOptions, DoctorOptions, IntrospectionOptions } from 'tinfra';
+} from 'tinfra/project';
+import type { CleanupOptions, DoctorOptions, IntrospectionOptions } from 'tinfra/project';
 import { log } from '../report';
 
 export async function introspectProject(options: IntrospectionOptions): Promise<void> {

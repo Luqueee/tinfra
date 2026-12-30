@@ -51,7 +51,7 @@ server.listen(Number(process.env.PORT ?? 0), '127.0.0.1', () => {
 
 ```ts title="health.test.ts"
 import { expect, test } from 'vitest';
-import { http } from 'tinfra';
+import { http } from 'tinfra/protocols';
 
 const client = http.client({ baseUrl: 'http://127.0.0.1:3000' });
 
@@ -80,7 +80,9 @@ The contract lists each operation's method, path and inputs, and the body allowe
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { http, service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
+import { http } from 'tinfra/protocols';
 import { z } from 'zod';
 
 const user = z.object({ id: z.string(), name: z.string() });
@@ -189,7 +191,8 @@ In `tinfra.config.ts`, replace the hand-written schemas and `{ contract }` with 
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
   'api',
@@ -213,7 +216,8 @@ Generation only writes the file; the tests use it once you import it. Add the ge
 
 ```ts title="tinfra.config.ts" {3,12}
 import { fileURLToPath } from 'node:url';
-import { service, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 import { contract } from './.tinfra/api/contract';
 
 export default tinfra.bind(

@@ -44,7 +44,7 @@ If your API is already running, you can use `http.client` in an existing Vitest 
 
 ```ts title="health.test.ts"
 import { expect, test } from 'vitest';
-import { http } from 'tinfra';
+import { http } from 'tinfra/protocols';
 
 const client = http.client({ baseUrl: 'http://127.0.0.1:3000' });
 
@@ -64,7 +64,9 @@ The following files are excerpts from a larger setup. The [PostgreSQL recipe](/r
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { docker, postgres, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 import { schema } from './.tinfra/db/schema';
 
 export default tinfra.use(docker()).bind(

@@ -1,7 +1,9 @@
-import { docker, select, withSession } from 'tinfra';
+import { withSession } from 'tinfra';
+import { docker } from 'tinfra/engines';
+import { infra } from 'tinfra/project';
 import { Effect, Result } from 'effect';
-import { validate } from 'tinfra';
-import type { Manifest } from 'tinfra';
+import { validate } from 'tinfra/project';
+import type { Manifest } from 'tinfra/project';
 import { consentProblem, runsOf } from './consent';
 import { diagnose } from './diagnose';
 import { environmentOf } from './environment';
@@ -94,7 +96,7 @@ export async function probe(manifest: Manifest, options: ProbeOptions = {}): Pro
         hint: 'Use the names of the manifest in only',
       })),
     );
-  const selected = select(environment, wanted);
+  const selected = infra.select(environment, wanted);
   const names = new Set(Object.keys(selected));
   const redact = redactor(
     secretValues(
@@ -110,7 +112,7 @@ export async function probe(manifest: Manifest, options: ProbeOptions = {}): Pro
 }
 
 async function run(
-  selected: ReturnType<typeof select>,
+  selected: ReturnType<typeof infra.select>,
   options: ProbeOptions,
   tools: {
     readonly logs: ReturnType<typeof createLogs>;

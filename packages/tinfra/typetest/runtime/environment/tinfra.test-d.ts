@@ -1,10 +1,10 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { http } from '../../../src/protocols/clients/http';
 import type { HttpClient } from '../../../src/protocols/clients/http';
-import { external, ref, service } from '../../../src';
+import { external, service } from '../../../src/infrastructure';
+import { ref, generated } from '../../../src';
 import { expectTypeOf } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
-import { generated } from '../../../src';
 import type { ServiceSource } from '../../../src/runtime/environment/config';
 
 const idSchema: StandardSchemaV1<{ readonly id: string }, { readonly id: string }> = {

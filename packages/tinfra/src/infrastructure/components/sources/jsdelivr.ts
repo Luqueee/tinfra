@@ -11,7 +11,7 @@ function assertPublished(path: string): void {
   if (/\.min\.(js|css)$/i.test(path))
     throw componentError(
       'input-failed',
-      'jsDelivr may minify .min.js and .min.css on request; use npmRegistry',
+      'jsDelivr may minify .min.js and .min.css on request; use componentSources.npm',
     );
 }
 

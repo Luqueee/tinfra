@@ -1,5 +1,5 @@
-import { external } from '../../../src';
-import type { DatabaseSchema } from '../../../src';
+import { external } from '../../../src/infrastructure';
+import type { DatabaseSchema } from '../../../src/protocols';
 import { expectTypeOf } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 

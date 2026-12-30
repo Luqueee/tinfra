@@ -3,9 +3,9 @@ import type {
   InsertStatement,
   RelationalConnection,
   RelationalDriver,
-  DatabaseSchema,
   SelectStatement,
 } from '../../../../src/runtime';
+import type { DatabaseSchema } from '../../../../src/protocols';
 
 type Rows = Record<string, readonly Readonly<Record<string, unknown>>[]>;
 

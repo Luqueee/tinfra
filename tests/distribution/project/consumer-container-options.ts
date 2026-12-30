@@ -1,4 +1,5 @@
-import type { ContainerOptions, ContainerSpec } from 'tinfra';
+import type { ContainerOptions } from 'tinfra/resources';
+import type { ContainerSpec } from 'tinfra/adapters';
 
 export const hostOptions: ContainerOptions = {
   image: 'nginx:stable-alpine',

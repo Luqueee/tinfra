@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { http } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import { stringSchema } from './fixtures';
 
 const path: StandardSchemaV1<{ id: string }, { id: string }> = {

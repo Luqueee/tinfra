@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { checkProjects, generateProjects } from 'tinfra';
+import { checkProjects, generateProjects } from 'tinfra/project';
 
 it(
   'plans and checks Compose generation under the shared output root',

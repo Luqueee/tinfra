@@ -2,10 +2,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'bun:test
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { components, defineComponent, localFiles } from 'tinfra';
-import type { PackedComponent } from 'tinfra';
+import { defineComponent, componentSources } from 'tinfra/adapters';
+import { components } from 'tinfra/project';
 import { checkReferences } from '../../src/components';
 
+type PackedComponent = Awaited<ReturnType<typeof components.pack>>[number];
 const temporary = tmpdir();
 const files = new Map<string, Uint8Array<ArrayBuffer>>();
 const server = Bun.serve({
@@ -48,7 +49,7 @@ async function pack(id: string): Promise<void> {
   } as const;
   const options = {
     cwd: author,
-    components: [defineComponent({ id, source: localFiles(), manifest })],
+    components: [defineComponent({ id, source: componentSources.local(), manifest })],
   };
   await components.lock(options);
   await components.build(options);

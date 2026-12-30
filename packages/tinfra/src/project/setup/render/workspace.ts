@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { KitError } from '../errors';
+import { ProjectError } from '../errors';
 import { appendToChain, insertTop } from './existing';
 import { identifier, quote } from './source';
 import { changed, current, replace } from './write';
@@ -13,8 +13,8 @@ export interface WorkspaceProject {
   readonly dir: string;
 }
 
-function refuse(message: string, hint: string): KitError {
-  return new KitError('invalid-workspace', message, hint);
+function refuse(message: string, hint: string): ProjectError {
+  return new ProjectError('invalid-workspace', message, hint);
 }
 
 function check(projects: readonly WorkspaceProject[]): void {
@@ -68,7 +68,7 @@ function fresh(projects: readonly WorkspaceProject[]): string {
  * @param projects - The projects, each with a prefix and a directory.
  * @param file - The workspace configuration path; directories are relative to it.
  * @param options - `read`: the content the caller last saw, to refuse over a newer edit.
- * @throws {KitError} `invalid-workspace` or `file-changed`.
+ * @throws {ProjectError} `invalid-workspace` or `file-changed`.
  */
 export async function workspace(
   projects: readonly WorkspaceProject[],

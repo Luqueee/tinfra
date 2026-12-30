@@ -2,7 +2,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { KitError } from '../../../../src/project/setup/errors';
+import { ProjectError } from '../../../../src/project/setup/errors';
 import { workspace } from '../../../../src/project/setup/render/workspace';
 
 const billing = { name: 'billing', dir: 'services/billing' };
@@ -60,7 +60,7 @@ describe('workspace', () => {
       { name: 'a', dir: '../out' },
       { name: 'a', dir: '/abs' },
     ])
-      await expect(workspace([bad], path)).rejects.toBeInstanceOf(KitError);
+      await expect(workspace([bad], path)).rejects.toBeInstanceOf(ProjectError);
     await expect(
       workspace(
         [

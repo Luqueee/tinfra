@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { Fragile, network, TinfraError } from 'tinfra';
+import { Fragile, TinfraError } from 'tinfra';
+import { network } from 'tinfra/resources';
 
 // The bank charges once per key; the application only sends one when it is correct.
 const charges = [];

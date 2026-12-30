@@ -1,5 +1,6 @@
-import { createDemo, testProjects as test } from 'tinfra';
-import type { DemoManager, SessionOutputs, TestOptions } from 'tinfra';
+import { createDemo, testProjects as test } from 'tinfra/project';
+import type { SessionOutputs } from 'tinfra';
+import type { DemoManager, TestOptions } from 'tinfra/project';
 import { log, reportProgress, waitForKept } from '../report';
 import { askWebConsent } from './options';
 

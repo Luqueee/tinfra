@@ -23,8 +23,9 @@ async function configure(
     join(root, 'tinfra.config.ts'),
     `
     import { appendFileSync } from 'node:fs';
-    import { defineSourceAdapter } from 'tinfra';
-    import { tinfra, service } from 'tinfra';
+    import { defineSourceAdapter } from 'tinfra/adapters';
+    import { tinfra } from 'tinfra';
+    import { service } from 'tinfra/resources';
     const adapter = defineSourceAdapter({
       kind: ${JSON.stringify(duplicate ? 'express' : 'fake')}, version: '1',
       decode: (source) => source,

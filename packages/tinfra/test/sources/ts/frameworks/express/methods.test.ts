@@ -128,7 +128,10 @@ it.each([
     '/users',
   ],
 ])('rejects unproven or ambiguous routes', async (source, path) => {
-  await expect(discover(source, 'GET', path)).rejects.toMatchObject({ name: 'ExpressSourceError' });
+  await expect(discover(source, 'GET', path)).rejects.toMatchObject({
+    name: 'SourceError',
+    kind: 'express',
+  });
 });
 
 it('includes the method in the adapter fingerprint', async () => {

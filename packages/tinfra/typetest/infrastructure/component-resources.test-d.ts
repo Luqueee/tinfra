@@ -1,9 +1,14 @@
-import { defineComponent, defineComponentResource, localFiles } from '../../src';
-import { redisDriver, ref, tinfra } from '../../src';
+import {
+  defineComponent,
+  defineComponentResource,
+  componentSources,
+  drivers,
+} from '../../src/runtime';
+import { ref, tinfra } from '../../src';
 
 const component = defineComponent({
   id: 'queue',
-  source: localFiles(),
+  source: componentSources.local(),
   manifest: { version: '1.0.0', license: 'MIT', notices: ['NOTICE'], files: ['NOTICE'] },
 });
 
@@ -11,7 +16,7 @@ const queue = defineComponentResource({
   name: 'queue',
   component,
   outputs: ['url', 'token'],
-  keyValueDriver: redisDriver,
+  keyValueDriver: drivers.redis,
 });
 
 export async function infersOutputsAndClient(): Promise<void> {

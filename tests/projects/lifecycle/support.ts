@@ -121,7 +121,7 @@ export function configure(context: Context, scenario: Scenario): void {
     : `({ billing }) => service({ ...${JSON.stringify(process)}, env: { ...${JSON.stringify(process.env)}${dependent} } })`;
   writeFileSync(
     join(root, 'tinfra.config.ts'),
-    `import { tinfra, service, ref } from 'tinfra';\n${imports}\nexport default tinfra${bindings}.bind('orders', ${orderService}, { source: ${JSON.stringify(source)}${contracts ? ', contract: ordersContract' : ''}${openapi} });\n`,
+    `import { tinfra, ref } from 'tinfra'; import { service } from 'tinfra/resources';\n${imports}\nexport default tinfra${bindings}.bind('orders', ${orderService}, { source: ${JSON.stringify(source)}${contracts ? ', contract: ordersContract' : ''}${openapi} });\n`,
   );
 }
 

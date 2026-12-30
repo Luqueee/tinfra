@@ -1,4 +1,5 @@
-import type { Capabilities, Problem } from 'tinfra';
+import type { Capabilities } from 'tinfra/adapters';
+import type { Problem } from 'tinfra/project';
 
 /** Options of {@link probe}. */
 export interface ProbeOptions {

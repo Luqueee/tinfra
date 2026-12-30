@@ -110,7 +110,7 @@ function queries(driver: DocumentDriver, options: DocumentConformanceOptions) {
  * @returns Checks to run one by one from your test runner; they need the server in `options`.
  * @example
  * ```ts
- * for (const check of runDocumentDriverConformance(driver, { outputs, database: 'conf', prefix: 'tinfra_' }))
+ * for (const check of conformance.document(driver, { outputs, database: 'conf', prefix: 'tinfra_' }))
  *   it(check.name, () => check.run());
  * ```
  */

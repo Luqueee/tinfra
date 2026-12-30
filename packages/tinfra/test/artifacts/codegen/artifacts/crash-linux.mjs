@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { writeNewArtifacts, checkArtifacts } from '../../../../dist/index.js';
+import { artifacts } from '../../../../dist/artifacts/codegen/index.js';
 
 const plan = { files: { file: 'hello' }, generator: 'test', dependencies: {}, sources: [] };
 const cases = [
@@ -20,8 +20,8 @@ try {
   for (const [index, [name, stop]] of cases.entries()) {
     const dir = await mkdtemp(join(root, 'case-'));
     const output = join(dir, 'output');
-    const moduleUrl = new URL('../../../../dist/index.js', import.meta.url).href;
-    const code = `import {writeNewArtifacts} from ${JSON.stringify(moduleUrl)}; await writeNewArtifacts(${JSON.stringify(plan)}, ${JSON.stringify(output)});`;
+    const moduleUrl = new URL('../../../../dist/artifacts/codegen/index.js', import.meta.url).href;
+    const code = `import {artifacts} from ${JSON.stringify(moduleUrl)}; await artifacts.writeNew(${JSON.stringify(plan)}, ${JSON.stringify(output)});`;
     const args = [
       '-q',
       '-batch',
@@ -49,14 +49,14 @@ try {
     if (index < 7) {
       assert(!entries.includes('output'), `${name}: unexpected destination`);
       const stages = entries.filter((entry) => entry.startsWith('.tinfra-stage-'));
-      await writeNewArtifacts(plan, output);
-      assert.deepEqual(await checkArtifacts(plan, output), []);
+      await artifacts.writeNew(plan, output);
+      assert.deepEqual(await artifacts.check(plan, output), []);
       const after = await readdir(dir);
       assert(stages.every((stage) => after.includes(stage)));
     } else {
-      assert.deepEqual(await checkArtifacts(plan, output), []);
+      assert.deepEqual(await artifacts.check(plan, output), []);
       const before = await readFile(join(output, 'tinfra-manifest.json'), 'utf8');
-      await assert.rejects(writeNewArtifacts(plan, output));
+      await assert.rejects(artifacts.writeNew(plan, output));
       assert.equal(await readFile(join(output, 'tinfra-manifest.json'), 'utf8'), before);
     }
     console.log(

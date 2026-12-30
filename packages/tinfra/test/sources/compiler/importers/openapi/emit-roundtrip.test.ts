@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateOpenApi } from '../../../../../src/artifacts';
-import type { PortableHttpContract } from 'tinfra';
+import type { PortableHttpContract } from 'tinfra/codegen';
 import { expect, it } from 'vitest';
 import { importOpenApi } from '../../../../../src/sources/compiler/importers/openapi';
 

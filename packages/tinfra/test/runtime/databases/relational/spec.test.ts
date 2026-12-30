@@ -1,10 +1,8 @@
 import { expect, it } from 'vitest';
-import {
-  ConstraintViolation,
-  defineRelationalDriver,
-  relationalClient,
-} from '../../../../src/runtime';
-import type { Dialect, RelationalDriverSpec, SqlQuery } from '../../../../src/runtime';
+import { ConstraintViolation } from '../../../../src/protocols';
+import { defineRelationalDriver, drivers } from '../../../../src/runtime';
+import type { Dialect, RelationalDriverSpec } from '../../../../src/runtime';
+import type { SqlQuery } from '../../../../src/protocols';
 
 const numbered: Dialect = { quote: (n) => `"${n}"`, placeholder: (i) => `$${i}` };
 const question: Dialect = { quote: (n) => `\`${n}\``, placeholder: () => '?' };
@@ -68,7 +66,7 @@ it('reports a broken integrity rule as a portable ConstraintViolation through th
   const schema = {
     items: { columns: { a: { type: 'number', nullable: false } }, primaryKey: [] },
   } as const;
-  await using client = await relationalClient(driver, {}, schema);
+  await using client = await drivers.relationalClient(driver, {}, schema);
   const failure = await client.insert('items', { a: 1 }).catch((cause: unknown) => cause);
   expect(failure).toBeInstanceOf(ConstraintViolation);
   expect(failure).toMatchObject({ kind: 'foreignKey', table: 'items', column: 'a' });

@@ -25,7 +25,9 @@ npm install -D tinfra @tinfra/cli vitest@5 pg @types/pg
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { tinfra, docker, postgres } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind(
   'db',
@@ -71,7 +73,9 @@ By default, every test in a session would share one database. Import the schema 
 
 ```ts title="tinfra.config.ts" {3,10}
 import { fileURLToPath } from 'node:url';
-import { tinfra, docker, postgres } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { postgres } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 import { schema } from './.tinfra/db/schema';
 
 export default tinfra.use(docker()).bind(

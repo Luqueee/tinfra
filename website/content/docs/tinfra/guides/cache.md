@@ -21,7 +21,9 @@ npm install -D tinfra @tinfra/cli vitest@5
 The `fresh` option decides how long a server lives and who sees its keys. `fresh: 'test'` starts a separate server for each test, and for services that depend on it. `'suite'` starts one per test file. Without `fresh`, the server lives for the session and tests share keys.
 
 ```ts title="tinfra.config.ts"
-import { tinfra, docker, redis } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { redis } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind('cache', redis(), { store: true, fresh: 'test' });
 ```

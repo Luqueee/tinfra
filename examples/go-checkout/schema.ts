@@ -1,4 +1,4 @@
-import type { DatabaseSchema } from 'tinfra';
+import type { DatabaseSchema } from 'tinfra/protocols';
 
 // Written by hand so a clean checkout type-checks without Docker. `schema.test.ts` fails if it
 // stops matching what `tinfra introspect` reads after the Go migration runs.

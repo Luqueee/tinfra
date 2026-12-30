@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { Effect } from 'effect';
-import { KitError } from '../../errors';
+import { ProjectError } from '../../errors';
 import type { DemoOptions } from './types';
 
 /** cross-spawn ships no types; it has the signature of `spawn`. */
@@ -53,9 +53,9 @@ function run(
   });
 }
 
-function failed(message: string, cause?: unknown): KitError {
+function failed(message: string, cause?: unknown): ProjectError {
   const hint = 'Read the output of the package manager, then remove tinfra-demo and try again';
-  return new KitError('install-failed', message, hint, { cause });
+  return new ProjectError('install-failed', message, hint, { cause });
 }
 
 export async function install(

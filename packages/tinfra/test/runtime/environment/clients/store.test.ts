@@ -1,5 +1,6 @@
-import { external } from '../../../../src';
-import type { KeyValueClient, KeyValueSource } from '../../../../src';
+import { external } from '../../../../src/infrastructure';
+import type { KeyValueClient } from '../../../../src/protocols';
+import type { KeyValueSource } from '../../../../src/runtime';
 import { expect, it } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
 

@@ -67,10 +67,11 @@ The response includes the original invoice ID, but that alone would not reveal a
 
 ## API reference: `external(outputs)`
 
-Import `external` from `tinfra`. It returns a resource description for a system managed outside the test run.
+Import `external` from `tinfra/resources`. It returns a resource description for a system managed outside the test run.
 
 ```ts
-import { external, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 export default tinfra.bind('inventory', external({ url: 'http://127.0.0.1:3000' }));
 ```

@@ -1,4 +1,4 @@
-import { external } from '../../../src';
+import { external } from '../../../src/infrastructure';
 import { assert, expect, it, vi } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Runner, TestContext } from '../../../src/runtime/environment';

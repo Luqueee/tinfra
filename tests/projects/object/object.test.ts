@@ -21,7 +21,8 @@ server.listen(0, '127.0.0.1', () => {
 // The fixture project: a borrowed database, a service that reads its URL, and a per-test value.
 const config = `
 import { appendFileSync } from 'node:fs';
-import { external, tinfra, ref, service } from 'tinfra';
+import { tinfra, ref } from 'tinfra';
+import { external, service } from 'tinfra/resources';
 
 export default tinfra
   .bind('db', external({ url: 'postgres://staging/app' }))

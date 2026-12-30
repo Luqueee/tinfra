@@ -22,7 +22,9 @@ npm install -D tinfra @tinfra/cli vitest@5
 Register `docker()` before you bind a container. `ref` passes the database URL to the service and also declares the dependency, so the service starts only after the database.
 
 ```ts title="tinfra.config.ts"
-import { tinfra, ref, service, docker, postgres } from 'tinfra';
+import { tinfra, ref } from 'tinfra';
+import { service, postgres } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra
   .use(docker())
@@ -94,7 +96,9 @@ This run had `path: '/nope'` and `timeoutMs: 3000`. When you see this error, che
 For an image without a built-in resource, use `container`. PostgreSQL, MySQL, MongoDB, Redis, Valkey and Dragonfly have their own resources, with typed clients. With `container`, you describe the outputs yourself: `expose` builds them from the published address.
 
 ```ts title="tinfra.config.ts"
-import { container, tinfra, docker } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { container } from 'tinfra/resources';
+import { docker } from 'tinfra/engines';
 
 export default tinfra.use(docker()).bind(
   'web',
@@ -119,7 +123,8 @@ A test that destructures `web` reads `web.url`, `web.host`, `web.port` and `web.
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { external, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('Set DATABASE_URL to the database the tests use');
@@ -157,7 +162,8 @@ services:
 ```
 
 ```ts title="tinfra.config.ts"
-import { compose, tinfra } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { compose } from 'tinfra/resources';
 
 export default tinfra.use(compose('./compose.yaml', { name: 'stack' }));
 ```

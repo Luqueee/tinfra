@@ -1,5 +1,4 @@
 import type { Readable } from 'node:stream';
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import type { DescMethod } from '@bufbuild/protobuf';
 import type {
   ServerDuplexStream,
@@ -8,7 +7,7 @@ import type {
   ServerWritableStream,
   sendUnaryData,
 } from '@grpc/grpc-js';
-import { fromGrpcMetadata } from '../client';
+import { codec, fromGrpcMetadata } from '../client';
 import { GrpcStatusError, statusOf } from './status';
 import type { CallContext, HandlerFunction, RecordedCall, ServerWriter } from './model';
 
@@ -176,10 +175,10 @@ export function definition(method: DescMethod) {
     requestStream: kind === 'client_streaming' || kind === 'bidi_streaming',
     responseStream: kind === 'server_streaming' || kind === 'bidi_streaming',
     requestSerialize: (value: unknown) =>
-      Buffer.from(toBinary(method.input, create(method.input, init(value)))),
-    requestDeserialize: (bytes: Buffer): unknown => fromBinary(method.input, bytes),
+      Buffer.from(codec().toBinary(method.input, codec().create(method.input, init(value)))),
+    requestDeserialize: (bytes: Buffer): unknown => codec().fromBinary(method.input, bytes),
     responseSerialize: (value: unknown) =>
-      Buffer.from(toBinary(method.output, create(method.output, init(value)))),
-    responseDeserialize: (bytes: Buffer): unknown => fromBinary(method.output, bytes),
+      Buffer.from(codec().toBinary(method.output, codec().create(method.output, init(value)))),
+    responseDeserialize: (bytes: Buffer): unknown => codec().fromBinary(method.output, bytes),
   };
 }

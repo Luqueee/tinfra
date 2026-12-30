@@ -2,15 +2,15 @@
 // tinfra tarball, with Go 1.25 or newer on PATH. Arguments: a Gin application and a broken one.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { ginSourceAdapter, ginSourceImporter } from 'tinfra';
+import { importers } from 'tinfra/codegen';
+import { sourceAdapters } from 'tinfra/adapters';
 
 const [app, broken] = process.argv.slice(2);
 const operations = [
   { id: 'getUser', method: 'GET', path: '/user/:name' },
   { id: 'admin', method: 'POST', path: '/admin' },
 ];
-const load = (root = app, wanted = operations) =>
-  ginSourceImporter.load({ root, operations: wanted });
+const load = (root = app, wanted = operations) => importers.gin.load({ root, operations: wanted });
 
 assert.equal(existsSync('node_modules/@tinfra'), false);
 const first = await load();
@@ -24,7 +24,7 @@ for (const result of await Promise.all(Array.from({ length: 12 }, () => load()))
   assert.deepEqual(result, first);
 
 const controller = new AbortController();
-const cancelled = ginSourceAdapter.discover(
+const cancelled = sourceAdapters.gin.discover(
   { kind: 'gin', root: app, operations },
   { cwd: app, signal: controller.signal },
 );

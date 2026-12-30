@@ -1,9 +1,5 @@
-import type {
-  Document,
-  DocumentConnection,
-  DocumentDriver,
-  DocumentFilter,
-} from '../../../../src/runtime';
+import type { Document, DocumentFilter } from '../../../../src/protocols';
+import type { DocumentConnection, DocumentDriver } from '../../../../src/runtime';
 
 const matches = (item: Document, filter: DocumentFilter) =>
   Object.entries(filter).every(([key, value]) => (item[key] ?? null) === value);

@@ -1,4 +1,3 @@
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import type { DescMessage, MessageInitShape, MessageShape } from '@bufbuild/protobuf';
 import type { Client, Metadata as GrpcMetadata, StatusObject } from '@grpc/grpc-js';
 import { StreamCallError } from './errors';
@@ -11,7 +10,7 @@ import type {
   StreamOptions,
   StreamStatus,
 } from './model';
-import { transport } from './transport';
+import { codec, transport } from './transport';
 
 /** The two ends of a call that every kind has: how it was opened and how it ended. */
 interface Method<I extends DescMessage, O extends DescMessage> {
@@ -28,8 +27,9 @@ export function describe<I extends DescMessage, O extends DescMessage>(method: {
 }): Method<I, O> {
   return {
     path: `/${method.parent.typeName}/${method.name}`,
-    encode: (value) => Buffer.from(toBinary(method.input, create(method.input, value))),
-    decode: (bytes) => fromBinary(method.output, bytes),
+    encode: (value) =>
+      Buffer.from(codec().toBinary(method.input, codec().create(method.input, value))),
+    decode: (bytes) => codec().fromBinary(method.output, bytes),
   };
 }
 

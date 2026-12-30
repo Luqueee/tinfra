@@ -35,7 +35,8 @@ The smoke command also runs distribution consumer checks. Install all the Tinfra
 
 ```sh
 cat > tinfra-negative.ts <<'EOF'
-import type { WebClient, WebModels } from 'tinfra';
+import type { WebModels } from 'tinfra';
+import type { WebClient } from 'tinfra/protocols';
 export async function rejectsUndeclared(client: WebClient<WebModels['routerSite']>) {
   const home = await client.open('page-root');
   await home.text('undeclared');

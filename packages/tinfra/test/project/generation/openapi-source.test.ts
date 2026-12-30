@@ -7,6 +7,8 @@ import { prepareBinding } from '../../../src/project/generation/prepare';
 import { openApiSourceAdapter } from '../../../src/project/generation/adapters';
 import { checkProjects, generateProjects } from '../../../src/project/generation/generate';
 
+const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
+
 const operation = (id: string) => ({
   operationId: id,
   security: [{ bearer: [] }],
@@ -101,7 +103,7 @@ it.each(['file', 'symbolic link'])(
         `.bind('${name}', external({ url: 'http://${name}' }), { source: ${JSON.stringify(options.source)} })`;
       await writeFile(
         join(cwd, 'tinfra.config.ts'),
-        `import { tinfra, external } from ${JSON.stringify(resolve('packages/tinfra/src/index.ts'))};\nexport default tinfra${binding('first')}${binding('second')};\n`,
+        `import { tinfra } from ${JSON.stringify(resolve('packages/tinfra/src/index.ts'))}; import { external } from ${JSON.stringify(resources)};\nexport default tinfra${binding('first')}${binding('second')};\n`,
       );
       await mkdir(join(cwd, '.tinfra/second'), { recursive: true });
       const contract = join(cwd, '.tinfra/second/contract.ts');

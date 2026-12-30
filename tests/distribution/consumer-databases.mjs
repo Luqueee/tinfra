@@ -7,47 +7,34 @@ import {
   sshDocker,
   workspaces,
 } from '@tinfra/workspaces';
-import { dragonfly, mysql, redis, valkey } from 'tinfra';
+import { dragonfly, mysql, redis, valkey } from 'tinfra/resources';
+import { ConstraintViolation, isRow } from 'tinfra/protocols';
 import {
-  mysqlDriver,
-  mysqlIsolation,
-  postgresDriver,
-  postgresIsolation,
-  redisDriver,
-} from 'tinfra';
-import {
-  ConstraintViolation,
+  drivers,
   defineKeyValueDriver,
   defineRelationalDriver,
-  isRow,
-  keyValueClient,
-  keyValueSource,
-  relationalClient,
-  relationalIsolation,
-  relationalSchemaSource,
-  runKeyValueDriverConformance,
-  runRelationalDriverConformance,
-} from 'tinfra';
+  conformance,
+} from 'tinfra/adapters';
 
 for (const value of [
-  postgresIsolation,
-  mysqlIsolation,
+  drivers.postgresIsolation,
+  drivers.mysqlIsolation,
   defineKeyValueDriver,
   defineRelationalDriver,
   isRow,
-  keyValueClient,
-  keyValueSource,
-  relationalClient,
-  relationalIsolation,
-  relationalSchemaSource,
-  runKeyValueDriverConformance,
-  runRelationalDriverConformance,
+  drivers.keyValueClient,
+  drivers.keyValueSource,
+  drivers.relationalClient,
+  drivers.relationalIsolation,
+  drivers.relationalSchemaSource,
+  conformance.keyValue,
+  conformance.relational,
 ])
   assert.equal(typeof value, 'function');
-assert.equal(typeof postgresDriver.connect, 'function');
-assert.equal(typeof mysqlDriver.connect, 'function');
+assert.equal(typeof drivers.postgres.connect, 'function');
+assert.equal(typeof drivers.mysql.connect, 'function');
 assert.equal(typeof mysql, 'function');
-assert.equal(typeof redisDriver.connect, 'function');
+assert.equal(typeof drivers.redis.connect, 'function');
 for (const resource of [redis, valkey, dragonfly]) assert.equal(typeof resource, 'function');
 
 const violation = new ConstraintViolation('unique', 'users', 'email', new Error('native'));
@@ -105,7 +92,7 @@ const keyValueDriver = defineKeyValueDriver({
   },
 });
 {
-  await using client = await keyValueClient(keyValueDriver, {});
+  await using client = await drivers.keyValueClient(keyValueDriver, {});
   await using other = await client.database(1);
   await client.set('a:1', 'x', { ttlSeconds: 30 });
   await other.set('a:2', 'y');

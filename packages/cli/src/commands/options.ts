@@ -1,4 +1,4 @@
-import type { WebBindingMetadata, TestOptions } from 'tinfra';
+import type { TestOptions } from 'tinfra/project';
 import { terminal } from '../add';
 
 export const usage =
@@ -10,6 +10,7 @@ export const wantsHelp = (args: readonly string[]) =>
 
 export type CommandOptions = TestOptions;
 
+type WebBindingMetadata = Parameters<NonNullable<CommandOptions['onWebConsent']>>[1];
 type ConsentNotice = Parameters<NonNullable<CommandOptions['onWebConsent']>>[2];
 export function askWebConsent(
   name: string,

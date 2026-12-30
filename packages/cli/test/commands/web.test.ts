@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 
-import { checkProjects, generateProjects, testProjects } from 'tinfra';
+import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
+
+const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
 
 // These tests run the CLI and generate artifacts; a loaded CI runner needs more than the 5 s default.
 vi.setConfig({ testTimeout: 30_000 });
@@ -37,7 +39,7 @@ async function prepareTypedConsumer(cwd: string) {
     join(cwd, 'typed.ts'),
     [
       "import { webClient } from 'tinfra';",
-      "import type { WebDriver } from 'tinfra';",
+      "import type { WebDriver } from 'tinfra/adapters';",
       'declare const driver: WebDriver;',
       "const factory = webClient({ driver, model: 'site', root: new URL('.', import.meta.url) });",
       "const client = await factory({url:'http://localhost'}, {signal: new AbortController().signal});",
@@ -59,7 +61,10 @@ async function prepareTypedConsumer(cwd: string) {
         lib: ['ESNext', 'DOM'],
         types: ['node'],
         typeRoots: [resolve('node_modules/@types')],
-        paths: { tinfra: [resolve('packages/tinfra/src/protocols/clients/web/index.ts')] },
+        paths: {
+          tinfra: [resolve('packages/tinfra/src/protocols/clients/web/index.ts')],
+          'tinfra/*': [resolve('packages/tinfra/src/protocols/clients/web/index.ts')],
+        },
       },
       files: ['typed.ts', '.tinfra/site/registry.d.ts'],
     }),
@@ -83,7 +88,7 @@ it('checks without writing, writes a typed model and protects owned files', asyn
     const entry = resolve('packages/tinfra/src/index.ts');
     await writeFile(
       join(cwd, 'tinfra.config.ts'),
-      `import { tinfra, external } from ${JSON.stringify(entry)};\nexport default tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {source:{kind:'web',path:'web.json'}});`,
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};\nexport default tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {source:{kind:'web',path:'web.json'}});`,
     );
     expect(await checkProjects({ cwd })).toEqual([
       {
@@ -157,7 +162,7 @@ it('refuses handwritten outputs, symbolic links and traversal', async () => {
     await writeFile(join(cwd, 'web.json'), JSON.stringify(contract));
     const entry = resolve('packages/tinfra/src/index.ts');
     const config = (path: string) =>
-      `import { tinfra, external } from ${JSON.stringify(entry)}; export default tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {source:{kind:'web',path:${JSON.stringify(path)}}});`;
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)}; export default tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {source:{kind:'web',path:${JSON.stringify(path)}}});`;
     await writeFile(join(cwd, 'tinfra.config.ts'), config('web.json'));
     await mkdir(join(cwd, '.tinfra/site'), { recursive: true });
     await writeFile(join(cwd, '.tinfra/site/web.ts'), 'handwritten');
@@ -184,7 +189,7 @@ it('rejects a web source linked outside the project', async () => {
     const entry = resolve('packages/tinfra/src/index.ts');
     await writeFile(
       join(cwd, 'tinfra.config.ts'),
-      `import { tinfra, external } from ${JSON.stringify(entry)}; export default tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {source:{kind:'web',path:'web.json'}});`,
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)}; export default tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {source:{kind:'web',path:'web.json'}});`,
     );
     await expect(checkProjects({ cwd })).rejects.toThrow('without symbolic links');
     await expect(generateProjects({ cwd })).rejects.toThrow('without symbolic links');
@@ -193,7 +198,7 @@ it('rejects a web source linked outside the project', async () => {
     await symlink(outside, join(cwd, 'linked'));
     await writeFile(
       join(cwd, 'tinfra.config.ts'),
-      `import { tinfra, external } from ${JSON.stringify(entry)}; export default tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {source:{kind:'web',path:'linked/web.json'}});`,
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)}; export default tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {source:{kind:'web',path:'linked/web.json'}});`,
     );
     await expect(checkProjects({ cwd })).rejects.toThrow('without symbolic links');
     await expect(generateProjects({ cwd })).rejects.toThrow('without symbolic links');
@@ -214,7 +219,7 @@ it('uses a configured output root and CLI override, and gates tests on generated
     const entry = resolve('packages/tinfra/src/index.ts');
     await writeFile(
       join(root, 'tinfra.config.ts'),
-      `import { tinfra, external } from ${JSON.stringify(entry)};
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};
        const project = tinfra.bind('site', external({url:'http://127.0.0.1:1'}),
          {source:{kind:'web',path:'web.json'}});
        export default Object.assign(project, {output:'configured'});`,
@@ -293,7 +298,7 @@ it('rejects missing, stale and failed generation before starting services or tes
     );
     await writeFile(
       join(root, 'tinfra.config.ts'),
-      `import { tinfra, service } from ${JSON.stringify(entry)};
+      `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)};
        export default tinfra.bind('site', service({
          command: [process.execPath, ${JSON.stringify(join(root, 'server.mjs'))}],
          port: 43219, ready: { type: 'tcp' }
@@ -329,7 +334,7 @@ it('generates web and Express sources together at the selected output root', asy
     const entry = resolve('packages/tinfra/src/index.ts');
     await writeFile(
       join(root, 'tinfra.config.ts'),
-      `import { external, tinfra } from ${JSON.stringify(entry)};
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};
        export default Object.assign(
          tinfra.bind('api', external({url:'http://127.0.0.1:1'}), {
            source: { kind: 'express', root: ${JSON.stringify(root)}, entry: 'app.mjs',

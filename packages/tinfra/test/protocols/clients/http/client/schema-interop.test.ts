@@ -1,6 +1,6 @@
 import { Effect, Schema, SchemaGetter } from 'effect';
 import { expect, it } from 'vitest';
-import { http } from 'tinfra';
+import { http } from 'tinfra/protocols';
 
 const asyncNumber = Schema.String.pipe(
   Schema.decodeTo(Schema.Number, {

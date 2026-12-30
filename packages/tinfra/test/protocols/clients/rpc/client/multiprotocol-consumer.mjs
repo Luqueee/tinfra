@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createFileRegistry, fromBinary } from '@bufbuild/protobuf';
 import { FileDescriptorSetSchema } from '@bufbuild/protobuf/wkt';
-import { grpc, http, service } from 'tinfra';
+import { service } from 'tinfra/resources';
+import { grpc, http } from 'tinfra/protocols';
 import { Effect } from 'effect';
 import { tinfra } from 'tinfra';
 
@@ -59,7 +60,7 @@ async function run(fail) {
         observe: observer(pids),
       }),
     );
-  /** @type {import('tinfra').UnaryMethod<Record<string, unknown>, import('@bufbuild/protobuf').Message & { value: bigint }> | undefined} */
+  /** @type {{ result: (request: { value: bigint }, options: { timeoutMs: number }) => Promise<unknown> } | undefined} */
   let check;
   const test = Effect.gen(function* () {
     const env = yield* Effect.acquireRelease(

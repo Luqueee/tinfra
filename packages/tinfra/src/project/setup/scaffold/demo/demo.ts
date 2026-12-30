@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { KitError } from '../../errors';
+import { ProjectError } from '../../errors';
 import { install } from './install';
 import type { DemoManager, DemoOptions, DemoResult } from './types';
 
@@ -23,7 +23,8 @@ test('greets over HTTP', async ({ service }) => {
 `;
 
 const config = `import { fileURLToPath } from 'node:url';
-import { tinfra, service } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
 
 export default tinfra.bind('service', service({
   command: ['node', 'server.js'],
@@ -80,7 +81,7 @@ async function createDirectory(parent: string): Promise<string> {
     await mkdir(cwd);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'EEXIST')
-      throw new KitError(
+      throw new ProjectError(
         'demo-exists',
         `Cannot create demo: ${cwd} already exists; nothing was overwritten`,
         'Remove it or choose another parent directory',
@@ -111,7 +112,7 @@ async function writeDemo(parent: string, signal: AbortSignal | undefined): Promi
  * Creates `tinfra-demo` under `cwd` without replacing any existing path, then installs its pinned
  * dependency. It does not run the demo's test.
  *
- * @throws {KitError} `demo-exists` or `install-failed`.
+ * @throws {ProjectError} `demo-exists` or `install-failed`.
  */
 export async function createDemo(options: DemoOptions = {}): Promise<DemoResult> {
   const { signal, onOutput } = options;

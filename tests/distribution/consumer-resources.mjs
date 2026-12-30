@@ -1,47 +1,41 @@
 import assert from 'node:assert/strict';
-import { ComposeError, compose, renderInfra } from 'tinfra';
 import {
-  checkResourceSpec,
-  defineContainerResource,
-  docker,
-  postgres,
-  redis,
-  testcontainers,
-} from 'tinfra';
-import {
-  container as facadeContainer,
-  external as facadeExternal,
   generated,
-  handle as facadeHandle,
   TinfraError as FacadeTinfraError,
   tinfra,
   ref as facadeRef,
-  service as facadeService,
-} from 'tinfra';
-import { nodeTest } from 'tinfra/node-test';
-import { vitest } from 'tinfra/vitest';
-import {
-  container,
   CycleError,
-  external,
-  handle,
-  isRow,
   TinfraError,
-  plan,
   ref,
   ResourceError,
-  buildFailure,
-  imageTag,
-  reapOrphans,
-  relationalClient,
-  relationalSchemaSource,
-  runContainerConformance,
-  runRelationalDriverConformance,
-  select,
-  service,
-  validateHostPorts,
   withSession,
 } from 'tinfra';
+import {
+  ComposeError,
+  compose,
+  postgres,
+  redis,
+  container as facadeContainer,
+  external as facadeExternal,
+  service as facadeService,
+  container,
+  external,
+  service,
+} from 'tinfra/resources';
+import { docker, testcontainers } from 'tinfra/engines';
+import { isRow } from 'tinfra/protocols';
+import {
+  checkResourceSpec,
+  defineComponentResource,
+  defineContainerResource,
+  handle as facadeHandle,
+  handle,
+  drivers,
+  conformance,
+} from 'tinfra/adapters';
+import { infra } from 'tinfra/project';
+import { nodeTest } from 'tinfra/node-test';
+import { vitest } from 'tinfra/vitest';
 
 const functions = [
   ref,
@@ -49,22 +43,20 @@ const functions = [
   isRow,
   container,
   external,
-  select,
+  infra.select,
   service,
-  buildFailure,
-  imageTag,
-  reapOrphans,
-  relationalClient,
-  relationalSchemaSource,
-  runContainerConformance,
-  runRelationalDriverConformance,
-  validateHostPorts,
+  infra.reapOrphans,
+  drivers.relationalClient,
+  drivers.relationalSchemaSource,
+  conformance.container,
+  conformance.relational,
+  defineComponentResource,
   defineContainerResource,
   checkResourceSpec,
   docker,
   testcontainers,
 ];
-for (const value of [...functions, postgres, redis, plan, withSession])
+for (const value of [...functions, postgres, redis, infra.plan, withSession])
   assert.equal(typeof value, 'function');
 for (const runner of [vitest, nodeTest])
   assert.deepEqual(Object.keys(runner).toSorted(), ['afterAll', 'outputs', 'test']);
@@ -72,7 +64,7 @@ assert.ok([CycleError, ResourceError].every((type) => type.prototype instanceof 
 assert.equal(new TinfraError('x', 'y').code, 'x');
 assert.equal(FacadeTinfraError, TinfraError);
 assert.equal(typeof generated, 'function');
-assert.deepEqual(plan({}), []);
+assert.deepEqual(infra.plan({}), []);
 assert.equal(await withSession({}, async (session) => Object.keys(session.outputs).length), 0);
 
 // A reference by binding is resolved against the environment it is planned in.
@@ -81,10 +73,13 @@ const api = service({
   env: { DATABASE_URL: ref(handle('db'), 'url') },
   ready: { type: 'http', path: '/health' },
 });
-assert.deepEqual(plan({ api, db: external({ url: 'postgres://staging/app' }) }), [['db'], ['api']]);
-assert.throws(() => plan({ api }), /binding "db"/);
+assert.deepEqual(infra.plan({ api, db: external({ url: 'postgres://staging/app' }) }), [
+  ['db'],
+  ['api'],
+]);
+assert.throws(() => infra.plan({ api }), /binding "db"/);
 assert.deepEqual(
-  Object.keys(select({ api, db: external({ url: 'x' }), other: external({}) }, ['api'])),
+  Object.keys(infra.select({ api, db: external({ url: 'x' }), other: external({}) }, ['api'])),
   ['api', 'db'],
 );
 
@@ -148,15 +143,11 @@ await host.close();
 // third party defines follows the same rules as the built-in ones.
 assert.deepEqual(checkResourceSpec(redis.spec), []);
 assert.deepEqual(checkResourceSpec(postgres.spec), []);
-assert.throws(
-  () => validateHostPorts({ image: 'x', labels: {}, ports: [80], hostPorts: { 81: 8081 } }),
-  /unpublished/,
-);
 
 // A Compose file is analyzed without starting anything; unsupported keys are named, not ignored.
 const stack = compose({ services: { db: { image: 'redis:7', ports: ['6379:6379'] } } });
 assert.deepEqual(stack.resources.db.provider.outputs, ['host', 'port', 'port6379']);
-assert.match(renderInfra(stack.topology), /port6379: string/);
+assert.match(infra.render(stack.topology), /port6379: string/);
 assert.throws(
   () => compose({ services: { web: { build: '.' } } }),
   (error) => error instanceof ComposeError && /build/.test(error.message),

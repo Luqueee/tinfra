@@ -1,7 +1,9 @@
 import { createServer } from 'node:http';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { TinfraError, external, ref } from '../../../../src';
-import type { Isolation, Ref, Resource } from '../../../../src';
+import { TinfraError, ref } from '../../../../src';
+import { external } from '../../../../src/infrastructure';
+import type { Isolation } from '../../../../src/runtime';
+import type { Ref, Resource } from '../../../../src';
 import { http } from '../../../../src/protocols/clients/http';
 import { describe, expect, it } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';

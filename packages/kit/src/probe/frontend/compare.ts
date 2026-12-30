@@ -1,5 +1,6 @@
-import { KitError } from 'tinfra';
-import type { StartPlan, ServiceSpec } from 'tinfra';
+import type { StartPlan } from 'tinfra/codegen';
+import { ProjectError } from 'tinfra/project';
+import type { ServiceSpec } from 'tinfra/project';
 import { checkedCwd } from './setup';
 
 /** Result of comparing manifest data, not a loaded or executed configuration file. */
@@ -50,7 +51,7 @@ export async function compareStartPlan(
     const actual = await checkedCwd(spec.cwd ?? '.', projectRoot, options.signal);
     if (expected !== actual) differences.push('cwd');
   } catch (error) {
-    if (!(error instanceof KitError)) throw error;
+    if (!(error instanceof ProjectError)) throw error;
     if (error.code === 'cwd-unavailable') unverifiable.push('cwd');
     else differences.push('cwd');
   }

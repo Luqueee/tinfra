@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import { http, tinfra, service } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { service } from 'tinfra/resources';
+import { http } from 'tinfra/protocols';
 import { z } from 'zod';
 
 const user = z.object({ id: z.string(), name: z.string() });
