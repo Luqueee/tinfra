@@ -100,7 +100,13 @@ try {
     for (const args of commands) run(project, args);
     console.log(`passed ${name}`);
   }
-  run(temp, ['create', 'demo']);
+  // `create` would install the released version from npm. `true` installs nothing, so the demo
+  // resolves the verified packages of the directory above.
+  exec('node', [cli, 'create', 'demo'], {
+    cwd: temp,
+    stdio: 'inherit',
+    env: { ...process.env, TINFRA_PACKAGE_MANAGER_EXECUTABLE: 'true' },
+  });
   run(join(temp, 'tinfra-demo'), ['test', '--runner=node:test']);
   console.log(`passed create demo\nAll projects passed with the packages of ${commit}`);
 } finally {
