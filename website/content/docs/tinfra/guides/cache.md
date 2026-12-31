@@ -10,11 +10,10 @@ order: 42
 ## Before you start
 
 - Docker running.
-- A project with `"type": "module"` in `package.json`.
+- A project with `"type": "module"` in `package.json` and `vitest@5` installed.
+- `tinfra` and `@tinfra/cli` from the same preview build. The imports and `ttlMs` below use the preview API.
 
-```sh title="Terminal"
-npm install -D tinfra @tinfra/cli vitest@5
-```
+To try the three servers from a checkout of the preview branch, run `bun run example:cache` from the repository root after `bun install --frozen-lockfile`.
 
 ## Declare the cache
 
@@ -42,7 +41,7 @@ import t from './tinfra.config';
 const test = t.test(vitest);
 
 test('stores a session', async ({ cache }) => {
-  await cache.client.set('session:1', 'ana', { ttlSeconds: 60 });
+  await cache.client.set('session:1', 'ana', { ttlMs: 60_000 });
   expect(await cache.client.get('session:1')).toBe('ana');
   expect(await cache.client.count('session:*')).toBe(1);
   expect(await cache.client.delete('session:1')).toBe(true);

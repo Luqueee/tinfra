@@ -12,15 +12,17 @@ Set `store: true` on a Redis, Valkey or Dragonfly binding to expose a `KeyValueC
 
 Keys must be non-empty strings. Values are strings, and key patterns support the wildcards `*` and `?`.
 
-| Method                                 | Returns                                                                                    |
-| -------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `get(key)`                             | The value, or `undefined`                                                                  |
-| `set(key, value, { ttlSeconds? })`     | Nothing. Replaces the value and its lifetime. `ttlSeconds` is a whole number of at least 1 |
-| `delete(key)`                          | `true` when the key existed                                                                |
-| `exists(key)`                          | Whether the key exists                                                                     |
-| `count(pattern?)`                      | Number of matching keys                                                                    |
-| `keys(pattern?, { limit?, partial? })` | Matching keys in the server's order                                                        |
-| `ttl(key)`                             | Seconds left, `null` for a key that never expires, `undefined` for a missing key           |
+This reference describes the preview API. Lifetimes are in milliseconds. If you used `ttlSeconds: 60`, pass `ttlMs: 60_000` for the same minute and compare the result of `ttl(key)` with a value in milliseconds.
+
+| Method                                 | Returns                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `get(key)`                             | The value, or `undefined`                                                                        |
+| `set(key, value, { ttlMs? })`          | Nothing. Replaces the value and its lifetime. `ttlMs` is a positive whole number of milliseconds |
+| `delete(key)`                          | `true` when the key existed                                                                      |
+| `exists(key)`                          | Whether the key exists                                                                           |
+| `count(pattern?)`                      | Number of matching keys                                                                          |
+| `keys(pattern?, { limit?, partial? })` | Matching keys in the server's order                                                              |
+| `ttl(key)`                             | Milliseconds left, `null` for a key that never expires, `undefined` for a missing key            |
 
 By default, `keys` fails with `keys_truncated` if more than 1000 keys match. Set `limit` to change this threshold. With `partial: true`, the client returns only the first `limit` matches, so the result may omit keys that exist on the server.
 
@@ -36,10 +38,24 @@ Clients created from the same parent for the same database number share a connec
 
 ## Publish and subscribe
 
-| Method                      | Returns                                                                                |
-| --------------------------- | -------------------------------------------------------------------------------------- |
-| `publish(channel, message)` | Number of subscribers that received it. A message nobody listens to is not kept        |
-| `channels(pattern?)`        | Subscribed channels that match. Pattern subscriptions are not listed                   |
-| `subscribe(channels)`       | Messages to read once with `for await`. Accepts names and patterns (`*`, `?`, `[...]`) |
+| Method                          | Returns                                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `publish(channel, message)`     | Number of subscribers that received it. A message nobody listens to is not kept                     |
+| `channels(pattern?)`            | Subscribed channels that match. Pattern subscriptions are not listed                                |
+| `subscribe(channels, options?)` | A subscription to channel names or patterns (`*`, `?`, `[...]`). Read with `receive` or `for await` |
 
-Wait for `subscribe` to resolve before publishing the first message. At that point the server has confirmed the subscription. Delivery is at most once, and a reader that falls 10,000 messages behind receives an error. With `await using`, the subscription ends when execution leaves the enclosing scope.
+Wait for `subscribe` to resolve before publishing. The server has then confirmed all the names and patterns. Logical databases separate keys, but Redis channels span databases. Use a unique channel for each test that shares a server. If both a name and a pattern match, the subscriber receives both deliveries.
+
+```ts
+const channel = `orders:${crypto.randomUUID()}`;
+await using events = await cache.client.subscribe([channel]);
+await cache.client.publish(channel, 'created');
+const delivery = await events.receive({ timeoutMs: 1000 });
+expect(delivery).toEqual({ channel, message: 'created' });
+```
+
+`receive({ timeoutMs, signal? })` waits for the next delivery. A timeout ends the wait without consuming a message. Aborting the signal rejects with its reason and leaves any undelivered message first in the queue, even during validation. The timeout covers arrival only.
+
+By default, `message` is a string. Pass `{ json: schema }` to `subscribe` to parse JSON and validate it with a Standard Schema validator. Both reading methods return the validator's output. Invalid JSON or a failed validation closes the subscription instead of skipping the message.
+
+A `for await` loop continues where `receive` left off. The loop owns the subscription until it exits, including while its body runs. A second reader fails immediately. Breaking out of the loop, disposing of the subscription or disposing of its client closes it. A disconnect or more than 10,000 queued messages fails the subscription. There is no replay.
