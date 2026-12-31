@@ -247,7 +247,7 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 1    | 1B                                        | merged      | [#294](https://github.com/tinfra-dev/tinfra/pull/294) | API reports approved by the maintainer   |
 | 1    | 1C                                        | merged      | [#295](https://github.com/tinfra-dev/tinfra/pull/295) | No public change                         |
 | 2    | 4K HTTP client and TypeSpec               | merged      | [#297](https://github.com/tinfra-dev/tinfra/pull/297) | `1bd112e8`; transport tracked separately |
-| 2    | 4K transport                              | in review   | [#298](https://github.com/tinfra-dev/tinfra/pull/298) | No response vs. interrupted response     |
+| 2    | 4K transport                              | merged      | [#298](https://github.com/tinfra-dev/tinfra/pull/298) | `51174315`; status survives a lost body  |
 | 2    | 8K rows, SQL and documents                | in review   |                                                       | No public entry change                   |
 | 2    | 1E errors, 6K checks                      | in progress |                                                       |                                          |
 | 2    | 2 environment, 9K stores                  | pending     |                                                       |                                          |
@@ -293,6 +293,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 | 2026-12-30 | The maintainer approved the public API, its reports and the internal contracts, with three conditions: the count of added types, no accepted errors in the consumer proof, and a runner with a host and several workers in C4. The three are met |
 | 2026-12-30 | #293 and #294 merged with the full CI                                                                                                                                                                                                            |
 | 2026-12-31 | #295 merged. On `79ae9ea3`, the full CI, `test:distribution` and `test:preview` pass, and every installed file equals its build. Wave 1 finished                                                                                                 |
+
+**Wave 2, 2026-12-31.** The maintainer authorized the wave and approved the TypeSpec reports. #297 and #298 merged after the full CI. The HTTP client distinguishes transport failure before a response from an interrupted body after a status was received.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
