@@ -359,9 +359,8 @@ describe('isolation that cannot work', () => {
   });
 
   it('refuses a resource redefined with external()', async () => {
-    const t = tinfra
-      .bind('db', database([]), { isolate: 'test' })
-      .with({ db: { ...external({ url: 'db' }), isolation: noop } });
+    const db: Resource = { ...external({ url: 'db' }), isolation: noop };
+    const t = tinfra.bind('db', database([]), { isolate: 'test' }).with({ db });
     await expect(t.runtime.session(['db'])).rejects.toMatchObject({
       code: 'isolation_unsupported',
     });

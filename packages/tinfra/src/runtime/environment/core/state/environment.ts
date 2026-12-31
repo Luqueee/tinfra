@@ -9,6 +9,7 @@ import type {
   Ref,
   Resource,
 } from '../../../resources';
+import { clientRefusal } from '../../clients';
 import type { SourceBinding, WebBindingMetadata } from '../../types';
 import type { ResourceEntry, State } from './entries';
 import { ownSettings } from './settings';
@@ -157,7 +158,7 @@ export function generationCapabilities(state: State): readonly GeneratorCapabili
 function localRefusal(built: Resource, entry: ResourceEntry): string | undefined {
   if (built.provider.ownership === 'borrowed')
     return 'its view is made by this process, so it cannot be borrowed';
-  if (entry.client) return 'the test receives its view, so it takes no client options';
+  if (entry.clients) return 'the test receives its view, so it takes no client options';
   if (entry.isolate) return 'a view cannot be copied: use `fresh`, not `isolate`';
   return undefined;
 }
@@ -187,6 +188,8 @@ export function environment(state: State): Environment {
       );
     replaced.set(built, name);
     const own = bindingSettings(name, built, entry);
+    const refusal = clientRefusal(built, entry.clients);
+    if (refusal) throw new TinfraError('invalid_binding', `Binding "${name}", ${refusal}`);
     const carries = Object.keys(own).length > 0;
     copied ||= carries;
     result[name] = carries ? { ...built, ...own } : built;

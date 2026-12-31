@@ -1,65 +1,18 @@
+import { checkEndpointMetadata } from '..';
 import { lacking } from '../providers';
-import type { Dependency, Input, Ref, Requirement, Resource } from '..';
+import type { Dependency, Input, Resource } from '..';
 import type {
   JobConfig,
   PortReady,
   ProcessConfig,
   ServiceObserver,
+  ServiceOptions,
   SocketReady,
   StartedReady,
 } from './model';
 import { checkListen, invalidListen, wantsPort } from './port';
 import { jobProvider, portInput, processProvider, startedProvider } from './provider';
 import { socketProvider } from './socket';
-
-export interface ServiceOptions {
-  /**
-   * Executable and arguments; no shell is involved. Every `{port}` is replaced by a free loopback
-   * port chosen for this run, and then the process does not need to announce one.
-   */
-  readonly command: readonly string[];
-  /** Working directory; defaults to the current one. */
-  readonly cwd?: string;
-  /** Environment of the process; values may be references to other resources and are never rewritten. */
-  readonly env?: Readonly<Record<string, Input>>;
-  /**
-   * How a process that does not take `{port}` gets its loopback port, for HTTP/TCP readiness. `env`
-   * names the variable that receives it; without `port` it is a free one. `port` is a number
-   * (1–65535) or a `ref` to the `port` of a {@link port} resource, which gives the same port to
-   * whoever else needs it first; it must be free before the process starts, and another process can
-   * bind it after the check. Cannot be combined with `{port}`, and `env` must not give the variable
-   * another value.
-   */
-  readonly listen?:
-    | { readonly env: string; readonly port?: number | Ref<'port'> }
-    | { readonly env?: never; readonly port: number | Ref<'port'> };
-  /**
-   * Resources that must be ready before this one starts, besides the ones its `env` references.
-   * Use it when the order matters but no value passes between them.
-   */
-  readonly dependsOn?: readonly Dependency[];
-  /**
-   * Executables the process needs on the host. Before any resource of the session starts, each one
-   * is looked up in the `PATH` the process gets (its `env.PATH` when that is a literal string, else
-   * this process's) and every missing one is reported at once, with its `hint`, as a
-   * `TinfraError` with code `missing_binary`. A `bin` with a path separator is checked as a path.
-   * `tinfra doctor` runs only this check. On Windows `PATHEXT` is honoured.
-   */
-  readonly requires?: readonly Requirement[];
-  /**
-   * Files written before the process starts, into a private directory that `{dir}` stands for in
-   * `command`, `env`, the contents and the socket path, and that is removed when the process stops.
-   * Names are relative to it; the files are readable by the owner only. Needs `ready: { type: 'socket' }`.
-   */
-  readonly files?: Readonly<Record<string, string>>;
-  /**
-   * Probe the announced or given URL (30 seconds by default), `started` for a process with no port,
-   * or `socket` for one that listens on a Unix domain socket.
-   */
-  readonly ready: PortReady | StartedReady | SocketReady;
-  /** Watches the process: its output line by line and the port it was given. */
-  readonly observe?: ServiceObserver;
-}
 
 /**
  * A local process that Tinfra starts for the session and stops afterwards, together with the
@@ -93,14 +46,31 @@ export interface ServiceOptions {
  * ```
  */
 export function service(
-  options: ServiceOptions & { readonly ready: StartedReady },
-): Resource<{ log: string }, ProcessConfig>;
+  options: ServiceOptions & { readonly ready: StartedReady; readonly endpoints?: never },
+): Resource<{ log: string }, ProcessConfig> & {
+  readonly endpoints?: never;
+  readonly provider: { readonly ownership: 'owned' };
+  readonly isolation?: never;
+};
 export function service(
-  options: ServiceOptions & { readonly ready: SocketReady },
-): Resource<{ socket: string; log: string }, ProcessConfig>;
-export function service(
-  options: ServiceOptions & { readonly ready: PortReady },
-): Resource<{ url: string; log: string }, ProcessConfig>;
+  options: ServiceOptions & { readonly ready: SocketReady; readonly endpoints?: never },
+): Resource<{ socket: string; log: string }, ProcessConfig> & {
+  readonly endpoints?: never;
+  readonly provider: { readonly ownership: 'owned' };
+  readonly isolation?: never;
+};
+export function service<
+  const E extends { readonly url: { readonly protocol: string } } | undefined = undefined,
+>(
+  options: ServiceOptions & {
+    readonly ready: PortReady;
+    readonly endpoints?: (E & { readonly [K in Exclude<keyof E, 'url'>]: never }) | undefined;
+  },
+): Omit<Resource<{ url: string; log: string }, ProcessConfig>, 'endpoints'> & {
+  readonly endpoints: { readonly [K in keyof E & string]: E[K & keyof E] };
+  readonly provider: { readonly ownership: 'owned' };
+  readonly isolation?: never;
+};
 export function service(options: ServiceOptions) {
   return build(options);
 }
@@ -130,22 +100,30 @@ function listening(options: ServiceOptions) {
   return { config, referenced: typeof port === 'object' ? port : undefined };
 }
 
-function build(options: ServiceOptions) {
-  const listen = listening(options);
-  const config: ProcessConfig = {
+function configOf(options: ServiceOptions, listen: ProcessConfig['listen']): ProcessConfig {
+  return {
     cwd: options.cwd ?? process.cwd(),
     command: options.command,
     ready: options.ready,
     ...(options.files ? { files: options.files } : {}),
-    ...(listen ? { listen: listen.config } : {}),
+    ...(listen ? { listen } : {}),
     ...(options.observe ? { observe: options.observe } : {}),
   };
+}
+
+function build(options: ServiceOptions) {
+  const listen = listening(options);
+  const config = configOf(options, listen?.config);
   const provider = providerFor(options);
+  // Only a service with a port has an address to describe.
+  const addresses = provider === processProvider ? ['url'] : [];
+  checkEndpointMetadata(options.endpoints, addresses);
   return {
     kind: 'process',
     provider,
     config,
     inputs: { ...options.env, ...(listen?.referenced ? { [portInput]: listen.referenced } : {}) },
+    ...(provider === processProvider ? { endpoints: options.endpoints ?? {} } : {}),
     ...(options.dependsOn ? { dependsOn: options.dependsOn } : {}),
     ...(options.requires
       ? { missing: () => lacking(options.requires ?? [], config.cwd, options.env) }
@@ -186,14 +164,31 @@ export interface ServiceDefaults {
  */
 export function serviceWith(defaults: ServiceDefaults) {
   function configured(
-    options: ServiceOptions & { readonly ready: StartedReady },
-  ): Resource<{ log: string }, ProcessConfig>;
+    options: ServiceOptions & { readonly ready: StartedReady; readonly endpoints?: never },
+  ): Resource<{ log: string }, ProcessConfig> & {
+    readonly endpoints?: never;
+    readonly provider: { readonly ownership: 'owned' };
+    readonly isolation?: never;
+  };
   function configured(
-    options: ServiceOptions & { readonly ready: SocketReady },
-  ): Resource<{ socket: string; log: string }, ProcessConfig>;
-  function configured(
-    options: ServiceOptions & { readonly ready: PortReady },
-  ): Resource<{ url: string; log: string }, ProcessConfig>;
+    options: ServiceOptions & { readonly ready: SocketReady; readonly endpoints?: never },
+  ): Resource<{ socket: string; log: string }, ProcessConfig> & {
+    readonly endpoints?: never;
+    readonly provider: { readonly ownership: 'owned' };
+    readonly isolation?: never;
+  };
+  function configured<
+    const E extends { readonly url: { readonly protocol: string } } | undefined = undefined,
+  >(
+    options: ServiceOptions & {
+      readonly ready: PortReady;
+      readonly endpoints?: (E & { readonly [K in Exclude<keyof E, 'url'>]: never }) | undefined;
+    },
+  ): Omit<Resource<{ url: string; log: string }, ProcessConfig>, 'endpoints'> & {
+    readonly endpoints: { readonly [K in keyof E & string]: E[K & keyof E] };
+    readonly provider: { readonly ownership: 'owned' };
+    readonly isolation?: never;
+  };
   function configured(options: ServiceOptions) {
     const merged = {
       ...options,
@@ -242,7 +237,11 @@ export interface JobOptions {
  *     service({ command: ['./api'], dependsOn: [migrated], listen: { port: 8080 }, ready: { type: 'tcp' } }));
  * ```
  */
-export function job(options: JobOptions): Resource<{ log: string }, JobConfig> {
+export function job(options: JobOptions): Resource<{ log: string }, JobConfig> & {
+  readonly endpoints?: never;
+  readonly provider: { readonly ownership: 'owned' };
+  readonly isolation?: never;
+} {
   const config: JobConfig = {
     cwd: options.cwd ?? process.cwd(),
     command: options.command,

@@ -19,6 +19,9 @@ export interface ClientOptions {
   readonly store?: true;
   readonly documents?: DocumentOptions;
   readonly client?: ClientFactory<unknown>;
+  /** More clients, each under its alias in the test's `clients`; the primary stays `client`. */
+  readonly clients?: Readonly<Record<string, ClientFactory<unknown>>>;
+  /** Makes `client` and `clients` per test instead of once for whoever shares the resource. */
   readonly clientScope?: 'test';
 }
 

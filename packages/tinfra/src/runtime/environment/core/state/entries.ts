@@ -7,15 +7,15 @@ import type {
 } from '../../../resources';
 import type { ScopeKind } from '../../types';
 import type { ServiceSource } from '../../config';
-import type { ResourceClientFactory } from '../../clients';
+import type { BoundClient } from '../../clients';
 
 export interface ResourceEntry {
   readonly kind: 'resource';
   readonly build: (handles: Readonly<Record<string, Handle>>) => unknown;
   /** A direct resource descriptor, retained only for safe metadata inspection. */
   readonly directResource?: Resource;
-  /** Adds `client` to what the test receives for this resource, built from its outputs. */
-  readonly client?: ResourceClientFactory;
+  /** Adds `client` and `clients` to what the test receives for this resource. */
+  readonly clients?: readonly BoundClient[];
   readonly clientScope?: 'test';
   readonly timeoutMs?: number;
   /** A private copy of the resource per scope of this kind; see `Resource.isolate`. */

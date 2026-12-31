@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Isolation } from '../../../../src/runtime';
 import type { Resource } from '../../../../src';
+import type { BindingOptions } from '../../../../src/runtime/environment/types';
 import { tinfra } from '../../../../src/runtime/environment';
 import type { Runner } from '../../../../src/runtime/environment';
 
@@ -123,9 +124,8 @@ describe('keep: on-failure', () => {
   });
 
   it('is refused without isolate, and for a resource whose copies cannot be kept', async () => {
-    expect(() => tinfra.bind('db', database([]), { keep: 'on-failure' })).toThrow(
-      'needs `isolate`',
-    );
+    const options: BindingOptions = { keep: 'on-failure' };
+    expect(() => tinfra.bind('db', database([]), options)).toThrow('needs `isolate`');
     const t = tinfra.bind('db', database([], false), { isolate: 'test', keep: 'on-failure' });
     await expect(t.runtime.session(['db'])).rejects.toMatchObject({
       code: 'isolation_unsupported',

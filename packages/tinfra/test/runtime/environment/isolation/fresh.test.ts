@@ -2,6 +2,7 @@ import { external } from '../../../../src/infrastructure';
 import { ref } from '../../../../src';
 import type { KeyValueClient } from '../../../../src/protocols';
 import type { Resource } from '../../../../src';
+import type { BindingOptions } from '../../../../src/runtime/environment/types';
 import { describe, expect, it } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
 
@@ -128,11 +129,13 @@ describe('fresh', () => {
   });
 
   it('refuses a borrowed resource and the combination with isolate', async () => {
-    const t = tinfra.bind('cache', external({ url: 'x' }), { fresh: 'test' });
+    const borrowed: Resource = external({ url: 'x' });
+    const t = tinfra.bind('cache', borrowed, { fresh: 'test' });
     await expect(t.runtime.session(['cache'])).rejects.toMatchObject({
       code: 'isolation_unsupported',
     });
-    expect(() => tinfra.bind('cache', server([]), { fresh: 'test', isolate: 'test' })).toThrow(
+    const options: BindingOptions = { fresh: 'test', isolate: 'test' };
+    expect(() => tinfra.bind('cache', server([]), options)).toThrow(
       'choose a new instance or a private copy',
     );
   });

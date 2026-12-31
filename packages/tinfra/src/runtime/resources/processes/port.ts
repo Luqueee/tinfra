@@ -97,7 +97,7 @@ export function checkPort(port: number) {
   });
 }
 
-const provider: Provider<undefined, { port: string }> = {
+const provider: Provider<undefined, { port: string }> & { readonly ownership: 'owned' } = {
   kind: 'port',
   ownership: 'owned',
   outputs: ['port'],
@@ -132,7 +132,11 @@ const provider: Provider<undefined, { port: string }> = {
  *     }));
  * ```
  */
-function reservedPort(): Resource<{ port: string }, undefined> {
+function reservedPort(): Resource<{ port: string }, undefined> & {
+  readonly endpoints?: never;
+  readonly provider: { readonly ownership: 'owned' };
+  readonly isolation?: never;
+} {
   return { kind: 'port', provider, config: undefined, inputs: {} };
 }
 

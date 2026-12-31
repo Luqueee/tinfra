@@ -36,4 +36,28 @@ describe('external', () => {
     expect(await seen('postgres://one')).toBe('postgres://one');
     expect(await seen('postgres://two')).toBe('postgres://two');
   });
+
+  it('keeps what is spoken at its outputs, and nothing when it is not said', () => {
+    const endpoints = { url: { protocol: 'http' } } as const;
+    expect(external({ url: 'x' }, { endpoints }).endpoints).toBe(endpoints);
+    expect(external({ url: 'http://x' }).endpoints).toEqual({});
+  });
+
+  it.each<[string, object]>([
+    ['another name', { endpoints: { admin: { protocol: 'http' } } }],
+    ['an endpoint that is not an object', { endpoints: { url: 'http' } }],
+    ['a port', { endpoints: { url: { protocol: 'http', port: 1 } } }],
+    ['a protocol in upper case', { endpoints: { url: { protocol: 'HTTP' } } }],
+    ['a list', { endpoints: [] }],
+    ['an unknown option', { protocol: 'http' }],
+  ])('rejects %s without repeating a value', (_, options) => {
+    let thrown: unknown;
+    try {
+      Reflect.apply(external, undefined, [{ url: 'secret://token' }, options]);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: 'invalid_options' });
+    expect(String(thrown)).not.toContain('secret');
+  });
 });

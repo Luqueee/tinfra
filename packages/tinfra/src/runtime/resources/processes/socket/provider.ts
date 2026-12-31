@@ -41,7 +41,9 @@ function acquireSocket(
  * A process that listens on a Unix socket: it gets a private `{dir}` (with `files` in it), and is
  * ready once the socket accepts a connection. The directory is removed when the process stops.
  */
-export const socketProvider: Provider<ProcessConfig, { socket: string; log: string }> = {
+export const socketProvider: Provider<ProcessConfig, { socket: string; log: string }> & {
+  readonly ownership: 'owned';
+} = {
   kind: 'process',
   ownership: 'owned',
   outputs: ['socket', 'log'],

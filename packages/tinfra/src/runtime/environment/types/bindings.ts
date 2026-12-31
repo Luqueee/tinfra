@@ -86,6 +86,12 @@ export type Handles<B extends Bindings> = {
   ]: B[K] extends ResourceBinding<infer O> ? Handle<O> : never;
 };
 
+/** The `client` and the named `clients` of a binding, whichever it declares. */
+type ClientsOf<Binding> = (Binding extends { readonly client: infer C }
+  ? { readonly client: C }
+  : unknown) &
+  (Binding extends { readonly clients: infer M } ? { readonly clients: M } : unknown);
+
 /**
  * What a binding yields to the test: the outputs of a resource (the view, for a local one), or the
  * value its factory built.
@@ -95,13 +101,11 @@ export type ValueOf<Binding, S extends ScopeKind = 'test'> =
     ? Binding extends { readonly view: infer View }
       ? View
       : Readonly<O> &
-          (Binding extends { readonly client: infer C }
-            ? Binding extends { readonly clientScope: 'test' }
-              ? S extends 'test'
-                ? { readonly client: C }
-                : unknown
-              : { readonly client: C }
-            : unknown)
+          (Binding extends { readonly clientScope: 'test' }
+            ? S extends 'test'
+              ? ClientsOf<Binding>
+              : unknown
+            : ClientsOf<Binding>)
     : Binding extends ValueBinding<infer V, ScopeKind>
       ? V
       : never;
@@ -134,7 +138,7 @@ export interface ValueOptions<
    * Cleans the value up when its scope closes, even if the test failed. It replaces the value's own
    * `[Symbol.asyncDispose]` / `[Symbol.dispose]`, which is still used when this is omitted.
    */
-  readonly dispose?: (value: Value) => void | Promise<void>;
+  readonly dispose?: (value: NoInfer<Value>) => void | Promise<void>;
 }
 
 /** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */

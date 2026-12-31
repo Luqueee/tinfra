@@ -4,6 +4,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { open, ref, tinfra } from 'tinfra';
 import { docker } from 'tinfra/engines';
 import {
+  container,
   dragonfly,
   external,
   job,
@@ -75,6 +76,38 @@ export const fromBun = project.test(bunTest);
 export const fromVitest = project.test(vitest);
 export const inspected = await project.introspect('db', { dir: 'generated' });
 export const cleaned = await project.clean();
+
+export const gateway = container({
+  image: 'shop:1',
+  endpoints: {
+    url: { protocol: 'http', port: 8080 },
+    admin: { protocol: 'http', port: 8081 },
+    inventory: { protocol: 'grpc', port: 50051 },
+  },
+  ready: { type: 'tcp', endpoint: 'url' },
+});
+const admin = Object.assign(
+  async (outputs: Readonly<Record<string, string>>) => ({ status: () => outputs['admin'] }),
+  { endpoint: { protocol: 'http', name: 'admin' } as const },
+);
+const inventory = Object.assign(
+  async (outputs: Readonly<Record<string, string>>) => ({ inventory: () => outputs['inventory'] }),
+  { endpoint: { protocol: 'grpc', name: 'inventory' } as const },
+);
+export const named = tinfra.bind('shop', gateway, {
+  client: admin,
+  clients: { audit: admin, stock: inventory },
+});
+export const borrowed = named.with({
+  shop: external(
+    { url: 'http://example.test', admin: 'http://admin.example.test', inventory: 'example.test:50051' },
+    { endpoints: { url: { protocol: 'http' }, admin: { protocol: 'http' }, inventory: { protocol: 'grpc' } } },
+  ),
+});
+export const managed = await borrowed.start({ needs: ['shop'] });
+export const primary = managed.values.shop.client;
+export const stock = managed.values.shop.clients.stock;
+export const audited = managed.values.shop.clients.audit;
 
 export const client = http.client({ baseUrl: 'http://localhost', contract });
 export const user = await client.result('getUser', {});

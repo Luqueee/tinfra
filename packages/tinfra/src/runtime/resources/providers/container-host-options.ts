@@ -1,5 +1,6 @@
 import { isAbsolute, posix, resolve } from 'node:path';
 import { stat } from 'node:fs/promises';
+import { isProtocol } from '..';
 import { stopTimeoutOf } from '../containers';
 import type { ContainerSpec } from '../containers';
 import type { Address, ContainerOptions, Endpoints } from './container-options';
@@ -23,7 +24,6 @@ const accepted = [
 ];
 
 const capability = /^(?!CAP_)[A-Z][A-Z0-9_]*$/;
-const protocol = /^[a-z][a-z0-9+.-]*$/;
 /** Outputs that a binding with clients adds under these names. */
 const reserved = ['client', 'clients'];
 
@@ -117,7 +117,7 @@ function checkPort(port: unknown, what: string): void {
 
 function checkEndpoint(name: string, endpoint: Endpoints[string]): void {
   if (!isRecord(endpoint)) invalid(`Endpoint "${name}" must be an object`);
-  if (typeof endpoint.protocol !== 'string' || !protocol.test(endpoint.protocol))
+  if (!isProtocol(endpoint.protocol))
     invalid(`Endpoint "${name}" needs a protocol in lower case, such as "http" or "tcp"`);
   onlyKeys(endpoint, ['protocol', 'port', 'hostPort'], `Endpoint "${name}"`);
   checkPort(endpoint.port, `The port of endpoint "${name}"`);

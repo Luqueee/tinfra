@@ -265,7 +265,8 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 2B graceful stop                          | merged      | [#307](https://github.com/tinfra-dev/tinfra/pull/307) | `469e21bd`; five API reports approved    |
 | 2    | 2C1 incremental acquisition               | merged      | [#308](https://github.com/tinfra-dev/tinfra/pull/308) | `f2fd4d67`; shared request and rollback  |
 | 2    | 2C2 scripts, manual scopes, local views   | merged      | [#309](https://github.com/tinfra-dev/tinfra/pull/309) | `bca91724`; start, run and open          |
-| 2    | 2 environment                             | in progress |                                                       | 2C3a: listeners, mounts and Kit v2       |
+| 2    | 2C3a listeners, mounts and Kit v2         | merged      | [#310](https://github.com/tinfra-dev/tinfra/pull/310) | `08efe2ea`; five API reports approved    |
+| 2    | 2 environment                             | in progress |                                                       | 2C3b: typed clients and overrides        |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -342,6 +343,10 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 #309 passed 897 focused tests in Bun and 381 in Node, `verify:fast` (2,560 passed, one skipped), `test:distribution`, `verify:docs`, the Compose, Go checkout, Bun and node:test examples, and CI. A PostgreSQL connection read `42` inside a script and was unreachable after disposal. SIGINT and SIGTERM released the application before its dependency.
 
 **2C3a, 2026-12-31.** The maintainer approved the five generated reports for `tinfra`, `tinfra/adapters`, `tinfra/engines`, `tinfra/project` and `tinfra/resources`, including Kit manifest version 2. Docker CLI, the Engine API and Testcontainers each served two HTTP addresses, an alias of one listener, two read-only mounts from one file, an anonymous volume and a PostgreSQL database on container port 5433. The sockets closed with the session. A confirmed v1 probe did not start its command or create a file.
+
+#310 passed `verify:fast` (2,628 passed, one skipped), `test:distribution`, `verify:docs`, 530 portable tests on Node, 15 live browser tests, the containers, Compose and Go checkout examples and CI. The Nestlet example was type-checked but not run without the guest inputs.
+
+**2C3b, 2026-12-31.** The maintainer approved the four generated reports for `tinfra`, `tinfra/adapters`, `tinfra/project` and `tinfra/resources` (fingerprint `c59960c5c98375b5`). No new importable names. The installed package emitted portable project declarations in both resolution modes. In the editor, HTTP completed `admin` and `url`, gRPC only `inventory`, for a primary or named client as applicable. A client asking for a specific protocol requires explicit metadata, including on an external replacement. CI and Preview packages passed on `08efe2ea`.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

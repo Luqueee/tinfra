@@ -14,6 +14,19 @@ server.listen(0, '127.0.0.1', () => console.log('TINFRA_READY http://127.0.0.1:'
 `;
 
 describe('service', () => {
+  it('describes what is spoken at `url` only when it says so and has a port', () => {
+    const command = [process.execPath];
+    const ready = { type: 'tcp' } as const;
+    const endpoints = { url: { protocol: 'http' } } as const;
+    expect(service({ command, ready, endpoints }).endpoints).toBe(endpoints);
+    expect(serviceWith({})({ command, ready, endpoints }).endpoints).toBe(endpoints);
+    expect(service({ command, ready }).endpoints).toEqual({});
+    const started = { command, ready: { type: 'started' }, endpoints };
+    expect(() => {
+      Reflect.apply(service, undefined, [started]);
+    }).toThrow(expect.objectContaining({ code: 'invalid_options' }));
+  });
+
   it('starts after the resource it references and receives its output', async () => {
     const api = service({
       command: [process.execPath, '-e', server],

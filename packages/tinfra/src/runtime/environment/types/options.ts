@@ -1,6 +1,5 @@
 import type { GeneratorCapability, IsolationScope, MissingBinary, Resource } from '../../resources';
 import type { ServiceSource } from '../config';
-import type { ClientFactory } from '../clients';
 
 type SourceOptions =
   | { readonly source?: ServiceSource; readonly openapi?: never }
@@ -63,12 +62,3 @@ export interface TinfraInspection {
    */
   missingBinaries(names?: readonly string[]): readonly MissingBinary[];
 }
-
-export type FactoryBindingOptions<Client> = BindingOptions & {
-  readonly client: ClientFactory<Client>;
-  readonly clientScope?: 'test';
-  readonly contract?: never;
-  readonly schema?: never;
-  readonly store?: never;
-  readonly documents?: never;
-};

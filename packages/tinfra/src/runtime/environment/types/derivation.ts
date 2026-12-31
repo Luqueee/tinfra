@@ -1,8 +1,17 @@
-import type { Plugin } from '../../resources';
-import type { Bindings, Overrides } from './bindings';
+import type { Resource } from '../../resources';
+import type { Borrowed, Lacks, LacksUrl, Reach, Refuse, Reserved } from './admission';
+import type {
+  Bindings,
+  BoundResource,
+  ClientBinding,
+  NoBindings,
+  NoLocalClient,
+  OutputsOf,
+  ResourceBinding,
+} from './bindings';
 
-/** How a project is derived from another without adding a binding. */
-export interface TinfraDerivation<B extends Bindings, Description> {
+/** How a project is derived from another without changing a binding. */
+export interface TinfraDerivation<Description> {
   /**
    * The same project with other settings; this one is unchanged. Every project derived from the
    * result keeps them, and `include` keeps those of the project that includes.
@@ -20,22 +29,6 @@ export interface TinfraDerivation<B extends Bindings, Description> {
    */
   configure(settings: { readonly cleanupTimeoutMs?: number }): Description;
   /**
-   * A child that explicitly redefines bindings, and optionally capabilities, by name. The parent is
-   * unchanged, and every dependent follows the redefinition because references are by name.
-   *
-   * @param overrides - New definitions by name: a resource or factory for a resource, a factory for
-   * a value (its scope and `needs` are kept). The new resource is not required to have the same
-   * outputs in the types; a missing output is reported when it is planned, naming the binding.
-   * @param options - `plugins` replace capabilities in the child.
-   * @returns The child.
-   * @throws If a name is not bound, or the definition does not fit the kind of binding.
-   * @example
-   * ```ts
-   * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
-   * ```
-   */
-  with(overrides: Overrides<B>, options?: { readonly plugins?: readonly Plugin[] }): Description;
-  /**
    * Passes this description to `fn` and returns its result, so helpers that each add bindings read in
    * application order. Each step is checked against the previous result, like `step2(step1(t))`.
    * `fn` runs once, synchronously, with this same instance; nothing is copied or changed. `R` is free.
@@ -43,3 +36,63 @@ export interface TinfraDerivation<B extends Bindings, Description> {
    */
   pipe<R>(fn: (self: this) => R): R;
 }
+
+type Replacement<X> = X extends (...args: never[]) => infer R ? R : X;
+
+type Recheck<Old, R> = R extends Resource
+  ? Reserved<R> &
+      (Old extends { readonly requires: infer Q } ? Reach<R, Q> : unknown) &
+      (Old extends { readonly needsUrl: true } ? Refuse<LacksUrl<R>, 'missingUrl'> : unknown) &
+      (Old extends { readonly isolates: true }
+        ? Refuse<Lacks<R, 'isolation'>, 'cannotIsolate'> & Refuse<Borrowed<R>, 'cannotIsolate'>
+        : unknown) &
+      (Old extends { readonly freshens: true }
+        ? Refuse<Borrowed<R>, 'cannotStartFresh'>
+        : unknown) &
+      (Old extends { readonly client: unknown } | { readonly clients: unknown }
+        ? NoLocalClient<R>
+        : unknown)
+  : unknown;
+
+/**
+ * The overrides of `with`. Its name is what TypeScript infers `V` through when it compares two
+ * declarations of `with`; written inline it would infer the whole intersection.
+ */
+export type Checked<B extends Bindings, V> = V & Rechecked<B, V>;
+
+/** Asks each replacement of `V` for what its binding already needs, and refuses unbound names. */
+export type Rechecked<B extends Bindings, V> = {
+  readonly [K in keyof V]: K extends keyof B
+    ? B[K] extends ResourceBinding<Record<string, string>>
+      ? Recheck<B[K], Exclude<Replacement<V[K]>, undefined>>
+      : unknown
+    : never;
+};
+
+type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'needsUrl' | 'requires';
+
+type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never]
+  ? unknown
+  : Pick<Old, Extract<keyof Old, OptionKey>>;
+
+/** The outputs and view of the replacement, with the clients and options of the binding. */
+type Rebound<Old, R> = undefined extends R
+  ? Old
+  : Old extends ResourceBinding<Record<string, string>>
+    ? R extends Resource
+      ? (Old extends { readonly client: infer C }
+          ? ClientBinding<OutputsOf<R>, C>
+          : BoundResource<R>) &
+          Kept<Old>
+      : Old
+    : Old;
+
+/**
+ * The bindings of the child `with` returns. Only the names are mapped: the key of `NoBindings` is
+ * not exported, so a project that spelled it out could not emit its declarations.
+ */
+export type Replaced<B extends Bindings, V> = [keyof V] extends [never]
+  ? B
+  : NoBindings & {
+      readonly [K in keyof B & string]: K extends keyof V ? Rebound<B[K], Replacement<V[K]>> : B[K];
+    };

@@ -1,7 +1,7 @@
 import { TinfraError } from '../../../errors';
 import type { Importer, Plugin } from '../../../resources';
 import { isResource } from './environment';
-import { clientOf } from '../../clients';
+import { boundClients } from '../../clients';
 import type { ClientOptions } from '../../clients';
 import type { ScopeKind, ValueOptions } from '../../types';
 import { rank } from './entries';
@@ -20,7 +20,7 @@ export function fromDefinition(
   options?: ClientOptions & Settings,
 ): ResourceEntry {
   checkSource(options);
-  const client = clientOf(options);
+  const clients = boundClients(options);
   const build =
     typeof definition === 'function'
       ? (handles: unknown) => invoke(definition, handles)
@@ -29,7 +29,7 @@ export function fromDefinition(
     kind: 'resource',
     build,
     ...(isResource(definition) ? { directResource: definition } : {}),
-    ...(client ? { client } : {}),
+    ...(clients.length ? { clients } : {}),
     ...(options?.clientScope ? { clientScope: options.clientScope } : {}),
     ...settings(options),
   };

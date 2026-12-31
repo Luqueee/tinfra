@@ -51,9 +51,9 @@ export function settings(options?: Settings): Settings {
 
 export function keepClient(
   entry: ResourceEntry,
-): Pick<ResourceEntry, 'client' | 'clientScope'> & Settings {
+): Pick<ResourceEntry, 'clients' | 'clientScope'> & Settings {
   return {
-    ...(entry.client ? { client: entry.client } : {}),
+    ...(entry.clients ? { clients: entry.clients } : {}),
     ...(entry.clientScope ? { clientScope: entry.clientScope } : {}),
     ...settings(entry),
   };

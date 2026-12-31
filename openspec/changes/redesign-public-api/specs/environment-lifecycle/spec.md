@@ -470,6 +470,13 @@ Named endpoints SHALL retain literal names and declared protocol capabilities fr
 - **WHEN** a client selector is declared outside `bind` or a child replaces an endpoint with another protocol
 - **THEN** the same compatibility checks apply; a missing or incompatible default `url` is not replaced by a guess, and TLS and socket requirements remain explicit
 
+#### Scenario: Replace an explicitly typed process endpoint
+
+- **GIVEN** a service declares `endpoints: { url: { protocol: 'http' } }` separately from `listen` and a client requires HTTP
+- **WHEN** a child replaces it with `external({ url }, { endpoints: { url: { protocol: 'http' } } })`
+- **THEN** the client uses the replacement without starting, probing or stopping it
+- **AND** an incompatible or absent protocol declaration on the replacement fails before acquisition, even if the string starts with `http://`
+
 #### Scenario: Use a raw external value
 
 - **WHEN** a borrowed output is a string without endpoint metadata
