@@ -30,7 +30,9 @@ function resource(name: string, events: string[], steps: Steps = {}): Resource {
         return {
           outputs: { url: name },
           ...(steps.failed ? { failed: steps.failed() } : {}),
-          ready: async () => void (await steps.ready?.()),
+          ready: async () => {
+            await steps.ready?.();
+          },
           release: async () => void events.push(`release:${name}`),
         };
       },

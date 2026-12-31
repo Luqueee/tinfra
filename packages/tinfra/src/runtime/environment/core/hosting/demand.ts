@@ -172,7 +172,7 @@ function request(graph: Graph, plan: ReadonlyMap<string, Binding>) {
       const node = graph.nodes.get(name);
       return node?.failure ? [node] : [];
     });
-    if (recorded.length) return yield* answers(recorded);
+    if (recorded.length) yield* answers(recorded);
     const user = {};
     const wanted: Node[] = [];
     for (const [name, binding] of plan) wanted.push(yield* join(graph, name, binding, user));
@@ -185,10 +185,10 @@ function request(graph: Graph, plan: ReadonlyMap<string, Binding>) {
     for (const node of wanted) node.users.delete(user);
     if (Exit.isSuccess(outcome)) {
       for (const node of wanted) node.pinned = true;
-      return;
+    } else {
+      yield* rollBack(graph, plan.keys(), Cause.squash(outcome.cause));
+      yield* answers(wanted.filter((node) => node.failure));
     }
-    yield* rollBack(graph, plan.keys(), Cause.squash(outcome.cause));
-    return yield* answers(wanted.filter((node) => node.failure));
   });
 }
 
