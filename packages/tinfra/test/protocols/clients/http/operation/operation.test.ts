@@ -137,8 +137,8 @@ it.each([
 ])(
   'rejects a %s response from call and result and keeps it in exchange',
   async (mode, type, text) => {
-    for (const outcome of [api().getUser.call(at(mode)), api().getUser.result(at(mode))]) {
-      const error = await failure(outcome);
+    for (const invoke of [api().getUser.call, api().getUser.result]) {
+      const error = await failure(invoke(at(mode)));
       expect(error).toBeInstanceOf(type);
       expect(error.message).toBe(`getUser GET /users/{id}: ${text}`);
     }

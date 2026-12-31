@@ -1,9 +1,19 @@
 import { Effect } from 'effect';
 import type { ExecutableContract, ExecutableOperation } from '../../../contracts/http';
+import type { Classified } from '../../../checks';
 import { HttpValidationError } from '../validation';
 import { createTransport, prepareRequest, structuredValues } from './client';
-import { HttpStatusError } from './errors';
-import { executeRequest } from './execute';
+import {
+  brokenResponse,
+  callFailure,
+  classified,
+  fetchFailure,
+  HttpStatusError,
+  isA,
+  type Attempt,
+  type Reached,
+} from './errors';
+import { executeRequest, runAbortable } from './execute';
 import type {
   ConnectionOptions,
   OperationClient,
@@ -31,14 +41,35 @@ const clients = new WeakMap<
   { connection: Connection; contract: ExecutableContract | undefined }
 >();
 
+function anySignal(...items: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
+  const signals = items.filter((item) => item !== undefined);
+  return signals.length > 1 ? AbortSignal.any(signals) : signals[0];
+}
+
 function attemptSignal(
   lifetime: AbortSignal | undefined,
   signal: AbortSignal | undefined,
   timeoutMs: number | undefined,
-): AbortSignal | undefined {
-  const timeout = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
-  const signals = [lifetime, signal, timeout].filter((item) => item !== undefined);
-  return signals.length > 1 ? AbortSignal.any(signals) : signals[0];
+): Attempt {
+  const deadline = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
+  return { signal: anySignal(lifetime, signal, deadline), deadline };
+}
+
+function fetchResponse(
+  connection: Connection,
+  subject: string,
+  request: { readonly path: string; readonly init: RequestInit },
+  reached: Reached,
+) {
+  return Effect.tryPromise({
+    try: async () => {
+      reached.sent = true;
+      const response = await connection.transport(request.path, request.init);
+      reached.status = response.status;
+      return response;
+    },
+    catch: (error) => fetchFailure(error, subject),
+  });
 }
 
 function statusMismatch(expected: readonly string[], actual: number): string {
@@ -64,41 +95,56 @@ function attemptArguments(operation: ExecutableOperation, args: readonly unknown
 }
 
 function exchange(target: Target, args: readonly unknown[], mode: Mode) {
-  const { connection, operation } = target;
+  const { connection, operation, subject } = target;
   const { input, options, skip, requestValidation } = attemptArguments(operation, args, mode);
-  const signal = attemptSignal(connection.lifetime, options?.signal, options?.timeoutMs);
+  const attempt = attemptSignal(connection.lifetime, options?.signal, options?.timeoutMs);
+  const { signal } = attempt;
   signal?.throwIfAborted();
+  const reached: Reached = { sent: false };
   const sent = Effect.gen(function* () {
     const values = yield* structuredValues(operation.input ?? {}, input, skip);
     const request = yield* Effect.try({
       try: () => prepareRequest(operation, values, signal),
       catch: (error) => error,
     });
-    const response = yield* Effect.tryPromise({
-      try: () => connection.transport(request.path, request.init),
-      catch: (error) => error,
-    });
+    const response = yield* fetchResponse(connection, subject, request, reached);
     return { operation, response, requestValidation };
   });
-  return executeRequest(sent, signal);
+  return executeRequest(sent, signal).catch((error: unknown) => {
+    throw callFailure(error, attempt, subject, reached);
+  });
 }
 
 /** Names the operation in a failure of its contract; never a payload, header or URL. */
-async function send(target: Target, args: readonly unknown[], mode: Mode): Promise<HttpRawResult> {
+async function send(
+  target: Target,
+  args: readonly unknown[],
+  mode: Mode,
+): Promise<HttpRawResult & Partial<Classified>> {
   const { operation, subject } = target;
   const outcome = await exchange(target, args, mode).catch((error: unknown) => {
-    if (error instanceof HttpValidationError) error.message = `${subject}: ${error.message}`;
+    // Not an assignment: an error of the author's schema may be frozen.
+    if (isA(error, HttpValidationError))
+      Reflect.set(error, 'message', `${subject}: ${error.message}`);
     throw error;
   });
   const { response, body, requestValidation, responseValidation } = outcome;
-  if (!responseValidation.ok) {
-    const { error } = responseValidation;
-    error.message =
-      error instanceof HttpStatusError
-        ? `${subject}: ${statusMismatch(Object.keys(operation.responses), response.status)}`
-        : `${subject}: HTTP ${response.status}: ${error.message}`;
-  }
-  return { response, body, requestValidation, responseValidation };
+  const result = { response, body, requestValidation, responseValidation };
+  if (responseValidation.ok) return result;
+  const thrown = responseValidation.error;
+  const undeclared = isA(thrown, HttpStatusError);
+  // An unsuccessful status that nobody declared already says how the call ended.
+  const broken = undeclared && !response.ok ? undefined : brokenResponse(response.status);
+  const error = broken === undefined ? thrown : classified(thrown, broken, response);
+  const message = undeclared
+    ? statusMismatch(Object.keys(operation.responses), response.status)
+    : `HTTP ${response.status}: ${error.message}`;
+  Reflect.set(error, 'message', `${subject}: ${message}`);
+  return {
+    ...result,
+    responseValidation: { ok: false, error },
+    ...(broken === undefined ? {} : { '~outcome': broken }),
+  };
 }
 
 function assertable<R extends { readonly status: number }>(branch: R, subject: string) {
@@ -134,9 +180,15 @@ async function call(target: Target, args: readonly unknown[]): Promise<unknown> 
 function rawClient(connection: Connection): RawClient {
   const request = async (path: string, init: RawRequestInit = {}): Promise<Response> => {
     const { signal, timeoutMs, ...rest } = init;
-    const combined = attemptSignal(connection.lifetime, signal, timeoutMs);
-    combined?.throwIfAborted();
-    return connection.transport(path, { ...rest, signal: combined ?? null });
+    const attempt = attemptSignal(connection.lifetime, signal, timeoutMs);
+    attempt.signal?.throwIfAborted();
+    const sent = { path, init: { ...rest, signal: attempt.signal ?? null } };
+    const subject = 'HTTP request';
+    const reached: Reached = { sent: false };
+    const response = fetchResponse(connection, subject, sent, reached);
+    return runAbortable(response, attempt.signal).catch((error: unknown) => {
+      throw callFailure(error, attempt, subject, reached);
+    });
   };
   return Object.freeze({
     get: (path: string, options?: RequestOptions) => request(path, { ...options, method: 'GET' }),
@@ -196,6 +248,6 @@ export function scopeOperationClient<TClient extends object>(
 ): TClient;
 export function scopeOperationClient(client: object, lifetime: AbortSignal): object {
   const { connection, contract } = bound(client);
-  const scoped = attemptSignal(connection.lifetime, lifetime, undefined);
+  const scoped = anySignal(connection.lifetime, lifetime);
   return bind({ transport: connection.transport, lifetime: scoped }, contract);
 }

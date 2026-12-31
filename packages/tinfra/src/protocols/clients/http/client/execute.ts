@@ -1,7 +1,7 @@
 import { Effect, Result } from 'effect';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { HttpContract } from '../../../contracts/http';
-import { HttpStatusError } from './errors';
+import { HttpStatusError, isA, type ResponseFailure } from './errors';
 import { HttpResponseParseError, readResponseBody, validateResponseBody } from '../response';
 import { HttpValidationError } from '../validation';
 import type {
@@ -30,13 +30,11 @@ export type Send = (
   unknown
 >;
 
-function isResponseError(
-  error: unknown,
-): error is HttpValidationError | HttpResponseParseError | HttpStatusError {
+function isResponseError(error: unknown): error is ResponseFailure {
   return (
-    error instanceof HttpValidationError ||
-    error instanceof HttpResponseParseError ||
-    error instanceof HttpStatusError
+    isA(error, HttpValidationError) ||
+    isA(error, HttpResponseParseError) ||
+    isA(error, HttpStatusError)
   );
 }
 
@@ -86,6 +84,14 @@ export async function executeRequest(
     const { body, responseValidation } = yield* validateResponse(operation, response, declared);
     return { response, body, requestValidation, responseValidation, declared };
   });
+  return runAbortable(program, signal);
+}
+
+/** Runs one call, and ends with the reason of its signal once that aborts. */
+export async function runAbortable<A>(
+  program: Effect.Effect<A, unknown>,
+  signal?: AbortSignal,
+): Promise<A> {
   // Interrupting also ends a pending schema or a custom fetch that ignores the signal.
   const outcome = await Effect.runPromise(Effect.result(program), signal ? { signal } : {}).catch(
     (error: unknown) => {
