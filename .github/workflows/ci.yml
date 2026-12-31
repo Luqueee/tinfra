@@ -463,6 +463,41 @@ jobs:
           bun tooling/distribution/src/consumer/go-wasm/smoke.ts "$RUNNER_TEMP/go-wasm/tinfra.tgz"
           ${TINFRA_GO_125:+"$TINFRA_GO_125" "$TINFRA_GO_127"}
 
+  # One result for the whole run: a job may be skipped only when `scope` says that it is not needed.
+  gate:
+    name: gate
+    needs: [scope, verify, browser, integration, analyzer, distribution, go-wasm-package, go-wasm]
+    # Always, even in a cancelled run: GitHub takes a skipped required check as passed.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the result of every job
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          result=$(jq -r '
+            .scope.outputs.scope as $scope | .scope.outputs.go_wasm as $go_wasm
+            | ($scope == "full") as $full
+            | (($full or $scope == "reused") and $go_wasm == "true") as $wasm
+            | {
+                verify: ($full or $scope == "texts"),
+                browser: $full, integration: $full, analyzer: $full, distribution: $full,
+                "go-wasm-package": $wasm, "go-wasm": $wasm
+              } as $needed
+            | [
+                (select($scope | IN("full", "texts", "docs", "reused") | not) | "unknown scope: \($scope)"),
+                (select($go_wasm | IN("true", "false") | not) | "unknown go_wasm: \($go_wasm)"),
+                (to_entries[]
+                  | select(.value.result != "success")
+                  | select((.value.result == "skipped" and $needed[.key] == false) | not)
+                  | "\(.key): \(.value.result)")
+              ]
+            | if . == [] then "passed" else .[] end' <<< "$NEEDS")
+          echo "$result"
+          [[ "$result" == passed ]]
+
   # Shadow mode: fails when a job failed that the plan would have skipped. Only a failed run starts it.
   plan-check:
     name: plan check

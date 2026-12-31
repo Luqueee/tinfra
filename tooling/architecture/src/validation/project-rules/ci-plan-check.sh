@@ -21,7 +21,7 @@ failed=$(jq -rs '
 status=0
 while IFS=$'\t' read -r name step; do
   case "$name" in
-    scope|'plan check') continue ;;
+    scope|gate|'plan check') continue ;;
     verify) owner=static; [ "$step" != 'Run unit tests' ] || owner=unit ;;
     browser|integration|analyzer|distribution) owner=$name ;;
     'go-wasm package') owner=distribution; [[ $step != 'Rehearse a component release'* ]] || owner=components ;;

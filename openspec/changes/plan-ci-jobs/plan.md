@@ -2,7 +2,7 @@
 
 CI should run only the jobs a change can break, and run everything when in doubt. Tooling only; no package behavior changes.
 
-Phases 1 to 3 are approved for `main`. The later ones change what CI skips or what the rulesets require, so each needs its own approval.
+Phases 1 to 4 are approved for `main`, except the ruleset change. The later ones change what CI skips or what the rulesets require, so each needs its own approval.
 
 ## Phase 1 — Independent fixes
 
@@ -25,8 +25,13 @@ Phases 1 to 3 are approved for `main`. The later ones change what CI skips or wh
 - [x] On a push, `ci-reuse.sh` finds a green run of the full checks on the same tree. The push runs only the jobs that run skipped, and everything when in doubt.
 - [ ] See a push to `main` reuse a pull request run.
 
+## Phase 4 — One final check
+
+- [x] `gate` fails when a job fails, is cancelled or is skipped although the scope needs it. It runs next to the current required checks.
+- [ ] Compare `gate` with the required checks for some days.
+- [ ] With approval, require only `gate` and `changeset` (another workflow) in both rulesets. This also makes the `go-wasm` jobs block a merge, which they do not today.
+
 ## Later phases
 
-- **4.** One required `gate` job next to the current required checks.
 - **5.** Pack the packages once, for every job that installs them.
 - **6.** Skip what the plan leaves out and add a `ci:full` label. Version-only manifest changes get a rule of their own; until then they need every job.
