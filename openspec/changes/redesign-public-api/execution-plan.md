@@ -233,23 +233,27 @@ Each step needs its own authorization. Nothing of the redesign enters `main` bef
 
 ## Progress
 
-**Current state: waves 0 and 1 are finished. Work is stopped here: wave 2 needs a new authorization.**
+**Current state: waves 0 and 1 are finished. Wave 2 is authorized and in progress. Stop after its joint tests.**
 
 States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
 
-| Wave | Block                                     | State   | PR                                                    | Notes                                  |
-| ---- | ----------------------------------------- | ------- | ----------------------------------------------------- | -------------------------------------- |
-| 0    | Sync of two canonical requirements        | merged  | [#291](https://github.com/tinfra-dev/tinfra/pull/291) |                                        |
-| 0    | Overlapping requirements and this plan    | merged  | [#284](https://github.com/tinfra-dev/tinfra/pull/284) |                                        |
-| 0    | Branch `redesign/0.12`                    | merged  |                                                       | Created at `8e535608`                  |
-| 1    | Protection, CI and previews of the branch | merged  | [#292](https://github.com/tinfra-dev/tinfra/pull/292) | Ruleset active                         |
-| 1    | 1A                                        | merged  | [#293](https://github.com/tinfra-dev/tinfra/pull/293) | `5a668d2f`                             |
-| 1    | 1B                                        | merged  | [#294](https://github.com/tinfra-dev/tinfra/pull/294) | API reports approved by the maintainer |
-| 1    | 1C                                        | merged  | [#295](https://github.com/tinfra-dev/tinfra/pull/295) | No public change                       |
-| 2    | 2, 4K, 6K, 8K, 9K                         | pending |                                                       |                                        |
-| 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending |                                                       |                                        |
-| 4    | 6T, 6I, 7I, 45X, 11                       | pending |                                                       |                                        |
-| 5    | R1, R2, R3, R4, release                   | pending |                                                       |                                        |
+| Wave | Block                                     | State       | PR                                                    | Notes                                    |
+| ---- | ----------------------------------------- | ----------- | ----------------------------------------------------- | ---------------------------------------- |
+| 0    | Sync of two canonical requirements        | merged      | [#291](https://github.com/tinfra-dev/tinfra/pull/291) |                                          |
+| 0    | Overlapping requirements and this plan    | merged      | [#284](https://github.com/tinfra-dev/tinfra/pull/284) |                                          |
+| 0    | Branch `redesign/0.12`                    | merged      |                                                       | Created at `8e535608`                    |
+| 1    | Protection, CI and previews of the branch | merged      | [#292](https://github.com/tinfra-dev/tinfra/pull/292) | Ruleset active                           |
+| 1    | 1A                                        | merged      | [#293](https://github.com/tinfra-dev/tinfra/pull/293) | `5a668d2f`                               |
+| 1    | 1B                                        | merged      | [#294](https://github.com/tinfra-dev/tinfra/pull/294) | API reports approved by the maintainer   |
+| 1    | 1C                                        | merged      | [#295](https://github.com/tinfra-dev/tinfra/pull/295) | No public change                         |
+| 2    | 4K HTTP client and TypeSpec               | merged      | [#297](https://github.com/tinfra-dev/tinfra/pull/297) | `1bd112e8`; transport tracked separately |
+| 2    | 4K transport                              | in review   | [#298](https://github.com/tinfra-dev/tinfra/pull/298) | No response vs. interrupted response     |
+| 2    | 8K rows, SQL and documents                | in review   |                                                       | No public entry change                   |
+| 2    | 1E errors, 6K checks                      | in progress |                                                       |                                          |
+| 2    | 2 environment, 9K stores                  | pending     |                                                       |                                          |
+| 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
+| 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
+| 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
 
 ### Lane records
 
@@ -262,6 +266,8 @@ At the end of each block, its lane leaves here what the next one needs: decision
 **1C, contracts.** Block 6K registers `effectExecution` in `protocols/checks` and replaces the two copies of `answerOf` (`at-once/perform.ts` and `network/attempt.ts`). Blocks 4K, 5, 6F and 11 add `protocols/checks` to their module lists. Block 5 records who ended a gRPC call. `Outcome` carries no trailers and `Diagnostic` no message: blocks 3 and 6 confirm it. A fault that cannot be tied to one of several concurrent submissions is `'unproven'`.
 
 For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in public names: one host serializes `Host.outputs` and two workers attach with it. It adds no internal type, because blocks 6 and 7 read only the signal of the test and `Budget`. Block 3 closes what today's port cannot express, and changes that type test: the replacement of `outputs()`, which must let a worker ask for names and await the answer (the inventory removes `SessionOutputs` in phase 3 and no document writes the new signature); the versioned, authenticated request and reply of `local-projects`; `project.runtime`; and direct mode for a test with `needs`, which fails today with `missing_resource` (R1). No test in CI attaches two worker processes to one host: tasks 3.3 and 3.5 add it.
+
+**8K, rows, SQL and documents.** PostgreSQL and MySQL run one parameterized statement per call. Only a driver that checks named rows gets that result type. MySQL refuses an insert before writing if it could not identify the row it would need to return. MongoDB tests distinguish a generated ID from a string with the same spelling. A connector that ignores cancellation must still close once; cancelling during validation cannot turn into a successful read. Real PostgreSQL, MySQL and MongoDB, independent drivers and type tests passed. Block 8I still has to connect the new clients, exercise the private copy and validate generation from installed packages.
 
 ### Measurements
 
