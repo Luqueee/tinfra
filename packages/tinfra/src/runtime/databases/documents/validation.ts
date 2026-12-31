@@ -5,7 +5,7 @@ import { isFields } from '../schema';
 import { DatabaseError } from '../relational/errors';
 import { step, validated } from '../relational/open';
 import type { CollectionConnection, Document } from './driver';
-import { isolated } from './isolated';
+import { cloned, isolated } from './isolated';
 
 export const isScalarId = (value: unknown) =>
   typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
@@ -118,12 +118,16 @@ export const unreadable = (collection: string) => (cause: unknown) =>
   new DatabaseError({ message: `${unstable(collection)}. ${String(cause)}`, cause });
 
 /**
- * What a schema could write into, to compare before and after. A document that cannot be copied
- * cannot be checked, so it is refused; the reason of the copy would quote its values.
+ * The values of a document, sharing nothing a schema could write into, to compare before and after.
+ * One that cannot be cloned cannot be checked, so it is refused; the reason would quote its values.
  */
 const snapshot = (collection: string, document: Document) =>
   Effect.try({
-    try: () => structuredClone(document),
+    try: () => {
+      const copy = cloned(document);
+      checkDocument(copy);
+      return copy;
+    },
     catch: () =>
       new DatabaseError({
         message: `A document of ${collection} cannot be copied to check its schema: keep functions and other live values out of it`,
