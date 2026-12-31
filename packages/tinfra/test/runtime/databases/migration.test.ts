@@ -150,9 +150,9 @@ it('passes an interrupt on to what the command started, and then ends by it', as
     owner.kill('SIGINT');
     expect(await ended).toEqual([null, 'SIGINT']);
     // Windows has no process group to pass it to: `kill` ends only the process it names.
-    const reached = process.platform !== 'win32';
-    while (reached && alive(pid)) await sleep(10);
-    expect(alive(pid)).toBe(!reached);
+    const alone = process.platform === 'win32';
+    if (!alone) while (alive(pid)) await sleep(10);
+    expect(alive(pid)).toBe(alone);
   } finally {
     owner.kill('SIGKILL');
     end(pid);
@@ -170,7 +170,9 @@ it('reports with the abort reason that the end was not confirmed in time', async
   try {
     abort.abort(reason);
     const error = await run;
-    const unconfirmed = expect.stringMatching(/not confirmed stopped|may still be running/);
+    const unconfirmed: unknown = expect.stringMatching(
+      /not confirmed stopped|may still be running/,
+    );
     expect(listedFailures(error)).toMatchObject([reason, { message: unconfirmed }]);
   } finally {
     end(pid);

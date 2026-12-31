@@ -55,7 +55,7 @@ describe('prepare', () => {
   it('removes the half-built template and reports why it failed', async () => {
     healthy();
     const answer = state.query.getMockImplementation();
-    state.query.mockImplementation(async (sql: string) => {
+    state.query.mockImplementation(async (sql: string): Promise<unknown> => {
       if (sql.startsWith('CREATE DATABASE')) throw new Error('disk full');
       return answer?.(sql);
     });

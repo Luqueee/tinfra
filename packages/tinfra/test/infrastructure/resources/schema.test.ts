@@ -46,43 +46,47 @@ it('declares the migration on the resource, exactly as written and with nothing 
   expect(postgres()).not.toHaveProperty('migrate');
 });
 
+const storageOf = (mounts: NonNullable<ContainerOverrides['mounts']>) =>
+  postgres({ container: { mounts } }).data;
+
 it('knows a stock database is new unless a writable host path is mounted', () => {
   const bind = { type: 'bind', source: './seed', target: '/seed' } as const;
-  const data = (mounts: NonNullable<ContainerOverrides['mounts']>) =>
-    postgres({ container: { mounts } }).data;
   expect(postgres().data).toBe('new');
   expect(mysql().data).toBe('new');
-  expect(data([{ type: 'volume', target: '/var/lib/postgresql/data' }])).toBe('new');
-  expect(data([{ ...bind, readOnly: true }])).toBe('new');
-  expect(data([bind])).toBeUndefined();
+  expect(storageOf([{ type: 'volume', target: '/var/lib/postgresql/data' }])).toBe('new');
+  expect(storageOf([{ ...bind, readOnly: true }])).toBe('new');
+  expect(storageOf([bind])).toBeUndefined();
   expect(
-    data([
+    storageOf([
       { ...bind, readOnly: true },
       { ...bind, target: '/scratch' },
     ]),
   ).toBeUndefined();
 });
 
+/** A technology of an author whose `build` says `data`, or nothing about it. */
+const authored = (data?: 'new' | 'retained') =>
+  defineContainerResource({
+    ...base,
+    build: (options: unknown, port: number) => ({
+      ...base.build(options, port),
+      ...(data === undefined ? {} : { data }),
+    }),
+  });
+
 it('takes the word of the author of another technology, but not over a writable host path', () => {
-  const declared = (data?: 'new' | 'retained') =>
-    defineContainerResource({
-      ...base,
-      build: (options: unknown, port: number) => ({
-        ...base.build(options, port),
-        ...(data === undefined ? {} : { data }),
-      }),
-    });
   const writable = {
     container: { mounts: [{ type: 'bind' as const, source: '.', target: '/d' }] },
   };
-  expect(declared()()).not.toHaveProperty('data');
-  expect(declared('new')().data).toBe('new');
-  expect(declared('new')(writable).data).toBeUndefined();
-  expect(declared('retained')(writable).data).toBe('retained');
+  expect(authored()()).not.toHaveProperty('data');
+  expect(authored('new')().data).toBe('new');
+  expect(authored('new')(writable).data).toBeUndefined();
+  expect(authored('retained')(writable).data).toBe('retained');
 });
 
+const legacy = (name: 'migrateOn' | 'migrateOnStart') => ({ [name]: true, migrate: command });
+
 it('refuses the removed start-up options instead of dropping the migration', () => {
-  const legacy = (name: 'migrateOn' | 'migrateOnStart') => ({ [name]: true, migrate: command });
   expect(() => postgres(legacy('migrateOn'))).toThrow('migrateOn was removed');
   expect(() => mysql(legacy('migrateOn'))).toThrow('migrateOn was removed');
   const spec = {
@@ -101,21 +105,23 @@ it.each([
   ['postgresIsolation', postgresIsolation, [command]],
   ['mysqlIsolation', mysqlIsolation, [command]],
 ])('refuses a migration still given to %s instead of dropping it', async (name, helper, args) => {
-  await expect((async () => Reflect.apply(helper, undefined, args))()).rejects.toMatchObject({
+  const call = async (): Promise<unknown> => Reflect.apply(helper, undefined, args);
+  await expect(call()).rejects.toMatchObject({
     code: 'invalid_options',
     message: `${name} takes no migration command any more: declare it as \`migrate\` on the resource`,
   });
 });
 
+const checked = (migrate: Migration) =>
+  checkResourceSpec({
+    ...base,
+    relationalDriver: driver,
+    build: (options: unknown, port: number) => ({ ...base.build(options, port), migrate }),
+  });
+
 it('checks migration commands for introspectable specs', () => {
   const violation = 'build().migrate must be a non-empty array of strings, or { command, history }';
-  const check = (migrate: Migration) =>
-    checkResourceSpec({
-      ...base,
-      relationalDriver: driver,
-      build: (options: unknown, port: number) => ({ ...base.build(options, port), migrate }),
-    });
-  expect(check([])).toContain(violation);
-  expect(check({ command: [], history: 'migrator' })).toContain(violation);
-  expect(check(owned)).toEqual([]);
+  expect(checked([])).toContain(violation);
+  expect(checked({ command: [], history: 'migrator' })).toContain(violation);
+  expect(checked(owned)).toEqual([]);
 });

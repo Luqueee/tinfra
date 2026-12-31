@@ -52,7 +52,8 @@ it('prepares one template, copies it per fork and drops only its own databases w
   const { spec, databases, log } = technology();
   const isolation = drivers.relationalIsolation(spec);
   const prepared = await isolation.prepare({ url: server }, context);
-  expect(prepared.outputs).toEqual({ url: server, template: expect.stringMatching(template) });
+  const named: unknown = expect.stringMatching(template);
+  expect(prepared.outputs).toEqual({ url: server, template: named });
   const copy = await isolation.fork(prepared.outputs, { scope: 'test', signal: context.signal });
   expect(copy.outputs['url']).toMatch(/\/tinfra_aaaabbbbccccdddd_[0-9a-f]{8}_[0-9a-f]{12}$/);
   expect(copy.outputs).not.toHaveProperty('template');
