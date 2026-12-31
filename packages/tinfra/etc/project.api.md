@@ -1628,6 +1628,17 @@ export type Bindings = Readonly<Record<string, ResourceBinding<Record<string, st
 /** The names bound in `B`. */
 export type Names<B extends Bindings> = keyof B & string;
 
+/** The `client` and the named `clients` of a binding, whichever it declares. */
+type ClientsOf<Binding> = (Binding extends {
+    readonly client: infer C;
+} ? {
+    readonly client: C;
+} : unknown) & (Binding extends {
+    readonly clients: infer M;
+} ? {
+    readonly clients: M;
+} : unknown);
+
 /**
  * What a binding yields to the test: the outputs of a resource (the view, for a local one), or the
  * value its factory built.
@@ -1635,14 +1646,8 @@ export type Names<B extends Bindings> = keyof B & string;
 export type ValueOf<Binding, S extends ScopeKind = 'test'> = Binding extends ResourceBinding<infer O> ? Binding extends {
     readonly view: infer View;
 } ? View : Readonly<O> & (Binding extends {
-    readonly client: infer C;
-} ? Binding extends {
     readonly clientScope: 'test';
-} ? S extends 'test' ? {
-    readonly client: C;
-} : unknown : {
-    readonly client: C;
-} : unknown) : Binding extends ValueBinding<infer V, ScopeKind> ? V : never;
+} ? S extends 'test' ? ClientsOf<Binding> : unknown : ClientsOf<Binding>) : Binding extends ValueBinding<infer V, ScopeKind> ? V : never;
 
 /** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
 export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -1841,51 +1846,6 @@ export interface ContainerRuntime {
     }): Promise<void>;
 }
 
-/** A reference to an output of a resource object (see {@link ref}). */
-export interface ResourceRef<K extends string = string> {
-    readonly resource: {
-        readonly kind: string;
-    };
-    readonly output: K;
-    readonly type: 'tinfra.ref';
-}
-
-/**
- * A reference to an output of whatever is bound under a name in the environment that is finally
- * planned, so a scoped redefinition of that name re-points every dependent.
- */
-export interface BindingRef<K extends string = string> {
-    readonly binding: string;
-    readonly output: K;
-    readonly type: 'tinfra.ref';
-}
-
-/** A dependency on an output of another resource; created with {@link ref}. */
-export type Ref<K extends string = string> = ResourceRef<K> | BindingRef<K>;
-
-/**
- * A string made of literal text and {@link Ref}s, created with {@link template}. It resolves to
- * the concatenation once every referenced resource is ready.
- */
-export interface Template {
-    readonly type: 'tinfra.template';
-    readonly parts: readonly (string | Ref)[];
-}
-
-/** What an input or `env` value can be: a literal, a reference or a template. */
-export type Input = string | Ref | Template;
-
-/**
- * Typed stand-in for the resource bound under `binding`, created with {@link handle}.
- *
- * @typeParam Outputs - The outputs of the bound resource; exists only for the type checker.
- */
-export interface Handle<Outputs extends Record<string, string> = Record<string, string>> {
-    readonly type: 'tinfra.handle';
-    readonly binding: string;
-    readonly outputs?: Outputs;
-}
-
 /** What a resource can wait for without reading its outputs; see {@link Resource.dependsOn}. */
 export type Dependency = Handle | Resource;
 
@@ -2066,10 +2026,13 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
     readonly config: Config;
     /** Values handed to the provider; a {@link Ref} (alone or inside a {@link Template}) makes this resource depend on another one. */
     readonly inputs: Readonly<Record<string, Input>>;
+    /** The protocol spoken at the outputs that have a known one; client factories select by it. */
+    readonly endpoints?: Readonly<Record<string, {
+        readonly protocol: string;
+    }>>;
     /**
      * Resources that must be ready before this one starts, even though it reads none of their
-     * outputs. A {@link Handle} points at whatever is bound under a name; a resource points at that
-     * exact object.
+     * outputs: a {@link Handle} points at whatever is bound under a name, a resource at that object.
      */
     readonly dependsOn?: readonly Dependency[];
     /** A local generator capability; planning it must not acquire this resource. */
@@ -2099,6 +2062,51 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
         /** How long `used` may take, in milliseconds. Defaults to 30 000. */
         readonly timeoutMs?: number;
     };
+}
+
+/** A reference to an output of a resource object (see {@link ref}). */
+export interface ResourceRef<K extends string = string> {
+    readonly resource: {
+        readonly kind: string;
+    };
+    readonly output: K;
+    readonly type: 'tinfra.ref';
+}
+
+/**
+ * A reference to an output of whatever is bound under a name in the environment that is finally
+ * planned, so a scoped redefinition of that name re-points every dependent.
+ */
+export interface BindingRef<K extends string = string> {
+    readonly binding: string;
+    readonly output: K;
+    readonly type: 'tinfra.ref';
+}
+
+/** A dependency on an output of another resource; created with {@link ref}. */
+export type Ref<K extends string = string> = ResourceRef<K> | BindingRef<K>;
+
+/**
+ * A string made of literal text and {@link Ref}s, created with {@link template}. It resolves to
+ * the concatenation once every referenced resource is ready.
+ */
+export interface Template {
+    readonly type: 'tinfra.template';
+    readonly parts: readonly (string | Ref)[];
+}
+
+/** What an input or `env` value can be: a literal, a reference or a template. */
+export type Input = string | Ref | Template;
+
+/**
+ * Typed stand-in for the resource bound under `binding`, created with {@link handle}.
+ *
+ * @typeParam Outputs - The outputs of the bound resource; exists only for the type checker.
+ */
+export interface Handle<Outputs extends Record<string, string> = Record<string, string>> {
+    readonly type: 'tinfra.handle';
+    readonly binding: string;
+    readonly outputs?: Outputs;
 }
 
 /** Package managers supported by frontend start plans. */

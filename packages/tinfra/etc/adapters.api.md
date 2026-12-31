@@ -248,13 +248,13 @@ export type ContainerResourceFactory<Options, Extra extends string, Offers = unk
  * tinfra.bind('cache', redis({ container: { image: 'redis:7.2', hostPort: 6380 } }));
  * ```
  */
-export declare function defineContainerResource<Options, const Extra extends string, const Protocol extends string, Connection extends KeyValueConnection = KeyValueConnection>(spec: ContainerResourceSpec<Options, Extra, Protocol> & {
+export declare function defineContainerResource<Options, const Extra extends string, const Protocol extends string, S = unknown, Connection extends KeyValueConnection = KeyValueConnection>(spec: Written<S, ContainerResourceSpec<never, string>> & ContainerResourceSpec<Options, Extra, Protocol> & {
     readonly keyValueDriver: KeyValueDriver<Connection>;
-}): ContainerResourceFactory<Options, Extra, {
+}): ContainerResourceFactory<Options, Extra, IsolationFact<S> & {
     readonly store: KeyValueSource<Connection>;
 }, Protocol>;
 
-export declare function defineContainerResource<Options, const Extra extends string, const Protocol extends string>(spec: ContainerResourceSpec<Options, Extra, Protocol>): ContainerResourceFactory<Options, Extra, unknown, Protocol>;
+export declare function defineContainerResource<Options, const Extra extends string, const Protocol extends string, S = unknown>(spec: Written<S, ContainerResourceSpec<never, string>> & ContainerResourceSpec<Options, Extra, Protocol>): ContainerResourceFactory<Options, Extra, IsolationFact<S>, Protocol>;
 
 export declare const runComponentResourceConformance: typeof Suite.runComponentResourceConformance;
 
@@ -1229,17 +1229,6 @@ export type ContainerPlugin = ContainerRuntime & {
 };
 
 /**
- * Typed stand-in for the resource bound under `binding`, created with {@link handle}.
- *
- * @typeParam Outputs - The outputs of the bound resource; exists only for the type checker.
- */
-export interface Handle<Outputs extends Record<string, string> = Record<string, string>> {
-    readonly type: 'tinfra.handle';
-    readonly binding: string;
-    readonly outputs?: Outputs;
-}
-
-/**
  * Platform services a provider may ask the session for.
  *
  * @remarks A missing capability is reported by the provider that needs it, with a message that says
@@ -1420,18 +1409,15 @@ export interface Importer<Outputs extends Record<string, Record<string, string>>
 }
 
 /**
- * Gives each test or test file its own database, copied from a template that Tinfra migrates once
- * per session; see `Resource.isolation`.
+ * Typed stand-in for the resource bound under `binding`, created with {@link handle}.
  *
- * @typeParam Conn - The native connection of the technology.
- * @param spec - The technology; its `isolation` provides the four operations that differ.
- * @param command - The migration command to run on the template, if the project declared one.
- * @returns The isolation port of a resource.
- * @remarks Every database it creates starts with `tinfra_<session>_`, so everything left behind by a
- * worker that died is dropped when the session ends. It never drops a database it did not create
- * and its messages never include the connection URL.
+ * @typeParam Outputs - The outputs of the bound resource; exists only for the type checker.
  */
-export declare function relationalIsolation<Conn>(spec: IsolatingSpec<Conn>, command?: readonly string[]): Isolation;
+export interface Handle<Outputs extends Record<string, string> = Record<string, string>> {
+    readonly type: 'tinfra.handle';
+    readonly binding: string;
+    readonly outputs?: Outputs;
+}
 
 /**
  * Creates a typed stand-in for the resource that is, or will be, bound under `binding`.
@@ -1446,6 +1432,20 @@ export declare function relationalIsolation<Conn>(spec: IsolatingSpec<Conn>, com
  * ```
  */
 export declare function handle<O extends Record<string, string>>(binding: string): Handle<O>;
+
+/**
+ * Gives each test or test file its own database, copied from a template that Tinfra migrates once
+ * per session; see `Resource.isolation`.
+ *
+ * @typeParam Conn - The native connection of the technology.
+ * @param spec - The technology; its `isolation` provides the four operations that differ.
+ * @param command - The migration command to run on the template, if the project declared one.
+ * @returns The isolation port of a resource.
+ * @remarks Every database it creates starts with `tinfra_<session>_`, so everything left behind by a
+ * worker that died is dropped when the session ends. It never drops a database it did not create
+ * and its messages never include the connection URL.
+ */
+export declare function relationalIsolation<Conn>(spec: IsolatingSpec<Conn>, command?: readonly string[]): Isolation;
 
 export declare function defineSourceAdapter<TOptions, TContract>(definition: SourceAdapterDefinition<TOptions, TContract>): SourceAdapter<TContract>;
 
@@ -1646,8 +1646,23 @@ type Listener<Protocol extends string> = Readonly<Record<'url', {
 
 type Derived = keyof typeof derived;
 
-/** A container resource as a factory describes it: its outputs and its declaration. */
-type Described<Extra extends string, Protocol extends string> = Resource<ContainerOutputs<Extra | Derived, Listener<Protocol>>, ContainerOptions<Extra | Derived, Listener<Protocol>>>;
+type Described<Extra extends string, Protocol extends string> = Omit<ReturnType<typeof container<Extra | Derived, Listener<Protocol>>>, 'isolation'>;
+
+/** A spec as written, to read what it declares; a member its contract lacks stays an error. */
+export type Written<Spec, Contract> = Spec & Readonly<Record<Exclude<keyof Spec, keyof Contract>, never>>;
+
+/** Whether it isolates, as far as the spec's type tells; a loose spec is checked at planning. */
+export type IsolationFact<Spec> = unknown extends Spec ? {
+    readonly isolation?: Isolation;
+} : Spec extends {
+    readonly isolation: object;
+} ? {
+    readonly isolation: Isolation;
+} : 'isolation' extends keyof Spec ? {
+    readonly isolation?: Isolation;
+} : {
+    readonly isolation?: never;
+};
 
 /**
  * What the `container` option of a container resource can change; what the user passes wins over
@@ -2487,40 +2502,6 @@ export interface ContainerConformanceOptions {
     readonly image?: string;
 }
 
-/** A reference to an output of a resource object (see {@link ref}). */
-export interface ResourceRef<K extends string = string> {
-    readonly resource: {
-        readonly kind: string;
-    };
-    readonly output: K;
-    readonly type: 'tinfra.ref';
-}
-
-/**
- * A reference to an output of whatever is bound under a name in the environment that is finally
- * planned, so a scoped redefinition of that name re-points every dependent.
- */
-export interface BindingRef<K extends string = string> {
-    readonly binding: string;
-    readonly output: K;
-    readonly type: 'tinfra.ref';
-}
-
-/** A dependency on an output of another resource; created with {@link ref}. */
-export type Ref<K extends string = string> = ResourceRef<K> | BindingRef<K>;
-
-/**
- * A string made of literal text and {@link Ref}s, created with {@link template}. It resolves to
- * the concatenation once every referenced resource is ready.
- */
-export interface Template {
-    readonly type: 'tinfra.template';
-    readonly parts: readonly (string | Ref)[];
-}
-
-/** What an input or `env` value can be: a literal, a reference or a template. */
-export type Input = string | Ref | Template;
-
 /** What a resource can wait for without reading its outputs; see {@link Resource.dependsOn}. */
 export type Dependency = Handle | Resource;
 
@@ -2557,10 +2538,13 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
     readonly config: Config;
     /** Values handed to the provider; a {@link Ref} (alone or inside a {@link Template}) makes this resource depend on another one. */
     readonly inputs: Readonly<Record<string, Input>>;
+    /** The protocol spoken at the outputs that have a known one; client factories select by it. */
+    readonly endpoints?: Readonly<Record<string, {
+        readonly protocol: string;
+    }>>;
     /**
      * Resources that must be ready before this one starts, even though it reads none of their
-     * outputs. A {@link Handle} points at whatever is bound under a name; a resource points at that
-     * exact object.
+     * outputs: a {@link Handle} points at whatever is bound under a name, a resource at that object.
      */
     readonly dependsOn?: readonly Dependency[];
     /** A local generator capability; planning it must not acquire this resource. */
@@ -2591,6 +2575,40 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
         readonly timeoutMs?: number;
     };
 }
+
+/** A reference to an output of a resource object (see {@link ref}). */
+export interface ResourceRef<K extends string = string> {
+    readonly resource: {
+        readonly kind: string;
+    };
+    readonly output: K;
+    readonly type: 'tinfra.ref';
+}
+
+/**
+ * A reference to an output of whatever is bound under a name in the environment that is finally
+ * planned, so a scoped redefinition of that name re-points every dependent.
+ */
+export interface BindingRef<K extends string = string> {
+    readonly binding: string;
+    readonly output: K;
+    readonly type: 'tinfra.ref';
+}
+
+/** A dependency on an output of another resource; created with {@link ref}. */
+export type Ref<K extends string = string> = ResourceRef<K> | BindingRef<K>;
+
+/**
+ * A string made of literal text and {@link Ref}s, created with {@link template}. It resolves to
+ * the concatenation once every referenced resource is ready.
+ */
+export interface Template {
+    readonly type: 'tinfra.template';
+    readonly parts: readonly (string | Ref)[];
+}
+
+/** What an input or `env` value can be: a literal, a reference or a template. */
+export type Input = string | Ref | Template;
 
 /** Where a published container port is reachable from the test process. */
 export interface Address {
@@ -2716,6 +2734,63 @@ export type ContainerOptions<Extra extends string = string, E extends Endpoints 
 /** The outputs of a container resource: one per endpoint and per key of `expose`. */
 export type ContainerOutputs<Extra extends string = string, E extends Endpoints | undefined = undefined> = {
     readonly [K in EndpointName<E> | Extra]: string;
+};
+
+/**
+ * A container that Tinfra starts for the session and removes afterwards.
+ *
+ * It needs the `containers` capability (`tinfra.use(docker())`, or `capabilities.containers` in
+ * `withSession`); without it the session fails with a message that says so. The container is
+ * labelled with `tinfra.session` and `tinfra.resource`, and removed even when the session fails.
+ *
+ * @typeParam Extra - Names of the outputs declared in `expose`.
+ * @typeParam E - The declared endpoints, with their protocols.
+ * @param options - Image or Dockerfile build, endpoints, mounts, environment, readiness and derived
+ * outputs.
+ * @returns A resource with one output per endpoint and per `expose` key, and no other.
+ * @throws If an option is unknown, not exactly one of `image` and `build` is given, an endpoint,
+ * mount, capability or `stopTimeoutMs` holds an invalid value, an output is called `client` or
+ * `clients`, or a probe or `expose` key could mean more than one port.
+ * @remarks Pinned host ports collide across concurrent sessions; the default random port does not.
+ * With `network: 'host'` nothing is published: endpoints are reached on 127.0.0.1 at their own port.
+ * @example
+ * ```ts
+ * const redis = container({
+ *   image: 'redis:7',
+ *   endpoints: { url: { protocol: 'redis', port: 6379 } },
+ *   ready: { type: 'exec', command: ['redis-cli', 'ping'] },
+ *   expose: { url: ({ host, port }) => `redis://${host}:${port}` },
+ * });
+ * // The project's own application, built from its Dockerfile; `url` is `http://127.0.0.1:<port>`:
+ * container({
+ *   build: { context: '.' },
+ *   endpoints: { url: { protocol: 'http', port: 3000 } },
+ *   ready: { type: 'http', path: '/health' },
+ * });
+ * // A proxy that must reach a listener on the host, on a fixed host port:
+ * container({
+ *   image: 'nginx:stable-alpine',
+ *   network: 'host',
+ *   endpoints: { url: { protocol: 'http', port: 80 } },
+ *   mounts: [
+ *     {
+ *       type: 'bind',
+ *       source: './proxy.conf',
+ *       target: '/etc/nginx/templates/default.conf.template',
+ *       readOnly: true,
+ *     },
+ *   ],
+ * });
+ * ```
+ */
+export declare function container<const Extra extends string = never, const E extends Endpoints | undefined = undefined>(options: ContainerOptions<Extra, E>): Omit<Resource<ContainerOutputs<Extra, E>, ContainerOptions<Extra, E>>, 'endpoints'> & {
+    readonly endpoints: {
+        readonly [K in keyof E & string]: E[K & keyof E];
+    };
+    readonly provider: {
+        readonly ownership: 'owned';
+    };
+    readonly isolation?: never;
 };
 
 /** A readiness check; HTTP accepts any 2xx unless a status is specified. */

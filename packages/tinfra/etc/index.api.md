@@ -283,7 +283,7 @@ export interface ValueOptions<Kind extends ScopeKind, Needs extends readonly str
      * Cleans the value up when its scope closes, even if the test failed. It replaces the value's own
      * `[Symbol.asyncDispose]` / `[Symbol.dispose]`, which is still used when this is omitted.
      */
-    readonly dispose?: (value: Value) => void | Promise<void>;
+    readonly dispose?: (value: NoInfer<Value>) => void | Promise<void>;
 }
 
 /** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
@@ -333,7 +333,7 @@ export type NoBindings = {
  * await using lab = await t.start({ needs: ['api'] });
  * ```
  */
-export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<B, Tinfra<B>> {
+export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<Tinfra<B>> {
     /**
      * Registers a platform capability, such as where containers run.
      *
@@ -343,99 +343,63 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      */
     use(plugin: Plugin): Tinfra<B>;
     /**
-     * Declares a resource under a name.
+     * Declares a resource under a name, optionally with the typed clients the test receives.
      *
      * @param name - Unique in this scope; it is the key of the resource in `start` results and errors.
      * @param definition - The resource, or a factory that receives the handles of the resources bound
      * before it. A factory is where `ref(handle, 'output')` dependencies are written; it runs when
      * a session opens, so keep it a pure description.
-     * @param options - Optional deadline for acquiring the resource and waiting for readiness, and
-     * `isolate: 'test' | 'suite'` to give each test, or each test file, a private copy of a resource that
-     * holds data (for example a PostgreSQL database). Its owned dependents start in the same scope.
-     * `keep: 'on-failure'` (needs `isolate`) keeps the copy of a failed test and reports where it is;
-     * `with` keeps all of these binding options.
-     * @returns A new `Tinfra` that knows the name and the resource's outputs.
+     * @param options - What the test receives and how long the resource lives:
+     *
+     * - `client`: the primary client, `(outputs, { signal }) => Promise<Client>`. Its siblings build
+     *   it from what the resource declares instead: `contract` (with optional `credentials`), `schema`
+     *   for typed reads of a database, `store: true` for a key-value store and
+     *   `documents: { database, collections? }` for a document database. At most one of them.
+     * - `clients`: more client factories, each under its alias in `clients`. A factory that states an
+     *   `endpoint` needs a resource that offers it, `url` when it names none.
+     * - `clientScope: 'test'`: every client is built per test.
+     * - `isolate: 'test' | 'suite'` gives each test, or each test file, a private copy of a resource
+     *   that holds data; its owned dependents start in the same scope. `keep: 'on-failure'` (needs
+     *   `isolate`) keeps the copy of a failed test. `fresh` starts a new instance instead.
+     * - `timeoutMs`, `expect`, `source` and `openapi`.
+     *
+     * `with` keeps all of them and asks them of the replacement.
+     * @returns A new `Tinfra` that knows the name, the resource's outputs and the clients.
      * @throws If the name is already bound; redefine it in a child with `Tinfra.with`. Using the binding
-     * later fails with `isolation_unsupported` if the resource cannot isolate itself or is borrowed.
+     * later fails if the resource cannot satisfy an option, before anything starts.
      * A value cannot depend on a binding that changes in a shorter scope.
      * @example
      * ```ts
-     * tinfra.bind('db', postgres()).bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'url') } }));
+     * tinfra
+     *   .bind('db', postgres(), { schema, isolate: 'test' })
+     *   .bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'url') } }), { contract });
      * ```
      */
-    bind<const Name extends string, R extends Resource>(name: Name, definition: R | ((handles: Handles<B>) => R), options?: BindingOptions): Tinfra<B & {
+    bind<const Name extends string, R extends Resource>(name: Name & Reserved<R>, definition: R | ((handles: Handles<B>) => R)): Tinfra<B & {
         readonly [K in Name]: BoundResource<R>;
     }>;
+    bind<const Name extends string, R extends Resource, const O extends BindOptions>(name: Name & Reserved<R>, definition: R | ((handles: Handles<B>) => R), options: O & Suggested<R> & Admitted<R, O>): Tinfra<B & {
+        readonly [K in Name]: Bound<R, O>;
+    }>;
     /**
-     * Declares a service whose HTTP API is described by a contract: the test gets `{ url, client }`.
+     * A child that explicitly redefines bindings, and optionally capabilities, by name. The parent is
+     * unchanged, and every dependent follows the redefinition because references are by name.
      *
-     * @typeParam R - The resource; it must expose a `url` output, as `service` does.
-     * @typeParam C - The contract, for example from `http.define`.
-     * @param name - Unique in this scope.
-     * @param definition - The resource, or a factory that receives the handles of earlier resources.
-     * @param options - `contract` and optional `timeoutMs` deadline; `with` keeps both.
-     * @returns A new `Tinfra` whose `name` yields `{ url, client }`, the client typed by the contract.
-     * @throws If the name is already bound.
+     * @param overrides - New definitions by name: a resource or factory for a resource, a factory for
+     * a value (its scope and `needs` are kept). A resource binding keeps its clients and options and
+     * takes the outputs of the replacement, which must satisfy them. It need not keep every output:
+     * one that another binding still reads is reported when it is planned, naming the binding.
+     * @param options - `plugins` replace capabilities in the child.
+     * @returns The child.
+     * @throws If a name is not bound, or the definition does not fit the kind of binding.
      * @example
      * ```ts
-     * tinfra.bind('api', service({ command: ['./api'], ready: { type: 'http', path: '/health' } }), { contract });
+     * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
      * ```
      */
-    bind<const Name extends string, R extends Resource<{
-        readonly url: string;
-    }>, C extends HttpContract>(name: Name, definition: R | ((handles: Handles<B>) => R), options: BindingOptions & {
-        readonly contract: C;
-        readonly credentials?: HttpCredentials;
-    } & NoLocalClient<R>): Tinfra<B & {
-        readonly [K in Name]: ClientBinding<OutputsOf<R>, HttpClient<C>>;
-    }>;
-    /**
-     * Declares a service using a generated contract.
-     * @param name - Unique binding name.
-     * @param definition - Resource or resource factory.
-     * @param options - Generated contract and optional source and deadline.
-     * @returns A project whose binding includes the generated client.
-     * @throws If the name is already bound.
-     */
-    bind<const Name extends string, R extends Resource<{
-        readonly url: string;
-    }>, Client>(name: Name, definition: R | ((handles: Handles<B>) => R), options: BindingOptions & {
-        readonly contract: Generated<Client>;
-        readonly credentials?: HttpCredentials;
-    } & NoLocalClient<R>): Tinfra<B & {
-        readonly [K in Name]: ClientBinding<OutputsOf<R>, Client>;
-    }>;
-    bind<const Name extends string, R extends Resource, Client, const S extends 'test' | undefined = undefined>(name: Name, definition: R | ((handles: Handles<B>) => R), options: FactoryBindingOptions<Client> & {
-        readonly clientScope?: S;
-    } & NoLocalClient<R>): Tinfra<B & {
-        readonly [K in Name]: ClientBinding<OutputsOf<R>, Client> & (S extends 'test' ? {
-            readonly clientScope: 'test';
-        } : unknown);
-    }>;
-    /**
-     * Declares a database whose generated schema types the read access: the test gets `{ url, client }`.
-     *
-     * @typeParam S - The `schema` that `tinfra introspect` generated.
-     * @param name - Unique in this scope.
-     * @param definition - A resource that offers a client, such as `postgres()`.
-     * @param options - `schema` and optional `timeoutMs` deadline; `with` keeps both.
-     * @returns A new `Tinfra` whose `name` yields `{ url, client }`, a `RelationalClient<S>` for assertions.
-     * @throws If the name is already bound, or at session start if the resource offers no client.
-     * @example
-     * ```ts
-     * tinfra.bind('db', postgres(), { schema });
-     * // test: await db.client.get('users', 1), db.client.find('users', { name: 'Ana' })
-     * ```
-     */
-    bind<const Name extends string, R extends Resource, const S extends DatabaseSchema>(name: Name, definition: R | ((handles: Handles<B>) => R), options: BindingOptions & {
-        readonly schema: S;
-    } & NoLocalClient<R>): Tinfra<B & {
-        readonly [K in Name]: ClientBinding<OutputsOf<R>, RelationalClient<S>>;
-    }>;
-    /** Declares a key-value store (`store: true`) or a document database (`documents: { database, collections? }`) whose typed client the test receives: `{ url, client }`. */
-    bind<const Name extends string, R extends Resource, const O extends BindingOptions & KeyedClient>(name: Name, definition: R | ((handles: Handles<B>) => R), options: O & NoLocalClient<R>): Tinfra<B & {
-        readonly [K in Name]: ClientBinding<OutputsOf<R>, KeyedClientOf<O>>;
-    }>;
+    with<const V extends Overrides<B>>(overrides: Checked<B, V>, options?: {
+        readonly plugins?: readonly Plugin[];
+    }): Tinfra<Replaced<B, V>>;
     /**
      * Declares a value built in the test process: a database helper, a generated client, a fake clock.
      *
@@ -594,21 +558,6 @@ export declare class CycleError extends TinfraError {
  */
 export declare function withSession<T>(environment: Environment, use: (session: Session) => Promise<T>, options?: SessionOptions): Promise<T>;
 
-/** A dependency on an output of another resource; created with {@link ref}. */
-export type Ref<K extends string = string> = ResourceRef<K> | BindingRef<K>;
-
-/**
- * A string made of literal text and {@link Ref}s, created with {@link template}. It resolves to
- * the concatenation once every referenced resource is ready.
- */
-export interface Template {
-    readonly type: 'tinfra.template';
-    readonly parts: readonly (string | Ref)[];
-}
-
-/** What an input or `env` value can be: a literal, a reference or a template. */
-export type Input = string | Ref | Template;
-
 /** What a resource can wait for without reading its outputs; see {@link Resource.dependsOn}. */
 export type Dependency = Handle | Resource;
 
@@ -625,10 +574,13 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
     readonly config: Config;
     /** Values handed to the provider; a {@link Ref} (alone or inside a {@link Template}) makes this resource depend on another one. */
     readonly inputs: Readonly<Record<string, Input>>;
+    /** The protocol spoken at the outputs that have a known one; client factories select by it. */
+    readonly endpoints?: Readonly<Record<string, {
+        readonly protocol: string;
+    }>>;
     /**
      * Resources that must be ready before this one starts, even though it reads none of their
-     * outputs. A {@link Handle} points at whatever is bound under a name; a resource points at that
-     * exact object.
+     * outputs: a {@link Handle} points at whatever is bound under a name, a resource at that object.
      */
     readonly dependsOn?: readonly Dependency[];
     /** A local generator capability; planning it must not acquire this resource. */
@@ -659,6 +611,21 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
         readonly timeoutMs?: number;
     };
 }
+
+/** A dependency on an output of another resource; created with {@link ref}. */
+export type Ref<K extends string = string> = ResourceRef<K> | BindingRef<K>;
+
+/**
+ * A string made of literal text and {@link Ref}s, created with {@link template}. It resolves to
+ * the concatenation once every referenced resource is ready.
+ */
+export interface Template {
+    readonly type: 'tinfra.template';
+    readonly parts: readonly (string | Ref)[];
+}
+
+/** What an input or `env` value can be: a literal, a reference or a template. */
+export type Input = string | Ref | Template;
 
 /**
  * Makes a resource depend on an output of another one.
@@ -1494,6 +1461,21 @@ export type Where<T extends TableSchema> = {
 /** The primary key of a table: the value of a single-column key, or an object of its columns. */
 export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
 
+/** What a binding can add next to the outputs of its resource. */
+export interface ClientOptions {
+    readonly contract?: HttpContract | Generated<unknown>;
+    /** Authenticates every request of the `contract` client; needs a `contract`. */
+    readonly credentials?: HttpCredentials;
+    readonly schema?: DatabaseSchema;
+    readonly store?: true;
+    readonly documents?: DocumentOptions;
+    readonly client?: ClientFactory<unknown>;
+    /** More clients, each under its alias in the test's `clients`; the primary stays `client`. */
+    readonly clients?: Readonly<Record<string, ClientFactory<unknown>>>;
+    /** Makes `client` and `clients` per test instead of once for whoever shares the resource. */
+    readonly clientScope?: 'test';
+}
+
 export type ClientFactory<Client> = (outputs: Readonly<Record<string, string>>, context: {
     readonly signal: AbortSignal;
     readonly outputRoot: string;
@@ -1617,6 +1599,214 @@ export interface Runner<O extends object = object> {
     outputs(): SessionOutputs | undefined;
 }
 
+/** Everything `bind` accepts next to a resource. */
+export type BindOptions = ClientOptions & BindingOptions;
+
+type ClientKey = 'client' | 'contract' | 'schema' | 'store' | 'documents';
+
+export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true] ? {
+    readonly [K in Key]: never;
+} : unknown;
+
+type Both<A extends boolean, B extends boolean> = [A, B] extends [true, true] ? true : false;
+
+/** `K` is written in `O` with a value; the optional property of a widened variable is not. */
+type Has<O, K extends string> = O extends Readonly<Record<K, unknown>> ? (undefined extends O[K] ? false : true) : false;
+
+type Written<O, K> = K extends string ? ([Has<O, K>] extends [true] ? K : never) : never;
+
+type Rivals<K, All = K> = K extends unknown ? Exclude<All, K> : never;
+
+type OnePrimary<K> = [Rivals<K>] extends [never] ? unknown : {
+    readonly [P in Rivals<K> & string]: never;
+};
+
+export type Lacks<R, K extends keyof Resource> = R extends unknown ? K extends keyof R ? [Exclude<R[K], undefined>] extends [never] ? true : false : false : false;
+
+export type Borrowed<R> = R extends {
+    readonly provider: {
+        readonly ownership: infer P;
+    };
+} ? [P] extends ['borrowed'] ? true : false : false;
+
+export type LacksUrl<R> = string extends keyof OutputsOf<R> ? false : OutputsOf<R> extends {
+    readonly url: string;
+} ? false : true;
+
+/** The endpoints `R` certainly offers; `unknown` leaves the question to planning. */
+type Offered<R> = 'endpoints' extends keyof R ? [Exclude<R['endpoints'], undefined>] extends [never] ? object : R extends {
+    readonly endpoints: infer E;
+} ? E : unknown : unknown;
+
+type OrUrl<N> = [N] extends [never] ? 'url' : N;
+
+type WantedName<Q> = 'name' extends keyof Q ? Q extends {
+    readonly name?: infer N;
+} ? OrUrl<Exclude<N, undefined>> : 'url' : 'url';
+
+/** The endpoint a client factory states it needs; nothing for any other factory. */
+type Requirement<F> = F extends {
+    readonly endpoint: infer Q extends {
+        readonly protocol: string;
+    };
+} ? {
+    readonly protocol: Q['protocol'];
+    readonly name: WantedName<Q>;
+} : never;
+
+type Speaks<E, Q> = Q extends {
+    readonly protocol: infer P;
+    readonly name: infer N;
+} ? string extends N ? true : N extends keyof E ? E[N] extends {
+    readonly protocol: infer X;
+} ? [X & P] extends [never] ? false : true : false : false : true;
+
+type Offers<R, Q> = R extends unknown ? unknown extends Offered<R> ? true : Speaks<Offered<R>, Q> : true;
+
+type Unmet<R, Q> = Q extends unknown ? ([Offers<R, Q>] extends [false] ? Q : never) : never;
+
+export type Reach<R, Q> = [Unmet<R, Q>] extends [never] ? unknown : {
+    readonly incompatibleEndpoint: never;
+};
+
+type Reachable<R, O> = (O extends {
+    readonly client?: infer F;
+} ? {
+    readonly client?: Reach<R, Requirement<F>>;
+} : unknown) & (O extends {
+    readonly clients?: infer M;
+} ? {
+    readonly clients?: {
+        readonly [A in keyof M]: Reach<R, Requirement<M[A]>>;
+    };
+} : unknown);
+
+type ClientRules<R, O> = ('contract' extends keyof O ? unknown : Refuse<Has<O, 'credentials'>, 'credentials'>) & Refuse<Both<Has<O, 'contract'>, LacksUrl<R>>, 'contract'> & ('client' extends keyof O ? unknown : 'clients' extends keyof O ? unknown : Refuse<Has<O, 'clientScope'>, 'clientScope'>) & ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
+
+type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fresh'> & ('isolate' extends keyof O ? unknown : Refuse<Has<O, 'keep'>, 'keep'>) & Refuse<Both<Has<O, 'isolate'>, Lacks<R, 'isolation'>>, 'isolate'> & Refuse<Both<Has<O, 'isolate'>, Borrowed<R>>, 'isolate'> & Refuse<Both<Has<O, 'fresh'>, Borrowed<R>>, 'fresh'>;
+
+/** The options that are objects, whose own keys a captured `O` would not check. */
+interface Nested {
+    readonly credentials: HttpCredentials;
+    readonly documents: DocumentOptions;
+    readonly expect: NonNullable<Resource['expect']>;
+}
+
+type KeysOf<S> = S extends unknown ? keyof S : never;
+
+type Excess<V, K extends keyof Nested> = Exclude<KeysOf<NonNullable<V>>, KeysOf<Nested[K]>>;
+
+type ExactNested<O> = {
+    readonly [K in keyof O & keyof Nested]?: [Excess<O[K], K>] extends [never] ? unknown : {
+        readonly [X in Excess<O[K], K>]: never;
+    };
+};
+
+/** What the options `O` must also satisfy next to `R`; a refused option has the type `never`. */
+export type Admitted<R, O> = {
+    readonly [K in Exclude<keyof O, keyof ClientOptions | keyof BindingOptions>]: never;
+} & ExactNested<O> & OnePrimary<Written<O, ClientKey>> & Reachable<R, O> & ClientRules<R, O> & LifetimeRules<R, O>;
+
+/** `client` and `clients` are what the test receives next to the outputs. */
+export type Reserved<R> = [Extract<keyof OutputsOf<R>, 'client' | 'clients'>] extends [never] ? unknown : {
+    readonly reservedOutputName: never;
+};
+
+type Loose = string & Record<never, never>;
+
+type Speaking<E, P> = {
+    [K in keyof E]: E[K] extends {
+        readonly protocol: P;
+    } ? K : never;
+}[keyof E] & string;
+
+type Selectable<E> = {
+    [K in keyof E]: E[K] extends {
+        readonly protocol: infer P;
+    } ? {
+        readonly protocol: P;
+        readonly name?: Speaking<E, P> | Loose;
+    } : never;
+}[keyof E] | {
+    readonly protocol: Loose;
+    readonly name?: Loose;
+};
+
+type Selector<R> = {
+    readonly endpoint?: Selectable<Offered<R>>;
+};
+
+/**
+ * Refuses nothing: the contextual type of the callbacks written in the options, which also lets the
+ * editor suggest the endpoints of `R` that speak the protocol written next to the name.
+ *
+ * It names every option: next to a generic call that returns a function, such as `webClient(...)`,
+ * TypeScript first checks the options before it has inferred `O`, and a key missing here fails that
+ * check. It must not be a union, as `BindingOptions` is: a variable of a union type would then be
+ * inferred as only one of its members.
+ */
+export type Suggested<R> = ClientOptions & Pick<BindingOptions, keyof BindingOptions> & {
+    readonly client?: Selector<R>;
+    readonly clients?: Readonly<Record<string, Selector<R>>>;
+};
+
+type ClientOf<F> = F extends (...args: never[]) => infer P ? Awaited<P> : never;
+
+type ContractClient<C> = C extends Generated<infer G> ? G : C extends HttpContract ? HttpClient<C> : never;
+
+type PrimaryOf<O> = O extends {
+    readonly client: infer F;
+} ? {
+    readonly client: ClientOf<F>;
+} : O extends {
+    readonly contract: infer C;
+} ? {
+    readonly client: ContractClient<C>;
+} : O extends {
+    readonly schema: infer S extends DatabaseSchema;
+} ? {
+    readonly client: RelationalClient<S>;
+} : O extends KeyedClient ? {
+    readonly client: KeyedClientOf<O>;
+} : unknown;
+
+type NamedOf<O> = O extends {
+    readonly clients: infer M;
+} ? [keyof M] extends [never] ? unknown : {
+    readonly clients: {
+        readonly [A in keyof M]: ClientOf<M[A]>;
+    };
+} : unknown;
+
+type ScopeOf<O> = [Has<O, 'clientScope'>] extends [true] ? {
+    readonly clientScope: 'test';
+} : unknown;
+
+type Requires<O> = (O extends {
+    readonly client?: infer F;
+} ? Requirement<F> : never) | (O extends {
+    readonly clients?: infer M;
+} ? {
+    readonly [A in keyof M]: Requirement<M[A]>;
+}[keyof M] : never);
+
+type Mark<Set extends boolean, Key extends string> = [Set] extends [true] ? {
+    readonly [K in Key]: true;
+} : unknown;
+
+/** What the binding options ask of the resource, kept so that `with` can ask its replacement. */
+type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> & Mark<Has<O, 'fresh'>, 'freshens'> & Mark<Has<O, 'contract'>, 'needsUrl'> & ([Requires<O>] extends [never] ? unknown : {
+    readonly requires: Requires<O> extends infer Q ? (Q extends unknown ? Q : never) : never;
+});
+
+/**
+ * The record `bind` adds for `R` with the options `O`. The condition always holds; it keeps the
+ * name `Bound`, which is not exported, out of the declarations a project emits.
+ */
+export type Bound<R, O> = [O] extends [unknown] ? (PrimaryOf<O> extends {
+    readonly client: infer C;
+} ? ClientBinding<OutputsOf<R>, C> : BoundResource<R>) & NamedOf<O> & ScopeOf<O> & Demands<O> : never;
+
 /** The bindings a {@link Tinfra} knows, by name. */
 export type Bindings = Readonly<Record<string, ResourceBinding<Record<string, string>> | ValueBinding<unknown, ScopeKind>>>;
 
@@ -1664,6 +1854,17 @@ export type Handles<B extends Bindings> = {
     readonly [K in keyof B as B[K] extends ResourceBinding<Record<string, string>> ? K : never]: B[K] extends ResourceBinding<infer O> ? Handle<O> : never;
 };
 
+/** The `client` and the named `clients` of a binding, whichever it declares. */
+type ClientsOf<Binding> = (Binding extends {
+    readonly client: infer C;
+} ? {
+    readonly client: C;
+} : unknown) & (Binding extends {
+    readonly clients: infer M;
+} ? {
+    readonly clients: M;
+} : unknown);
+
 /**
  * What a binding yields to the test: the outputs of a resource (the view, for a local one), or the
  * value its factory built.
@@ -1671,14 +1872,8 @@ export type Handles<B extends Bindings> = {
 export type ValueOf<Binding, S extends ScopeKind = 'test'> = Binding extends ResourceBinding<infer O> ? Binding extends {
     readonly view: infer View;
 } ? View : Readonly<O> & (Binding extends {
-    readonly client: infer C;
-} ? Binding extends {
     readonly clientScope: 'test';
-} ? S extends 'test' ? {
-    readonly client: C;
-} : unknown : {
-    readonly client: C;
-} : unknown) : Binding extends ValueBinding<infer V, ScopeKind> ? V : never;
+} ? S extends 'test' ? ClientsOf<Binding> : unknown : ClientsOf<Binding>) : Binding extends ValueBinding<infer V, ScopeKind> ? V : never;
 
 /** The values a factory of scope `S` may be given: resources, and values that live at least as long. */
 export type Values<B extends Bindings, S extends ScopeKind = 'test'> = {
@@ -1779,8 +1974,8 @@ export interface SuiteScope<B extends Bindings, N extends string> extends Scope<
     test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number]>>;
 }
 
-/** How a project is derived from another without adding a binding. */
-export interface TinfraDerivation<B extends Bindings, Description> {
+/** How a project is derived from another without changing a binding. */
+export interface TinfraDerivation<Description> {
     /**
      * The same project with other settings; this one is unchanged. Every project derived from the
      * result keeps them, and `include` keeps those of the project that includes.
@@ -1800,24 +1995,6 @@ export interface TinfraDerivation<B extends Bindings, Description> {
         readonly cleanupTimeoutMs?: number;
     }): Description;
     /**
-     * A child that explicitly redefines bindings, and optionally capabilities, by name. The parent is
-     * unchanged, and every dependent follows the redefinition because references are by name.
-     *
-     * @param overrides - New definitions by name: a resource or factory for a resource, a factory for
-     * a value (its scope and `needs` are kept). The new resource is not required to have the same
-     * outputs in the types; a missing output is reported when it is planned, naming the binding.
-     * @param options - `plugins` replace capabilities in the child.
-     * @returns The child.
-     * @throws If a name is not bound, or the definition does not fit the kind of binding.
-     * @example
-     * ```ts
-     * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
-     * ```
-     */
-    with(overrides: Overrides<B>, options?: {
-        readonly plugins?: readonly Plugin[];
-    }): Description;
-    /**
      * Passes this description to `fn` and returns its result, so helpers that each add bindings read in
      * application order. Each step is checked against the previous result, like `step2(step1(t))`.
      * `fn` runs once, synchronously, with this same instance; nothing is copied or changed. `R` is free.
@@ -1825,6 +2002,50 @@ export interface TinfraDerivation<B extends Bindings, Description> {
      */
     pipe<R>(fn: (self: this) => R): R;
 }
+
+type Replacement<X> = X extends (...args: never[]) => infer R ? R : X;
+
+type Recheck<Old, R> = R extends Resource ? Reserved<R> & (Old extends {
+    readonly requires: infer Q;
+} ? Reach<R, Q> : unknown) & (Old extends {
+    readonly needsUrl: true;
+} ? Refuse<LacksUrl<R>, 'missingUrl'> : unknown) & (Old extends {
+    readonly isolates: true;
+} ? Refuse<Lacks<R, 'isolation'>, 'cannotIsolate'> & Refuse<Borrowed<R>, 'cannotIsolate'> : unknown) & (Old extends {
+    readonly freshens: true;
+} ? Refuse<Borrowed<R>, 'cannotStartFresh'> : unknown) & (Old extends {
+    readonly client: unknown;
+} | {
+    readonly clients: unknown;
+} ? NoLocalClient<R> : unknown) : unknown;
+
+/**
+ * The overrides of `with`. Its name is what TypeScript infers `V` through when it compares two
+ * declarations of `with`; written inline it would infer the whole intersection.
+ */
+export type Checked<B extends Bindings, V> = V & Rechecked<B, V>;
+
+/** Asks each replacement of `V` for what its binding already needs, and refuses unbound names. */
+export type Rechecked<B extends Bindings, V> = {
+    readonly [K in keyof V]: K extends keyof B ? B[K] extends ResourceBinding<Record<string, string>> ? Recheck<B[K], Exclude<Replacement<V[K]>, undefined>> : unknown : never;
+};
+
+type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'needsUrl' | 'requires';
+
+type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never] ? unknown : Pick<Old, Extract<keyof Old, OptionKey>>;
+
+/** The outputs and view of the replacement, with the clients and options of the binding. */
+type Rebound<Old, R> = undefined extends R ? Old : Old extends ResourceBinding<Record<string, string>> ? R extends Resource ? (Old extends {
+    readonly client: infer C;
+} ? ClientBinding<OutputsOf<R>, C> : BoundResource<R>) & Kept<Old> : Old : Old;
+
+/**
+ * The bindings of the child `with` returns. Only the names are mapped: the key of `NoBindings` is
+ * not exported, so a project that spelled it out could not emit its declarations.
+ */
+export type Replaced<B extends Bindings, V> = [keyof V] extends [never] ? B : NoBindings & {
+    readonly [K in keyof B & string]: K extends keyof V ? Rebound<B[K], Replacement<V[K]>> : B[K];
+};
 
 type SourceOptions = {
     readonly source?: ServiceSource;
@@ -1890,15 +2111,6 @@ export interface TinfraInspection {
      */
     missingBinaries(names?: readonly string[]): readonly MissingBinary[];
 }
-
-export type FactoryBindingOptions<Client> = BindingOptions & {
-    readonly client: ClientFactory<Client>;
-    readonly clientScope?: 'test';
-    readonly contract?: never;
-    readonly schema?: never;
-    readonly store?: never;
-    readonly documents?: never;
-};
 
 export interface TinfraTesting<Description> {
     /** Reads the configuration of this project's managed test runner. */
@@ -2248,36 +2460,6 @@ export interface ContainerRuntime {
     }): Promise<void>;
 }
 
-/** A reference to an output of a resource object (see {@link ref}). */
-export interface ResourceRef<K extends string = string> {
-    readonly resource: {
-        readonly kind: string;
-    };
-    readonly output: K;
-    readonly type: 'tinfra.ref';
-}
-
-/**
- * A reference to an output of whatever is bound under a name in the environment that is finally
- * planned, so a scoped redefinition of that name re-points every dependent.
- */
-export interface BindingRef<K extends string = string> {
-    readonly binding: string;
-    readonly output: K;
-    readonly type: 'tinfra.ref';
-}
-
-/**
- * Typed stand-in for the resource bound under `binding`, created with {@link handle}.
- *
- * @typeParam Outputs - The outputs of the bound resource; exists only for the type checker.
- */
-export interface Handle<Outputs extends Record<string, string> = Record<string, string>> {
-    readonly type: 'tinfra.handle';
-    readonly binding: string;
-    readonly outputs?: Outputs;
-}
-
 /**
  * Platform services a provider may ask the session for.
  *
@@ -2490,6 +2672,36 @@ export interface Importer<Outputs extends Record<string, Record<string, string>>
 
 /** Resources by name. The key is the identity used in plans, errors and session outputs. */
 export type Environment = Readonly<Record<string, Resource>>;
+
+/** A reference to an output of a resource object (see {@link ref}). */
+export interface ResourceRef<K extends string = string> {
+    readonly resource: {
+        readonly kind: string;
+    };
+    readonly output: K;
+    readonly type: 'tinfra.ref';
+}
+
+/**
+ * A reference to an output of whatever is bound under a name in the environment that is finally
+ * planned, so a scoped redefinition of that name re-points every dependent.
+ */
+export interface BindingRef<K extends string = string> {
+    readonly binding: string;
+    readonly output: K;
+    readonly type: 'tinfra.ref';
+}
+
+/**
+ * Typed stand-in for the resource bound under `binding`, created with {@link handle}.
+ *
+ * @typeParam Outputs - The outputs of the bound resource; exists only for the type checker.
+ */
+export interface Handle<Outputs extends Record<string, string> = Record<string, string>> {
+    readonly type: 'tinfra.handle';
+    readonly binding: string;
+    readonly outputs?: Outputs;
+}
 
 /** A host executable that a binding declared with `requires` and that was not found. */
 export interface MissingBinary {

@@ -346,6 +346,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 #310 passed `verify:fast` (2,628 passed, one skipped), `test:distribution`, `verify:docs`, 530 portable tests on Node, 15 live browser tests, the containers, Compose and Go checkout examples and CI. The Nestlet example was type-checked but not run without the guest inputs.
 
+**2C3b, 2026-12-31.** The maintainer approved the four generated reports for `tinfra`, `tinfra/adapters`, `tinfra/project` and `tinfra/resources` (fingerprint `c59960c5c98375b5`). No new importable names. The installed package emitted portable project declarations in both resolution modes. In the editor, HTTP completed `admin` and `url`, gRPC only `inventory`, for a primary or named client as applicable. A client asking for a specific protocol requires explicit metadata, including on an external replacement. CI and Preview packages passed on `08efe2ea`.
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks
