@@ -135,9 +135,8 @@ export const stable: Case[] = [
 
 /** A map and a class instance in a cycle each. */
 export function cycles() {
-  // Through an object: Bun cannot compare a map that holds itself directly.
   const map = new Map<string, unknown>();
-  map.set('back', { map });
+  map.set('back', map);
   const instance = new Instance({});
   instance['self'] = instance;
   return { map, instance };

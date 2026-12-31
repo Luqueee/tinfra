@@ -273,6 +273,95 @@ describe('stable values normalized by structuredClone', () => {
   });
 });
 
+/** Gives its entries backwards to whoever asks for them by name, as a codec does. */
+class Backwards extends Map<string, number> {
+  override entries() {
+    return new Map([...this].toReversed()).entries();
+  }
+}
+
+type Twins = Map<object, number>;
+
+// Two keys that are equal by value, which a comparison of maps can pair either way.
+const twins = (): Twins =>
+  new Map([
+    [{ x: 1 }, 1],
+    [{ x: 1 }, 2],
+  ]);
+
+const backwards = () =>
+  new Backwards([
+    ['a', 1],
+    ['b', 2],
+  ]);
+
+describe('map entries compared by position', () => {
+  it.each([
+    [
+      'reverses the entries',
+      z.custom<{ value: Twins }>().superRefine(({ value }) => {
+        const entries = [...value].toReversed();
+        value.clear();
+        for (const [key, item] of entries) value.set(key, item);
+      }),
+      twins,
+    ],
+    [
+      'swaps the values of the same keys',
+      z.custom<{ value: Twins }>().transform(({ value }) => {
+        const values = [...value.values()].toReversed();
+        return { value: new Map([...value.keys()].map((key, index) => [key, values[index]])) };
+      }),
+      twins,
+    ],
+    [
+      'changes the class of a map',
+      z.custom<{ value: Map<string, number> }>().transform(({ value }) => {
+        const other: typeof Map<string, number> =
+          Object.getPrototypeOf(value) === Backwards.prototype ? Map : Backwards;
+        return { value: new other(value) };
+      }),
+      backwards,
+    ],
+    [
+      'changes a symbol field',
+      z.custom<{ value: object }>().transform(({ value }) => ({
+        value: { [mark]: Reflect.get(value, mark) !== true },
+      })),
+      () => ({}),
+    ],
+  ])('rejects a schema that %s', async (_name, things, made) => {
+    const { db, rows } = await collections(memoryCollections(true, true))(things);
+    await using _ = db;
+    await expect(
+      Promise.resolve(misuse(db, 'insert', 'things', { value: made() })),
+    ).rejects.toThrow('has to describe the stored document');
+    expect(rows()).toHaveLength(0);
+  });
+
+  it.each([
+    ['alike keys left in place', z.custom<Fields>(), twins],
+    [
+      'a new copy of alike keys',
+      z.custom<{ value: Twins }>().transform(({ value }) => ({
+        value: new Map([...value].map(([key, item]) => [{ ...key }, item])),
+      })),
+      twins,
+    ],
+    ['an overridden entries()', z.custom<Fields>(), backwards],
+    [
+      'a new copy with an overridden entries()',
+      z.custom<{ value: Backwards }>().transform(({ value }) => ({ value: new Backwards(value) })),
+      backwards,
+    ],
+  ])('accepts %s', async (_name, things, made) => {
+    const { db, rows } = await collections(memoryCollections(true, true))(things);
+    await using _ = db;
+    await misuse(db, 'insert', 'things', { value: made() });
+    expect(rows()).toHaveLength(1);
+  });
+});
+
 it('ends the comparison of a map and a class instance in a cycle', async () => {
   const [, open] = plainCollections;
   const { db, rows } = await open(z.custom<Fields>());

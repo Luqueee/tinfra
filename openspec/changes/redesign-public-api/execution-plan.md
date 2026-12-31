@@ -342,7 +342,7 @@ The signals follow-up reproduced the deadline bug on Linux with a 40 ms budget, 
 
 **Follow-up in `redesign/26-stability`.** With and without a codec, the internal collection let the second validation change the order of a `Map` or class instance. On MongoDB 7.0.50, filtering by `{ a, b }` then matched zero documents and `{ b, a }` matched one. The check now follows `Map` iteration order and instances' own enumerable string keys within subdocuments. Twelve unit cases and two MongoDB cases failed before the fix and pass after it. Stable transformations remain valid. Node and Bun confirmed that the prepared copy protects the caller's bytes but need not preserve shared storage between distinct buffer objects or let a buffer grow.
 
-**Separate observation, outside 2.6.** Bun 1.5.0's `isDeepStrictEqual` can overflow the stack on a `Map` that directly contains itself. The write fails; this is not a BSON document. The regression suite also covers a cycle through an intervening object on a driver without a codec.
+**Review of #325.** For two distinct object keys with equal fields, Node's unordered map comparison accepted an entry reversal and Bun's rejected an unchanged copy. Compare keys and values at the same position using the same iterator on both sides. A driver without a codec now accepts the stable pair and a direct map cycle on both runtimes, and rejects swapped values. This does not extend the values BSON can encode.
 
 ### Lane records
 

@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from 'node:util';
+import { isDeepStrictEqual, types } from 'node:util';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Effect } from 'effect';
 import { isFields } from '../schema';
@@ -37,45 +37,75 @@ function identified(output: unknown, id: unknown, collection: string): Document 
 }
 
 /**
- * Whether two equal values hold the fields of their objects and the entries of their maps in the
- * same order, which is the one a codec writes them in.
+ * Whether two values are equal, with the fields of their objects and the entries of their maps in
+ * the same order, which is the one a codec writes them in.
  */
-// `open` holds the objects being walked, which ends a cycle.
-function sameOrder(a: unknown, b: unknown, open: Set<object>): boolean {
-  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return true;
-  // The bytes of a view are a binary payload, not fields of a document.
-  if (ArrayBuffer.isView(a) || open.has(a)) return true;
-  open.add(a);
-  const same =
-    a instanceof Map && b instanceof Map ? sameEntries(a, b, open) : sameKeys(a, b, open);
+// `open` pairs the objects being walked, which ends a cycle.
+function sameValue(a: unknown, b: unknown, open: Map<object, object>): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
+  if (open.has(a)) return open.get(a) === b;
+  open.set(a, b);
+  const same = sameObject(a, b, open);
   open.delete(a);
   return same;
 }
 
-function sameKeys(a: object, b: object, open: Set<object>) {
-  const others = Object.keys(b);
-  return Object.keys(a).every(
-    (key, index) =>
-      key === others[index] && sameOrder(Reflect.get(a, key), Reflect.get(b, key), open),
+function sameObject(a: object, b: object, open: Map<object, object>) {
+  // The bytes of a view are a binary payload, not fields of a document.
+  if (ArrayBuffer.isView(a)) return isDeepStrictEqual(a, b);
+  // What another built-in holds is for `node:util` to read; only its own fields are walked.
+  if (!types.isMap(a) && !Array.isArray(a) && !isFields(a))
+    return isDeepStrictEqual(a, b) && sameFields(a, b, open, true);
+  return (
+    sameKind(a, b) &&
+    (!types.isMap(a) || (types.isMap(b) && sameEntries(a, b, open))) &&
+    sameFields(a, b, open, true)
   );
 }
 
-// The maps are equal, so only the order in which they give their entries is left to compare.
+/** Whether two containers are of one class and, for arrays, one length. */
+const sameKind = (a: object, b: object) =>
+  Object.getPrototypeOf(a) === Object.getPrototypeOf(b) &&
+  Object.prototype.toString.call(a) === Object.prototype.toString.call(b) &&
+  (!Array.isArray(a) || (Array.isArray(b) && a.length === b.length));
+
+const enumerableSymbols = (value: object) =>
+  Object.getOwnPropertySymbols(value).filter((key) =>
+    Object.prototype.propertyIsEnumerable.call(value, key),
+  );
+
+/** Whether two objects hold the same own fields, in the same order if `ordered`. */
+function sameFields(a: object, b: object, open: Map<object, object>, ordered: boolean) {
+  const keys = Object.keys(a);
+  const others = Object.keys(b);
+  const symbols = enumerableSymbols(a);
+  const sameField = (key: PropertyKey) =>
+    Object.prototype.propertyIsEnumerable.call(b, key) &&
+    sameValue(Reflect.get(a, key), Reflect.get(b, key), open);
+  return (
+    keys.length === others.length &&
+    symbols.length === enumerableSymbols(b).length &&
+    keys.every((key, index) => (!ordered || key === others[index]) && sameField(key)) &&
+    symbols.every(sameField)
+  );
+}
+
+// By position: keys that look alike cannot be told apart by looking them up.
 function sameEntries(
   a: ReadonlyMap<unknown, unknown>,
   b: ReadonlyMap<unknown, unknown>,
-  open: Set<object>,
+  open: Map<object, object>,
 ) {
+  // `entries()` on both sides: a codec writes what it gives, and a class can override it.
   const others = b.entries();
-  for (const [key, value] of a) {
+  for (const [key, value] of a.entries()) {
     const next = others.next();
     if (next.done) return false;
     const [otherKey, other] = next.value;
-    // A key that is an object is equal by value: the one it is compared with can be its copy.
-    if (key !== otherKey && !isDeepStrictEqual(key, otherKey)) return false;
-    if (!sameOrder(key, otherKey, open) || !sameOrder(value, other, open)) return false;
+    if (!sameValue(key, otherKey, open) || !sameValue(value, other, open)) return false;
   }
-  return true;
+  return others.next().done === true;
 }
 
 /**
@@ -83,11 +113,8 @@ function sameEntries(
  * the same order, which a database keeps and compares. The order of the top-level keys does not
  * count.
  */
-export const sameDocument = (a: Document, b: Document) => {
-  if (!isDeepStrictEqual(a, b)) return false;
-  const open = new Set<object>();
-  return Object.keys(a).every((key) => sameOrder(a[key], b[key], open));
-};
+export const sameDocument = (a: Document, b: Document) =>
+  Object.getPrototypeOf(a) === Object.getPrototypeOf(b) && sameFields(a, b, new Map(), false);
 
 /**
  * Whether a schema that answered `view` for `stored` keeps it: as it is, or in another form, as
