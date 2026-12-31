@@ -1,3 +1,44 @@
+import { isDataView, isSharedArrayBuffer } from 'node:util/types';
+
+type ViewConstructor = new (buffer: unknown, offset: number, length: number) => object;
+
+const isViewConstructor = (value: unknown): value is ViewConstructor => typeof value === 'function';
+
+/** A view like `value` over a copy of its memory, or nothing if that memory is not shared. */
+function detachedView(value: ArrayBufferView, copies: Map<object, unknown>): object | undefined {
+  // What a view says about itself can be overridden; the getter of the built-in cannot be.
+  const owner: object = isDataView(value) ? DataView.prototype : Uint8Array.prototype;
+  const buffer: unknown = Reflect.get(owner, 'buffer', value);
+  if (!isSharedArrayBuffer(buffer)) return undefined;
+  // The clone is a plain built-in view at the same place, still over the shared memory.
+  const clone = structuredClone(value);
+  const View: unknown = clone.constructor;
+  if (!isViewConstructor(View)) throw new TypeError('Cannot copy a view of shared memory');
+  const length = 'length' in clone ? Number(clone.length) : clone.byteLength;
+  return new View(isolated(buffer, copies), clone.byteOffset, length);
+}
+
+/**
+ * Shared memory, or a view of it, which `structuredClone` would not detach. The copy keeps the
+ * offset and the size, and the fields that saw the same memory see the same copy.
+ */
+// shortcut: two `SharedArrayBuffer` objects over one memory get a copy each, and a growable one a
+// fixed one; JavaScript cannot tell the former apart.
+function detached(value: object, copies: Map<object, unknown>): object | undefined {
+  let copy: object | undefined;
+  if (isSharedArrayBuffer(value)) {
+    // Not `slice`, which a subclass can override.
+    const bytes = new Uint8Array(value);
+    const memory = new SharedArrayBuffer(bytes.length);
+    new Uint8Array(memory).set(bytes);
+    copy = memory;
+  } else if (ArrayBuffer.isView(value)) copy = detachedView(value, copies);
+  if (!copy) return undefined;
+  Reflect.setPrototypeOf(copy, Reflect.getPrototypeOf(value));
+  copies.set(value, copy);
+  return copy;
+}
+
 /** The values that `structuredClone` copies without losing what they are. */
 const cloneable = (value: object) =>
   value instanceof Date ||
@@ -13,6 +54,8 @@ const cloneable = (value: object) =>
 export function isolated(value: unknown, copies = new Map<object, unknown>()): unknown {
   if (typeof value !== 'object' || value === null) return value;
   if (copies.has(value)) return copies.get(value);
+  const shared = detached(value, copies);
+  if (shared) return shared;
   if (Buffer.isBuffer(value)) return Buffer.from(value);
   if (cloneable(value)) {
     const clone = structuredClone(value);
