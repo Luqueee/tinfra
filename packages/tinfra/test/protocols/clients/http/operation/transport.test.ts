@@ -80,19 +80,21 @@ it('ends only the call whose signal aborts or whose time runs out', async () => 
   const api = connect();
   const controller = new AbortController();
   const reason = new Error('stop this one');
-  const aborted = api.slow.call({ signal: controller.signal });
-  const timed = api.slow.call({ timeoutMs: 200 });
+  const expired = { name: 'TransportError', code: 'timeout', cause: { name: 'TimeoutError' } };
+  // Every rejection gets its handler at once: one may come before another is awaited.
+  const aborted = expect(api.slow.call({ signal: controller.signal })).rejects.toBe(reason);
+  const timed = expect(api.slow.call({ timeoutMs: 200 })).rejects.toMatchObject(expired);
   const sibling = api.fast.call();
   controller.abort(reason);
-  await expect(aborted).rejects.toBe(reason);
   expect(await sibling).toBe('ok');
-  await expect(timed).rejects.toMatchObject({ name: 'TimeoutError' });
+  await Promise.all([aborted, timed]);
+  // Once the status arrived, the deadline is no transport failure any more.
   await expect(api.stalled.result({ timeoutMs: 100 })).rejects.toMatchObject({
     name: 'TimeoutError',
   });
-  await expect(operationTransport(api).get('/slow', { timeoutMs: 50 })).rejects.toMatchObject({
-    name: 'TimeoutError',
-  });
+  await expect(operationTransport(api).get('/slow', { timeoutMs: 50 })).rejects.toMatchObject(
+    expired,
+  );
 });
 
 it('sends nothing for an aborted signal and never retries', async () => {
@@ -132,11 +134,10 @@ it('ends every call of a scoped view with its owner and leaves the client workin
   const api = connect();
   const owner = new AbortController();
   const view = scopeOperationClient(api, owner.signal);
-  const pending = view.slow.call();
-  const free = operationTransport(view).get('/slow');
+  const pending = expect(view.slow.call()).rejects.toThrow('test ended');
+  const free = expect(operationTransport(view).get('/slow')).rejects.toThrow('test ended');
   owner.abort(new Error('test ended'));
-  await expect(pending).rejects.toThrow('test ended');
-  await expect(free).rejects.toThrow('test ended');
+  await Promise.all([pending, free]);
   await expect(view.fast.call()).rejects.toThrow('test ended');
   expect(await api.fast.call()).toBe('ok');
 });

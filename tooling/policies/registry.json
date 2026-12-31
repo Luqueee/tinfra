@@ -498,6 +498,7 @@
       "path": "packages/tinfra/src/protocols/clients/http/client",
       "entryPoints": ["packages/tinfra/src/protocols/clients/http/client/index.ts"],
       "allowedModules": [
+        "tinfra/protocols/checks",
         "tinfra/protocols/contracts/http",
         "tinfra/protocols/contracts/json-schema",
         "tinfra/protocols/contracts/portable",
