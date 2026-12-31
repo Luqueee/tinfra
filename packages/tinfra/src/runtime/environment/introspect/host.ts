@@ -1,6 +1,6 @@
 import { Effect, Result } from 'effect';
 import { TinfraError } from '../../errors';
-import type { Resource } from '../../resources';
+import type { Environment } from '../../resources';
 import type { SchemaSource } from '../../databases';
 import { runIntrospection } from './run';
 import type { IntrospectOptions, IntrospectResult } from './run';
@@ -11,16 +11,21 @@ export interface Hosted {
   close(): Promise<void>;
 }
 
-/** The schema source of a resource, unless reading it would migrate a database Tinfra only borrows. */
-export function schemaOf(name: string, resource: Resource | undefined): SchemaSource {
-  if (!resource?.schema)
+/**
+ * The schema source of `name`. Introspection only migrates a database it knows to be new, so what
+ * `resources` declares otherwise, `name` or anything it waits for, is rejected before anything runs.
+ */
+export function schemaOf(name: string, resources: Environment): SchemaSource {
+  const schema = resources[name]?.schema;
+  if (!schema)
     throw new TinfraError('missing_schema', `"${name}" is not a resource that offers a schema`);
-  if (resource.schema.migrate && resource.provider.ownership === 'borrowed')
-    throw new TinfraError(
-      'migration_failed',
-      `"${name}" is borrowed and Tinfra must not migrate it: migrate it yourself and remove \`migrate\` from its schema`,
-    );
-  return resource.schema;
+  for (const [id, { migrate, data }] of Object.entries(resources))
+    if (migrate !== undefined && data !== 'new')
+      throw new TinfraError(
+        'migration_failed',
+        `"${id}" may hold data from before, and introspection never migrates it: introspect a disposable database instead`,
+      );
+  return schema;
 }
 
 /** Opens a host, introspects one resource with its outputs and always closes the host. */

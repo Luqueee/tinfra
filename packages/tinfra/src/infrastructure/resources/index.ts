@@ -1,4 +1,5 @@
 export { defineContainerResource, withCapabilities } from './define';
+export { preparationOf } from './overrides';
 export type {
   ContainerBuild,
   ContainerOverrides,

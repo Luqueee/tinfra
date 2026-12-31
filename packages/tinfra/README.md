@@ -371,10 +371,17 @@ of their outputs. `serviceWith({ cwd, env, observe, dependsOn })` returns a `ser
 every service it creates (the service's own `env` wins).
 
 `job({ command, env, dependsOn })` runs a command to completion: it is ready when the command exits 0, and fails the
-session with the exit status and the end of its output otherwise. Use it for migrations or seeds that other
-resources wait for. `postgres({ migrate, migrateOn: 'start' })` (and `mysql`) runs the migration command on the
-server itself once it is ready; the command gets `DATABASE_URL`, `DATABASE_HOST`/`_PORT`/`_USER`/`_PASSWORD`/`_NAME`
-and, for PostgreSQL, `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`.
+session with the exit status and the end of its output otherwise. Use it for a separate step such as seeding.
+Do not declare the same migration as both a job and a database option.
+
+`postgres({ migrate: ['./migrate'] })` and `mysql({ migrate: ['./migrate'] })` run your command on the host once
+the new database is ready, before dependents start. With `isolate`, only the private template is migrated.
+The command gets `DATABASE_URL`, `DATABASE_HOST`/`_PORT`/`_USER`/`_PASSWORD`/`_NAME` and, for PostgreSQL,
+`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`.
+
+For owned data that might outlive the session, use `migrate: { command: ['./migrate'], history: 'migrator' }`
+only if the migrator tracks history and locks the database itself. Tinfra never migrates borrowed data.
+Introspection, including `--check`, refuses a migration on data that may already exist.
 
 `port()` picks a free loopback port but does not reserve the socket. For example, give an earlier resource
 `env: { APP_PORT: ref(reserved, 'port') }` and the service `listen: { env: 'PORT', port: ref(reserved, 'port') }`.

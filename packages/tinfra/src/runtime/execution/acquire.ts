@@ -4,7 +4,7 @@ import { mapRefs, refTarget } from '../resources';
 import type { AcquireContext, Capabilities, Fork, Lease, Resource } from '../resources';
 import { reapOrphans, reapStateDirectories } from '../resources/containers';
 import { ResourceError } from './errors';
-import { prepareIsolated } from './isolation';
+import { prepareTarget } from './isolation';
 import type { SessionOptions } from './model';
 import { race } from './race';
 import type { Releases } from './release';
@@ -33,6 +33,8 @@ export interface State {
   readonly id: string;
   readonly controller: AbortController;
   readonly cleanupTimeoutMs: number;
+  /** Where migration commands run; the working directory when undefined. */
+  readonly migrationCwd?: string | undefined;
   readonly capabilities: Capabilities;
   readonly onProgress?: SessionOptions['onProgress'];
   closing: boolean;
@@ -204,11 +206,12 @@ function start(
     phase.current = 'ready';
     const failed = watch(id, state, item, running);
     yield* waitReady(id, item, running, failed);
-    const outputs = yield* prepareIsolated(resource, item.outputs, {
+    const outputs = yield* prepareTarget(resource, item.outputs, {
       session: state.id,
       signal,
       cleanupTimeoutMs: state.cleanupTimeoutMs,
-      failure: (error) => startFailure(id, 'ready', error, running),
+      migrationCwd: state.migrationCwd,
+      failure: (error) => asReadyFailure(id, running, error),
       release: (step) => running.releases.unshift(step),
       register: (prepared) => running.prepared.push(prepared),
     });

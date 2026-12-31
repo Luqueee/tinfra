@@ -95,7 +95,15 @@ export default tinfra.use(docker()).bind(
 
 PostgreSQL isolation needs PostgreSQL 13 or later and a role that may create databases.
 
-Without `isolate`, the server stays empty until you run introspection. When the server itself needs the schema, for example because a service reads it, pass `migrateOn: 'start'` to `postgres()`.
+Without `isolate`, Tinfra runs `migrate` once on the new shared database after it becomes ready and before a service that depends on it starts. With `isolate`, it runs the command only on the template. The copies inherit the result. Don't also run that migration as a `job`.
+
+## When the data already exists
+
+A new container can still open an old database. For example, a writable mount from the host can keep the data between sessions. Tinfra refuses to run `migrate: ['./migrate']` when it can't tell whether the database is new.
+
+If Tinfra owns the database and your migration tool keeps a history and locks out concurrent migrations, use `migrate: { command: ['./migrate'], history: 'migrator' }`. Your tool is responsible for making it safe to run again. Tinfra doesn't check its history or retry a failed migration.
+
+Tinfra never runs a migration on a borrowed database. To [generate or check the schema](/reference/cli#introspect), use a disposable database. Even `--check` needs to prepare the database before it can compare the schema, so it refuses a migration on data that might already exist.
 
 ## Write the test
 

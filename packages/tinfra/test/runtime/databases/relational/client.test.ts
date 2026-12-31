@@ -112,8 +112,7 @@ it('closes its connection once, and surfaces a failed connection with the driver
 
 it('introspects through the driver, closes the connection and honors cancellation', async () => {
   const { driver, log } = memoryDriver(schema, rows);
-  const source = drivers.relationalSchemaSource(driver, { migrate: ['migrate'] });
-  expect(source.migrate).toEqual(['migrate']);
+  const source = drivers.relationalSchemaSource(driver);
   expect(await source.introspect({}, { signal: new AbortController().signal })).toEqual(schema);
   expect(log).toMatchObject({ connects: 1, closes: 1 });
   await expect(source.introspect({}, { signal: AbortSignal.abort() })).rejects.toThrow();

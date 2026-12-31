@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
 import type { SchemaSource } from '../model';
+import { refuseMigration } from '../migration';
 import type { RelationalDriver } from './driver';
 import { relationalClient } from './client';
 import { attempt, open, settle } from './open';
@@ -9,15 +10,14 @@ import { attempt, open, settle } from './open';
  * catalog and builds its schema-aware client.
  *
  * @param driver - The technology of the database.
- * @param options - `migrate` is the command that brings the database to its current schema.
  * @returns A schema source for `Resource.schema`.
  */
 export function relationalSchemaSource(
   driver: RelationalDriver,
-  options: { readonly migrate?: readonly string[] } = {},
+  ...removed: readonly never[]
 ): SchemaSource {
+  refuseMigration('relationalSchemaSource', Reflect.get(Object(removed[0]), 'migrate'));
   return {
-    ...(options.migrate === undefined ? {} : { migrate: options.migrate }),
     introspect: (outputs, { signal }) =>
       settle(
         Effect.scoped(

@@ -50,21 +50,6 @@ it('reports a missing file as stale under check and does not create it', async (
   await expect(readFile(join(dir, 'db', 'schema.ts'))).rejects.toThrow('ENOENT');
 });
 
-it('runs the migration with the url in DATABASE_URL before reading, and fails when it fails', async () => {
-  const out = join(dir, 'seen');
-  const migrate = [
-    process.execPath,
-    '-e',
-    `require('fs').writeFileSync(${JSON.stringify(out)}, process.env.DATABASE_URL)`,
-  ];
-  await runIntrospection({ ...source, migrate }, { url: 'postgres://x' }, { name: 'db', dir });
-  expect(await readFile(out, 'utf8')).toBe('postgres://x');
-  const failing = { ...source, migrate: [process.execPath, '-e', 'process.exit(3)'] };
-  await expect(runIntrospection(failing, { url: 'u' }, { name: 'db', dir })).rejects.toThrow(
-    'exit code 3',
-  );
-});
-
 it('Tinfra.introspect reads a bound resource that offers a schema and refuses one that does not', async () => {
   const t = tinfra
     .bind('db', { ...external({ url: 'postgres://db' }), schema: source })
@@ -151,3 +136,51 @@ it('does not prepare an isolated binding, so the migration runs once on the shar
   await (await t.runtime.host(['db'])).close();
   expect(calls).toEqual(['prepare']);
 });
+
+function migrated(acquired: string[], extra: object) {
+  const database = {
+    kind: 'fake',
+    config: {},
+    inputs: {},
+    provider: {
+      kind: 'fake',
+      ownership: 'owned' as const,
+      outputs: ['url'],
+      acquire: async () => {
+        acquired.push('db');
+        return { outputs: { url: 'fake://db' }, ready: async () => {}, release: async () => {} };
+      },
+    },
+    schema: source,
+  };
+  return Object.assign(database, extra);
+}
+
+const append = "require('node:fs').appendFileSync('ran', process.env.DATABASE_URL + ' ')";
+const migrate = [process.execPath, '-e', append];
+
+it('migrates a new database once per run, in `cwd`, before reading it', async () => {
+  const t = tinfra.bind('db', migrated([], { data: 'new', migrate }));
+  await t.introspect('db', { dir, cwd: dir });
+  expect(await readFile(join(dir, 'ran'), 'utf8')).toBe('fake://db ');
+});
+
+it.each([false, true])(
+  'starts nothing that would have to migrate data it cannot call new (check: %s)',
+  async (check) => {
+    const acquired: string[] = [];
+    const history = { command: migrate, history: 'migrator' };
+    const kept = migrated(acquired, { data: 'retained', migrate: history });
+    const t = tinfra
+      .bind('kept', kept)
+      .bind('db', ({ kept: before }) =>
+        migrated(acquired, { data: 'new', migrate, dependsOn: [before] }),
+      );
+    for (const name of ['kept', 'db'] as const)
+      await expect(t.introspect(name, { dir, check, cwd: dir })).rejects.toMatchObject({
+        code: 'migration_failed',
+      });
+    expect(acquired).toEqual([]);
+    await expect(readFile(join(dir, 'ran'))).rejects.toThrow('ENOENT');
+  },
+);

@@ -1,7 +1,7 @@
 import { TinfraError } from '../errors';
 import { cleanLeftovers } from './clean';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';
-import { hostState, missingFor, onDemand, openSession, sessionState } from './core';
+import { hostState, missingFor, onDemand, openSession, planHost, sessionState } from './core';
 import { plain, standalone, testFiles } from './scope-object';
 import type { ClientOptions } from './clients';
 import {
@@ -204,11 +204,13 @@ class Root<B extends Bindings> implements Tinfra<B> {
   }
 
   async introspect(name: Names<B>, options: IntrospectOptions): Promise<IntrospectResult> {
-    const source = schemaOf(name, environment(this.#state)[name]);
-    // Reads the shared resource: an isolated copy and its migration would be wasted work.
-    const shared = new Root(withoutIsolation(this.#state));
+    // Reads the ordinary target: an isolated copy and its migration would be wasted work.
+    const isResource = this.#state.entries.get(name)?.kind === 'resource';
+    const host = planHost(withoutIsolation(this.#state), isResource ? [name] : []);
+    const source = schemaOf(name, host.resources);
+    const { signal, cwd: migrationCwd } = options;
     return introspectWithHost(source, { name, ...options }, () =>
-      shared.runtime.host([name], options.signal ? { signal: options.signal } : {}),
+      host.acquire({ migrationCwd, ...(signal ? { signal } : {}) }),
     );
   }
 }

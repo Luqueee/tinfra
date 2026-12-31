@@ -34,6 +34,13 @@ for (const value of [
 assert.equal(typeof drivers.postgres.connect, 'function');
 assert.equal(typeof drivers.mysql.connect, 'function');
 assert.equal(typeof mysql, 'function');
+assert.throws(() => mysql({ migrate: ['./migrate'], migrateOn: 'start' }), /migrateOn/);
+const persistent = mysql({
+  container: { mounts: [{ type: 'bind', source: '/data', target: '/var/lib/mysql' }] },
+  migrate: { command: ['./migrate'], history: 'migrator' },
+});
+assert.notEqual(persistent.data, 'new');
+assert.equal(persistent.migrate.history, 'migrator');
 assert.equal(typeof drivers.redis.connect, 'function');
 for (const resource of [redis, valkey, dragonfly]) assert.equal(typeof resource, 'function');
 

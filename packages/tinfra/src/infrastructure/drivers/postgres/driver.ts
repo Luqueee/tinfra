@@ -1,4 +1,4 @@
-import { defineSqlDriver } from '../../../runtime/databases';
+import { defineSqlDriver, refuseMigration } from '../../../runtime/databases';
 import { relationalIsolation } from '../../../runtime/resources/providers/isolation';
 import type { IsolatingSpec, RelationalDriver, SqlDriver } from '../../../runtime/databases';
 import type { Isolation } from '../../../runtime/resources';
@@ -54,12 +54,13 @@ export const postgresSql: SqlDriver<'named'> = defineSqlDriver(spec, 'named');
 export const postgresDriver: RelationalDriver = postgresSql;
 
 /**
- * Gives each test or test file its own PostgreSQL database, copied from a template that Tinfra
- * migrates once per session; see `Resource.isolation`.
+ * Gives each test or test file its own PostgreSQL database, copied from a template that is prepared
+ * once per session and binding; see `Resource.isolation`.
  *
- * @param command - The migration command to run on the template, if the project declared one.
  * @returns The isolation port of a PostgreSQL resource.
  * @remarks Needs PostgreSQL 13 or later and a role that may create databases.
  */
-export const postgresIsolation = (command?: readonly string[]): Isolation =>
-  relationalIsolation(spec, command);
+export const postgresIsolation = (...removed: readonly never[]): Isolation => {
+  refuseMigration('postgresIsolation', removed[0]);
+  return relationalIsolation(spec);
+};

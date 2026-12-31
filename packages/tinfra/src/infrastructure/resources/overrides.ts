@@ -1,3 +1,4 @@
+import type { DatabasePreparation } from '../../runtime/databases';
 import { TinfraError } from '../../runtime/errors';
 import type { Address, ContainerOptions, Ready } from '../../runtime/resources/providers';
 
@@ -26,16 +27,16 @@ export interface ContainerOverrides extends Pick<
   readonly ready?: { readonly timeoutMs?: number };
 }
 
-/** What a technology contributes to its container: environment, command, readiness and outputs. */
-export interface ContainerBuild<Extra extends string> {
+/**
+ * What a technology contributes to its container: environment, command, readiness, outputs and how
+ * its database is prepared. A new database on every container is `data: 'new'`; a writable bind of
+ * the user takes that back.
+ */
+export interface ContainerBuild<Extra extends string> extends DatabasePreparation {
   readonly env?: Readonly<Record<string, string>>;
   readonly command?: readonly string[];
   /** The command carries what the outputs promise, such as a password: it cannot be replaced. */
   readonly commandRequired?: true;
-  /** Command run on the host with DATABASE_URL (and its parts) before schema introspection. */
-  readonly migrate?: readonly string[];
-  /** Also run `migrate` once the server is ready, for a service that uses it as it is. */
-  readonly migrateOnStart?: true;
   /** Mandatory: a resource is never handed to a test before it answers. */
   readonly ready: Ready;
   /** One function per derived output, from the published address. */
@@ -102,6 +103,9 @@ export function checkOverrides(
   own: ContainerBuild<string>,
 ): void {
   const { name, protectedEnv = [] } = technology;
+  // A specification written for the old contract, not one to run silently without its migration.
+  if ('migrateOnStart' in own)
+    reject(name, 'build() has no migrateOnStart: Tinfra runs migrate on each new database');
   const unknown = unsupported(over);
   if (unknown.length > 0) reject(name, `unsupported in "container": ${unknown.join(', ')}`);
   const clashes = Object.entries(over.env ?? {})
@@ -113,4 +117,23 @@ export function checkOverrides(
     reject(name, `container.env cannot set ${clashes.join(', ')}: the options of ${name} own them`);
   if (own.commandRequired && over.command !== undefined)
     reject(name, 'container.command would drop settings the outputs depend on; use its options');
+}
+
+/**
+ * What a resource declares about its database: the word of its author, which a writable host path
+ * takes back, because nothing says that what it holds is new.
+ *
+ * @param declared - What the technology or the component said.
+ * @param mounts - The mounts of its container, if it runs in one.
+ */
+export function preparationOf(
+  { migrate, data }: DatabasePreparation,
+  mounts: ContainerOverrides['mounts'] = [],
+): DatabasePreparation {
+  const reused = mounts.some((mount) => mount.type === 'bind' && mount.readOnly !== true);
+  const kept = reused && data === 'new' ? undefined : data;
+  return {
+    ...(migrate === undefined ? {} : { migrate }),
+    ...(kept === undefined ? {} : { data: kept }),
+  };
 }

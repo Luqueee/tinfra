@@ -3,7 +3,7 @@ import { combineFailures, TinfraError } from '../../../errors';
 import { openSession, ResourceError, runSession } from '../../../execution';
 import { cleanupDeadline, missingBinaries, requireBinaries } from '../../../resources';
 import type { Capabilities, Environment, Resource } from '../../../resources';
-import type { Session, SessionOptions } from '../../../execution';
+import type { HostedOptions, Session, SessionOptions } from '../../../execution';
 import { Effect, Exit, Fiber, Scope } from 'effect';
 import { attempt, run, SessionError } from '../lifetime';
 import type { CloseOptions, Deadline, SessionOutputs } from '../../types';
@@ -41,6 +41,7 @@ export interface AcquireOptions {
   readonly cleanupTimeoutMs?: number | undefined;
   readonly signal?: AbortSignal;
   readonly onProgress?: SessionOptions['onProgress'];
+  readonly migrationCwd?: HostedOptions['migrationCwd'];
 }
 
 /** Holds a session open until `release`, so a scope can outlive a callback. */
@@ -61,10 +62,11 @@ export function missingIn(environment: Environment, roots: readonly string[]) {
   return missingBinaries(select(environment, roots));
 }
 
-function sessionOptions(options: AcquireOptions): SessionOptions {
-  const { capabilities, cleanupTimeoutMs, signal, onProgress } = options;
+function sessionOptions(options: AcquireOptions): HostedOptions {
+  const { capabilities, cleanupTimeoutMs, signal, onProgress, migrationCwd } = options;
   return {
     capabilities,
+    migrationCwd,
     ...(cleanupTimeoutMs === undefined ? {} : { cleanupTimeoutMs }),
     ...(signal ? { signal } : {}),
     ...(onProgress ? { onProgress } : {}),
@@ -127,9 +129,11 @@ export function withCleanup(error: unknown, failures: readonly unknown[]) {
  * Whether releasing what a start of `resource` made proves that nothing is left, so it may start
  * again. `failed` is what an attempt rejected with: without it, the resource came up.
  */
-export function retryable({ provider }: Resource, failed?: Error) {
+export function retryable({ provider, migrate }: Resource, failed?: Error) {
   // A job, or what is not ours, may have written something that releasing it does not undo.
   if (provider.kind === 'job' || provider.ownership !== 'owned') return false;
+  // A migration that may have run half way is never replayed on its own.
+  if (failed && migrate !== undefined) return false;
   // A failed attempt has something to release, and so to prove, only if its lease arrived.
   return !failed || (failed instanceof ResourceError && failed.phase === 'ready');
 }

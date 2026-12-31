@@ -42,31 +42,26 @@ afterEach(() => {
 });
 
 describe('prepare', () => {
-  it('creates an empty template named after the session when no migration is declared', async () => {
+  it('creates an empty template named after the session and gives its URL to the migration', async () => {
     healthy();
-    const prepared = await postgresIsolation().prepare({ url: server }, context);
-    expect(prepared.outputs).toEqual({ url: server, template: 'tinfra_aaaabbbbccccdddd_template' });
-    expect(statements()).toContain('CREATE DATABASE "tinfra_aaaabbbbccccdddd_template"');
+    const isolation = postgresIsolation();
+    const prepared = await isolation.prepare({ url: server }, context);
+    const template = prepared.outputs['template'] ?? '';
+    expect(template).toMatch(/^tinfra_aaaabbbbccccdddd_[0-9a-f]{8}_template$/);
+    expect(statements()).toContain(`CREATE DATABASE "${template}"`);
+    expect(database(isolation.templateUrl?.(prepared.outputs))).toBe(template);
   });
 
-  it('runs the migration against the template, never against the shared database', async () => {
+  it('removes the half-built template and reports why it failed', async () => {
     healthy();
-    const command = [
-      process.execPath,
-      '-e',
-      `process.exit(new URL(process.env.DATABASE_URL).pathname === '/tinfra_aaaabbbbccccdddd_template' ? 0 : 3)`,
-    ];
-    await expect(
-      postgresIsolation(command).prepare({ url: server }, context),
-    ).resolves.toBeDefined();
-  });
-
-  it('removes the half-built template and reports migration_failed when the migration fails', async () => {
-    healthy();
-    const failing = postgresIsolation([process.execPath, '-e', 'process.exit(2)']);
-    await expect(failing.prepare({ url: server }, context)).rejects.toMatchObject({
-      code: 'migration_failed',
+    const answer = state.query.getMockImplementation();
+    state.query.mockImplementation(async (sql: string) => {
+      if (sql.startsWith('CREATE DATABASE')) throw new Error('disk full');
+      return answer?.(sql);
     });
+    await expect(postgresIsolation().prepare({ url: server }, context)).rejects.toThrow(
+      'disk full',
+    );
     expect(statements()).toContain(
       'DROP DATABASE IF EXISTS "tinfra_aaaabbbbccccdddd_template" WITH (FORCE)',
     );
@@ -95,7 +90,7 @@ describe('prepare', () => {
     state.query.mockClear();
     await prepared.release({ signal: context.signal });
     expect(state.query).toHaveBeenCalledWith(expect.stringContaining('starts_with'), [
-      'tinfra_aaaabbbbccccdddd_',
+      prepared.outputs['template']?.slice(0, -'template'.length),
     ]);
     expect(statements()).toContain(
       'DROP DATABASE IF EXISTS "tinfra_aaaabbbbccccdddd_template" WITH (FORCE)',

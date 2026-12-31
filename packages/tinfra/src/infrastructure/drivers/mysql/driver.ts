@@ -1,4 +1,4 @@
-import { defineSqlDriver } from '../../../runtime/databases';
+import { defineSqlDriver, refuseMigration } from '../../../runtime/databases';
 import { relationalIsolation } from '../../../runtime/resources/providers/isolation';
 import type { IsolatingSpec, RelationalDriver, SqlDriver } from '../../../runtime/databases';
 import type { Isolation } from '../../../runtime/resources';
@@ -139,12 +139,13 @@ export const mysqlSql: SqlDriver<'named'> = defineSqlDriver(spec, 'named');
 export const mysqlDriver: RelationalDriver = mysqlSql;
 
 /**
- * Gives each test or test file its own MySQL database, copied from a template that Tinfra migrates
- * once per session; see `Resource.isolation`.
+ * Gives each test or test file its own MySQL database, copied from a template that is prepared once
+ * per session and binding; see `Resource.isolation`.
  *
- * @param command - The migration command to run on the template, if the project declared one.
  * @returns The isolation port of a MySQL resource.
  * @remarks Needs MySQL 8 or later and an account that may create databases.
  */
-export const mysqlIsolation = (command?: readonly string[]): Isolation =>
-  relationalIsolation(spec, command);
+export const mysqlIsolation = (...removed: readonly never[]): Isolation => {
+  refuseMigration('mysqlIsolation', removed[0]);
+  return relationalIsolation(spec);
+};

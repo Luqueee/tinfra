@@ -114,7 +114,7 @@ The summary reports 2 passed files and 2 passed tests. Both inserts succeeded, a
 
 ## Break it
 
-To run the same tests against one database, remove `isolate: 'test'` from the binding options, leaving `{ schema }`. In `postgres()`, add `migrateOn: 'start'` next to `migrate`. By default, the migration runs for introspection and for the isolation template, not when the shared server starts. Without this change, the shared database would have no `users` table.
+To run the same tests against one database, remove `isolate: 'test'` from the binding options, leaving `{ schema }`. Keep `migrate` unchanged. Tinfra now creates the `users` table once on the shared database instead of on a template.
 
 Run `npx tinfra test` again. Whichever test inserts user `1` second now violates the primary key, even if the files run one after the other. Restore the original configuration before continuing.
 

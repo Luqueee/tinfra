@@ -1,6 +1,6 @@
 import { TinfraError } from '../../../errors';
 import { refsOf, repointDependencies } from '../../../resources';
-import { planGraph, select } from '../../../execution/graph';
+import { checkMigrations, planGraph, select } from '../../../execution/graph';
 import type { Environment, IsolationScope, Resource } from '../../../resources';
 import { repoint } from '../state';
 
@@ -135,6 +135,7 @@ export function scopedPlan(environment: Environment, roots: readonly string[]): 
     }),
   );
   const { levels, dependencies } = planGraph(validation);
+  checkMigrations(resources, dependencies);
   const deferred = deferredResources(resources, levels);
   const shared = Object.keys(resources).filter((id) => !deferred.has(id));
   return { resources, shared, deferred, dependencies };

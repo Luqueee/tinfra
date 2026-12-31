@@ -9,6 +9,7 @@ export type { Deadline } from './duration';
 export { defaultStopTimeoutMs, maxTimerMs } from './containers';
 export { combineFailures } from '../errors';
 export { checkEndpointMetadata, isProtocol } from './outputs/endpoint';
+export { runMigration } from '../databases';
 export { blameCaller } from './diagnostic';
 export type { CheckFinding, Diagnostic } from './diagnostic';
 export { missingBinaries, requireBinaries } from './requirements';
@@ -29,15 +30,11 @@ export type {
   BindingRef,
   Capabilities,
   Environment,
-  Fork,
   GeneratorCapability,
   GeneratorContext,
   GeneratorPlan,
   Handle,
   Importer,
-  Isolation,
-  IsolationContext,
-  IsolationScope,
   Lease,
   Plugin,
   Provider,
@@ -49,3 +46,4 @@ export type {
   ResourceRef,
   Template,
 } from './model';
+export type { Fork, Isolation, IsolationContext, IsolationScope } from './isolation';
