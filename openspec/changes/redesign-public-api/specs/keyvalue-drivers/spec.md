@@ -46,6 +46,12 @@ A capable store SHALL expose `publish(channel, message)`, which returns how many
 - **WHEN** a third-party driver supplies only key operations
 - **THEN** its client offers no Pub/Sub completions and a dynamically attempted subscription reports the missing capability before opening a subscriber
 
+#### Scenario: A third-party connection reports a disconnect
+
+- **WHEN** a driver implements `subscribe(channels, onMessage, onFailure)` directly or through `defineKeyValueDriver` with its native connection as the first argument
+- **THEN** it resolves with `{ close }` after confirmation, hands each `{ channel, message }` to `onMessage` and reports a lost subscription to `onFailure` without reconnecting
+- **AND** the client owns the queue, reports the failure after any queued deliveries and calls `close` once
+
 #### Scenario: A logical database is not a channel namespace
 
 - **WHEN** a Redis channel and an overlapping pattern match a publication from another logical database

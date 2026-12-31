@@ -76,8 +76,8 @@ const keyValueDriver = defineKeyValueDriver({
   connect: async () => ({ database: 0 }),
   close: async () => {},
   get: async (c, key) => databases[c.database].get(key)?.value,
-  set: async (c, key, value, { ttlSeconds }) => {
-    databases[c.database].set(key, { value, ttl: ttlSeconds ?? -1 });
+  set: async (c, key, value, { ttlMs }) => {
+    databases[c.database].set(key, { value, ttl: ttlMs ?? -1 });
   },
   delete: async (c, key) => databases[c.database].delete(key),
   exists: async (c, key) => databases[c.database].has(key),
@@ -94,14 +94,14 @@ const keyValueDriver = defineKeyValueDriver({
 {
   await using client = await drivers.keyValueClient(keyValueDriver, {});
   await using other = await client.database(1);
-  await client.set('a:1', 'x', { ttlSeconds: 30 });
+  await client.set('a:1', 'x', { ttlMs: 30_000 });
   await other.set('a:2', 'y');
   assert.deepEqual(await client.keys('a:*'), ['a:1']);
   assert.deepEqual(await other.keys('a:*', { limit: 1 }), ['a:2']);
   await other.set('a:3', 'z');
   await assert.rejects(other.keys('a:*', { limit: 1 }), { code: 'keys_truncated' });
   assert.equal((await other.keys('a:*', { limit: 1, partial: true })).length, 1);
-  assert.equal(await client.ttl('a:1'), 30);
+  assert.equal(await client.ttl('a:1'), 30_000);
   assert.equal(await other.ttl('a:2'), null);
   assert.equal(await client.ttl('missing'), undefined);
   await assert.rejects(client.database(2), /out of range/);

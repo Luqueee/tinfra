@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { keyValueClient, runKeyValueDriverConformance } from '../../../../src/runtime/databases';
 import { redisDriver } from '../../../../src/infrastructure/drivers/redis';
 
@@ -32,6 +33,16 @@ async function ready(url: string) {
   throw new Error('The server did not become ready');
 }
 
+/** Closes, on the server, every connection that is subscribed to something. */
+async function dropSubscribers(url: string) {
+  const admin = new Redis(url);
+  // Dragonfly has no `KILL TYPE pubsub`; the `P` flag and killing by id work on all three.
+  const clients = String(await admin.call('CLIENT', 'LIST'));
+  for (const [, id] of clients.matchAll(/^id=(\d+) .*\bflags=\w*P/gm))
+    await admin.call('CLIENT', 'KILL', 'ID', id ?? '');
+  admin.disconnect();
+}
+
 describe.each(servers)('$name against a real server', ({ image, args }) => {
   const outputs: Record<string, string> = {};
   let container = '';
@@ -54,7 +65,7 @@ describe.each(servers)('$name against a real server', ({ image, args }) => {
   it('serves the typed client, counting only what matches', async () => {
     await using client = await keyValueClient(redisDriver, outputs);
     await client.set('tinfra:client:a', '1');
-    await client.set('tinfra:client:b', '2', { ttlSeconds: 60 });
+    await client.set('tinfra:client:b', '2', { ttlMs: 60_000 });
     expect(await client.count('tinfra:client:*')).toBe(2);
     expect(await client.delete('tinfra:client:a')).toBe(true);
     expect(await client.count('tinfra:client:*')).toBe(1);
@@ -63,16 +74,37 @@ describe.each(servers)('$name against a real server', ({ image, args }) => {
   it('lists keys, reports lifetimes and reads two logical databases through the typed client', async () => {
     await using client = await keyValueClient(redisDriver, outputs);
     await using second = await client.database(2);
-    await client.set('tinfra:db:a', '1', { ttlSeconds: 60 });
+    await client.set('tinfra:db:a', '1', { ttlMs: 60_000 });
     await second.set('tinfra:db:b', '2');
     expect(await client.keys('tinfra:db:*')).toEqual(['tinfra:db:a']);
     expect(await second.keys('tinfra:db:*')).toEqual(['tinfra:db:b']);
-    expect(await client.ttl('tinfra:db:a')).toBeGreaterThan(0);
+    expect(await client.ttl('tinfra:db:a')).toBeGreaterThan(59_000);
     expect(await second.ttl('tinfra:db:b')).toBeNull();
     expect(await second.ttl('tinfra:db:a')).toBeUndefined();
     await expect(client.database(1_000_000)).rejects.toThrow();
     await client.delete('tinfra:db:a');
     await second.delete('tinfra:db:b');
+  });
+
+  it('receives from channels and patterns, and fails once the server drops the subscriber', async () => {
+    await using client = await keyValueClient(redisDriver, outputs);
+    await using numbered = await client.database(2);
+    const events = await client.subscribe(['tinfra:sub', 'tinfra:p:*'], { json: z.number() });
+    // A logical database does not isolate channels.
+    expect(await numbered.publish('tinfra:sub', '1')).toBe(1);
+    expect(await client.publish('tinfra:p:x', '2')).toBe(1);
+    const within = { timeoutMs: 3000 };
+    expect(await events.receive(within)).toEqual({ channel: 'tinfra:sub', message: 1 });
+    expect(await events.receive(within)).toEqual({ channel: 'tinfra:p:x', message: 2 });
+    await expect(events.receive({ timeoutMs: 20 })).rejects.toMatchObject({ code: 'timeout' });
+    const pending = expect(events.receive(within)).rejects.toMatchObject({
+      code: 'subscription_disconnected',
+    });
+    await dropSubscribers(outputs['url'] ?? '');
+    await pending;
+    // It did not subscribe again behind the reader's back.
+    expect(await client.publish('tinfra:sub', '3')).toBe(0);
+    await events[Symbol.asyncDispose]();
   });
 
   it('fails to connect without leaking the URL', async () => {

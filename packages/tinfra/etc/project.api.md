@@ -1139,28 +1139,93 @@ export type FilterValue = string | number | boolean | null;
 /** Equality on top-level fields; every field must match. */
 export type DocumentFilter = Readonly<Record<string, FilterValue>>;
 
-/** One message received on a channel. */
-export interface ChannelMessage {
-    /** The channel it was published to. */
-    readonly channel: string;
-    readonly message: string;
+/** The options of a write. */
+export interface SetOptions {
+    /** The key expires after this many milliseconds; a whole number of at least 1. */
+    readonly ttlMs?: number;
 }
 
+type Delivery<M> = {
+    /** The channel it was published to. */
+    readonly channel: string;
+    /** What was published, or what the `json` schema of the subscription made of it. */
+    readonly message: M;
+};
+
+/** One message received on a channel. */
+export type ChannelMessage<M = string> = Delivery<M>;
+
 /**
- * Messages from the channels of a subscription, read with `for await`. Iterate it once; disposing it
- * ends the iteration and releases its connection.
+ * Messages from the channels of a subscription. `receive` and one `for await` take them from the
+ * same queue, in the order they arrived, one reader at a time; disposing it ends both and releases
+ * its connection.
  */
-export interface Subscription extends AsyncIterable<ChannelMessage>, AsyncDisposable {
+export interface Subscription<M = string> extends AsyncIterable<Delivery<M>>, AsyncDisposable {
+    /**
+     * The next message.
+     *
+     * @param options - `timeoutMs` bounds the wait for a message to arrive (not its validation);
+     * `signal` cancels this read. A read that is cancelled or times out takes nothing.
+     * @returns The oldest message nobody has taken yet.
+     * @throws The reason of `signal`, or an error with code `timeout`, `subscription_busy`,
+     * `subscription_closed`, `subscription_overflow`, `subscription_disconnected` or
+     * `message_invalid`; the last three end the subscription.
+     */
+    receive(options: {
+        readonly timeoutMs: number;
+        readonly signal?: AbortSignal;
+    }): Promise<Delivery<M>>;
+}
+
+/** One open connection to a key-value store; disposing it closes the connection. */
+export interface KeyValueConnection extends AsyncDisposable {
+    /** The value of a key, or `undefined` when there is none. */
+    get(key: string): Promise<string | undefined>;
+    /** Stores a value, replacing any previous one and its lifetime. */
+    set(key: string, value: string, options: SetOptions): Promise<void>;
+    /** Removes a key; `true` when it existed. */
+    delete(key: string): Promise<boolean>;
+    /** Whether a key exists. */
+    exists(key: string): Promise<boolean>;
+    /** The keys that match a glob pattern (`*` and `?`): every one, or the first `limit` when given. */
+    scan(pattern: string, limit?: number): Promise<readonly string[]>;
+    /** The milliseconds left of a key; `-1` when it exists without a lifetime and `-2` when it does not exist. */
+    ttl(key: string): Promise<number>;
+    /**
+     * Makes the commands of this connection act on numbered logical database `database`. Absent when
+     * the store has no numbered databases.
+     *
+     * @throws If the store refuses the number; the message never includes the URL or credentials.
+     */
+    select?(database: number): Promise<void>;
+    /** Publishes a message; resolves with how many subscribers received it. Absent when the store has no publish/subscribe. */
+    publish?(channel: string, message: string): Promise<number>;
+    /** The active channels that match a glob pattern. Absent when the store has no publish/subscribe. */
+    channels?(pattern: string): Promise<readonly string[]>;
+    /**
+     * Subscribes to channels or glob patterns on a connection of its own and calls `onMessage` for
+     * each message; resolves once the store confirms, so a message published next is delivered. It
+     * calls `onFailure` if that connection is lost, and never subscribes again on its own. Absent
+     * when the store has no publish/subscribe.
+     *
+     * @returns `close` releases the subscriber; it is called once.
+     */
+    subscribe?(channels: readonly string[], onMessage: (message: ChannelMessage) => void, onFailure: (error: Error) => void): Promise<{
+        readonly close: () => Promise<void>;
+    }>;
 }
 
 /**
  * Typed access to the keys of a key-value store, for assertions and fixtures. It offers no command
  * outside this list, no schema and no pipeline.
  *
+ * @typeParam C - The connection of the driver: `database` is offered only when it has `select`, and
+ * `publish`, `channels` and `subscribe` only when it has all three. Every command when omitted.
+ *
  * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
  * resources that Tinfra itself starts offer one, so a borrowed store is never written.
  */
-export interface KeyValueClient extends AsyncDisposable {
+export type KeyValueClient<C extends KeyValueConnection = Required<KeyValueConnection>> = AsyncDisposable & {
     /**
      * The value of a key.
      *
@@ -1173,10 +1238,10 @@ export interface KeyValueClient extends AsyncDisposable {
      *
      * @param key - A non-empty string.
      * @param value - A string.
-     * @param options - `ttlSeconds` makes the key expire; a whole number of at least 1.
+     * @param options - `ttlMs` makes the key expire; a whole number of at least 1.
      */
     set(key: string, value: string, options?: {
-        readonly ttlSeconds?: number;
+        readonly ttlMs?: number;
     }): Promise<void>;
     /**
      * Removes a key.
@@ -1216,28 +1281,29 @@ export interface KeyValueClient extends AsyncDisposable {
      * The time left before a key expires.
      *
      * @param key - A non-empty string.
-     * @returns The seconds left; `null` when the key exists and never expires; `undefined` when the key does not exist.
+     * @returns The milliseconds left; `null` when the key exists and never expires; `undefined` when the key does not exist.
      */
     ttl(key: string): Promise<number | null | undefined>;
+} & (C extends Required<Pick<KeyValueConnection, 'select'>> ? {
     /**
-     * A client for one of the numbered logical databases of the same store, such as Redis `SELECT`.
-     * The commands of the returned client act on that database; this client keeps its own.
+     * A client for one of the numbered logical databases of the same store, such as Redis
+     * `SELECT`. The commands of the returned client act on that database; this client keeps its own.
      *
      * @param database - A whole number of at least 0; the store decides which ones exist.
-     * @returns A client on that database. Calls with the same number share one connection while any
-     * of them is open; disposing one releases only that caller, and the connection closes when the
-     * last one is disposed (the next call opens a new one). Disposing this client closes them all,
-     * so one `await using` covers every database client it made.
-     * @throws If the number is invalid, the store refuses it, or the store has no numbered databases.
+     * @returns A client on that database. Calls with the same number share one connection while
+     * any of them is open; disposing one releases only that caller, and the connection closes when
+     * the last one is disposed (the next call opens a new one). Disposing this client closes them
+     * all, so one `await using` covers every database client it made.
+     * @throws If the number is invalid or the store refuses it.
      */
-    database(database: number): Promise<KeyValueClient>;
+    database(database: number): Promise<KeyValueClient<C>>;
+} : unknown) & (C extends Required<Pick<KeyValueConnection, 'publish' | 'channels' | 'subscribe'>> ? {
     /**
      * Publishes a message to a channel.
      *
      * @param channel - A non-empty string.
      * @param message - A string.
      * @returns How many subscribers received it; 0 when nobody listens (the message is not kept).
-     * @throws If the store has no publish/subscribe.
      */
     publish(channel: string, message: string): Promise<number>;
     /**
@@ -1245,29 +1311,46 @@ export interface KeyValueClient extends AsyncDisposable {
      * does not create a channel in this list.
      *
      * @param pattern - `*` and `?` wildcards; every channel when omitted.
-     * @throws If the store has no publish/subscribe.
      */
     channels(pattern?: string): Promise<readonly string[]>;
     /**
      * Receives the messages of channels or glob patterns. It resolves once the store confirms the
-     * subscription, so what is published next is delivered; delivery is at most once.
+     * subscription, so what is published next is delivered; delivery is at most once, and a
+     * message that matches a channel and a pattern arrives once for each.
      *
      * @param channels - Channel names or patterns (`*`, `?`, `[...]`); at least one.
-     * @returns Messages to read with `for await`, once. `await using` (or disposing the client) ends it.
-     * @throws If the store has no publish/subscribe, or a reader falls 10 000 messages behind.
+     * @returns The messages, read with `receive` or one `for await`. `await using` (or disposing
+     * the client) ends it.
+     * @throws If a reader falls 10 000 messages behind or the connection is lost, the reads fail.
      */
     subscribe(channels: readonly string[]): Promise<Subscription>;
-}
+    /**
+     * Like `subscribe(channels)`, reading every message as JSON.
+     *
+     * @param options - `json` is a Standard Schema: each message is parsed and validated as it is
+     * read, and one that fails ends the subscription with code `message_invalid`.
+     */
+    subscribe<S extends StandardSchemaV1>(channels: readonly string[], options: {
+        readonly json: S;
+    }): Promise<Subscription<StandardSchemaV1.InferOutput<S>>>;
+} : unknown);
 
-/** How a resource that holds keys offers its {@link KeyValueClient}. */
-export interface KeyValueSource {
+/**
+ * How a resource that holds keys offers its {@link KeyValueClient}.
+ *
+ * @typeParam C - The connection of its driver, which decides what the client offers.
+ */
+export interface KeyValueSource<C extends KeyValueConnection = KeyValueConnection> {
     /**
      * Opens access to the running resource; see `Tinfra.bind` with `store`.
      *
      * @param outputs - The outputs of the acquired resource, such as `url`.
+     * @param options - `signal` is the owner's: aborting it closes the client and everything it opened.
      * @returns The client; the scope that holds it disposes it.
      */
-    client(outputs: Readonly<Record<string, string>>): Promise<KeyValueClient>;
+    client(outputs: Readonly<Record<string, string>>, options?: {
+        readonly signal?: AbortSignal;
+    }): Promise<KeyValueClient<C>>;
 }
 
 /**

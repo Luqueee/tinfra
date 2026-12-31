@@ -33,7 +33,7 @@ export interface KeyValueDriverSpec<Conn> {
   exists(connection: Conn, key: string): Promise<boolean>;
   /** The keys matching a glob pattern: every one, or the first `limit` when given. */
   scan(connection: Conn, pattern: string, limit?: number): Promise<readonly string[]>;
-  /** The seconds left of a key; `-1` when it has no lifetime and `-2` when it does not exist. */
+  /** The milliseconds left of a key; `-1` when it has no lifetime and `-2` when it does not exist. */
   ttl(connection: Conn, key: string): Promise<number>;
   /** Switches the connection to a numbered logical database. Omit when the technology has none. */
   select?: (connection: Conn, database: number) => Promise<void>;
@@ -44,7 +44,8 @@ export interface KeyValueDriverSpec<Conn> {
   /**
    * Subscribes to channels or glob patterns on a connection of its own (a subscriber cannot run
    * other commands) and calls `onMessage` for each message; resolves once the store confirms.
-   * Omit when the technology has no publish/subscribe.
+   * Call `onFailure` if that connection is lost, and do not subscribe again: messages published
+   * meanwhile are gone. Omit when the technology has no publish/subscribe.
    *
    * @returns `close` releases the subscriber's connection; Tinfra calls it once.
    */
@@ -52,5 +53,6 @@ export interface KeyValueDriverSpec<Conn> {
     connection: Conn,
     channels: readonly string[],
     onMessage: (message: ChannelMessage) => void,
+    onFailure: (error: Error) => void,
   ) => Promise<{ readonly close: () => Promise<void> }>;
 }

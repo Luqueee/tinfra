@@ -11,7 +11,7 @@ test('the same client works on Redis, Valkey and Dragonfly', async ({
 }) => {
   for (const { client } of [redis, valkey, dragonfly]) {
     await client.set('session:1', 'ana');
-    await client.set('session:2', 'bea', { ttlSeconds: 60 });
+    await client.set('session:2', 'bea', { ttlMs: 60_000 });
     expect(await client.get('session:1')).toBe('ana');
     expect(await client.get('session:9')).toBeUndefined();
     expect(await client.count('session:*')).toBe(2);

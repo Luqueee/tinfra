@@ -14,8 +14,13 @@ async function connect(outputs: Readonly<Record<string, string>>, signal: AbortS
   });
   // Errors reach the caller through the rejected command; an unhandled event would crash the process.
   client.on('error', () => undefined);
+  // The signal may outlive many connections, so the listener leaves with the attempt.
+  const attempted = new AbortController();
   const cancelled = new Promise<never>((_, reject) =>
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+    signal.addEventListener('abort', () => reject(signal.reason), {
+      once: true,
+      signal: attempted.signal,
+    }),
   );
   try {
     signal.throwIfAborted();
@@ -24,6 +29,8 @@ async function connect(outputs: Readonly<Record<string, string>>, signal: AbortS
   } catch {
     client.disconnect();
     throw refused();
+  } finally {
+    attempted.abort();
   }
 }
 
@@ -47,10 +54,16 @@ async function subscribe(
   client: Redis,
   channels: readonly string[],
   onMessage: (message: ChannelMessage) => void,
+  onFailure: (error: Error) => void,
 ) {
-  // A subscriber cannot run other commands: it gets a connection of its own.
+  // A subscriber cannot run other commands: it gets a connection of its own. It never reconnects,
+  // so a lost one is reported instead of hiding the messages published meanwhile.
   const subscriber = client.duplicate();
+  let closing = false;
   subscriber.on('error', () => undefined);
+  subscriber.on('close', () => {
+    if (!closing) onFailure(new Error('The Redis subscriber was disconnected'));
+  });
   subscriber.on('message', (channel: string, message: string) => onMessage({ channel, message }));
   subscriber.on('pmessage', (_pattern: string, channel: string, message: string) =>
     onMessage({ channel, message }),
@@ -62,15 +75,18 @@ async function subscribe(
     if (names.length > 0) await subscriber.subscribe(...names);
     if (patterns.length > 0) await subscriber.psubscribe(...patterns);
   } catch {
+    closing = true;
     subscriber.disconnect();
     throw refused();
   }
   return {
-    close: () =>
-      subscriber.quit().then(
+    close: () => {
+      closing = true;
+      return subscriber.quit().then(
         () => undefined,
         () => subscriber.disconnect(),
-      ),
+      );
+    },
   };
 }
 
@@ -91,9 +107,9 @@ export const redisDriver = defineKeyValueDriver<Redis>({
     await client.quit().catch(() => client.disconnect());
   },
   get: async (client, key) => (await client.get(key)) ?? undefined,
-  set: async (client, key, value, { ttlSeconds }) => {
-    if (ttlSeconds === undefined) await client.set(key, value);
-    else await client.set(key, value, 'EX', ttlSeconds);
+  set: async (client, key, value, { ttlMs }) => {
+    if (ttlMs === undefined) await client.set(key, value);
+    else await client.set(key, value, 'PX', ttlMs);
   },
   delete: async (client, key) => (await client.del(key)) > 0,
   exists: async (client, key) => (await client.exists(key)) > 0,
@@ -102,7 +118,7 @@ export const redisDriver = defineKeyValueDriver<Redis>({
   channels: async (client, pattern) => (await client.pubsub('CHANNELS', pattern)).map(String),
   subscribe,
   // The reply already is the contract: -1 means no expiry and -2 no key.
-  ttl: (client, key) => client.ttl(key),
+  ttl: (client, key) => client.pttl(key),
   select: async (client, database) => {
     await client.select(database);
   },

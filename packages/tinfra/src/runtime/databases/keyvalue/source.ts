@@ -1,13 +1,15 @@
 import type { KeyValueSource } from './model';
 import { keyValueClient } from './client';
-import type { KeyValueDriver } from './driver';
+import type { KeyValueConnection, KeyValueDriver } from './driver';
 
 /**
- * The {@link KeyValueSource} of a resource whose store is reached through `driver`.
+ * The key-value client of a container resource that uses `driver`.
  *
  * @param driver - The technology of the store.
  * @returns A source for `Resource.store`.
  */
-export function keyValueSource(driver: KeyValueDriver): KeyValueSource {
-  return { client: (outputs) => keyValueClient(driver, outputs) };
+export function keyValueSource<C extends KeyValueConnection>(
+  driver: KeyValueDriver<C>,
+): KeyValueSource<C> {
+  return { client: (outputs, options) => keyValueClient(driver, outputs, options) };
 }
