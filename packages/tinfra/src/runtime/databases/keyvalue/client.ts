@@ -5,6 +5,7 @@ import { keyCommands } from './commands';
 import type { Opened } from './commands';
 import { pubsubCommands } from './pubsub/commands';
 import { DatabaseError } from '../relational/errors';
+import { combineFailures } from '../../errors';
 import { attempt, refuse, session, settle } from '../relational/open';
 
 const checkDatabase = (database: unknown) =>
@@ -36,6 +37,12 @@ function holder(client: AsyncDisposable, shared: Shared): AsyncDisposable {
   };
 }
 
+/** What a client lends to the clients it derives: where they live and when it starts to close. */
+interface Parent {
+  readonly scope: Scope.Closeable;
+  readonly closing: AbortSignal;
+}
+
 /**
  * The `database(n)` clients of one client: one connection per number while anyone holds it, closed
  * by its last handle or with the client that made it.
@@ -43,7 +50,7 @@ function holder(client: AsyncDisposable, shared: Shared): AsyncDisposable {
 function derivedDatabases(
   opened: Opened,
   open: (database: number) => Promise<AsyncDisposable>,
-  scope: Scope.Closeable,
+  { scope, closing }: Parent,
 ) {
   const derived = new Map<number, Shared>();
   const share = (database: number) => {
@@ -68,9 +75,13 @@ function derivedDatabases(
   return async (database: number) => {
     await settle(checkDatabase(database));
     await opened.run((connection) => (connection.select ? Effect.void : unnumbered()));
+    closing.throwIfAborted();
     const shared = derived.get(database) ?? share(database);
     shared.holders += 1;
-    return holder(await shared.client, shared);
+    const client = await shared.client;
+    // It may have connected after the parent began to close, which closes it: nobody gets it.
+    closing.throwIfAborted();
+    return holder(client, shared);
   };
 }
 
@@ -92,6 +103,52 @@ const closed = () => new DatabaseError({ message: 'The key-value client is close
 const any = (...signals: readonly (AbortSignal | undefined)[]) =>
   AbortSignal.any(signals.filter((signal) => signal !== undefined));
 
+/** Selects `database`; a refusal closes the connection and stays the first failure. */
+const selectOrClose = (opened: Opened, database: number) =>
+  Effect.tryPromise({ try: () => select(opened, database), catch: (error) => error }).pipe(
+    Effect.catch((error) =>
+      Effect.promise(() =>
+        opened[Symbol.asyncDispose]().then(
+          () => [],
+          (failure: unknown) => [failure],
+        ),
+      ).pipe(Effect.flatMap((cleanup) => Effect.fail(combineFailures([error, ...cleanup])))),
+    ),
+  );
+
+/** How a connection is opened: by whose controller, and for which client that derives it. */
+interface Opening {
+  readonly owner: AbortController;
+  readonly stopped: AbortSignal;
+  readonly deriving?: AbortSignal | undefined;
+}
+
+/**
+ * The connection of a client, on `database` when given. The client that derives it waits for it, so
+ * that client beginning to close cancels what is still opening here, and nothing once it is open.
+ */
+function openConnection(
+  driver: KeyValueDriver,
+  outputs: Outputs,
+  { owner, stopped, deriving }: Opening,
+  database?: number,
+): Promise<Opened> {
+  const abandon = () => owner.abort(closed());
+  const opening = Effect.gen(function* () {
+    yield* Effect.acquireRelease(
+      Effect.sync(() => deriving?.addEventListener('abort', abandon, { once: true })),
+      () => Effect.sync(() => deriving?.removeEventListener('abort', abandon)),
+    );
+    const opened = yield* Effect.tryPromise({
+      try: () => session<KeyValueConnection>(driver, outputs, stopped),
+      catch: (error) => error,
+    });
+    if (database !== undefined) yield* selectOrClose(opened, database);
+    return opened;
+  });
+  return settle(Effect.scoped(opening));
+}
+
 /** One client over its own connection; with `database`, that connection acts on that logical database. */
 async function connectClient(
   driver: KeyValueDriver,
@@ -104,7 +161,8 @@ async function connectClient(
   const leaving = new AbortController();
   const stopped = any(from.signal, owner.signal);
   const closing = any(stopped, from.closing, leaving.signal);
-  const opened = await session<KeyValueConnection>(driver, outputs, stopped);
+  const opening = { owner, stopped, deriving: from.closing };
+  const opened = await openConnection(driver, outputs, opening, database);
   // Subscriptions and derived clients live in this scope, so they close before the connection.
   const scope = Scope.makeUnsafe();
   const close = Effect.promise(() => {
@@ -118,16 +176,11 @@ async function connectClient(
       Scope.close(scope, Exit.void).pipe(Effect.ensuring(close)),
     ));
   };
-  if (database !== undefined)
-    await select(opened, database).catch(async (error: unknown) => {
-      await dispose();
-      throw error;
-    });
   const open = (next: number) => connectClient(driver, outputs, { signal: stopped, closing }, next);
   const client = {
     ...keyCommands(opened),
     ...pubsubCommands(opened, { stopped, closing, parent: scope }),
-    database: derivedDatabases(opened, open, scope),
+    database: derivedDatabases(opened, open, { scope, closing }),
     [Symbol.asyncDispose]: dispose,
   };
   return client;

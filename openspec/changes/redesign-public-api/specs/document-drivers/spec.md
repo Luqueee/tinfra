@@ -61,6 +61,17 @@ With `collections`, names SHALL be the declared keys, with no fallback to dynami
 - **WHEN** the schema adds one to a number, or turns a number into a string, on every validation
 - **THEN** the insert rejects before writing, names the collection and says that its schema has to describe the stored document; the collection is unchanged
 
+#### Scenario: A schema changes a document in place
+
+- **WHEN** a schema increments a nested field on each validation and returns the same object it received
+- **THEN** Tinfra compares `structuredClone` snapshots of the candidate before and after the second validation as well as the typed result, detects the change and writes nothing
+- **AND** the schema and driver receive the original values, not the snapshots; the comparison does not cover private class state or closed-over variables
+
+#### Scenario: An output that cannot be copied
+
+- **WHEN** a collection schema produces a document containing a function or either snapshot otherwise fails
+- **THEN** the insert fails before writing, without disclosing document values
+
 ### Requirement: Implement a document driver as a port
 
 A document technology SHALL be supplied as a driver whose `connect(outputs, { database, signal })` returns a connection with `find`, `count` and `insert`, which closes once however often it is disposed. A connection failure SHALL NOT include the URL or credentials. A conformance suite, `conformance.document` from `tinfra/adapters`, SHALL check the port for any driver.

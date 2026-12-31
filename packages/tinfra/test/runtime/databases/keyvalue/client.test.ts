@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { defineKeyValueDriver, drivers } from '../../../../src/runtime';
 import { TinfraError } from '../../../../src/runtime/errors';
 import type { KeyValueDriverSpec } from '../../../../src/runtime';
-import { misuse } from '../support';
+import { drain, gate, misuse } from '../support';
 import { memoryKeyValueDriver } from './memory-driver';
 
 it('reads, writes, counts and deletes through any driver', async () => {
@@ -255,4 +255,157 @@ it('refuses a database on a store without numbered databases', async () => {
   await expect(client.database(1)).rejects.toThrow('This store has no numbered databases');
   // Refused before a connection is opened for it.
   expect(log.connects).toBe(1);
+});
+
+/** The memory driver, with `opening` run before every connection after the client's own. */
+function held(opening: (signal: AbortSignal) => Promise<void>) {
+  const memory = memoryKeyValueDriver();
+  let connects = 0;
+  const driver: typeof memory.driver = {
+    async connect(outputs, options) {
+      if ((connects += 1) > 1) await opening(options.signal);
+      return memory.driver.connect(outputs, options);
+    },
+  };
+  return { ...memory, driver };
+}
+
+const aborted = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+
+/** What a `database(n)` call ends with, without leaving it pending or unhandled. */
+const outcome = (call: Promise<unknown>) =>
+  call.then(
+    () => 'a client',
+    (error: unknown) => String(error),
+  );
+
+it.each([
+  ['a driver that stops when its signal aborts', true],
+  ['a driver that connects all the same', false],
+])('closes while database(n) is connecting with %s, and gives it no client', async (_n, stops) => {
+  const stop = gate();
+  const { driver, log } = held((signal) =>
+    Promise.race([stop.pass(), ...(stops ? [aborted(signal)] : [])]),
+  );
+  const client = await drivers.keyValueClient(driver, {});
+  const derived = outcome(client.database(1));
+  await stop.entered;
+  let closed = false;
+  const closing = client[Symbol.asyncDispose]().then(() => (closed = true));
+  await drain();
+  const closedWhileConnecting = closed;
+  stop.release();
+  await closing;
+  expect(closedWhileConnecting).toBe(stops);
+  expect(await derived).toContain('The key-value client is closed');
+  expect(log.closes).toBe(log.connects);
+});
+
+it('closes while database(n) is selecting, and gives it no client', async () => {
+  const memory = memoryKeyValueDriver();
+  const stop = gate();
+  const driver: typeof memory.driver = {
+    async connect(outputs, options) {
+      const connection = await memory.driver.connect(outputs, options);
+      return {
+        ...connection,
+        async select(database: number) {
+          await stop.pass();
+          await connection.select(database);
+        },
+      };
+    },
+  };
+  const client = await drivers.keyValueClient(driver, {});
+  const derived = outcome(client.database(1));
+  await stop.entered;
+  let closed = false;
+  const closing = client[Symbol.asyncDispose]().then(() => (closed = true));
+  await drain();
+  const closedWhileSelecting = closed;
+  stop.release();
+  await closing;
+  expect(closedWhileSelecting).toBe(true);
+  expect(await derived).toContain('The key-value client is closed');
+  expect(memory.log.closes).toBe(memory.log.connects);
+});
+
+it('keeps the closing as the cause when SELECT then rejects and its connection fails to close', async () => {
+  const memory = memoryKeyValueDriver();
+  const stop = gate();
+  let connects = 0;
+  const driver: typeof memory.driver = {
+    async connect(outputs, options) {
+      const connection = await memory.driver.connect(outputs, options);
+      if ((connects += 1) === 1) return connection;
+      return {
+        ...connection,
+        async select() {
+          await stop.pass();
+          throw new Error('ERR connection lost');
+        },
+        async [Symbol.asyncDispose]() {
+          stop.release();
+          await connection[Symbol.asyncDispose]();
+          throw new Error('close failed');
+        },
+      };
+    },
+  };
+  const client = await drivers.keyValueClient(driver, {});
+  const derived = client.database(1).then(
+    () => 'a client',
+    (error: unknown) => error,
+  );
+  await stop.entered;
+  const closing = client[Symbol.asyncDispose]();
+  await drain();
+  stop.release();
+  await closing;
+  expect(await derived).toMatchObject({
+    errors: [{ message: 'The key-value client is closed' }, { message: 'close failed' }],
+  });
+});
+
+it('opens no database(n) on a client that is closing', async () => {
+  const { driver, log, bus } = memoryKeyValueDriver();
+  const stop = gate();
+  bus.closing = () => stop.pass();
+  const client = await drivers.keyValueClient(driver, {});
+  await client.subscribe(['orders']);
+  const closing = client[Symbol.asyncDispose]();
+  await stop.entered;
+  const derived = outcome(client.database(1));
+  await drain();
+  stop.release();
+  await closing;
+  expect(await derived).toContain('The key-value client is closed');
+  expect(log.connects).toBe(1);
+  expect(log.closes).toBe(1);
+});
+
+it('keeps the refusal of the store when closing that connection fails too', async () => {
+  const memory = memoryKeyValueDriver();
+  let connects = 0;
+  const driver: typeof memory.driver = {
+    async connect(outputs, options) {
+      const connection = await memory.driver.connect(outputs, options);
+      if ((connects += 1) === 1) return connection;
+      return {
+        ...connection,
+        async [Symbol.asyncDispose]() {
+          await connection[Symbol.asyncDispose]();
+          throw new Error('close failed');
+        },
+      };
+    },
+  };
+  await using client = await drivers.keyValueClient(driver, {});
+  await expect(client.database(9)).rejects.toMatchObject({
+    errors: [{ message: 'ERR DB index is out of range' }, { message: 'close failed' }],
+  });
+  expect(memory.log.closes).toBe(1);
 });

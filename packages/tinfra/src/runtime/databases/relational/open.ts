@@ -55,9 +55,9 @@ export function open<C extends AsyncDisposable>(
   );
 }
 
-/** Runs the program at the edge: a failure rejects with its `DatabaseError`, cancellation with the signal. */
+/** Runs the program at the edge: a failure rejects as it is, cancellation with the signal. */
 export async function settle<A>(
-  program: Effect.Effect<A, DatabaseFailure>,
+  program: Effect.Effect<A, unknown>,
   signal?: AbortSignal,
 ): Promise<A> {
   const result = await Effect.runPromise(Effect.result(program), signal ? { signal } : undefined);

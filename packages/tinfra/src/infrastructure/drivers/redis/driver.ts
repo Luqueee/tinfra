@@ -47,6 +47,19 @@ async function scan(client: Redis, pattern: string, limit?: number): Promise<rea
   return limit === undefined ? [...keys] : [...keys].slice(0, limit);
 }
 
+/**
+ * Closes the connection without `QUIT`: one behind a command the server never answers would never
+ * be answered either. It resolves once the socket is gone, so a server that answers has read all it
+ * was sent; `ioredis` destroys the socket of one that does not close its end.
+ */
+function release(client: Redis) {
+  if (client.status === 'end') return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    client.once('end', resolve);
+    client.disconnect();
+  });
+}
+
 /** Whether a name is a glob pattern rather than a channel. */
 const isPattern = (name: string) => /[*?[]/.test(name);
 
@@ -82,10 +95,7 @@ async function subscribe(
   return {
     close: () => {
       closing = true;
-      return subscriber.quit().then(
-        () => undefined,
-        () => subscriber.disconnect(),
-      );
+      return release(subscriber);
     },
   };
 }
@@ -103,9 +113,7 @@ async function subscribe(
 export const redisDriver = defineKeyValueDriver<Redis>({
   name: 'redis',
   connect: (outputs, { signal }) => connect(outputs, signal),
-  close: async (client) => {
-    await client.quit().catch(() => client.disconnect());
-  },
+  close: release,
   get: async (client, key) => (await client.get(key)) ?? undefined,
   set: async (client, key, value, { ttlMs }) => {
     if (ttlMs === undefined) await client.set(key, value);
