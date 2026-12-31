@@ -104,7 +104,10 @@ const play = <Input, Data, Result, State, Seen>(
     if (control) state = yield* required(scene, `${scene.name}: \`read\``, read);
     else {
       const seen = yield* settle(scene, read);
-      if (seen.threw) return scene.fail({ stage: 'read', text: '`read` threw', cause: seen.error });
+      if (seen.threw) {
+        scene.fail({ stage: 'read', text: '`read` threw', cause: seen.error });
+        return;
+      }
       state = seen.value;
     }
     const [injected] = control ? [] : report.injections;

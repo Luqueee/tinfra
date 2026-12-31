@@ -93,9 +93,8 @@ describe.concurrent('a replay', () => {
       verify: ({ attempts, state }) => attempts.length === 1 || state === 'read 3',
     });
     expect(report.verdict).toBe('passed');
-    expect(asked).toEqual([
-      { kind: 'transport', error: late, state: 'read 2', durationMs: expect.any(Number) },
-    ]);
+    const durationMs: unknown = expect.any(Number);
+    expect(asked).toEqual([{ kind: 'transport', error: late, state: 'read 2', durationMs }]);
     // The error of the adapter, with its phase and its cause, not a copy.
     expect(asked[0]?.kind === 'transport' && asked[0].error).toBe(late);
     expect(ids[1]).toBe(ids[2]);
@@ -131,7 +130,9 @@ describe.concurrent('a replay', () => {
         faults: faulted('held'),
         run: application(502, noResponse('timeout')),
         retryOnce: () => true,
-        verify: () => void verified++,
+        verify: () => {
+          verified += 1;
+        },
       }),
     );
     expect(verified).toBe(1);
@@ -175,12 +176,15 @@ describe.concurrent('a replay that does not clear', () => {
 
   it('replays only for `true`', async () => {
     let calls = 0;
-    await resilience({
+    const scenario = {
       ...plain,
       faults: faulted(),
       run: () => answer(calls++ === 0 ? 201 : 409),
-      retryOnce: () => 'yes' as unknown as boolean,
-    });
+      retryOnce: () => false,
+    };
+    // As JavaScript can answer, whatever the types say.
+    Reflect.set(scenario, 'retryOnce', () => 'yes');
+    await resilience(scenario);
     expect(calls).toBe(2);
   });
 });

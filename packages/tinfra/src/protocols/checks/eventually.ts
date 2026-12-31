@@ -66,7 +66,8 @@ function misconfigured({ timeoutMs, stableForMs = 0 }: EventuallyOptions): strin
   if (!isDuration(timeoutMs)) {
     return `\`timeoutMs\` must be a positive integer up to ${MAX_DURATION_MS}, not ${timeoutMs}.`;
   }
-  if (Number.isInteger(stableForMs) && stableForMs >= 0 && stableForMs <= timeoutMs) return;
+  if (Number.isInteger(stableForMs) && stableForMs >= 0 && stableForMs <= timeoutMs)
+    return undefined;
   return `\`stableForMs\` must be an integer between 0 and \`timeoutMs\`, not ${stableForMs}.`;
 }
 
@@ -76,7 +77,7 @@ export const eventuallyEffect = (assertion: () => unknown, options: EventuallyOp
     if (wrong) return yield* Effect.fail(new TinfraError('scenario_failed', wrong));
     const last: Parameters<typeof sample>[2] = {};
     const held = yield* Effect.timeoutOption(sample(assertion, options, last), options.timeoutMs);
-    if (Option.isSome(held) && held.value) return;
+    if (Option.isSome(held) && held.value) return undefined;
     const { timeoutMs, stableForMs } = options;
     const stable = stableForMs ? ` for ${stableForMs}ms in a row` : '';
     const why = last.failure ? ` Last failure: ${last.failure.said}` : '';

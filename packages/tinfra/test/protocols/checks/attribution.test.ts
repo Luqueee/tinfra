@@ -209,7 +209,7 @@ describe.concurrent('a callback of the test that throws', () => {
     });
     const error: unknown = await check.catch((caught: unknown) => caught);
     expect(error).toMatchObject({ code: 'scenario_failed' });
-    expect(Object.hasOwn(Object(error), 'cause')).toBe(true);
+    expect(error).toHaveProperty('cause');
     expect(Object(error).cause).toBe(thrown);
   });
 });

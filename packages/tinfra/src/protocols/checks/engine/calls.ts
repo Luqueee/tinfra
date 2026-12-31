@@ -126,7 +126,7 @@ function raised(settled: Settled<unknown> | undefined): { readonly cause: unknow
 }
 
 /** A fault that could not act, or did not, leaves the scenario unproven. */
-export function cover(scene: Scene, { uncovered, injections }: FaultReport<unknown>): void {
+export function cover(scene: Scene, { uncovered, injections }: FaultReport): void {
   if (uncovered) scene.doubt(`${scene.name}: ${uncovered}`);
   else if (injections.length === 0) {
     scene.doubt(`${scene.name}: the fault was not applied to any call`);
@@ -172,7 +172,7 @@ function record(scene: Scene, ruling: Ruling, calls: readonly Call<unknown>[], g
 export function rule<Result>(
   scene: Scene,
   calls: readonly Call<Result>[],
-  { injections }: FaultReport<unknown>,
+  { injections }: FaultReport,
   replayed: boolean,
 ): void {
   const answers = calls.map(({ outcome, settled }, submission) => ({

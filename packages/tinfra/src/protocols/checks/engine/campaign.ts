@@ -23,7 +23,7 @@ export interface Scene {
   doubt(reason: string): void;
   excuse(answer: string, fault: string): void;
   /** Takes one injection from the budget of the whole check. */
-  admit(): boolean;
+  readonly admit: () => boolean;
   /** Keeps a submission beside the failures of this scenario. */
   observe(observation: Observation): void;
   /**

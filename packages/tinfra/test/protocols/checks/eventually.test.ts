@@ -93,7 +93,7 @@ describe.concurrent('eventually', () => {
       ),
     );
     expect(error).toMatchObject({ code: 'expectation_failed' });
-    expect(Object.hasOwn(Object(error), 'cause')).toBe(true);
+    expect(error).toHaveProperty('cause');
     expect(Object(error).cause).toBe(thrown);
   });
 });
@@ -132,8 +132,8 @@ describe.concurrent('eventually, about what it accepts and when it stops', () =>
   });
 
   it('refuses a value that is not a verdict', async () => {
-    const assertion = (() => 'yes') as () => unknown;
-    const wrong = eventually(assertion as () => boolean, { timeoutMs: 5000 });
+    // As JavaScript can call it, whatever the types say.
+    const wrong: unknown = Reflect.apply(eventually, undefined, [() => 'yes', { timeoutMs: 5000 }]);
     await expect(wrong).rejects.toThrow('must return a boolean or nothing');
   });
 

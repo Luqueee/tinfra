@@ -101,7 +101,9 @@ const attempts = <Input, Data, Result, State, Seen>(
     // A refused injection ends the scenario: nothing more is submitted.
     if (!made || !retryOnce || ledger.spent) return [first];
     const what = `${scene.name}: \`retryOnce\``;
-    if ((yield* required(scene, what, () => retryOnce(made))) !== true) return [first];
+    // Unknown, whatever the types say: only a literal `true` may send a write again.
+    const wanted: unknown = yield* required(scene, what, () => retryOnce(made));
+    if (wanted !== true) return [first];
     return [first, yield* attempt(submitting, 1)];
   });
 
