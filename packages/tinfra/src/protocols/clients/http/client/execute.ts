@@ -1,9 +1,21 @@
 import { Effect, Result } from 'effect';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { HttpContract } from '../../../contracts/http';
 import { HttpStatusError } from './errors';
 import { HttpResponseParseError, readResponseBody, validateResponseBody } from '../response';
 import { HttpValidationError } from '../validation';
-import type { HttpRawResult, HttpRequestOptions } from './types';
+import type {
+  HttpOperationResult,
+  HttpRawResult,
+  HttpRequestOptions,
+  OperationArguments,
+  OperationOutput,
+} from './types';
+
+interface ResponseDeclaration {
+  readonly response?: StandardSchemaV1 | undefined;
+  readonly responses?: Readonly<Record<number, StandardSchemaV1 | undefined>> | undefined;
+}
 
 export type Send = (
   name: string,
@@ -11,7 +23,7 @@ export type Send = (
   maybeOptions?: HttpRequestOptions,
 ) => Effect.Effect<
   {
-    operation: HttpContract[string];
+    operation: ResponseDeclaration;
     response: Response;
     requestValidation: HttpRawResult['requestValidation'];
   },
@@ -28,7 +40,7 @@ function isResponseError(
   );
 }
 
-function validateResponse(operation: HttpContract[string], response: Response, declared: boolean) {
+function validateResponse(operation: ResponseDeclaration, response: Response, declared: boolean) {
   let body: string | undefined;
   return Effect.gen(function* () {
     const validation = yield* Effect.result(
@@ -65,22 +77,89 @@ function validateResponse(operation: HttpContract[string], response: Response, d
 }
 
 export async function executeRequest(
-  send: Send,
-  name: string,
-  inputOrOptions?: unknown,
-  maybeOptions?: HttpRequestOptions,
+  sent: ReturnType<Send>,
+  signal?: AbortSignal,
 ): Promise<HttpRawResult & { readonly declared: boolean }> {
   const program = Effect.gen(function* () {
-    const { operation, response, requestValidation } = yield* send(
-      name,
-      inputOrOptions,
-      maybeOptions,
-    );
+    const { operation, response, requestValidation } = yield* sent;
     const declared = operation.responses !== undefined;
     const { body, responseValidation } = yield* validateResponse(operation, response, declared);
     return { response, body, requestValidation, responseValidation, declared };
   });
-  const outcome = await Effect.runPromise(Effect.result(program));
+  // Interrupting also ends a pending schema or a custom fetch that ignores the signal.
+  const outcome = await Effect.runPromise(Effect.result(program), signal ? { signal } : {}).catch(
+    (error: unknown) => {
+      signal?.throwIfAborted();
+      throw error;
+    },
+  );
+  signal?.throwIfAborted();
   if (Result.isFailure(outcome)) throw outcome.failure;
   return outcome.success;
+}
+
+export function createRaw(send: Send) {
+  return async function raw(
+    name: string,
+    inputOrOptions?: unknown,
+    maybeOptions?: HttpRequestOptions,
+  ): Promise<HttpRawResult> {
+    const { response, body, requestValidation, responseValidation } = await executeRequest(
+      send(name, inputOrOptions, maybeOptions),
+    );
+    return { response, body, requestValidation, responseValidation };
+  };
+}
+
+export function createResult<TContract extends HttpContract>(send: Send) {
+  function result<TKey extends keyof TContract & string>(
+    name: TKey,
+    ...args: OperationArguments<TContract[TKey]>
+  ): Promise<HttpOperationResult<TContract[TKey]>>;
+  async function result(
+    name: string,
+    inputOrOptions?: unknown,
+    maybeOptions?: HttpRequestOptions,
+  ): Promise<unknown> {
+    const outcome = await executeRequest(send(name, inputOrOptions, maybeOptions));
+    if (!outcome.responseValidation.ok) {
+      if (!outcome.declared && outcome.responseValidation.error instanceof HttpStatusError) {
+        return {
+          ok: false,
+          status: outcome.response.status,
+          data: undefined,
+          response: outcome.response,
+          body: outcome.body,
+        };
+      }
+      throw outcome.responseValidation.error;
+    }
+    return {
+      ok: outcome.response.ok,
+      status: outcome.response.status,
+      data: outcome.responseValidation.data,
+      response: outcome.response,
+      body: outcome.body,
+    };
+  }
+  return result;
+}
+
+export function createCall<TContract extends HttpContract>(send: Send) {
+  function call<TKey extends keyof TContract & string>(
+    name: TKey,
+    ...args: OperationArguments<TContract[TKey]>
+  ): Promise<OperationOutput<TContract[TKey]>>;
+  async function call(
+    name: string,
+    inputOrOptions?: unknown,
+    maybeOptions?: HttpRequestOptions,
+  ): Promise<unknown> {
+    const outcome = await executeRequest(send(name, inputOrOptions, maybeOptions));
+    if (!outcome.responseValidation.ok) throw outcome.responseValidation.error;
+    if (!outcome.response.ok)
+      throw new HttpStatusError(outcome.response, outcome.responseValidation.data);
+    return outcome.responseValidation.data;
+  }
+  return call;
 }

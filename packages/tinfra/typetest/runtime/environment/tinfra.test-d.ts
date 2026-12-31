@@ -103,6 +103,10 @@ expectTypeOf<keyof typeof generatedEnv.api.client>().toEqualTypeOf<keyof Generat
 const sourceOnly = await tinfra.bind('api', external({ url: 'u' }), { source }).start(['api']);
 expectTypeOf(sourceOnly.api).not.toHaveProperty('client');
 
+tinfra.bind('pets', external({ url: 'u' }), { source: { kind: 'typespec', entry: 'main.tsp' } });
+// @ts-expect-error -- a typespec source names one entry, not files
+tinfra.bind('pets', external({ url: 'u' }), { source: { kind: 'typespec', files: ['main.tsp'] } });
+
 const scopedClient = tinfra.bind('site', external({ url: 'u' }), {
   clientScope: 'test',
   client: async (_outputs, { signal }) => ({ signal, open: () => 'page' }),

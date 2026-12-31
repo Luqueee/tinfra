@@ -1486,6 +1486,7 @@ export interface TinfraSources {
     readonly fiber: FiberSourceOptions;
     readonly gin: GinSourceOptions;
     readonly openapi: OpenApiSourceOptions;
+    readonly typespec: TypeSpecSourceOptions;
     readonly descriptor: {
         readonly path: string;
         readonly methods?: readonly string[];
@@ -2367,5 +2368,14 @@ export interface OpenApiSourceOptions {
         readonly operations?: number;
         readonly schemas?: number;
     };
+}
+
+/**
+ * The `source` of a binding whose contract is described by TypeSpec: `entry` is compiled and the
+ * OpenAPI 3.1 document it describes is imported like an OpenAPI source.
+ */
+export interface TypeSpecSourceOptions extends Omit<OpenApiSourceOptions, 'files'> {
+    /** The `.tsp` file of the service, relative to the configuration directory. */
+    readonly entry: string;
 }
 ````

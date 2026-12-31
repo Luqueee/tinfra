@@ -5,4 +5,5 @@ export type {
   GinSourceOptions,
   GoSourceOptions,
   OpenApiSourceOptions,
+  TypeSpecSourceOptions,
 } from './model';

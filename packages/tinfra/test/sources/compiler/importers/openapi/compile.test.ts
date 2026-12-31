@@ -4,12 +4,21 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { openApiSourceAdapter } from '../../../../../src/project/generation/adapters';
+import {
+  openApiSourceAdapter,
+  typespecSourceAdapter,
+} from '../../../../../src/project/generation/adapters';
+import { checkProjects, generateProjects } from '../../../../../src/project/generation/generate';
 import { prepareBinding } from '../../../../../src/project/generation/prepare';
 import { importOpenApi } from '../../../../../src/sources/compiler/importers/openapi';
 import { compileDocument } from '../../../../../src/sources/compiler/importers/openapi/compile';
 
 const installed = fileURLToPath(new URL('../../../../../node_modules/@typespec', import.meta.url));
+
+const entry = fileURLToPath(new URL('../../../../../src/index.ts', import.meta.url));
+const resources = fileURLToPath(
+  new URL('../../../../../src/infrastructure/index.ts', import.meta.url),
+);
 
 const header = `import "@typespec/http";
 import "@typespec/openapi3";
@@ -93,8 +102,8 @@ it('reports the contract stale when an imported TypeSpec file changes', async ()
     const options = {
       cwd,
       name: 'api',
-      source: { kind: 'openapi', files: ['main.tsp'] },
-      registry: new Map([['openapi', openApiSourceAdapter]]),
+      source: { kind: 'typespec', entry: 'main.tsp' },
+      registry: new Map([['typespec', typespecSourceAdapter]]),
       signal: new AbortController().signal,
     };
     await prepareBinding({ ...options, write: true });
@@ -102,6 +111,53 @@ it('reports the contract stale when an imported TypeSpec file changes', async ()
     await writeFile(join(cwd, 'kind.tsp'), 'enum Kind { kena, custom, guest }\n');
     expect(await prepareBinding({ ...options, write: false })).toEqual(['.tinfra/api/contract.ts']);
   });
+});
+
+it('generates and checks a binding that declares a typespec source', async () => {
+  await withProject(listKinds, async (cwd) => {
+    await writeFile(
+      join(cwd, 'tinfra.config.ts'),
+      `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};
+export default tinfra.bind('pets', external({ url: 'http://pets' }), { source: { kind: 'typespec', entry: 'main.tsp' } });\n`,
+    );
+    await generateProjects({ cwd });
+    expect(await readFile(join(cwd, '.tinfra/pets/contract.ts'), 'utf8')).toContain('/pets');
+    expect(await checkProjects({ cwd })).toEqual([{ project: 'pets', stale: [] }]);
+  });
+});
+
+it('covers the modules and installed packages the entry imports with one contract', async () => {
+  await withProject('', async (cwd) => {
+    await mkdir(join(cwd, 'node_modules/pet-models'));
+    await writeFile(
+      join(cwd, 'node_modules/pet-models/package.json'),
+      JSON.stringify({ name: 'pet-models', exports: { '.': { typespec: './main.tsp' } } }),
+    );
+    await writeFile(
+      join(cwd, 'node_modules/pet-models/main.tsp'),
+      'model Owner { name: string }\n',
+    );
+    await writeFile(
+      join(cwd, 'main.tsp'),
+      `import "pet-models";\n${header}@route("/owners") @get op owner(): Owner;\n`,
+    );
+    const { contract } = await typespecSourceAdapter.discover(
+      { kind: 'typespec', entry: 'main.tsp' },
+      { cwd, signal: new AbortController().signal },
+    );
+    expect(contract).toMatchObject({ operations: [{ id: 'owner', path: '/owners' }] });
+    expect(JSON.stringify(contract)).toContain('"name"');
+  });
+});
+
+it('names the typespec kind for a .tsp file in an openapi source, and needs a .tsp entry', async () => {
+  const context = { cwd: '/', signal: new AbortController().signal };
+  expect(() =>
+    openApiSourceAdapter.discover({ kind: 'openapi', files: ['main.tsp'] }, context),
+  ).toThrow("use { kind: 'typespec', entry: 'main.tsp' }");
+  expect(() =>
+    typespecSourceAdapter.discover({ kind: 'typespec', entry: 'openapi.yaml' }, context),
+  ).toThrow('needs a .tsp entry');
 });
 
 // A library that records the compiler's process and never finishes loading.
@@ -128,12 +184,12 @@ it('kills the compiler when generation is aborted', async () => {
   await withProject(listKinds, async (cwd) => {
     await hangCompiler(cwd);
     const controller = new AbortController();
-    const source = { kind: 'openapi', files: ['main.tsp'] };
+    const source = { kind: 'typespec', entry: 'main.tsp' };
     const generation = prepareBinding({
       cwd,
       name: 'api',
       source,
-      registry: new Map([['openapi', openApiSourceAdapter]]),
+      registry: new Map([['typespec', typespecSourceAdapter]]),
       signal: controller.signal,
       write: true,
     });

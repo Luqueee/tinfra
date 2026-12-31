@@ -24,6 +24,7 @@ export type {
   FiberSourceOptions,
   GinSourceOptions,
   OpenApiSourceOptions,
+  TypeSpecSourceOptions,
   GoSourceOptions,
   FrontendAdapter,
   FrontendDiagnostic,
