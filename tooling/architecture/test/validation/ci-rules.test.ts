@@ -240,6 +240,7 @@ describe('go-wasm-scope.sh', () => {
       ['packages/tinfra/analyzer/cmd/tinfra-go-discovery/main.go'],
       ['packages/tinfra/src/infrastructure/embedded/wasm.ts'],
       ['packages/tinfra/src/sources/go/helper/wasm/worker.ts'],
+      ['packages/tinfra/src/protocols/contracts/http.ts'],
       ['tooling/distribution/src/build/go/wasm.ts'],
       ['tooling/distribution/src/consumer/go-wasm/smoke.ts'],
       ['tooling/distribution/src/components/recipe.ts'],
