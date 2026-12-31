@@ -1,17 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { Effect, Result } from 'effect';
+import { Effect, Result, Semaphore } from 'effect';
 import { planGraph } from './graph';
 import type { Graph } from './graph';
 import { combineFailures } from '../errors';
 import { checkTimerMs, cleanupDeadline, defaultCleanupTimeoutMs } from '../resources';
-import type { Deadline, Environment } from '../resources';
-import { acquireLevel, ResourceFailure, sweepOrphans } from './acquire';
-import type { State } from './acquire';
+import type { Deadline, Environment, Resource } from '../resources';
+import { acquire, acquireLevel, ResourceFailure, sweepOrphans } from './acquire';
+import type { Attempt, State } from './acquire';
 import { ResourceError } from './errors';
 import { keptBy } from './isolation';
 import type { Session, SessionOptions } from './model';
 import { race } from './race';
-import { releaseAll } from './release';
+import { releaseAll, releaseSteps } from './release';
 
 interface Plan extends Graph {
   readonly concurrency: number;
@@ -37,15 +37,9 @@ async function run<T>(state: State, use: (session: Session) => Promise<T>, plan:
     yield* sweepOrphans(state.capabilities);
     for (const level of plan.levels) yield* acquireLevel(level, state, plan.concurrency);
     yield* Effect.try({ try: () => state.signal.throwIfAborted(), catch: (error) => error });
-    return yield* race(
-      [
-        Promise.resolve().then(() =>
-          use({ id: state.id, outputs: state.outputs, kept: () => keptBy(state.prepared) }),
-        ),
-        ...state.failures,
-      ],
-      state.signal,
-    );
+    // A resource that dies aborts the signal, with its failure as the reason.
+    const session = { id: state.id, outputs: state.outputs, kept: () => keptBy(state.prepared) };
+    return yield* race([Promise.resolve().then(() => use(session))], state.signal);
   });
   let completed: { outcome: Result.Result<T, unknown> } | undefined;
   const program = Effect.uninterruptible(
@@ -65,13 +59,14 @@ async function run<T>(state: State, use: (session: Session) => Promise<T>, plan:
   return sessionResult(completed.outcome, state.cleanup);
 }
 
+const resourceError = ({ id, phase, cause }: ResourceFailure) =>
+  new ResourceError(id, phase, cause);
+
 function sessionResult<T>(outcome: Result.Result<T, unknown>, failures: ResourceFailure[]): T {
-  const cleanup = failures.map(({ id, phase, cause }) => new ResourceError(id, phase, cause));
+  const cleanup = failures.map(resourceError);
   if (Result.isFailure(outcome)) {
     const failure =
-      outcome.failure instanceof ResourceFailure
-        ? new ResourceError(outcome.failure.id, outcome.failure.phase, outcome.failure.cause)
-        : outcome.failure;
+      outcome.failure instanceof ResourceFailure ? resourceError(outcome.failure) : outcome.failure;
     if (failure instanceof ResourceError) {
       failure.cleanup.push(...cleanup);
       throw failure;
@@ -90,21 +85,16 @@ function sessionResult<T>(outcome: Result.Result<T, unknown>, failures: Resource
   return outcome.success;
 }
 
-/** `withSession` for a caller that decides the deadline of the cleanup when the cleanup starts. */
-export async function runSession<T>(
-  environment: Environment,
-  use: (session: Session) => Promise<T>,
-  options: SessionOptions,
-  closing: () => Deadline,
-): Promise<T> {
-  const graph = planGraph(environment);
+function createState(environment: Environment, options: SessionOptions) {
   const concurrency = options.concurrency ?? 4;
   if (!Number.isInteger(concurrency) || concurrency < 1)
     throw new RangeError('Concurrency must be a positive integer');
+  const cleanupTimeoutMs = options.cleanupTimeoutMs ?? defaultCleanupTimeoutMs;
+  checkTimerMs(cleanupTimeoutMs, 'cleanupTimeoutMs');
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, ...(options.signal ? [options.signal] : [])]);
   const state: State = {
-    environment,
+    environment: { ...environment },
     ids: new Map<object, string>(
       Object.entries(environment).map(([id, resource]) => [resource, id]),
     ),
@@ -113,16 +103,88 @@ export async function runSession<T>(
     split: new Set(),
     prepared: [],
     held: new Map(),
-    failures: [],
     id: randomUUID(),
     signal,
     controller,
-    cleanupTimeoutMs: options.cleanupTimeoutMs ?? defaultCleanupTimeoutMs,
+    cleanupTimeoutMs,
     capabilities: options.capabilities ?? {},
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
     closing: false,
   };
+  return { state, concurrency };
+}
+
+/** `withSession` for a caller that decides the deadline of the cleanup when the cleanup starts. */
+export async function runSession<T>(
+  environment: Environment,
+  use: (session: Session) => Promise<T>,
+  options: SessionOptions,
+  closing: () => Deadline,
+): Promise<T> {
+  const graph = planGraph(environment);
+  const { state, concurrency } = createState(environment, options);
   return run(state, use, { ...graph, concurrency, closing });
+}
+
+/** Releases one resource of a session that stays open, and returns what could not be undone. */
+function releaseOne(state: State, id: string, attempt: Attempt, deadline: Deadline) {
+  return Effect.suspend(() => {
+    const { releases, cleanup } = attempt;
+    // From here on the death of this lease is no news.
+    state.held.delete(id);
+    Reflect.deleteProperty(state.outputs, id);
+    const failed = (name: string, cause: unknown) =>
+      void cleanup.push(new ResourceFailure({ id: name, phase: 'release', cause }));
+    // `cleanup` also has what the provider could not undo while the resource was starting.
+    return Effect.map(releaseSteps(id, releases, { deadline, failed }), () =>
+      cleanup.map(resourceError),
+    );
+  });
+}
+
+/**
+ * One session that grows a resource at a time, which is what acquiring on demand is built on. The
+ * caller asks for a resource once, after the ones it depends on, and releases dependents first.
+ * Resources refer to each other by name, so `State.ids` stays empty.
+ */
+export function openSession(options: SessionOptions) {
+  const { state, concurrency } = createState({}, options);
+  const slots = Semaphore.makeUnsafe(concurrency);
+  const sweep = Effect.runSync(Effect.cached(sweepOrphans(state.capabilities)));
+  /** The attempt behind each resource that is not released yet. */
+  const attempts = new Map<string, Attempt>();
+  let lost: ResourceError | undefined;
+  return {
+    concurrency,
+    /** Aborts only when the session is lost: a resource that was ready died. */
+    signal: state.signal,
+    outputs: state.outputs,
+    /** The death that ended the session, if one did. */
+    death: () =>
+      (lost ??=
+        state.signal.reason instanceof ResourceFailure
+          ? resourceError(state.signal.reason)
+          : undefined),
+    acquire: (id: string, resource: Resource, from: Pick<Attempt, 'controller' | 'outputs'>) =>
+      Effect.suspend(() => {
+        state.environment[id] = resource;
+        const attempt: Attempt = { ...from, releases: [], cleanup: [], prepared: [] };
+        attempts.set(id, attempt);
+        return Effect.andThen(sweep, slots.withPermit(acquire(id, state, attempt)));
+      }).pipe(
+        Effect.mapError((error) =>
+          error instanceof ResourceFailure ? resourceError(error) : error,
+        ),
+      ),
+    release: (id: string, deadline: Deadline) =>
+      Effect.suspend(() => {
+        const attempt = attempts.get(id);
+        attempts.delete(id);
+        return attempt ? releaseOne(state, id, attempt, deadline) : Effect.succeed([]);
+      }),
+    /** From here on a resource that dies is one being released. */
+    close: () => void (state.closing = true),
+  };
 }
 
 /**

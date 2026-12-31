@@ -1,11 +1,11 @@
 import { select } from '../../../execution/graph';
 import { combineFailures } from '../../../errors';
-import { ResourceError, runSession } from '../../../execution';
+import { openSession, ResourceError, runSession } from '../../../execution';
 import { cleanupDeadline, missingBinaries, requireBinaries } from '../../../resources';
-import type { Capabilities, Environment } from '../../../resources';
+import type { Capabilities, Environment, Resource } from '../../../resources';
 import type { Session, SessionOptions } from '../../../execution';
-import { Effect, Exit, Scope } from 'effect';
-import { attempt, run } from '../lifetime';
+import { Effect, Exit, Fiber, Scope } from 'effect';
+import { attempt, run, SessionError } from '../lifetime';
 import type { CloseOptions, Deadline, SessionOutputs } from '../../types';
 import { closeChecked } from './expect';
 
@@ -108,8 +108,32 @@ function holdSession(wanted: Environment, options: AcquireOptions, closing: () =
   });
 }
 
+/** The session that a `use` without `needs` and a stack grow one resource at a time. */
+export const growSession = (options: AcquireOptions) => openSession(sessionOptions(options));
+
+/** `error` followed by what could not be released after it. */
+export function withCleanup(error: unknown, failures: readonly unknown[]) {
+  if (!failures.length) return error;
+  if (error instanceof ResourceError && failures.every((item) => item instanceof ResourceError)) {
+    error.cleanup.push(...failures);
+    return error;
+  }
+  return combineFailures([error, ...failures]);
+}
+
+/**
+ * Whether releasing what a start of `resource` made proves that nothing is left, so it may start
+ * again. `failed` is what an attempt rejected with: without it, the resource came up.
+ */
+export function retryable({ provider }: Resource, failed?: Error) {
+  // A job, or what is not ours, may have written something that releasing it does not undo.
+  if (provider.kind === 'job' || provider.ownership !== 'owned') return false;
+  // A failed attempt has something to release, and so to prove, only if its lease arrived.
+  return !failed || (failed instanceof ResourceError && failed.phase === 'ready');
+}
+
 /** A resource that the abort stopped is the abort itself: only what it did not release is news. */
-function stopped(reason: unknown, error: unknown) {
+export function stopped(reason: unknown, error: unknown) {
   // The reason itself is never inspected: it is the caller's value, maybe a `Proxy`.
   if (Object.is(error, reason) || !(error instanceof ResourceError)) return error;
   if (error.phase === 'release' || !Object.is(error.cause, reason)) return error;
@@ -139,4 +163,34 @@ export async function runAcquire(wanted: Environment, options: AcquireOptions): 
     const { signal } = options;
     throw signal?.aborted ? stopped(signal.reason, error) : error;
   });
+}
+
+/** What a session says about a resource that dies while it is up. */
+type LiveSession = Pick<ReturnType<typeof openSession>, 'signal' | 'death'>;
+
+/** Never succeeds: fails once a resource that was up dies. */
+function died(session: LiveSession) {
+  return Effect.callback<never, SessionError>((resume) => {
+    const die = () => resume(Effect.fail(new SessionError({ cause: session.death() })));
+    if (session.signal.aborted) die();
+    else session.signal.addEventListener('abort', die, { once: true });
+    return Effect.sync(() => session.signal.removeEventListener('abort', die));
+  });
+}
+
+/** Runs `work`, cut as soon as a resource that was up dies; not started if one already has. */
+export function guard<A>(session: LiveSession, work: () => Promise<A>) {
+  return run(
+    Effect.suspend(() =>
+      session.signal.aborted ? died(session) : Effect.raceFirst(died(session), attempt(work)),
+    ),
+  );
+}
+
+/** Calls `tell` once if a resource that was up dies; returns how to stop listening. */
+export function onDeath(session: LiveSession, tell: () => void) {
+  const listening = Effect.runFork(
+    died(session).pipe(Effect.catch(() => Effect.sync(() => tell()))),
+  );
+  return () => void Effect.runFork(Fiber.interrupt(listening));
 }

@@ -53,7 +53,7 @@ export function withClients(
     return all;
   });
 }
-export function borrow(resources: Environment, outputs: SessionOutputs): Environment {
+function borrow(resources: Environment, outputs: SessionOutputs): Environment {
   return {
     ...resources,
     ...Object.fromEntries(Object.entries(outputs).map(([name, value]) => [name, external(value)])),
@@ -75,7 +75,7 @@ export function checkValueScopes(state: State, plan: ScopedPlan, values: readonl
   }
 }
 
-export function startScoped(parts: ForkParts, roots: readonly string[]) {
+function startScoped(parts: ForkParts, roots: readonly string[]) {
   return Effect.gen(function* () {
     if (!roots.length) return;
     const resources = borrow(parts.resources, parts.outputs);
@@ -96,7 +96,7 @@ export function startScoped(parts: ForkParts, roots: readonly string[]) {
   });
 }
 
-export function newOutputs(outputs: SessionOutputs, known: SessionOutputs): SessionOutputs {
+function newOutputs(outputs: SessionOutputs, known: SessionOutputs): SessionOutputs {
   return Object.fromEntries(
     Object.entries(outputs).filter(([name]) => !Object.hasOwn(known, name)),
   );

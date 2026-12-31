@@ -19,7 +19,7 @@
 #### Scenario: Wire the proxy into the dependency graph
 
 - **WHEN** `network` takes `ref(billing, 'url')` and Checkout receives `ref(net, 'billing')`
-- **THEN** Billing is ready before the proxy, Checkout uses the proxy address rather than the real address, and each fresh test gets a local controller rather than a serialized object from the host
+- **THEN** Billing is ready before the proxy, Checkout uses the proxy address rather than the real address, and each test gets its own local controller by default, without `fresh` or a serialized object from the host
 
 ### Requirement: Forward calls unchanged
 

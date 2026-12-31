@@ -1,7 +1,8 @@
+import { tinfra } from 'tinfra';
 import { docker } from 'tinfra/engines';
 import { expect, it, vi } from 'vitest';
 import type { WorkspaceRuntime } from '../../../src';
-import { runWorkspaceRuntimeConformance } from '../../../src';
+import { runWorkspaceRuntimeConformance, workspaces } from '../../../src';
 
 /**
  * A second implementation of the runtime port, over a real Docker engine, so it needs Docker.
@@ -17,31 +18,73 @@ interface DockerWorkspace {
 
 const minute = 60_000;
 const containers = docker();
-const runtime: WorkspaceRuntime<DockerWorkspace> = {
-  kind: 'docker-reference',
-  async connect() {
-    return {
-      close: async () => {},
-      async acquire({ image, command, port }, { signal }) {
-        signal.throwIfAborted();
-        const container = await containers.run(
-          { image, command, ports: [port], labels: { 'tinfra.test': 'workspaces-reference' } },
-          { signal },
-        );
-        return {
-          ready: async () => ({ url: `http://${container.host}:${container.ports[port]}` }),
-          release: () => container.remove({ signal: AbortSignal.timeout(minute) }),
-        };
-      },
-    };
-  },
-};
+/** The reference runtime, noting in `calls`, in order, what it completed. */
+function dockerRuntime(calls?: string[]): WorkspaceRuntime<DockerWorkspace> {
+  return {
+    kind: 'docker-reference',
+    async connect() {
+      calls?.push('connect');
+      return {
+        async close() {
+          calls?.push('close');
+        },
+        async acquire({ image, command, port }, { signal }) {
+          signal.throwIfAborted();
+          const container = await containers.run(
+            {
+              image,
+              command,
+              ports: [port],
+              labels: { 'tinfra.test': 'workspaces-reference' },
+              // httpd runs as PID 1 and ignores TERM, so any grace would only be waited out.
+              stopTimeoutMs: 0,
+            },
+            { signal },
+          );
+          calls?.push('acquire');
+          return {
+            ready: async () => ({ url: `http://${container.host}:${container.ports[port]}` }),
+            async release() {
+              await container.remove({ signal: AbortSignal.timeout(minute) });
+              calls?.push('release');
+            },
+          };
+        },
+      };
+    },
+  };
+}
+const runtime = dockerRuntime();
 
-const spec: DockerWorkspace = {
+const page = (text: string): DockerWorkspace => ({
   image: 'busybox:1.36',
-  command: ['sh', '-c', 'mkdir /www && echo ok > /www/index.html && httpd -f -p 8080 -h /www'],
+  command: ['sh', '-c', `mkdir /www && echo ${text} > /www/index.html && httpd -f -p 8080 -h /www`],
   port: 8080,
-};
+});
+const spec = page('ok');
+
+const read = async (url: string) =>
+  (await (await fetch(url, { signal: AbortSignal.timeout(5000) })).text()).trim();
+
+it(
+  'serves two workspaces over one runtime connection, closed after both are released',
+  async () => {
+    const calls: string[] = [];
+    const sandbox = workspaces(dockerRuntime(calls));
+    const project = tinfra.bind('uno', sandbox(page('uno'))).bind('dos', sandbox(page('dos')));
+    const urls = await project.run({ needs: [] }, async ({ use }) => {
+      const uno = await use('uno');
+      expect(await read(uno.url)).toBe('uno');
+      const dos = await use('dos');
+      expect([await read(uno.url), await read(dos.url)]).toEqual(['uno', 'dos']);
+      expect(calls).toEqual(['connect', 'acquire', 'acquire']);
+      return [uno.url, dos.url];
+    });
+    expect(calls).toEqual(['connect', 'acquire', 'acquire', 'release', 'release', 'close']);
+    await Promise.all(urls.map((url) => expect(read(url)).rejects.toThrow()));
+  },
+  minute,
+);
 for (const check of runWorkspaceRuntimeConformance(runtime, { spec }))
   it(check.name, () => check.run(), minute);
 

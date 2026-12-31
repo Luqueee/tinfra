@@ -262,7 +262,8 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 6K checks                                 | merged      | [#304](https://github.com/tinfra-dev/tinfra/pull/304) | `8192a54e`; no public entry change       |
 | 2    | 9K stores                                 | merged      | [#305](https://github.com/tinfra-dev/tinfra/pull/305) | `d92d5fb4`; five API reports approved    |
 | 2    | 2A cleanup                                | merged      | [#306](https://github.com/tinfra-dev/tinfra/pull/306) | `68d37260`; six API reports approved     |
-| 2    | 2 environment                             | in progress |                                                       | 2B: graceful stop and forced removal     |
+| 2    | 2B graceful stop                          | merged      | [#307](https://github.com/tinfra-dev/tinfra/pull/307) | `469e21bd`; five API reports approved    |
+| 2    | 2 environment                             | in progress |                                                       | 2C: incremental session and script API   |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -290,6 +291,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **9K, key-value clients.** Redis, Valkey and Dragonfly use the same driver. `ttlMs` and `ttl()` use milliseconds. A message that arrived late stays queued. Cancelling during asynchronous validation leaves the same message for the next reader, even if the cancellation reason was a validation error from another subscription. A lost connection fails after any messages already received. The installed consumer exports the inferred delivery without naming an internal type. Block 9I connects the store's capabilities and the lifetime signal to the binding, including private scopes and borrowed replacements.
 
 **2A, cleanup.** `tinfra.configure({ cleanupTimeoutMs })` derives a project. Its deadline covers the whole cleanup, including rollback, not each release. Checks and resources use the same duration rules and default. `project.test` gives the runner's file hook an extra five seconds to report failures; the timeout of a test body is independent. A failed operation stays first when releasing what it opened fails too. Equal thrown values from different operations do not cancel each other out.
+
+**2B, stop.** A process or container gets 10,000 ms to stop, or less if cleanup runs out of time. `stopTimeoutMs: 0` forces removal immediately. Only the engine adapter translates a positive grace to whole seconds, rounding up. A cancelled release must still force removal and confirm it. A conflict with automatic removal is not confirmation. A survival report exposes `durationMs`; the text still uses seconds. The maintainer approved the storage declaration for 2D: the resource author can clarify unknown provenance, never override known retention or borrowing.
 
 ### Measurements
 
@@ -327,6 +330,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **9K, 2026-12-31.** #305 merged after 345 focused tests, `verify:fast`, `test:distribution`, the cache and Compose examples, `verify:docs` and CI. Redis, Valkey and Dragonfly reported 59,999, 60,000 and 60,000 ms on the first read of a 60,000 ms key. The shared CI and package preview passed on `d92d5fb4`.
 
 **2A, 2026-12-31.** #306 merged after 857 focused tests, `verify:fast`, `test:distribution`, the Bun and Node examples, `verify:docs` and CI. A Node process with nothing else keeping it alive reported a stalled release after 121 ms for a 120 ms deadline. Node, Bun and Vitest each named the stalled value rather than cutting off the file hook.
+
+**2B, 2026-12-31.** #307 merged after 843 focused tests, `verify:fast`, `test:distribution`, the containers and Compose examples, `verify:docs` and CI. The Docker CLI, Engine API and Testcontainers all removed a container that ignored termination and its anonymous volume, including with a 650 ms cleanup deadline and a 20,000 ms grace. A local process that ignored termination stopped after 10,033 ms with defaults and 451 ms with a 450 ms deadline.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
