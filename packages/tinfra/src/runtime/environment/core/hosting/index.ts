@@ -1,4 +1,8 @@
-export { acquire, missingIn } from './acquire';
+export { acquire, growSession, guard, missingIn, onDeath, retryable } from './acquire';
+export { closeChecked } from './expect';
+export { demandGraph } from './demand';
+export type { Binding } from './demand';
+export type { Node } from './nodes';
 export type { Acquired } from './acquire';
 export { attach } from './attach';
 export { select } from '../../../execution/graph';

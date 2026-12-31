@@ -336,6 +336,8 @@ test('a team keeps one member', async ({ signal }) => {
 
 Outside `tinfra test`, use `test('creates an order', async ({ use }) => { … })`. `await use('checkout')` returns the typed binding; `await use(['checkout', 'sql'])` returns an ordered, typed tuple. Requests in one test share acquired dependencies and Tinfra closes them when the test ends.
 
+In a script, two requests for services that depend on the same database wait for one database startup, even when they arrive together. Independent services can start in parallel. Asking for a second Compose service or workspace later in the same run reuses the project or connection. If a service dies after startup, the run fails rather than handing out its old address. A failed job may already have written data, so asking for it again does not run it a second time.
+
 For a factory client that must not be shared between tests, bind it with
 `{ clientScope: 'test', client: async (outputs, { signal }) => ... }`. The
 resource still lives in its usual scope; each test creates and disposes its own

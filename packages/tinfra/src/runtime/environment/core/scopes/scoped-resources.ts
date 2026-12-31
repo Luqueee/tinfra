@@ -7,7 +7,7 @@ import { acquire } from '../hosting';
 import type { ScopedPlan } from '../hosting';
 import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
-import { attempt, disposeOf, own } from '../lifetime';
+import { attempt, attemptOwned, disposeOf, own } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import { rank } from '../state';
 import type { State } from '../state';
@@ -38,7 +38,7 @@ export function withClients(
       const clientFactory = entry.client;
       const client = yield* own(
         lifetime,
-        attempt((signal) =>
+        attemptOwned(lifetime, (signal) =>
           clientFactory(ownOutputs, resource, {
             signal,
             outputRoot: state.outputRoot ?? '.tinfra',
@@ -53,7 +53,7 @@ export function withClients(
     return all;
   });
 }
-export function borrow(resources: Environment, outputs: SessionOutputs): Environment {
+function borrow(resources: Environment, outputs: SessionOutputs): Environment {
   return {
     ...resources,
     ...Object.fromEntries(Object.entries(outputs).map(([name, value]) => [name, external(value)])),
@@ -75,7 +75,7 @@ export function checkValueScopes(state: State, plan: ScopedPlan, values: readonl
   }
 }
 
-export function startScoped(parts: ForkParts, roots: readonly string[]) {
+function startScoped(parts: ForkParts, roots: readonly string[]) {
   return Effect.gen(function* () {
     if (!roots.length) return;
     const resources = borrow(parts.resources, parts.outputs);
@@ -96,7 +96,7 @@ export function startScoped(parts: ForkParts, roots: readonly string[]) {
   });
 }
 
-export function newOutputs(outputs: SessionOutputs, known: SessionOutputs): SessionOutputs {
+function newOutputs(outputs: SessionOutputs, known: SessionOutputs): SessionOutputs {
   return Object.fromEntries(
     Object.entries(outputs).filter(([name]) => !Object.hasOwn(known, name)),
   );
@@ -119,7 +119,7 @@ function testClient(parts: ForkParts, name: string, clients: Scope.Scope) {
     const clientFactory = entry.client;
     const client = yield* own(
       parts.lifetime,
-      attempt((signal) =>
+      attemptOwned(parts.lifetime, (signal) =>
         clientFactory(outputs, resource, {
           signal,
           outputRoot: parts.state.outputRoot ?? '.tinfra',

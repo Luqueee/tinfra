@@ -1,6 +1,6 @@
 import { TinfraError } from '../../../errors';
 import { refsOf, repointDependencies } from '../../../resources';
-import { plan, select } from '../../../execution/graph';
+import { planGraph, select } from '../../../execution/graph';
 import type { Environment, IsolationScope, Resource } from '../../../resources';
 import { repoint } from '../state';
 
@@ -8,6 +8,8 @@ export interface ScopedPlan {
   readonly resources: Environment;
   readonly shared: readonly string[];
   readonly deferred: ReadonlyMap<string, IsolationScope>;
+  /** The resources each one needs. */
+  readonly dependencies: ReadonlyMap<string, readonly string[]>;
 }
 
 function checkFresh(id: string, resource: Resource): void {
@@ -132,9 +134,10 @@ export function scopedPlan(environment: Environment, roots: readonly string[]): 
       return [id, shared];
     }),
   );
-  const deferred = deferredResources(resources, plan(validation));
+  const { levels, dependencies } = planGraph(validation);
+  const deferred = deferredResources(resources, levels);
   const shared = Object.keys(resources).filter((id) => !deferred.has(id));
-  return { resources, shared, deferred };
+  return { resources, shared, deferred, dependencies };
 }
 
 export function scopedResources(

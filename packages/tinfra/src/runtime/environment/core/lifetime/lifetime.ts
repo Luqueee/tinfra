@@ -1,5 +1,6 @@
 import { Effect, Exit, Scope } from 'effect';
 import type { CloseOptions, Deadline } from '../../types';
+import { attempt } from './effect';
 import type { SessionError } from './effect';
 
 export interface Lifetime {
@@ -9,6 +10,25 @@ export interface Lifetime {
   deadline: Deadline;
   /** Set when the scope closes as failed. */
   failed?: CloseOptions;
+  /** Aborts when the opening of what it owns is cancelled; absent where nothing can cancel it. */
+  cancelled?: AbortSignal;
+}
+
+/**
+ * `attempt` for application code that opens what the lifetime will own: its signal also aborts when
+ * that opening is cancelled, and nothing starts once it has been. Interrupting the wait instead would
+ * lose what arrives late.
+ */
+export function attemptOwned<A>(
+  lifetime: Lifetime,
+  operation: (signal: AbortSignal) => Promise<A>,
+) {
+  return attempt((signal) => {
+    const { cancelled } = lifetime;
+    const either = cancelled ? AbortSignal.any([signal, cancelled]) : signal;
+    either.throwIfAborted();
+    return operation(either);
+  });
 }
 
 interface Owned {

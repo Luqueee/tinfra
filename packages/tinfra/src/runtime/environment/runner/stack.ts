@@ -11,7 +11,12 @@ const raise = (signal: NodeJS.Signals | undefined) => signal && process.kill(pro
 
 interface Stack<B extends Bindings> extends StackUse<B> {
   readonly interrupted: Promise<never>;
-  readonly stop: (failed: boolean) => Promise<void>;
+  /** Runs `work` while what is up stays up. */
+  readonly guard: ReturnType<typeof onDemand>['guard'];
+  /** Told once if what is up dies; returns how to stop listening. */
+  readonly onDeath: ReturnType<typeof onDemand>['onDeath'];
+  /** `primary` is the error the caller is about to throw. */
+  readonly stop: (failed: boolean, primary?: unknown) => Promise<void>;
 }
 
 /**
@@ -50,16 +55,18 @@ async function open<B extends Bindings>(
   const stack = {
     use: useOf<B>(resources),
     interrupted,
-    stop: (failed: boolean) =>
+    guard: resources.guard,
+    onDeath: resources.onDeath,
+    stop: (failed: boolean, primary?: unknown) =>
       (stopped ??= (async () => {
         for (const undo of detach) undo();
-        await resources.close({ name: 'stack', failed });
+        await resources.close({ name: 'stack', failed }, primary);
       })()),
   };
   try {
     if (options.needs.length) await Promise.race([resources.get(options.needs), interrupted]);
   } catch (error) {
-    return closeFailed(error, () => stack.stop(true));
+    return closeFailed(error, () => stack.stop(true, error));
   }
   return stack;
 }
@@ -73,9 +80,9 @@ export async function runStack<B extends Bindings, R>(
   const stack = await open<B>(create, options, () => undefined);
   let result: Awaited<R>;
   try {
-    result = await Promise.race([fn({ use: stack.use }), stack.interrupted]);
+    result = await stack.guard(() => Promise.race([fn({ use: stack.use }), stack.interrupted]));
   } catch (error) {
-    return closeFailed(error, () => stack.stop(true));
+    return closeFailed(error, () => stack.stop(true, error));
   }
   await stack.stop(false);
   return result;
@@ -99,6 +106,11 @@ export async function upStack<B extends Bindings>(
     throw error;
   }
   const opened = stack;
-  const stop = () => opened.stop(false);
+  // Nobody is waiting on an open stack: it releases itself, and `stop` reports the death.
+  const unwatch = opened.onDeath(() => void opened.stop(true).catch(noop));
+  const stop = () => {
+    unwatch();
+    return opened.stop(false);
+  };
   return { use: opened.use, stop, [Symbol.asyncDispose]: stop };
 }

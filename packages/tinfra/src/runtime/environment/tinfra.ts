@@ -227,7 +227,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
   }
 
   test<O extends object>(runner: Runner<O>): TinfraTest<B, O> {
-    const local = () => onDemand(sessionState(this.#state, this));
+    const local = () => onDemand(sessionState(this.#state, this), { retries: false });
     const files = testFiles<B>(() => sessionState(this.#state, this));
     return createTest(files, runner, local, hookTimeoutMs(this.#state));
   }

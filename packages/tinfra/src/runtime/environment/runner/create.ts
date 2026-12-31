@@ -90,9 +90,11 @@ async function standalone(
     },
   );
   try {
-    await Reflect.apply(fn, undefined, [values, context]);
+    await resources.guard(async (): Promise<unknown> =>
+      Reflect.apply(fn, undefined, [values, context]),
+    );
   } catch (error) {
-    await closeFailed(error, () => resources.close({ name, failed: true }));
+    await closeFailed(error, () => resources.close({ name, failed: true }, error));
   }
   await resources.close({ name, failed: false });
 }

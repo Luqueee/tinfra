@@ -32,6 +32,12 @@ An environment SHALL compose unique bindings immutably. Plugins, groups, typed s
 - **WHEN** an extension supplies a client factory compatible with a resource's outputs
 - **THEN** `bind` infers the resulting `client` without a vendor-specific option, protocol branch or new overload; an incompatible endpoint is rejected
 
+#### Scenario: Acquire a resource with a local controller
+
+- **WHEN** a provider offers a typed local view and a test requests that binding without specifying `fresh`
+- **THEN** the process running the test owns one view for that test, repeated requests return the same view and another test receives its own
+- **AND** symbolic references and interprocess outputs carry only the declared string values, never the controller
+
 #### Scenario: An override keeps the options of its binding
 
 - **WHEN** `with` redefines a resource bound with `client`, `clients`, `isolate`, `fresh` or `keep`
