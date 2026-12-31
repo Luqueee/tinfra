@@ -46,6 +46,8 @@ Clients created from the same parent for the same database number share a connec
 
 Wait for `subscribe` to resolve before publishing. The server has then confirmed all the names and patterns. Logical databases separate keys, but Redis channels span databases. Use a unique channel for each test that shares a server. If both a name and a pattern match, the subscriber receives both deliveries.
 
+Closing the client while `subscribe` is waiting for confirmation rejects the pending call and closes the subscriber's connection. A late confirmation cannot reopen it.
+
 ```ts
 const channel = `orders:${crypto.randomUUID()}`;
 await using events = await cache.client.subscribe([channel]);
