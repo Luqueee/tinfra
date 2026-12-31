@@ -1,19 +1,10 @@
 import { Effect, Exit, Scope } from 'effect';
-import { isRow } from '../schema';
 import type { RelationalClient } from '../model';
-import type { DatabaseSchema, Row, TableSchema } from '../schema';
+import type { DatabaseSchema, TableSchema } from '../schema';
 import type { RelationalConnection, RelationalDriver } from './driver';
 import type { DatabaseFailure } from './errors';
 import { attempt, open, refuse, settle } from './open';
-
-function tableOf<S extends DatabaseSchema, T extends keyof S & string>(
-  schema: S,
-  name: T,
-): Effect.Effect<S[T], DatabaseFailure> {
-  return Object.hasOwn(schema, name)
-    ? Effect.succeed(schema[name])
-    : refuse(`Unknown table: ${name}`);
-}
+import { checked, tableOf } from './tables';
 
 function comparable(table: TableSchema, name: string): boolean {
   const column = Object.hasOwn(table.columns, name) ? table.columns[name] : undefined;
@@ -48,16 +39,6 @@ function keyFilter(table: TableSchema, name: string, key: unknown) {
     equal[column] = Reflect.get(key, column);
   }
   return Effect.succeed(equal);
-}
-
-function checked<T extends TableSchema>(table: T, name: string, rows: readonly unknown[]) {
-  const result: Row<T>[] = [];
-  for (const row of rows) {
-    if (!isRow(table, row))
-      return refuse(`Table ${name}: generated schema is probably stale; run tinfra introspect`);
-    result.push(row);
-  }
-  return Effect.succeed(result);
 }
 
 function insertValues(table: TableSchema, values: unknown) {

@@ -1,5 +1,14 @@
-import type { Collection, Document as BsonDocument, MongoClient, ObjectId } from 'mongodb';
 import type {
+  Collection,
+  Document as BsonDocument,
+  MongoClient,
+  MongoClientOptions,
+  ObjectId,
+} from 'mongodb';
+import type {
+  CollectionConnection,
+  CollectionDriver,
+  CollectionQuery,
   Document,
   DocumentConnection,
   DocumentDriver,
@@ -11,9 +20,17 @@ import { loadMongo } from './loader';
 type Mongo = Awaited<ReturnType<typeof loadMongo>>;
 
 /** Opens the client, waiting no longer than the server selection allows and never past the signal. */
-async function open(url: string, signal: AbortSignal): Promise<MongoClient> {
+async function open(
+  url: string,
+  signal: AbortSignal,
+  options?: MongoClientOptions,
+): Promise<MongoClient> {
   const { MongoClient: Client } = await loadMongo();
-  const client = new Client(url, { serverSelectionTimeoutMS: 5000, appName: 'tinfra' });
+  const client = new Client(url, {
+    serverSelectionTimeoutMS: 5000,
+    appName: 'tinfra',
+    ...options,
+  });
   const cancelled = new Promise<never>((_, reject) =>
     signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
   );
@@ -67,6 +84,69 @@ function connection(mongo: Mongo, client: MongoClient, database: string): Docume
     },
   };
 }
+
+/** Equality that an array holding the value does not meet, as a comparison of documents would not. */
+const exactly = (filter: CollectionQuery<ObjectId>): BsonDocument =>
+  Object.fromEntries(
+    Object.entries(filter).map(([field, value]) => [
+      field,
+      { $eq: value, $not: { $type: 'array' } },
+    ]),
+  );
+
+function identityConnection(
+  mongo: Mongo,
+  client: MongoClient,
+  database: string,
+): CollectionConnection<ObjectId> {
+  const collection = (name: string): Collection => client.db(database).collection(name);
+  let closing: Promise<void> | undefined;
+  return {
+    identifies: (value): value is ObjectId => value instanceof mongo.ObjectId,
+    newIdentity: () => new mongo.ObjectId(),
+    async find(name, filter, limit) {
+      const cursor = collection(name).find(exactly(filter)).sort({ _id: 1 });
+      return (limit === undefined ? cursor : cursor.limit(limit)).toArray();
+    },
+    async count(name, filter) {
+      // `useBigInt64` is for documents: a count that comes as an Int64 stays a number.
+      return collection(name).countDocuments(exactly(filter), { useBigInt64: false });
+    },
+    async insert(name, document) {
+      const written: BsonDocument = { ...document };
+      await collection(name).insertOne(written);
+      // Read back: BSON leaves out `undefined` and has its own forms of some values.
+      const identity: unknown = written['_id'];
+      const same: BsonDocument = { _id: identity };
+      const stored = await collection(name).findOne(same);
+      if (!stored) throw new Error(`Insert into ${name} returned no document`);
+      return stored;
+    },
+    async [Symbol.asyncDispose]() {
+      // Every caller waits for the one close; only the first hears of its failure.
+      if (closing) return closing.catch(() => undefined);
+      closing = client.close();
+      await closing;
+    },
+  };
+}
+
+/**
+ * MongoDB with exact identity: an `ObjectId` stays one, and a string spelled the same is another
+ * identity. `int64` is read as `bigint`, and an `undefined` field is not stored.
+ */
+export const mongoCollections: CollectionDriver<ObjectId, true, true> = {
+  identity: true,
+  ordered: true,
+  async connect(outputs, { database, signal }) {
+    const mongo = await loadMongo();
+    const client = await open(outputs['url'] ?? '', signal, {
+      ignoreUndefined: true,
+      useBigInt64: true,
+    });
+    return identityConnection(mongo, client, database);
+  },
+};
 
 /**
  * The document driver of MongoDB. Loads the `mongodb` library on use.

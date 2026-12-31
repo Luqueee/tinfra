@@ -4,15 +4,11 @@ import type { DocumentClient, DocumentSchemas } from '../model';
 import type { DatabaseFailure } from '../relational/errors';
 import { DatabaseError } from '../relational/errors';
 import { attempt, open, refuse, settle } from '../relational/open';
+import { checkCollection } from './collections';
 import type { Document, DocumentConnection, DocumentDriver, DocumentFilter } from './driver';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const checkCollection = (name: unknown) =>
-  typeof name === 'string' && name.length > 0 && !name.startsWith('system.') && !/[$\0]/.test(name)
-    ? Effect.void
-    : refuse('A collection must be a non-empty string without "$", NUL or a "system." prefix');
 
 const checkFilter = (filter: unknown) => {
   if (filter === undefined) return Effect.void;

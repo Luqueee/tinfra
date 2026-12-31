@@ -57,7 +57,9 @@ export type {
   RelationalConformanceOptions,
 } from './relational/conformance';
 export { ConstraintViolation } from './relational/errors';
-export { defineRelationalDriver } from './relational/spec/define';
+export { defineRelationalDriver, defineSqlDriver } from './relational/spec/define';
+export type { SqlDriver } from './relational/sql';
+export type { CollectionConnection, CollectionDriver, CollectionQuery } from './documents/driver';
 export type {
   ConstraintInfo,
   ConstraintKind,

@@ -23,10 +23,11 @@ it('runs parameterized statements and closes its connection once', async () => {
   expect(await connection.select({ table: 't', where: { id: 1 }, orderBy: [], limit: 1 })).toEqual([
     { id: 1 },
   ]);
-  expect(state.query).toHaveBeenLastCalledWith(
-    'SELECT * FROM "t" WHERE "id" = $1 LIMIT $2',
-    [1, 1],
-  );
+  expect(state.query).toHaveBeenLastCalledWith({
+    text: 'SELECT * FROM "t" WHERE "id" = $1 LIMIT $2',
+    values: [1, 1],
+    queryMode: 'extended',
+  });
   state.query.mockResolvedValueOnce({ rows: [{ count: 3 }] });
   expect(await connection.count({ table: 't', where: {} })).toBe(3);
   state.query.mockResolvedValueOnce({ rows: [] });
@@ -36,9 +37,11 @@ it('runs parameterized statements and closes its connection once', async () => {
     id: 5,
     name: 'x',
   });
-  expect(state.query).toHaveBeenLastCalledWith('INSERT INTO "t" ("name") VALUES ($1) RETURNING *', [
-    'x',
-  ]);
+  expect(state.query).toHaveBeenLastCalledWith({
+    text: 'INSERT INTO "t" ("name") VALUES ($1) RETURNING *',
+    values: ['x'],
+    queryMode: 'extended',
+  });
   await connection[Symbol.asyncDispose]();
   await connection[Symbol.asyncDispose]();
   expect(state.end).toHaveBeenCalledOnce();

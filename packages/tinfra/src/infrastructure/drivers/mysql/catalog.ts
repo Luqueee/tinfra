@@ -80,16 +80,25 @@ export async function readCatalog(client: Pick<Connection, 'query'>): Promise<Da
   );
 }
 
-/** The ordered primary key columns of one table of the current database. */
+/**
+ * The ordered primary key columns of one table of the current database, and which of them
+ * `AUTO_INCREMENT` fills.
+ */
 export async function primaryKey(
   client: Pick<Connection, 'query'>,
   table: string,
-): Promise<readonly string[]> {
-  const [rows] = await client.query<(Key & RowDataPacket)[]>(
-    `SELECT column_name AS column_name FROM information_schema.key_column_usage
-    WHERE table_schema = DATABASE() AND table_name = ? AND constraint_name = 'PRIMARY'
-    ORDER BY ordinal_position`,
+): Promise<readonly { readonly name: string; readonly generated: boolean }[]> {
+  const [rows] = await client.query<(Key & { extra: string } & RowDataPacket)[]>(
+    `SELECT k.column_name AS column_name, c.extra AS extra
+    FROM information_schema.key_column_usage k JOIN information_schema.columns c
+      ON c.table_schema = k.table_schema AND c.table_name = k.table_name
+      AND c.column_name = k.column_name
+    WHERE k.table_schema = DATABASE() AND k.table_name = ? AND k.constraint_name = 'PRIMARY'
+    ORDER BY k.ordinal_position`,
     [table],
   );
-  return rows.map(({ column_name }) => column_name);
+  return rows.map(({ column_name, extra }) => ({
+    name: column_name,
+    generated: extra.includes('auto_increment'),
+  }));
 }

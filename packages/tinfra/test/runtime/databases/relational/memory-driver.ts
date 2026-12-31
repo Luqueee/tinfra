@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type {
   CountStatement,
   InsertStatement,
@@ -12,14 +13,19 @@ type Rows = Record<string, readonly Readonly<Record<string, unknown>>[]>;
 const matches = (
   row: Readonly<Record<string, unknown>>,
   where: Readonly<Record<string, unknown>>,
-) => Object.entries(where).every(([name, value]) => row[name] === value);
+) => Object.entries(where).every(([name, value]) => isDeepStrictEqual(row[name], value));
+
+const compare = (x: unknown, y: unknown) => {
+  if (typeof x === 'number' && typeof y === 'number') return x - y;
+  return String(x) < String(y) ? -1 : 1;
+};
 
 const byColumns =
   (columns: readonly string[]) =>
   (a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>) => {
     for (const column of columns) {
       const [x, y] = [a[column], b[column]];
-      if (x !== y) return String(x) < String(y) ? -1 : 1;
+      if (x !== y) return compare(x, y);
     }
     return 0;
   };
