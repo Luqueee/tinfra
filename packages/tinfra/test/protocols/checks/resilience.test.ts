@@ -233,3 +233,14 @@ describe.concurrent('discovery and budgets', () => {
     expect(short.report.verdict).toBe('incomplete');
   });
 });
+
+describe.concurrent('discovery that is only partial', () => {
+  it('plays what was found and is incomplete for what was not covered', async () => {
+    const found: Fault<string>[] = [faulted()];
+    const partial = fake({ found, uncovered: 'a route used twice' });
+    const error = await failure(resilience({ ...plain, faults: partial.fault, run: () => 1 }));
+    expect(error.report.verdict).toBe('incomplete');
+    expect(error.message).toContain('a route used twice');
+    expect(scenarios(error.report)).toEqual(['example: control passed', 'example: fault 1 passed']);
+  });
+});

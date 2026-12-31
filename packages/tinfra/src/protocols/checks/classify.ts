@@ -54,8 +54,7 @@ export function responseOf(value: unknown): Response | undefined {
 const unmarked = (threw: boolean): Outcome =>
   threw ? { kind: 'unclassified', label: 'threw' } : { kind: 'accepted', label: 'got ok' };
 
-function byStatus(value: unknown, threw: boolean): Outcome {
-  const response = responseOf(value);
+function byStatus(response: Response | undefined, threw: boolean): Outcome {
   // With an `ok` status, what went wrong is in the error: a body that is not valid, for example.
   if (!response || (threw && response.ok)) return unmarked(threw);
   const { ok, status } = response;
@@ -70,8 +69,13 @@ function byStatus(value: unknown, threw: boolean): Outcome {
  * or a trap that does would hide the value that was thrown.
  */
 export function outcomeOf(value: unknown, threw: boolean): Outcome {
+  return judged(value, threw, () => responseOf(value));
+}
+
+/** `response` is asked for only when no mark answers first. */
+function judged(value: unknown, threw: boolean, response: () => Response | undefined): Outcome {
   try {
-    return markOf(value) ?? byStatus(value, threw);
+    return markOf(value) ?? byStatus(response(), threw);
   } catch {
     return {
       kind: 'unclassified',
@@ -104,10 +108,21 @@ export function isTransportError(value: unknown): value is TransportError {
 }
 
 /** Frees the connection without cutting an application that is still answering. */
-export async function drain(response: Response): Promise<void> {
+async function drain(response: Response): Promise<void> {
   if (response.bodyUsed) return;
   await response.arrayBuffer().catch((error: unknown) => {
     // A crash stays a crash when its body does not arrive.
     if (response.status < 500) throw error;
   });
+}
+
+/**
+ * What a returned value says, with the body of its `Response` consumed. It is judged first, from
+ * one reading of `response`: a getter may answer otherwise once the body is gone.
+ */
+export async function received(value: unknown) {
+  const response = responseOf(value);
+  const outcome = judged(value, false, () => response);
+  if (response) await drain(response);
+  return { outcome, response };
 }

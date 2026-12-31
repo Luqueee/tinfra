@@ -43,6 +43,11 @@ export interface Holder {
   readonly scene: Scene;
   /** Aborts the signal of the scenario. */
   readonly stop: () => void;
+  /**
+   * Records what the calls already prove, when the scenario is cut short before they are judged:
+   * during a call, or while the fault is released.
+   */
+  readonly cut: (report: FaultReport) => void;
 }
 
 /**
@@ -75,16 +80,19 @@ export const underFault = <Seen, A, E, R>(
   holder: Holder,
   calls: (armed: ArmedFault | undefined) => Effect.Effect<A, E, R>,
 ) =>
-  Effect.gen(function* () {
-    if (!fault) {
-      const report: FaultReport<Seen> = { injections: [] };
-      return { made: yield* calls(undefined), report };
-    }
-    const { made, armed } = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const held = yield* arm(fault, arming, holder);
-        return { made: yield* calls(held), armed: held };
-      }),
+  Effect.suspend(() => {
+    let held: ArmedFault<Seen> | undefined;
+    const report = (): FaultReport<Seen> => held?.report() ?? { injections: [] };
+    const work = fault
+      ? Effect.scoped(
+          Effect.gen(function* () {
+            held = yield* arm(fault, arming, holder);
+            return yield* calls(held);
+          }),
+        )
+      : calls(undefined);
+    return work.pipe(
+      Effect.flatMap((made) => Effect.sync(() => ({ made, report: report() }))),
+      Effect.onInterrupt(() => Effect.sync(() => holder.cut(report()))),
     );
-    return { made, report: yield* Effect.sync(() => armed.report()) };
   });
