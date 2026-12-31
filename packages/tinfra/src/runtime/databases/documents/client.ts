@@ -3,9 +3,10 @@ import { Effect, Exit, Scope } from 'effect';
 import type { DocumentClient, DocumentSchemas } from '../model';
 import type { DatabaseFailure } from '../relational/errors';
 import { DatabaseError } from '../relational/errors';
-import { attempt, open, refuse, settle } from '../relational/open';
+import { attempt, open, refuse, settle, step } from '../relational/open';
 import { checkCollection } from './collections';
 import type { Document, DocumentConnection, DocumentDriver, DocumentFilter } from './driver';
+import { unreadable } from './validation';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -60,21 +61,52 @@ interface Plain {
 
 type Connection = Awaited<ReturnType<DocumentDriver['connect']>>;
 
+const read = async (
+  schema: StandardSchemaV1 | undefined,
+  collection: string,
+  found: readonly Document[],
+) =>
+  schema
+    ? Promise.all(found.map((item) => validate(schema, item, `A document of ${collection}`)))
+    : found;
+
+/** Validates and writes one document, and gives it as the client reads it. */
+const inserting = (
+  connection: Connection,
+  schema: StandardSchemaV1 | undefined,
+  collection: string,
+  document: Document,
+) =>
+  Effect.gen(function* () {
+    const input = schema
+      ? yield* attempt(() => validate(schema, document, `The document for ${collection}`))
+      : document;
+    yield* checkDocument(input);
+    const prepared = schema && (yield* step(() => connection.prepare?.(input)));
+    if (schema && prepared) {
+      // The view is validated before the write, so nothing can reject a document once stored.
+      const view = yield* attempt(() =>
+        validate(schema, prepared.stored, `A document of ${collection}`),
+      ).pipe(Effect.mapError(unreadable(collection)));
+      yield* attempt(() => connection.insert(collection, prepared.document));
+      return view;
+    }
+    const stored = yield* attempt(() => connection.insert(collection, input));
+    const [item] = yield* attempt(() => read(schema, collection, [stored]));
+    if (!item) throw new DatabaseError({ message: 'The database returned no document' });
+    return item;
+  });
+
 /** The commands of the client over one connection; every argument is checked before the driver. */
 function commands(connection: Connection, schemas: DocumentSchemas): Plain {
   const schemaOf = (collection: string) => schemas[collection];
-  const read = async (collection: string, found: readonly Document[]) => {
-    const schema = schemaOf(collection);
-    if (!schema) return found;
-    return Promise.all(found.map((item) => validate(schema, item, `A document of ${collection}`)));
-  };
   const find = (collection: string, filter: DocumentFilter | undefined, limit?: number) =>
     settle(
       Effect.gen(function* () {
         yield* checkCollection(collection);
         yield* checkFilter(filter);
         const found = yield* attempt(() => connection.find(collection, filter ?? {}, limit));
-        return yield* attempt(() => read(collection, found));
+        return yield* attempt(() => read(schemaOf(collection), collection, found));
       }),
     );
   return {
@@ -93,15 +125,7 @@ function commands(connection: Connection, schemas: DocumentSchemas): Plain {
         Effect.gen(function* () {
           yield* checkCollection(collection);
           yield* checkDocument(document);
-          const schema = schemaOf(collection);
-          const input = schema
-            ? yield* attempt(() => validate(schema, document, `The document for ${collection}`))
-            : document;
-          yield* checkDocument(input);
-          const stored = yield* attempt(() => connection.insert(collection, input));
-          const [item] = yield* attempt(() => read(collection, [stored]));
-          if (!item) throw new DatabaseError({ message: 'The database returned no document' });
-          return item;
+          return yield* inserting(connection, schemaOf(collection), collection, document);
         }),
       ),
   };

@@ -81,12 +81,16 @@ export const prepare = (
       ? yield* validated(schema, input, `The document for ${collection}`)
       : input;
     const candidate = yield* step(() => candidateOf(connection, collection, given, output));
-    if (schema) yield* checkStable(schema, collection, candidate);
+    if (schema) yield* checkStable(connection, schema, collection, candidate);
     return candidate;
   });
 
 const unstable = (collection: string) =>
   `The schema of ${collection} has to describe the stored document: validating what it produced rejects or changes it`;
+
+/** The refusal, before writing, of a schema that rejects what it would be given to validate. */
+export const unreadable = (collection: string) => (cause: unknown) =>
+  new DatabaseError({ message: `${unstable(collection)}. ${String(cause)}`, cause });
 
 /**
  * What a schema could write into, to compare before and after. A document that cannot be copied
@@ -103,15 +107,21 @@ const snapshot = (collection: string, document: Document) =>
 
 // The schema gets the document itself, with the types it knows, and may write into it and hand it
 // back: so the candidate is compared with what the schema answers and with itself from before.
-const checkStable = (schema: StandardSchemaV1, collection: string, candidate: Document) =>
+const checkStable = (
+  connection: CollectionConnection,
+  schema: StandardSchemaV1,
+  collection: string,
+  candidate: Document,
+) =>
   Effect.gen(function* () {
     const before = yield* snapshot(collection, candidate);
     const again = yield* validated(schema, candidate, `The stored document of ${collection}`).pipe(
-      Effect.mapError(
-        (cause) =>
-          new DatabaseError({ message: `${unstable(collection)}. ${String(cause)}`, cause }),
-      ),
+      Effect.mapError(unreadable(collection)),
     );
+    // A read validates what the database gives back: once more only if it has another form.
+    const form = yield* step(() => connection.stored?.(candidate));
+    if (form && !isDeepStrictEqual(form, candidate))
+      yield* readOne(schema, collection, form).pipe(Effect.mapError(unreadable(collection)));
     const after = yield* snapshot(collection, candidate);
     yield* step(() => {
       if (

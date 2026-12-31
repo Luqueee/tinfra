@@ -313,6 +313,14 @@ Reproduce each failure on `6846a415` before correcting it. Each branch has an in
 - `redesign/26-bson`: check document compatibility with BSON before insertion. Cover binary subtypes and the actual MongoDB round trip.
 - `redesign/26-migration`: revisit B7 with a group that accepts `SIGTERM` but refuses both the probe and `SIGKILL`. Keep the original deadline and distinguish injected evidence from a native macOS run.
 
+**Wave 2.6 results.** [#321](https://github.com/tinfra-dev/tinfra/pull/321) is the closing record for the integrated commit, installed-package checks, previews and CI. The next wave needs separate approval.
+
+- [#319](https://github.com/tinfra-dev/tinfra/pull/319): six failures before the fix, 21 migration tests passing under Bun and Node on Linux. An accepted termination followed by two permission errors is not proof of a stopped group. Keep the cancellation and the time limit. With no time left report an unconfirmed stop with the permission error as cause. The signal sequence was injected; the native macOS arm64 run with Bun 1.5.0 is still required.
+- [#320](https://github.com/tinfra-dev/tinfra/pull/320): seven failures before the fix, 12 socket tests passing. The connection owns each subscriber from before connection through release, even during handover. All seven proxy cases on each of Redis, Valkey and Dragonfly ended with no connections or listeners left.
+- [#321](https://github.com/tinfra-dev/tinfra/pull/321): eleven failing codec cases in memory and four on MongoDB across both clients before the fix. All 186 focused Bun tests passed. The approved optional `prepare` operation gives the published client an independent read view and the exact document to write with the same identity. A schema-checked MongoDB insert returns the validated view after confirmation. No global `promoteBuffers`: that would erase binary subtypes and UUIDs. Keep each client's existing treatment of `undefined`.
+
+**Outside this wave.** Schema compatibility does not guarantee lossless BSON conversion. A permissive schema may admit an overflowing integer, an invalid date, a dropped symbol or a set converted to an empty object. A server may replace a top-level zero timestamp. Non-deterministic getters, validators and `toBSON` methods can also disagree between calls. These cases are not a promise of round-trip equality or an authorization to change serialization.
+
 ### Lane records
 
 At the end of each block, its lane leaves here what the next one needs: decisions, traps found, tests that prove the behavior and pending work.

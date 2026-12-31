@@ -562,6 +562,17 @@ export interface DocumentConnection extends AsyncDisposable {
     count(collection: string, filter: DocumentFilter): Promise<number>;
     /** Stores a document, creating the collection when it is new, and returns it as stored. */
     insert(collection: string, document: Document): Promise<Document>;
+    /**
+     * Prepares a write without writing or changing `document`. Implement it when the database gives
+     * some values back in another form: the client validates `stored` first, hands `document` to
+     * `insert` only when the schema accepts it, and gives the validated `stored` back.
+     */
+    prepare?(document: Document): {
+        /** What `insert` has to be given, with its `_id` already assigned. */
+        readonly document: Document;
+        /** What a read gives after that insert: a new value that shares nothing with the others. */
+        readonly stored: Document;
+    };
 }
 
 /**
@@ -2068,7 +2079,8 @@ export interface DocumentConformanceOptions {
 
 /**
  * The checks every {@link DocumentDriver} must pass: insert and read back, a caller's `_id`,
- * equality filters of every kind, ordering and limit, unknown collections, a connection attempt
+ * equality filters of every kind, ordering and limit, unknown collections, what `prepare` promises
+ * when the driver has it, a connection attempt
  * that is already cancelled, and a connection that closes twice.
  *
  * @param driver - The driver under test.
