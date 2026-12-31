@@ -49,6 +49,15 @@ function disposableView(view: object, close: () => Promise<void>) {
   });
 }
 
+function needsProject(resource: Resource): boolean {
+  return (
+    Boolean(resource.dependsOn?.length) ||
+    Object.values(resource.inputs).some(
+      (input) => typeof input !== 'string' && refsOf(input).length > 0,
+    )
+  );
+}
+
 /** Opens one resource through the same owner as a script, without mutating its lease or outputs. */
 export function standalone(root: Tinfra) {
   function open<R extends Resource>(
@@ -57,12 +66,7 @@ export function standalone(root: Tinfra) {
   ): Promise<ViewOf<R> & AsyncDisposable>;
   async function open(resource: Resource, { plugins = [], signal }: OpenOptions = {}) {
     signal?.throwIfAborted();
-    if (
-      resource.dependsOn?.length ||
-      Object.values(resource.inputs).some(
-        (input) => typeof input !== 'string' && refsOf(input).length > 0,
-      )
-    )
+    if (needsProject(resource))
       throw new TinfraError(
         'unknown_binding',
         'open() needs a self-contained resource. Bind it and its dependencies to a project instead.',
@@ -76,13 +80,14 @@ export function standalone(root: Tinfra) {
         if (signal?.aborted && Object.is(signal.reason, error)) throw error;
         return standaloneFailure(error);
       });
+    const close = () => handle.close();
     try {
       const value = handle.values.resource;
       return resource.provider.local
-        ? disposableView(value, handle.close)
-        : { ...value, [Symbol.asyncDispose]: handle.close };
+        ? disposableView(value, close)
+        : { ...value, [Symbol.asyncDispose]: close };
     } catch (error) {
-      return closeFailed(error, handle.close);
+      return closeFailed(error, close);
     }
   }
   return open;

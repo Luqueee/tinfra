@@ -32,10 +32,10 @@ const project = tinfra
   )
   .value(
     'seen',
-    ({ direct, made, plain }) => {
+    ({ direct, made, plain: borrowed }) => {
       expectTypeOf(direct).toEqualTypeOf<Net>();
       expectTypeOf(made).toEqualTypeOf<Net>();
-      expectTypeOf(plain).toEqualTypeOf<{ readonly url: string }>();
+      expectTypeOf(borrowed).toEqualTypeOf<{ readonly url: string }>();
       return 0;
     },
     { scope: 'test', needs: ['direct', 'made', 'plain'] },

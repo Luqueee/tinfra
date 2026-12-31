@@ -336,6 +336,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **2C1, 2026-12-31.** #308 merged after 283 focused tests in Bun and 276 in Node, `verify:fast`, `test:distribution` and CI. Nine simultaneous requests started no more than four HTTP services at a time. Both SIGINT and SIGTERM released the dependent before its dependency. Two requests for a failed one-shot job ran the command only once. The maintainer approved a local lease view for any provider, with only declared strings crossing the process boundary.
 
+**2C2, 2026-12-31.** The maintainer approved the four generated API reports for `tinfra`, `tinfra/adapters`, `tinfra/resources` and `tinfra/project`, and a limited signal bridge at the script and child-opening boundaries. Effect still owns release. A consumer declaring `export const started = await project.start(...)` needs to name neither `Get` nor `Names`. A network declaration no longer opens a socket; only its local view can control the proxy.
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks

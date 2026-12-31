@@ -1,13 +1,13 @@
 import { Effect, Scope } from 'effect';
 import { external } from '../../../resources/providers';
-import { TinfraError } from '../../../errors';
+import { failuresAfter, TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
 import type { ScopeKind, SessionOutputs } from '../../types';
 import { acquire } from '../hosting';
-import type { ScopedPlan } from '../hosting';
+import type { Acquired, ScopedPlan } from '../hosting';
 import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
-import { attempt, attemptOwned, disposeOf, own } from '../lifetime';
+import { attemptOwned, disposeOf, own } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import { rank } from '../state';
 import type { State } from '../state';
@@ -75,16 +75,37 @@ export function checkValueScopes(state: State, plan: ScopedPlan, values: readonl
   }
 }
 
+/**
+ * Starts a session for `lifetime` that a cancelled opening stops. A session listens to its signal for
+ * as long as it lives, and what is up must outlive what uses it, so it hears nothing once started.
+ */
+function starting(lifetime: Lifetime, start: (signal: AbortSignal) => Promise<Acquired>) {
+  return attemptOwned(lifetime, (signal) => {
+    const cancelled = new AbortController();
+    const abort = () => cancelled.abort(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    return start(cancelled.signal)
+      .catch((error: unknown) => {
+        if (!cancelled.signal.aborted) throw error;
+        // The opening reports why it was cancelled; only what that could not undo is news.
+        lifetime.errors.push(...failuresAfter(error, signal.reason));
+        throw signal.reason;
+      })
+      .finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
 function startScoped(parts: ForkParts, roots: readonly string[]) {
   return Effect.gen(function* () {
     if (!roots.length) return;
     const resources = borrow(parts.resources, parts.outputs);
     const owned = yield* own(
       parts.lifetime,
-      attempt(() =>
+      starting(parts.lifetime, (signal) =>
         acquire(resources, roots, {
           capabilities: parts.state.capabilities,
           cleanupTimeoutMs: parts.state.cleanupTimeoutMs,
+          signal,
         }),
       ),
       (started, deadline) => started.release(undefined, deadline),

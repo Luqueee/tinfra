@@ -15,13 +15,8 @@ export type TinfraTestOptions<N extends readonly string[], O extends object> = O
   readonly needs: N;
 };
 
-/** One binding, or a tuple of bindings in the order and with the repeats asked, typed per name. */
-export interface Get<B extends Bindings> {
-  <N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
-  <const N extends readonly Names<B>[]>(
-    names: N,
-  ): Promise<{ [I in keyof N]: Selected<B, N[I]>[N[I]] }>;
-}
+/** `get`, as `Running.start` declares it inline: a consumer's declarations cannot name it. */
+export type Get<B extends Bindings> = Awaited<ReturnType<Running<B>['start']>>['get'];
 
 type TestBindings<B extends Bindings> = Omit<Selected<B, Names<B>>, 'use'> & {
   readonly use: Get<B>;
@@ -85,10 +80,18 @@ export interface Running<B extends Bindings> {
     AsyncDisposable & {
       /** The bindings named in `needs`; what they need is not included. */
       readonly values: Selected<B, N[number]>;
-      /** Acquires, on first ask, any binding of the project. */
-      readonly get: Get<B>;
+      /**
+       * Acquires, on first ask, any binding of the project: one, or a tuple of them in the order
+       * and with the repeats asked, typed per name.
+       */
+      readonly get: {
+        <K extends keyof B & string>(name: K): Promise<Selected<B, K>[K]>;
+        <const K extends readonly (keyof B & string)[]>(
+          names: K,
+        ): Promise<{ [I in keyof K]: Selected<B, K[I]>[K[I]] }>;
+      };
       /** Releases everything. Calling it again, or disposing, does not report the failure twice. */
-      close(): Promise<void>;
+      readonly close: () => Promise<void>;
     }
   >;
   /**

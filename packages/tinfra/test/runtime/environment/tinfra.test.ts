@@ -84,6 +84,20 @@ class Counter {
   }
 }
 
+function controller<V extends object>(view: V, log: string[]): Resource<Outputs, unknown, V> {
+  const source = probe(log, 'counter');
+  return {
+    ...source,
+    provider: {
+      ...source.provider,
+      local: true,
+      async acquire(...args) {
+        return { ...(await source.provider.acquire(...args)), view };
+      },
+    },
+  };
+}
+
 describe('open', () => {
   it('disposes once without mutating outputs, even with an output named close', async () => {
     const outputs = Object.freeze({ close: 'http://localhost:14000', url: 'http://localhost' });
@@ -126,21 +140,10 @@ describe('open', () => {
 
   it('keeps the original receiver of a frozen local controller and releases its lease', async () => {
     const released: string[] = [];
-    const source = probe(released, 'counter');
-    const local: Resource<Outputs, unknown, Counter> = {
-      ...source,
-      provider: {
-        ...source.provider,
-        local: true,
-        async acquire(...args) {
-          const view = new Counter();
-          Object.freeze(view);
-          return { ...(await source.provider.acquire(...args)), view };
-        },
-      },
-    };
+    const view = new Counter();
+    Object.freeze(view);
     {
-      await using counter = await open(local);
+      await using counter = await open(controller(view, released));
       expect(counter).toBeInstanceOf(Counter);
       expect(Object.keys(counter)).toEqual(['label']);
       expect(counter.next()).toBe(1);
@@ -150,19 +153,8 @@ describe('open', () => {
   });
 
   it('keeps a callable local view callable and forwards writes to its owner', async () => {
-    const source = probe([], 'counter');
     const view = Object.assign((n: number): number => n * view.factor, { factor: 2 });
-    const local: Resource<Outputs, unknown, typeof view> = {
-      ...source,
-      provider: {
-        ...source.provider,
-        local: true,
-        async acquire(...args) {
-          return { ...(await source.provider.acquire(...args)), view };
-        },
-      },
-    };
-    await using counter = await open(local);
+    await using counter = await open(controller(view, []));
     expect(counter(3)).toBe(6);
     counter.factor = 3;
     expect(counter(3)).toBe(9);

@@ -34,7 +34,7 @@ function counted(log: string[]) {
     });
 }
 
-describe('scopes', () => {
+describe('values in their scopes', () => {
   it('builds each value in its own scope and disposes it there, innermost first', async () => {
     const log: string[] = [];
     const t = counted(log);
@@ -91,45 +91,9 @@ describe('scopes', () => {
     const session = await withDb.runtime.session(['db']);
     await expect(session.suite(['c'])).resolves.toBeDefined();
   });
+});
 
-  it('opens what a child asks for through its own session, but not beyond attached outputs', async () => {
-    const log: string[] = [];
-    const resource: Resource<{ url: string }> = {
-      kind: 'test',
-      config: {},
-      inputs: {},
-      provider: {
-        kind: 'test',
-        ownership: 'owned',
-        outputs: ['url'],
-        acquire: async () => {
-          log.push('acquire');
-          return {
-            outputs: { url: 'u' },
-            ready: async () => {},
-            release: async () => void log.push('release'),
-          };
-        },
-      },
-    };
-    const t = tinfra
-      .bind('db', resource)
-      .value('x', ({ db }) => db.url, { scope: 'test', needs: ['db'] });
-    {
-      await using session = await t.runtime.session([]);
-      expect(log).toEqual([]);
-      const first = await session.test(['x']);
-      await first.close();
-      const second = await session.test(['x']);
-      expect([first.values.x, second.values.x]).toEqual(['u', 'u']);
-      expect(log).toEqual(['acquire']);
-    }
-    expect(log).toEqual(['acquire', 'release']);
-    await using attached = await t.runtime.session([], { outputs: {} });
-    await expect(attached.test(['x'])).rejects.toThrow(/db/);
-    expect(log).toEqual(['acquire', 'release']);
-  });
-
+describe('cleanup of values', () => {
   it('keeps a failed factory from leaking what was already built', async () => {
     const log: string[] = [];
     const t = counted(log).value(
@@ -168,7 +132,49 @@ describe('scopes', () => {
     await (await fake.runtime.session([]).then((session) => session.test(['dir']))).close();
     expect(log).toEqual(['dispose /tmp/x']);
   });
+});
 
+describe('scopes that a child extends', () => {
+  it('opens what a child asks for through its own session, but not beyond attached outputs', async () => {
+    const log: string[] = [];
+    const resource: Resource<{ url: string }> = {
+      kind: 'test',
+      config: {},
+      inputs: {},
+      provider: {
+        kind: 'test',
+        ownership: 'owned',
+        outputs: ['url'],
+        acquire: async () => {
+          log.push('acquire');
+          return {
+            outputs: { url: 'u' },
+            ready: async () => {},
+            release: async () => void log.push('release'),
+          };
+        },
+      },
+    };
+    const t = tinfra
+      .bind('db', resource)
+      .value('x', ({ db }) => db.url, { scope: 'test', needs: ['db'] });
+    {
+      await using session = await t.runtime.session([]);
+      expect(log).toEqual([]);
+      const first = await session.test(['x']);
+      await first.close();
+      const second = await session.test(['x']);
+      expect([first.values.x, second.values.x]).toEqual(['u', 'u']);
+      expect(log).toEqual(['acquire']);
+    }
+    expect(log).toEqual(['acquire', 'release']);
+    await using attached = await t.runtime.session([], { outputs: {} });
+    await expect(attached.test(['x'])).rejects.toThrow(/db/);
+    expect(log).toEqual(['acquire', 'release']);
+  });
+});
+
+describe('scopes that are closing', () => {
   it('releases a child that is still opening before what it uses', async () => {
     const { t, log, started, finish } = blocked();
     const session = await t.runtime.session(['base']);
@@ -195,6 +201,25 @@ describe('scopes', () => {
     expect(log).toEqual(['dispose base', 'dispose slow']);
   });
 
+  it('cancels a resource that a child is still starting when the session closes', async () => {
+    const left = new Error('still there');
+    const starting = barrier();
+    const t = tinfra.bind('db', unremovable(left, starting.open), { fresh: 'test' });
+    const session = await t.runtime.session([]);
+    const failed = session.test(['db']).then(
+      () => undefined,
+      (failure: unknown) => failure,
+    );
+    await starting.passed;
+    await session.close();
+    const error = await failed;
+    assert(error instanceof AggregateError);
+    expect(error.errors).toEqual([
+      expect.objectContaining({ code: 'scope_violation' }),
+      expect.objectContaining({ phase: 'release', cause: left }),
+    ]);
+  });
+
   it('opens nothing inside a scope that is closing or closed', async () => {
     let built = 0;
     const t = tinfra.value('x', () => ++built, { scope: 'test' });
@@ -209,6 +234,15 @@ describe('scopes', () => {
   });
 });
 
+const noop = () => {};
+
+/** A promise, `passed`, and the function that resolves it. */
+function barrier() {
+  let open: () => void = noop;
+  const passed = new Promise<void>((resolve) => (open = resolve));
+  return { passed, open };
+}
+
 /** A session value and a test value that needs it and is built only once `finish` is called. */
 function blocked() {
   const log: string[] = [];
@@ -217,22 +251,20 @@ function blocked() {
       log.push(`dispose ${label}`);
     },
   });
-  let start: () => void = () => {};
-  const started = new Promise<void>((resolve) => (start = resolve));
-  let finish: () => void = () => {};
-  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const started = barrier();
+  const finished = barrier();
   const t = tinfra
     .value('base', () => disposable('base'), { scope: 'session' })
     .value(
       'slow',
       async () => {
-        start();
-        await finished;
+        started.open();
+        await finished.passed;
         return disposable('slow');
       },
       { scope: 'test', needs: ['base'] },
     );
-  return { t, log, started, finish };
+  return { t, log, started: started.passed, finish: finished.open };
 }
 
 /** A resource whose start waits to be cancelled and then cannot undo what it did. */

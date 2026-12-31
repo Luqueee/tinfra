@@ -3,8 +3,8 @@ import { TinfraError } from '../../../errors';
 import { requireBinaries } from '../../../resources';
 import type { Resource } from '../../../resources';
 import type { ScopeKind, SessionOutputs } from '../../types';
-import { growSession, missingIn, retryable, scopedPlan } from '../hosting';
-import type { Binding, Node, ScopedPlan } from '../hosting';
+import { missingIn, retryable, scopedPlan } from '../hosting';
+import type { Binding, growSession, Node, ScopedPlan } from '../hosting';
 import type { Lifetime } from '../lifetime';
 import { closure, environment, rank } from '../state';
 import type { State, ValueEntry } from '../state';
@@ -160,6 +160,18 @@ function checkAttached({ resources }: ScopedPlan, attached: SessionOutputs) {
     );
 }
 
+/** What `name` is and needs, from the declaration of a value or the plan of a resource. */
+function declared(state: State, scoped: ScopedPlan, name: string) {
+  const entry = state.entries.get(name);
+  const value = entry?.kind === 'value' ? entry : undefined;
+  return {
+    value,
+    needs: value ? value.needs : (scoped.dependencies.get(name) ?? []),
+    // What does not live as long as a session belongs to the child that asks for it.
+    sessionLong: value ? value.scope === 'session' : !scoped.deferred.has(name),
+  };
+}
+
 /** Validates everything `names` asks for before anything starts; what is needed comes first. */
 export function define(bound: Bound, names: readonly string[]) {
   const { state, shares, attached } = bound;
@@ -176,12 +188,9 @@ export function define(bound: Bound, names: readonly string[]) {
   const visit = (name: string) => {
     if (seen.has(name)) return;
     seen.add(name);
-    const entry = state.entries.get(name);
-    const value = entry?.kind === 'value' ? entry : undefined;
-    const needs = value ? value.needs : (scoped.dependencies.get(name) ?? []);
+    const { value, needs, sessionLong } = declared(state, scoped, name);
     for (const need of needs) visit(need);
-    // What lives shorter than a session belongs to the child that asks for it.
-    if (shares && (value ? value.scope !== 'session' : scoped.deferred.has(name))) return;
+    if (shares && !sessionLong) return;
     const open = value ? openValue(bound, name, value) : openResource(bound, name, scoped);
     plan.set(name, { needs, open });
   };

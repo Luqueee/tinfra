@@ -19,7 +19,8 @@ expectTypeOf(net.url).toEqualTypeOf<Readonly<Record<'bank' | 'mail', string>>>()
 void network({ services, ports: { shop: 4101 } });
 // @ts-expect-error -- a service is an address or a function that returns a response.
 void network({ services: { bank: () => 'paid' } });
-expectTypeOf((await open(network())).url).toEqualTypeOf<Readonly<Record<never, string>>>();
+const empty = await open(network());
+expectTypeOf<keyof typeof empty.url>().toBeNever();
 
 // An upstream can be read from another resource, and other resources can read the local address.
 const upstream = external({ url: 'http://localhost:4001' });

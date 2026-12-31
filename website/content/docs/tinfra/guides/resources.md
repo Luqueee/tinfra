@@ -1,7 +1,7 @@
 ---
 title: Manage resources
 seoTitle: 'Start services and containers for integration tests | Tinfra'
-description: Start local services, containers and Compose stacks for tests, or borrow ones that already run.
+description: Open one resource from a script, start services and containers with Compose or borrow ones that already run.
 group: Guides
 order: 70
 ---

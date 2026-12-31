@@ -315,7 +315,9 @@ describe('bind expect.used', () => {
     await host.close({ failed: true });
     expect(log).toEqual(['acquire sim', 'release sim']);
   });
+});
 
+describe('bind expect.used in handles, sessions and runs', () => {
   it('checks when a start() handle closes and when a session closes', async () => {
     const log: string[] = [];
     const t = tinfra.bind('sim', owned(log, 'sim'), {

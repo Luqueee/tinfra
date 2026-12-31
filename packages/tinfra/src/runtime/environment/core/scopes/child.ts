@@ -35,12 +35,14 @@ function checkChild(parent: Open, kind: 'suite' | 'test', names: readonly string
   return needed;
 }
 
+const noop = () => {};
+
 /**
  * Makes `parent` own a child from before anything of it exists: closing the parent cancels the
  * opening and waits for it, no longer than its deadline, before releasing what the child uses.
  */
 function holding(parent: Open, lifetime: Lifetime, cancel: AbortController) {
-  let over: () => void = () => {};
+  let over: () => void = noop;
   const settled = new Promise<void>((resolve) => (over = resolve));
   let waited: Promise<void> | undefined;
   const child: Child = {
@@ -49,8 +51,9 @@ function holding(parent: Open, lifetime: Lifetime, cancel: AbortController) {
     },
     close(_options, deadline = lifetime.deadline) {
       const reason = 'The enclosing scope closed while this one was opening';
-      cancel.abort(new TinfraError('scope_violation', reason));
+      // First: what an abort listener registers must already count against this deadline.
       lifetime.deadline = deadline;
+      cancel.abort(new TinfraError('scope_violation', reason));
       // How the opening ends is told to whoever asked for it; here it is only waited for.
       waited ??= run(
         deadline
@@ -111,14 +114,14 @@ export async function openChild(
 ): Promise<Open> {
   const needed = checkChild(parent, kind, names);
   const cancel = new AbortController();
+  const signal = options.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal;
   const lifetime: Lifetime = {
     scope: Scope.makeUnsafe(),
     errors: [],
     deadline: options.deadline ?? cleanupDeadline(parent.state.cleanupTimeoutMs),
-    cancelled: cancel.signal,
+    cancelled: signal,
   };
   const hold = holding(parent, lifetime, cancel);
-  const signal = options.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal;
   const program = building(parent, { kind, names, lifetime }, needed);
   return hold(
     runOpening(program, lifetime.errors, signal).then((open) => {

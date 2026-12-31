@@ -228,7 +228,9 @@ it('leaves its port free when it is cancelled while it starts', async () => {
   await isFree(reserved.url);
 });
 
-const answer = (text: string) => () => new Response(text);
+const answer = (body: string) => () => new Response(body);
+/** What a script could put in place of a method of its view. */
+const ignore = async () => {};
 
 it('serves services named like members of the view or of every object', async () => {
   await using net = await open(
@@ -290,8 +292,8 @@ it('closes its own view alone, and is released whatever was done to that view', 
     await isFree(values.closed.url.bank);
     expect(await (await fetch(values.kept.url.bank)).text()).toBe('kept');
     kept = values.kept.url.bank;
-    values.kept.close = async () => {};
-    values.kept[Symbol.asyncDispose] = values.kept.close;
+    values.kept.close = ignore;
+    values.kept[Symbol.asyncDispose] = ignore;
   });
   await isFree(kept);
 });

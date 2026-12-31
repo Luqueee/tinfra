@@ -37,7 +37,7 @@ function listen(
   signal: AbortSignal | undefined,
   interrupt: (reason: unknown, from?: NodeJS.Signals) => void,
 ) {
-  const detach = interrupts.map((name) => {
+  const detach: (() => void)[] = interrupts.map((name) => {
     const listener = () => interrupt(new Error(`Interrupted by ${name}`), name);
     process.once(name, listener);
     return () => void process.off(name, listener);
@@ -45,7 +45,7 @@ function listen(
   if (signal) {
     const listener = () => interrupt(signal.reason);
     signal.addEventListener('abort', listener, { once: true });
-    detach.push(() => void signal.removeEventListener('abort', listener));
+    detach.push(() => signal.removeEventListener('abort', listener));
   }
   return detach;
 }

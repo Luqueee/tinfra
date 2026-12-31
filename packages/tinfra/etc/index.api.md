@@ -217,7 +217,7 @@ export declare function generated<Client>(value: ManifestService): Generated<Cli
 
 /**
  * The immutable root of a Tinfra project. Start from it, add capabilities with `use`, resources with
- * `bind`, values with `value`, and run them with `start` or `session`.
+ * `bind`, values with `value`, and run them with `start` or `run`.
  *
  * @example
  * ```ts
@@ -227,6 +227,9 @@ export declare function generated<Client>(value: ManifestService): Generated<Cli
  * ```
  */
 export declare const tinfra: Tinfra;
+
+/** Starts a self-contained resource, such as a database or a network. Release it with await using. */
+export declare const open: <R extends Resource>(resource: R, options?: import("./scope-object.js").OpenOptions) => Promise<import("./types/index.js").ViewOf<R> & AsyncDisposable>;
 
 /** What a test gets besides its bindings, as its second argument. */
 export interface TestContext {
@@ -291,7 +294,7 @@ export interface StartOptions {
     /** Cancels the start, or a running session, and releases everything that was acquired. */
     readonly signal?: AbortSignal;
     /**
-     * Attaches to shared resources acquired by `Tinfra.host`. Shorter scopes still start and release
+     * Attaches to shared resources acquired by `Tinfra.runtime.host`. Shorter scopes still start and release
      * their own dependents of isolated resources. Every requested resource must be present in the
      * host's outputs; an empty record marks one that starts in a shorter scope.
      */
@@ -313,10 +316,11 @@ export type NoBindings = {
 /**
  * An immutable project description: capabilities, resources and values, composed by name.
  *
- * Methods return new descriptions; importing starts nothing. Resources start through `start` or `session`.
+ * Methods return new descriptions; importing starts nothing. Resources start through `start`, `run`
+ * or `runtime`.
  *
  * @typeParam B - The bindings declared so far. It grows with every `bind`, which is what types
- * `start(['api'])` and the handles of the next factory.
+ * `start({ needs: ['api'] })` and the handles of the next factory.
  * @example
  * ```ts
  * const t = tinfra
@@ -326,7 +330,7 @@ export type NoBindings = {
  *     service({ command: ['./api'], env: { DATABASE_URL: ref(db, 'url') }, ready: { type: 'http', path: '/health' } }),
  *   );
  *
- * await using env = await t.start(['api']);
+ * await using lab = await t.start({ needs: ['api'] });
  * ```
  */
 export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<B, Tinfra<B>> {
@@ -338,21 +342,6 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      * @throws If the capability is already registered here. A child made with `Tinfra.with` can replace it.
      */
     use(plugin: Plugin): Tinfra<B>;
-    /**
-     * Binds every resource an importer describes, each under its own name.
-     *
-     * @typeParam O - The outputs of each imported resource, by name.
-     * @param importer - What describes the resources, for example `compose('./compose.yaml')` from `tinfra`.
-     * @returns A new `Tinfra` that knows every imported name and its outputs.
-     * @throws If an imported name is already bound.
-     * @example
-     * ```ts
-     * tinfra.use(compose<Infra>('./compose.yaml')).bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'port') } }));
-     * ```
-     */
-    use<const O extends Record<string, Record<string, string>>>(importer: Importer<O>): Tinfra<B & {
-        readonly [K in keyof O & string]: ResourceBinding<O[K]>;
-    }>;
     /**
      * Declares a resource under a name.
      *
@@ -375,7 +364,7 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      * ```
      */
     bind<const Name extends string, R extends Resource>(name: Name, definition: R | ((handles: Handles<B>) => R), options?: BindingOptions): Tinfra<B & {
-        readonly [K in Name]: ResourceBinding<OutputsOf<R>>;
+        readonly [K in Name]: BoundResource<R>;
     }>;
     /**
      * Declares a service whose HTTP API is described by a contract: the test gets `{ url, client }`.
@@ -397,7 +386,7 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
     }>, C extends HttpContract>(name: Name, definition: R | ((handles: Handles<B>) => R), options: BindingOptions & {
         readonly contract: C;
         readonly credentials?: HttpCredentials;
-    }): Tinfra<B & {
+    } & NoLocalClient<R>): Tinfra<B & {
         readonly [K in Name]: ClientBinding<OutputsOf<R>, HttpClient<C>>;
     }>;
     /**
@@ -413,12 +402,12 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
     }>, Client>(name: Name, definition: R | ((handles: Handles<B>) => R), options: BindingOptions & {
         readonly contract: Generated<Client>;
         readonly credentials?: HttpCredentials;
-    }): Tinfra<B & {
+    } & NoLocalClient<R>): Tinfra<B & {
         readonly [K in Name]: ClientBinding<OutputsOf<R>, Client>;
     }>;
     bind<const Name extends string, R extends Resource, Client, const S extends 'test' | undefined = undefined>(name: Name, definition: R | ((handles: Handles<B>) => R), options: FactoryBindingOptions<Client> & {
         readonly clientScope?: S;
-    }): Tinfra<B & {
+    } & NoLocalClient<R>): Tinfra<B & {
         readonly [K in Name]: ClientBinding<OutputsOf<R>, Client> & (S extends 'test' ? {
             readonly clientScope: 'test';
         } : unknown);
@@ -440,11 +429,11 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      */
     bind<const Name extends string, R extends Resource, const S extends DatabaseSchema>(name: Name, definition: R | ((handles: Handles<B>) => R), options: BindingOptions & {
         readonly schema: S;
-    }): Tinfra<B & {
+    } & NoLocalClient<R>): Tinfra<B & {
         readonly [K in Name]: ClientBinding<OutputsOf<R>, RelationalClient<S>>;
     }>;
     /** Declares a key-value store (`store: true`) or a document database (`documents: { database, collections? }`) whose typed client the test receives: `{ url, client }`. */
-    bind<const Name extends string, R extends Resource, const O extends BindingOptions & KeyedClient>(name: Name, definition: R | ((handles: Handles<B>) => R), options: O): Tinfra<B & {
+    bind<const Name extends string, R extends Resource, const O extends BindingOptions & KeyedClient>(name: Name, definition: R | ((handles: Handles<B>) => R), options: O & NoLocalClient<R>): Tinfra<B & {
         readonly [K in Name]: ClientBinding<OutputsOf<R>, KeyedClientOf<O>>;
     }>;
     /**
@@ -477,6 +466,21 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
         readonly [K in Name]: ValueBinding<Awaited<V>, S>;
     }>;
     /**
+     * Binds every resource an importer describes, each under its own name.
+     *
+     * @typeParam I - The importer: each resource keeps its outputs and, for a local one, its view.
+     * @param importer - What describes the resources, for example `compose('./compose.yaml')` from `tinfra`.
+     * @returns A new `Tinfra` that knows every imported name.
+     * @throws If an imported name is already bound.
+     * @example
+     * ```ts
+     * tinfra.include(compose<Infra>('./compose.yaml')).bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'port') } }));
+     * ```
+     */
+    include<const I extends Importer>(importer: I): Tinfra<B & {
+        readonly [K in keyof I['resources'] & string]: BoundResource<I['resources'][K]>;
+    }>;
+    /**
      * Adds every binding of another project under `prefix-`, so two projects can each have an `api`.
      * References between the included bindings follow the new names; the project itself is
      * unchanged and still works alone. A capability it registers is kept unless this one has it.
@@ -505,34 +509,6 @@ export type TinfraTestOptions<N extends readonly string[], O extends object> = O
     /** The bindings the test receives, and what they need. Only these are opened. */
     readonly needs: N;
 };
-
-/** `use` of a test without `needs` and of a stack: the binding, or a tuple of bindings, typed per name. */
-export interface UseBindings<B extends Bindings> {
-    <N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
-    <const N extends readonly Names<B>[]>(names: N): Promise<{
-        [I in keyof N]: Selected<B, N[I]>[N[I]];
-    }>;
-}
-
-/** What `Tinfra.run` and `Tinfra.up` need: the bindings to acquire up front and a way to cancel. */
-export interface StackOptions<N extends readonly string[] = readonly string[]> {
-    /** Bindings acquired before anything runs, with what they need. Others are acquired when `use` asks for them. */
-    readonly needs: N;
-    /** Aborting tears everything down; `run` then rejects with the abort reason. SIGINT and SIGTERM do the same. */
-    readonly signal?: AbortSignal;
-}
-
-/** What the callback of `Tinfra.run` and the handle of `Tinfra.up` give: the same `use` a test gets outside `needs`. */
-export interface StackUse<B extends Bindings> {
-    /** Returns the binding (or the tuple of bindings) once acquired, typed per name. */
-    readonly use: UseBindings<B>;
-}
-
-/** A running stack: `use` its bindings, then `stop` it (or `await using`). */
-export interface StackHandle<B extends Bindings> extends StackUse<B>, AsyncDisposable {
-    /** Releases everything in reverse order and throws what failed to release. Calling it again returns the same result. */
-    stop(): Promise<void>;
-}
 
 /** `test` of a project: declare tests that use its bindings. `skip` and `only` work as in the runner. */
 export interface TinfraTest<B extends Bindings, O extends object> extends TinfraRegister<B, O> {
@@ -639,9 +615,13 @@ export type Dependency = Handle | Resource;
 /** How long a private copy of a resource lives: for one test, or for every test of one file. */
 export type IsolationScope = 'suite' | 'test';
 
-export interface Resource<Outputs extends Record<string, string> = Record<string, string>, Config = unknown> {
+/** Something an environment needs, described: an immutable value, not a running thing. */
+export interface Resource<Outputs extends Record<string, string> = Record<string, string>, Config = unknown, View = unknown> {
     readonly kind: string;
-    readonly provider: Provider<Config, Outputs>;
+    /** A declared `View`, an object, needs a provider marked `local`, whose leases carry it. */
+    readonly provider: Provider<Config, Outputs, View> & ([View] extends [object] ? {
+        readonly local: true;
+    } : unknown);
     readonly config: Config;
     /** Values handed to the provider; a {@link Ref} (alone or inside a {@link Template}) makes this resource depend on another one. */
     readonly inputs: Readonly<Record<string, Input>>;
@@ -1604,6 +1584,11 @@ export interface IntrospectResult {
     readonly stale: boolean;
 }
 
+export interface OpenOptions {
+    readonly plugins?: readonly Plugin[];
+    readonly signal?: AbortSignal;
+}
+
 /** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
 export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: Partial<TestContext>) => unknown) => unknown;
 
@@ -1644,6 +1629,31 @@ type Visible<S extends ScopeKind> = S extends 'session' ? 'session' : S extends 
 /** The outputs a resource exposes. */
 export type OutputsOf<R> = R extends Resource<infer O> ? O : never;
 
+/** What binding a local resource records: the view its leases carry. Nothing for any other. */
+type LocalPart<R> = R extends {
+    readonly provider: {
+        readonly local: true;
+        acquire(...args: never[]): Promise<{
+            readonly view: infer V extends object;
+        }>;
+    };
+} ? {
+    readonly view: V;
+} : unknown;
+
+/** What a test receives from `R`: the view of a local resource, the outputs of any other. */
+export type ViewOf<R> = LocalPart<R> extends {
+    readonly view: infer V;
+} ? V : OutputsOf<R>;
+
+/** The record `bind` adds for a resource. */
+export type BoundResource<R> = ResourceBinding<OutputsOf<R>> & LocalPart<R>;
+
+/** Refuses client options on a local resource: the test receives its view, not `{ url, client }`. */
+export type NoLocalClient<R> = unknown extends LocalPart<R> ? unknown : {
+    readonly localResourceTakesNoClient: never;
+};
+
 /**
  * Typed stand-ins for the resources bound so far.
  *
@@ -1654,8 +1664,13 @@ export type Handles<B extends Bindings> = {
     readonly [K in keyof B as B[K] extends ResourceBinding<Record<string, string>> ? K : never]: B[K] extends ResourceBinding<infer O> ? Handle<O> : never;
 };
 
-/** What a binding yields to the test: the outputs of a resource, or the value its factory built. */
-export type ValueOf<Binding, S extends ScopeKind = 'test'> = Binding extends ResourceBinding<infer O> ? Readonly<O> & (Binding extends {
+/**
+ * What a binding yields to the test: the outputs of a resource (the view, for a local one), or the
+ * value its factory built.
+ */
+export type ValueOf<Binding, S extends ScopeKind = 'test'> = Binding extends ResourceBinding<infer O> ? Binding extends {
+    readonly view: infer View;
+} ? View : Readonly<O> & (Binding extends {
     readonly client: infer C;
 } ? Binding extends {
     readonly clientScope: 'test';
@@ -1678,7 +1693,7 @@ export interface CloseOptions {
     readonly name?: string;
 }
 
-/** Resources acquired by a process on behalf of others; see `Tinfra.host`. */
+/** Resources acquired by a process on behalf of others; see `Tinfra.runtime.host`. */
 export interface Host extends AsyncDisposable {
     /** Shared outputs and deferred binding names, to pass unchanged as `StartOptions.outputs`. */
     readonly outputs: SessionOutputs;
@@ -1691,9 +1706,14 @@ export interface Host extends AsyncDisposable {
     kept(): Promise<readonly string[]>;
 }
 
+/** What replaces a local resource has to hand out the same view. */
+type LocalResource<View> = Resource<Record<string, string>, unknown, View>;
+
 /** What `Tinfra.with` accepts: a new definition for any name already bound. */
 export type Overrides<B extends Bindings> = {
-    readonly [K in Names<B>]?: B[K] extends ResourceBinding<Record<string, string>> ? Resource | ((handles: Handles<B>) => Resource) : (values: Values<B>) => unknown;
+    readonly [K in Names<B>]?: B[K] extends {
+        readonly view: infer View;
+    } ? LocalResource<View> | ((handles: Handles<B>) => LocalResource<View>) : B[K] extends ResourceBinding<Record<string, string>> ? Resource | ((handles: Handles<B>) => Resource) : (values: Values<B>) => unknown;
 };
 
 declare const none: unique symbol;
@@ -1701,7 +1721,7 @@ declare const none: unique symbol;
 /**
  * One open level of a run. Closing it releases what it opened, in reverse order.
  *
- * @remarks `AsyncDisposable`: `await using scope = await t.session([...])` closes it for you.
+ * @remarks `AsyncDisposable`: `await using scope = await t.runtime.session([...])` closes it for you.
  */
 export interface Scope<B extends Bindings, N extends string, S extends ScopeKind = 'test'> extends AsyncDisposable {
     /** Which level this is. */
@@ -1717,15 +1737,16 @@ export interface Scope<B extends Bindings, N extends string, S extends ScopeKind
     close(options?: CloseOptions): Promise<void>;
 }
 
-/** The longest-lived scope, opened with `Tinfra.session`: one per run. */
+/** The longest-lived scope, opened with `Tinfra.runtime.session`: one per run. */
 export interface SessionScope<B extends Bindings, N extends string> extends Scope<B, N, 'session'> {
     /**
      * Opens the scope of one test file inside this session. It builds only the `suite` values and
-     * reuses what the session opened.
+     * reuses what the session shares.
      *
-     * @param names - The bindings wanted; their resources must have been acquired by the session.
+     * @param names - The bindings wanted. What the session shares and has not opened is acquired now;
+     * attached to a host, their resources must be in its outputs.
      * @returns The suite scope; close it (or `await using`) when the file ends.
-     * @throws If a binding of a longer-lived scope was not opened by the session.
+     * @throws If a resource fails to start.
      * @example
      * ```ts
      * const suite = await session.suite(['db', 'users']);
@@ -1735,9 +1756,9 @@ export interface SessionScope<B extends Bindings, N extends string> extends Scop
     /**
      * Opens the scope of one test directly inside this session; every `test` value is built fresh.
      *
-     * @param names - The bindings wanted.
+     * @param names - The bindings wanted, acquired like those of {@link SessionScope.suite}.
      * @returns The test scope; close it when the test ends.
-     * @throws Like {@link SessionScope.suite}.
+     * @throws Like {@link SessionScope.suite}, and if a `suite` value is needed: only a suite opens it.
      */
     test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number]>>;
 }
@@ -1747,9 +1768,9 @@ export interface SuiteScope<B extends Bindings, N extends string> extends Scope<
     /**
      * Opens the scope of one test: every `test` value is built fresh and released with it.
      *
-     * @param names - The bindings wanted; their resources must have been acquired by the session.
+     * @param names - The bindings wanted. What the session shares and has not opened is acquired now.
      * @returns The test scope; close it (or `await using`) when the test ends.
-     * @throws If a binding of a longer-lived scope was not opened by an enclosing scope.
+     * @throws If a `suite` value is needed that this suite did not name, or a resource fails to start.
      * @example
      * ```ts
      * const test = await suite.test(['user']);
@@ -1890,9 +1911,20 @@ export interface TinfraTesting<Description> {
     }): Description;
 }
 
+/** `get`, as `Running.start` declares it inline: a consumer's declarations cannot name it. */
+export type Get<B extends Bindings> = Awaited<ReturnType<Running<B>['start']>>['get'];
+
 type TestBindings<B extends Bindings> = Omit<Selected<B, Names<B>>, 'use'> & {
-    readonly use: UseBindings<B>;
+    readonly use: Get<B>;
 };
+
+/** What `Tinfra.start` and `Tinfra.run` need. */
+interface Selection<N extends readonly string[]> {
+    /** Bindings acquired up front, with what they need; `[]` acquires nothing yet. */
+    readonly needs: N;
+    /** Aborting releases everything; also while it is being acquired. */
+    readonly signal?: AbortSignal;
+}
 
 /** Declares one test with inferred or explicitly selected bindings. */
 export interface TinfraRegister<B extends Bindings, O extends object> {
@@ -1909,65 +1941,106 @@ export interface TinfraRegister<B extends Bindings, O extends object> {
  */
 export interface Running<B extends Bindings> {
     /**
-     * Acquires the named bindings and everything they need, opens the session, suite and test scopes
-     * at once, and returns the values.
+     * Acquires `needs` and what they need, and hands their owner to the caller.
      *
-     * It is the shortest way to use a project from any runner. Release happens when the result is
-     * disposed (`await using`), in reverse order of acquisition, even if the test failed.
+     * It is the way to use a project from a script or from any test runner. Bindings outside `needs`
+     * are acquired when `get` asks for them. Release happens when the handle is disposed
+     * (`await using`) or on `close()`, dependents first.
      *
-     * @param names - What to start. Only these, and what they need, are acquired.
-     * @param options - Cancellation.
-     * @returns The requested values by name, plus `[Symbol.asyncDispose]`.
+     * @param options - `needs` to acquire first, and `signal` to cancel.
+     * @returns `values` with exactly the bindings in `needs`, `get` for any binding of the project,
+     * and an idempotent `close()`, which throws what failed to release only once.
      * @throws If a name is not bound, or a resource fails to start (a `ResourceError` whose `id` and
-     * `phase` say which and when; what had started is released first). A failure of a service after
-     * `start` returned is reported when the result is disposed.
+     * `phase` say which and when; what had started is released first). `close()` or the disposal
+     * rejects with an `AggregateError` for failed `expect` checks, even for a single one.
      * @example
      * ```ts
-     * test('creates a user', async () => {
-     *   await using env = await t.start(['api', 'db']);
-     *   await fetch(`${env.api.url}/users`, { method: 'POST' });
+     * await using lab = await t.start({ needs: ['api'] });
+     * await fetch(`${lab.values.api.url}/users`, { method: 'POST' });
+     * const db = await lab.get('db');
+     * ```
+     */
+    start<const N extends readonly Names<B>[]>(options: Selection<N>): Promise<AsyncDisposable & {
+        /** The bindings named in `needs`; what they need is not included. */
+        readonly values: Selected<B, N[number]>;
+        /**
+         * Acquires, on first ask, any binding of the project: one, or a tuple of them in the order
+         * and with the repeats asked, typed per name.
+         */
+        readonly get: {
+            <K extends keyof B & string>(name: K): Promise<Selected<B, K>[K]>;
+            <const K extends readonly (keyof B & string)[]>(names: K): Promise<{
+                [I in keyof K]: Selected<B, K[I]>[K[I]];
+            }>;
+        };
+        /** Releases everything. Calling it again, or disposing, does not report the failure twice. */
+        readonly close: () => Promise<void>;
+    }>;
+    /**
+     * Acquires `needs`, calls `fn`, and always releases everything afterwards: after a return, a
+     * throw, an abort, SIGINT or SIGTERM.
+     *
+     * @param options - `needs` to acquire first, and `signal` to cancel.
+     * @param fn - Receives the bindings named in `needs`, and a context with `get`, for any binding of
+     * the project, and the `signal` that aborts when the run is cancelled.
+     * @returns What `fn` returned.
+     * @throws What `fn` or the acquisition threw, or the reason of the abort, after the release; if
+     * only the release fails, that error, an `AggregateError` for failed `expect` checks.
+     * @example
+     * ```ts
+     * const status = await t.run({ needs: ['api'] }, async ({ api }, { signal }) => {
+     *   return (await fetch(`${api.url}/health`, { signal })).status;
      * });
      * ```
      */
-    start<const N extends readonly Names<B>[]>(names: N, options?: StartOptions): Promise<Selected<B, N[number]> & AsyncDisposable>;
-    /**
-     * Acquires shared resources for a process that runs tests elsewhere.
-     *
-     * Pass the `outputs` to the workers, which attach with `session(names, { outputs })`. Each worker
-     * starts its own dependents of isolated bindings in the corresponding suite or test scope.
-     *
-     * @param names - Bindings to acquire, with what they need; every resource when omitted.
-     * @param options - Cancellation.
-     * @returns The outputs to hand over, and `close()` (or `await using`) to release.
-     * @throws Like `Tinfra.start`.
-     * @example
-     * ```ts
-     * await using host = await t.host();
-     * await runTests({ provide: { outputs: host.outputs } });
-     * ```
-     */
-    host(names?: readonly Names<B>[], options?: Pick<StartOptions, 'signal' | 'onProgress'>): Promise<Host>;
-    /**
-     * Opens the longest-lived scope: acquires the resources `names` need and builds their session
-     * values. Open shorter-lived scopes inside it with `SessionScope.suite` and `.test`.
-     *
-     * It is what a test-runner integration uses: one session per run, a suite scope per file, a test
-     * scope per test.
-     *
-     * @param names - The bindings to open. Include everything any test inside will ask for.
-     * @param options - Cancellation, and `outputs` to attach to resources a `Tinfra.host` already
-     * acquired instead of acquiring them.
-     * @returns The session scope. Close it (or `await using`) to release everything.
-     * @throws Like `Tinfra.start`.
-     * @example
-     * ```ts
-     * await using session = await t.session(['db', 'users']);
-     * const suite = await session.suite(['db', 'users']);
-     * const test = await suite.test(['users']);
-     * await test.close();
-     * ```
-     */
-    session<const N extends readonly Names<B>[]>(names: N, options?: StartOptions): Promise<SessionScope<B, N[number]>>;
+    run<const N extends readonly Names<B>[], R>(options: Selection<N>, fn: (values: Selected<B, N[number]>, context: {
+        readonly get: Get<B>;
+        readonly signal: AbortSignal;
+    }) => R): Promise<Awaited<R>>;
+    /** Manual ownership for integrations: every scope is opened and closed by hand. */
+    readonly runtime: {
+        /**
+         * Acquires shared resources for a process that runs tests elsewhere.
+         *
+         * Pass the `outputs` to the workers, which attach with `runtime.session(names, { outputs })`.
+         * Each worker starts its own dependents of isolated bindings in the corresponding suite or test
+         * scope.
+         *
+         * @param names - Bindings to acquire, with what they need; every resource when omitted.
+         * @param options - Cancellation and progress.
+         * @returns The outputs to hand over, and `close()` (or `await using`) to release.
+         * @throws Like `Tinfra.start`.
+         * @example
+         * ```ts
+         * await using host = await t.runtime.host();
+         * await runTests({ provide: { outputs: host.outputs } });
+         * ```
+         */
+        host(names?: readonly Names<B>[], options?: Pick<StartOptions, 'signal' | 'onProgress'>): Promise<Host>;
+        /**
+         * Opens the longest-lived scope: acquires the resources `names` need and builds their session
+         * values. Open shorter-lived scopes inside it with `SessionScope.suite` and `.test`.
+         *
+         * It is what a test-runner integration uses: one session per run, a suite scope per file, a
+         * test scope per test.
+         *
+         * @param names - The bindings to open now, with what they need. A scope inside may ask for more:
+         * what the session shares is then opened by the session and released with it. A session attached
+         * through `outputs` opens nothing beyond them.
+         * @param options - Cancellation, progress, and `outputs` to attach to resources a
+         * `runtime.host` already acquired instead of acquiring them.
+         * @returns The session scope. Close it (or `await using`) to release everything.
+         * @throws Like `Tinfra.start`.
+         * @example
+         * ```ts
+         * await using session = await t.runtime.session(['db', 'users']);
+         * const suite = await session.suite(['db', 'users']);
+         * const test = await suite.test(['users']);
+         * await test.close();
+         * ```
+         */
+        session<const N extends readonly Names<B>[]>(names: N, options?: StartOptions): Promise<SessionScope<B, N[number]>>;
+    };
     /**
      * Connects the project to a test runner and returns its `test` function.
      *
@@ -2012,41 +2085,6 @@ export interface Running<B extends Bindings> {
      * @throws If no container platform is registered with `use`.
      */
     clean(options?: Pick<StartOptions, 'signal'>): Promise<readonly string[]>;
-    /**
-     * Acquires `needs`, runs `fn`, and always releases everything afterwards: after a return, a throw,
-     * an abort, SIGINT or SIGTERM. It is the way to use a project from a script that is not a test.
-     *
-     * Acquisition is the one of a test without `needs`: `needs` and what they need are acquired up
-     * front; `use` acquires anything else on first ask.
-     *
-     * @param options - `needs` to acquire first, and `signal` to cancel.
-     * @param fn - Receives `use`, typed like the one tests get.
-     * @returns What `fn` returned.
-     * @throws What `fn` or the acquisition threw, or the reason of the abort, after the release; if the
-     * release itself fails, that error.
-     * @example
-     * ```ts
-     * const answered = await t.run({ needs: ['api', 'db'] }, async ({ use }) => {
-     *   const [api] = await use(['api', 'db']);
-     *   return (await fetch(`${api.url}/health`)).status;
-     * });
-     * ```
-     */
-    run<const N extends readonly Names<B>[], R>(options: StackOptions<N>, fn: (stack: StackUse<B>) => R | Promise<R>): Promise<Awaited<R>>;
-    /**
-     * Acquires `needs` and keeps them until `stop()` or `await using`, for interactive sessions.
-     *
-     * @param options - Like {@link Running.run}. Aborting, SIGINT or SIGTERM stop it; the signals are
-     * then raised again so the process ends as it would have.
-     * @returns `use`, an idempotent `stop()` and `[Symbol.asyncDispose]`.
-     * @throws Like `Tinfra.run`; what had been acquired is released first.
-     * @example
-     * ```ts
-     * await using lab = await t.up({ needs: ['core'] });
-     * const core = await lab.use('core');
-     * ```
-     */
-    up<const N extends readonly Names<B>[]>(options: StackOptions<N>): Promise<StackHandle<B>>;
 }
 
 /** What the callback of `withSession` receives. */
@@ -2286,10 +2324,13 @@ export interface AcquireContext {
  * A resource that has been acquired and is, or soon will be, usable.
  *
  * @typeParam Outputs - The named string values the resource exposes to dependents and to the test.
+ * @typeParam View - The live object of a local resource.
  */
-export interface Lease<Outputs extends Record<string, string>> {
+export interface Lease<Outputs extends Record<string, string>, View = unknown> {
     /** Values dependents can read through `ref`. They may be filled in until `Lease.ready` resolves. */
     readonly outputs: Outputs;
+    /** The live object of a local resource: the test receives it instead of `outputs`. Never a thenable: returning it from `get` must not call a provider's `then`. */
+    readonly view?: View;
     /** Rejects if the resource dies after `acquire`; the session then aborts and releases everything. */
     readonly failed?: Promise<never>;
     /** Resolves when the resource accepts work; rejects if it does not become ready in time. */
@@ -2308,13 +2349,15 @@ export interface Lease<Outputs extends Record<string, string>> {
  * @typeParam Config - The static configuration the resource carries.
  * @typeParam Outputs - The outputs of the lease it produces.
  */
-export interface Provider<Config, Outputs extends Record<string, string>> {
+export interface Provider<Config, Outputs extends Record<string, string>, View = unknown> {
     /** Human-readable kind, such as `container` or `process`. */
     readonly kind: string;
     /** `owned` resources are released by the session; `borrowed` ones already exist and are never touched. */
     readonly ownership: 'owned' | 'borrowed';
     /** Every output name a lease may expose; `plan` rejects a reference to any other name. */
     readonly outputs: readonly string[];
+    /** Its leases carry a `view`, which lives in this process and never crosses to another one. */
+    readonly local?: true;
     /**
      * Starts the resource.
      *
@@ -2323,7 +2366,9 @@ export interface Provider<Config, Outputs extends Record<string, string>> {
      * @param context - Session facts and capabilities.
      * @remarks Errors must not include secrets: they are shown to the user verbatim.
      */
-    acquire(config: Config, inputs: Readonly<Record<string, string>>, context: AcquireContext): Promise<Lease<Outputs>>;
+    acquire(config: Config, inputs: Readonly<Record<string, string>>, context: AcquireContext): Promise<Lease<Outputs, View> & ([View] extends [object] ? {
+        readonly view: View;
+    } : unknown)>;
 }
 
 /** What a resource that can isolate itself receives when it prepares for a session. */
@@ -2385,10 +2430,7 @@ export interface Isolation {
     }): Promise<Fork>;
 }
 
-/**
- * The local project context a generator needs to plan and check outputs.
- * The CLI supplies the project root and effective output root; planning must not acquire resources.
- */
+/** What a generator plans and checks against; planning must not acquire resources. */
 export interface GeneratorContext {
     readonly cwd: string;
     readonly outputRoot: string;
@@ -2420,12 +2462,6 @@ export interface GeneratorCapability {
     plan(context: GeneratorContext): Promise<GeneratorPlan>;
 }
 
-/**
- * A description of something an environment needs: an immutable value, not a running thing.
- *
- * @typeParam Outputs - The outputs dependents can reference.
- * @typeParam Config - The provider-specific configuration.
- */
 /** A host executable that a resource needs. */
 export interface Requirement {
     /** Executable name looked up in `PATH`, or a path when it contains a path separator. */
@@ -2438,7 +2474,7 @@ export interface Requirement {
  * A set of named resources that one source describes, such as the services of a Compose file.
  *
  * @typeParam Outputs - The outputs of each resource, by name.
- * @remarks `Tinfra.use` binds every resource under its name, as if each had been written with `bind`.
+ * @remarks `Tinfra.include` binds every resource under its name, as if each had been written with `bind`. Annotating a value as `Importer` keeps only outputs: `satisfies` keeps the view of a local resource.
  */
 export interface Importer<Outputs extends Record<string, Record<string, string>> = Record<string, Record<string, string>>> {
     readonly resources: {

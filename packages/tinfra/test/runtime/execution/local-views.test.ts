@@ -111,7 +111,9 @@ describe('the view of a local resource', () => {
   });
 
   let called = 0;
-  const thenable = () => void called++;
+  const thenable = () => {
+    called += 1;
+  };
 
   it.each<[string, unknown]>([
     ['nothing', undefined],
@@ -127,10 +129,11 @@ describe('the view of a local resource', () => {
         local(events, () => view),
       )
       .bind('api', ({ net }) => dependent(events, ref(net, 'url')));
+    const message: unknown = expect.stringContaining('needs a view');
     await expect(project.start({ needs: ['api'] })).rejects.toMatchObject({
       id: 'net',
       phase: 'ready',
-      cause: { message: expect.stringContaining('needs a view') },
+      cause: { message },
     });
     expect(events).toEqual(['release']);
     expect(called).toBe(0);

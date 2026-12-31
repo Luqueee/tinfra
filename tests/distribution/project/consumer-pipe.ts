@@ -17,7 +17,7 @@ export const other: Promise<string> = stack.run(
   async (_values, { get }) => (await get('cache')).url,
 );
 // @ts-expect-error -- only the direct selection is in `values`
-void stack.run({ needs: ['db'] }, (values) => values.cache);
+void stack.run({ needs: ['db'] }, (values) => typeof values.cache);
 // @ts-expect-error -- not a bound name
 void stack.run({ needs: ['missing'] }, () => undefined);
 
@@ -25,14 +25,14 @@ export const handle = async (): Promise<string[]> => {
   await using lab = await stack.start({ needs: ['cache'] });
   const [db, again] = await lab.get(['db', 'db']);
   // @ts-expect-error -- not part of the direct selection
-  void lab.values.db;
+  String(lab.values.db);
   // @ts-expect-error -- not a bound name
   void lab.get('missing');
   // @ts-expect-error -- a script handle has no `use`
-  void lab.use;
+  String(lab.use);
   return [lab.values.cache.url, db.url, again.url];
 };
 // @ts-expect-error -- `start` replaces `up`
-void stack.up;
+String(stack.up);
 // @ts-expect-error -- names are passed as `needs`
 void stack.start(['db']);
