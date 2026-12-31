@@ -34,7 +34,6 @@ export function attemptOwned<A>(
 interface Owned {
   /** Names the release for the deadline; omit it when the release enforces the deadline itself. */
   readonly what?: string;
-  readonly interruptible?: boolean;
   /** A child of the lifetime scope, for releases that are independent of each other. */
   readonly scope?: Scope.Scope;
 }
@@ -43,26 +42,23 @@ export function own<A>(
   lifetime: Lifetime,
   acquireValue: Effect.Effect<A, SessionError>,
   release: (value: A, deadline: Deadline) => unknown,
-  { what, interruptible = false, scope = lifetime.scope }: Owned = {},
+  { what, scope = lifetime.scope }: Owned = {},
 ) {
   return Scope.provide(
-    Effect.acquireRelease(
-      acquireValue,
-      (value) =>
-        Effect.suspend(() => {
-          const { deadline } = lifetime;
-          const work = () => release(value, deadline);
-          return what === undefined
-            ? Effect.tryPromise({ try: async () => work(), catch: (error) => error })
-            : deadline.run(what, work);
-        }).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              lifetime.errors.push(error);
-            }),
-          ),
+    Effect.acquireRelease(acquireValue, (value) =>
+      Effect.suspend(() => {
+        const { deadline } = lifetime;
+        const work = () => release(value, deadline);
+        return what === undefined
+          ? Effect.tryPromise({ try: async () => work(), catch: (error) => error })
+          : deadline.run(what, work);
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            lifetime.errors.push(error);
+          }),
         ),
-      { interruptible },
+      ),
     ),
     scope,
   );
