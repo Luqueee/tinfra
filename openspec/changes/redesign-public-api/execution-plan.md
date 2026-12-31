@@ -332,6 +332,18 @@ Continue wave 2.6 in two independent PRs against `redesign/0.12`, grouped by sha
 
 The signals follow-up reproduced the deadline bug on Linux with a 40 ms budget, a child exiting after 57 ms and a delayed observation at 86 ms. The result changed from success to an unconfirmed stop. Both probe outcomes before `EPERM` are covered by injection. The 35 signal and migration tests passed under Bun and Node, and 50 repetitions passed under Bun. Linux does not establish how often macOS refuses the signal. Preserve the final commit, joint checks and native verification instructions in the signals PR; do not mark this wave closed on CI results alone.
 
+**Independent macOS review of `14ae35b3`.** The second review confirmed both process-group fixes and BSON identity preservation. Keep Redis closed. The maintainer authorized sequential squash merges into `redesign/0.12` for the three document counterexamples. Wave 2.6 stays open pending another independent macOS check. No release or move to wave 3.
+
+- [#324](https://github.com/tinfra-dev/tinfra/pull/324) merged as `1dcbc8c1`. Prepared inserts isolate shared bytes. The internal collection captures getter values before and after validation. In the review probe, 64 views over 64 KiB retained one backing buffer per snapshot rather than 64.
+- [#325](https://github.com/tinfra-dev/tinfra/pull/325) builds on `1dcbc8c1`. Check decoded output and embedded field order before writing. Compare two snapshots so a stable `Map` subclass, boxed number or `RegExp` is not rejected for a difference introduced by copying. Check the original identity and the schema result separately.
+- The combined local rehearsal on `14ae35b3` passed the installed-consumer checks and all ten example projects plus `create demo` with local tarballs. Record the final shared commit, CI and the published-preview proof on #325. Repeat independent macOS verification on that commit before closing 2.6.
+
+**Third review evidence.** On `14ae35b3`, the internal collection stored `1` and returned `2` when only the decoded binary value triggered the counter. The published client already refused it. Both installed runtimes exposed a caller byte changing from `7` to `8` after rejection. With MongoDB 7.0.50 an equality query using the returned embedded document found zero rows; using the stored order found one. The new tests cover stable conversions and consistent sorting too. A snapshot of shared memory must own its bytes: `structuredClone` alone does not provide that isolation.
+
+**Follow-up in `redesign/26-stability`.** With and without a codec, the internal collection let the second validation change the order of a `Map` or class instance. On MongoDB 7.0.50, filtering by `{ a, b }` then matched zero documents and `{ b, a }` matched one. The check now follows `Map` iteration order and instances' own enumerable string keys within subdocuments. Twelve unit cases and two MongoDB cases failed before the fix and pass after it. Stable transformations remain valid. Node and Bun confirmed that the prepared copy protects the caller's bytes but need not preserve shared storage between distinct buffer objects or let a buffer grow.
+
+**Review of #325.** For two distinct object keys with equal fields, Node's unordered map comparison accepted an entry reversal and Bun's rejected an unchanged copy. Compare keys and values at the same position using the same iterator on both sides. A driver without a codec now accepts the stable pair and a direct map cycle on both runtimes, and rejects swapped values. This does not extend the values BSON can encode.
+
 ### Lane records
 
 At the end of each block, its lane leaves here what the next one needs: decisions, traps found, tests that prove the behavior and pending work.

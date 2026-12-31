@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Effect, Exit, Scope } from 'effect';
 import type { DocumentClient, DocumentSchemas } from '../model';
@@ -8,7 +7,7 @@ import { attempt, open, refuse, settle, step } from '../relational/open';
 import { checkCollection } from './collections';
 import type { Document, DocumentConnection, DocumentDriver, DocumentFilter } from './driver';
 import { isolated } from './isolated';
-import { unreadable } from './validation';
+import { keeps, sameDocument, unreadable } from './validation';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -73,7 +72,8 @@ const read = async (
     : found;
 
 /** Whether a schema answered another `_id`; one that leaves it out changes nothing. */
-const changes = (id: unknown, kept: unknown) => id !== undefined && !isDeepStrictEqual(id, kept);
+const changes = (id: unknown, kept: unknown) =>
+  id !== undefined && !sameDocument({ _id: id }, { _id: kept });
 
 /**
  * Prepares a write and checks, before it, that the schema kept the `_id` and that a read gives the
@@ -99,11 +99,14 @@ const checked = (
     ).pipe(Effect.mapError(unreadable(collection)));
     if (changes(view['_id'], stored['_id'])) return yield* refuseBecause('It changes _id');
     // A schema can leave out the `_id`, and the view it gives stays without it.
-    if (!isDeepStrictEqual({ ...view, _id: stored['_id'] }, stored)) {
-      // Another form of the same document, as `Buffer` for `Binary`, has to be stored the same.
-      const again = yield* step(() => connection.prepare({ ...view, _id: document['_id'] }).stored);
-      if (!isDeepStrictEqual(again, stored)) return yield* refuseBecause('It changes the document');
-    }
+    const same = yield* step(() =>
+      keeps(
+        stored,
+        { ...view, _id: stored['_id'] },
+        (other) => connection.prepare({ ...other, _id: document['_id'] }).stored,
+      ),
+    );
+    if (!same) return yield* refuseBecause('It changes the document');
     return { document, view };
   });
 

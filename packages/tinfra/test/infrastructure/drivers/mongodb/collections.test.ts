@@ -2,9 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { Binary, MongoClient, ObjectId, UUID } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { documentClient } from '../../../../src/runtime/databases/documents/client';
 import { openCollections } from '../../../../src/runtime/databases/documents/collections';
 import { runCollectionDriverConformance } from '../../../../src/runtime/databases/documents/conformance';
-import { mongoCollections } from '../../../../src/infrastructure/drivers/mongodb/driver';
+import {
+  mongoCollections,
+  mongoDriver,
+} from '../../../../src/infrastructure/drivers/mongodb/driver';
+import { reversingOnServer } from '../../../runtime/databases/documents/isolation/reordering';
 import { misuse } from '../../../runtime/databases/support';
 
 /** The collection driver against a real MongoDB with a root user, so it needs Docker. */
@@ -86,6 +91,74 @@ function storedForms() {
   });
 }
 
+/** A transform that only shows itself on the stored form, and one that turns nested keys around. */
+const unstable: [string, z.ZodType, Record<string, unknown>][] = [
+  [
+    'counts up on the Binary it reads back',
+    z
+      .custom<{ n: number; blob: unknown }>()
+      .transform((v) => (v.blob instanceof Binary ? { ...v, n: v.n + 1 } : v)),
+    { n: 1, blob: Buffer.from('a') },
+  ],
+  [
+    'turns the keys of a nested document around',
+    z
+      .custom<{ nested: object }>()
+      .transform((v) => ({ nested: Object.fromEntries(Object.entries(v.nested).toReversed()) })),
+    { nested: { a: 1, b: 2 } },
+  ],
+];
+
+/** Registers the tests of schemas that would not read what they stored. */
+function unstableSchemas() {
+  it.each(unstable)(
+    'writes nothing, through either client, for a schema that %s',
+    async (_name, things, document) => {
+      const database = `tinfra_unstable_${new ObjectId().toHexString()}`;
+      const options = { database, collections: { things }, signal: signal() };
+      await using db = await openCollections(mongoCollections, outputs, options);
+      await using client = await documentClient(mongoDriver, outputs, options);
+      for (const insert of [db, client])
+        await expect(
+          Promise.resolve(misuse(insert, 'insert', 'things', { ...document })),
+        ).rejects.toThrow('has to describe the stored document');
+      expect(await db.count('things')).toBe(0);
+    },
+  );
+
+  it.each(reversingOnServer)('writes nothing for a schema that %s', async (_name, things, made) => {
+    const database = `tinfra_held_${new ObjectId().toHexString()}`;
+    await using db = await openCollections(mongoCollections, outputs, {
+      database,
+      collections: { things },
+      signal: signal(),
+    });
+    await expect(Promise.resolve(misuse(db, 'insert', 'things', made()))).rejects.toThrow(
+      'has to describe the stored document',
+    );
+    expect(await db.count('things')).toBe(0);
+  });
+
+  it('keeps the nested order it was given, so an equal document filter matches', async () => {
+    const things = z.object({ nested: z.object({ a: z.number(), b: z.number() }) });
+    const database = 'tinfra_nested_order';
+    await using db = await openCollections(mongoCollections, outputs, {
+      database,
+      collections: { things },
+      signal: signal(),
+    });
+    const returned = await db.insert('things', { nested: { b: 2, a: 1 } });
+    const raw = new MongoClient(outputs['url'] ?? '');
+    try {
+      const stored = raw.db(database).collection('things');
+      expect(await stored.countDocuments({ nested: returned.nested })).toBe(1);
+      expect(await stored.countDocuments({ nested: { b: 2, a: 1 } })).toBe(0);
+    } finally {
+      await raw.close();
+    }
+  });
+}
+
 describe('MongoDB collections with exact identity', () => {
   for (const check of runCollectionDriverConformance(mongoCollections, {
     outputs,
@@ -162,6 +235,7 @@ describe('MongoDB collections with exact identity', () => {
 
   describe('what a read would give back', () => {
     storedForms();
+    unstableSchemas();
   });
 
   it('cancels and closes', async () => {
