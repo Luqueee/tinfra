@@ -12,11 +12,10 @@ await cache.client.set('session:1', 'ana', { ttlMs: 60_000 }); // was { ttlSecon
 await cache.client.ttl('session:1'); // milliseconds left, up to 60_000
 ```
 
-A custom driver receives `ttlMs` and returns milliseconds from `ttl`. In `defineKeyValueDriver`,
-replace the iterable returned by `subscribe` with `subscribe(client, channels, onMessage, onFailure)`.
-Call `onMessage({ channel, message })` for each delivery and `onFailure(error)` if the connection
-drops. Once the store confirms the subscription, resolve with `{ close }`. Tinfra calls `close` once
-to release the subscriber.
+A custom driver receives `ttlMs` and returns milliseconds from `ttl`. For messaging:
+
+- In `defineKeyValueDriver`, add the fourth argument to `subscribe(client, channels, onMessage, onFailure)`. Call `onFailure(error)` if the connection drops.
+- If you implement `KeyValueConnection` directly, replace `subscribe(channels)` returning an iterable with `subscribe(channels, onMessage, onFailure)`. Call `onMessage({ channel, message })` for each delivery and `onFailure(error)` on disconnect. Once the store confirms the subscription, resolve with `{ close }`. Tinfra calls `close` once.
 
 The client type offers `database` only if the driver supports `select`. It offers messaging only
 when the driver provides `publish`, `channels` and `subscribe`.

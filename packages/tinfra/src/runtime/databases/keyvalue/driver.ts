@@ -4,21 +4,24 @@ export interface SetOptions {
   readonly ttlMs?: number;
 }
 
-/** One message received on a channel. */
-export interface ChannelMessage<M = string> {
+// Not exported, and what a subscription hands out: a project that exports an inferred message
+// writes its structure, since no public entry names `ChannelMessage`.
+type Delivery<M> = {
   /** The channel it was published to. */
   readonly channel: string;
   /** What was published, or what the `json` schema of the subscription made of it. */
   readonly message: M;
-}
+};
+
+/** One message received on a channel. */
+export type ChannelMessage<M = string> = Delivery<M>;
 
 /**
  * Messages from the channels of a subscription. `receive` and one `for await` take them from the
  * same queue, in the order they arrived, one reader at a time; disposing it ends both and releases
  * its connection.
  */
-export interface Subscription<M = string>
-  extends AsyncIterable<ChannelMessage<M>>, AsyncDisposable {
+export interface Subscription<M = string> extends AsyncIterable<Delivery<M>>, AsyncDisposable {
   /**
    * The next message.
    *
@@ -32,7 +35,7 @@ export interface Subscription<M = string>
   receive(options: {
     readonly timeoutMs: number;
     readonly signal?: AbortSignal;
-  }): Promise<ChannelMessage<M>>;
+  }): Promise<Delivery<M>>;
 }
 
 /** One open connection to a key-value store; disposing it closes the connection. */
