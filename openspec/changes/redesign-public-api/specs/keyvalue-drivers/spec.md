@@ -41,6 +41,12 @@ A capable store SHALL expose `publish(channel, message)`, which returns how many
 - **WHEN** the subscription or owning client is disposed with an outstanding reader
 - **THEN** the iterator ends or pending `receive` rejects as closed, not as a fabricated message or timeout; cleanup releases the reader and connection once
 
+#### Scenario: The owner closes before subscription confirmation
+
+- **WHEN** the server has not confirmed a channel or pattern and the owning client closes
+- **THEN** the pending subscription rejects and the client releases both connections before reporting successful closure, without waiting for the server to acknowledge the subscription
+- **AND** a late confirmation or a concurrent close neither delivers a closed subscription nor releases a connection twice
+
 #### Scenario: A store without publish/subscribe
 
 - **WHEN** a third-party driver supplies only key operations

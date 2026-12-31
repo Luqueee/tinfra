@@ -4,6 +4,9 @@ import type { Redis } from 'ioredis';
 import { refused } from './errors';
 import { loadRedis } from './loader';
 
+/** A connection, and what releases each subscriber it opened until that release is done. */
+type Connection = Redis & { readonly subscribers: Set<() => Promise<void>> };
+
 async function connect(outputs: Readonly<Record<string, string>>, signal: AbortSignal) {
   const { Redis: Client } = await loadRedis();
   // No retries: a store that is not there fails the attempt instead of waiting for it.
@@ -25,7 +28,7 @@ async function connect(outputs: Readonly<Record<string, string>>, signal: AbortS
   try {
     signal.throwIfAborted();
     await Promise.race([client.connect(), cancelled]);
-    return client;
+    return Object.assign(client, { subscribers: new Set<() => Promise<void>>() });
   } catch {
     client.disconnect();
     throw refused();
@@ -60,11 +63,29 @@ function release(client: Redis) {
   });
 }
 
+/**
+ * Releases a connection with the subscribers it opened. Every socket is told to close before any is
+ * waited for, so servers that do not close their end cost one wait, not one each.
+ */
+async function close(client: Connection) {
+  for (const drop of client.subscribers) void drop();
+  await release(client);
+  for (const drop of client.subscribers) await drop();
+}
+
 /** Whether a name is a glob pattern rather than a channel. */
 const isPattern = (name: string) => /[*?[]/.test(name);
 
+async function confirm(subscriber: Redis, channels: readonly string[]) {
+  await subscriber.connect();
+  const names = channels.filter((name) => !isPattern(name));
+  const patterns = channels.filter(isPattern);
+  if (names.length > 0) await subscriber.subscribe(...names);
+  if (patterns.length > 0) await subscriber.psubscribe(...patterns);
+}
+
 async function subscribe(
-  client: Redis,
+  client: Connection,
   channels: readonly string[],
   onMessage: (message: ChannelMessage) => void,
   onFailure: (error: Error) => void,
@@ -72,32 +93,25 @@ async function subscribe(
   // A subscriber cannot run other commands: it gets a connection of its own. It never reconnects,
   // so a lost one is reported instead of hiding the messages published meanwhile.
   const subscriber = client.duplicate();
-  let closing = false;
+  let released: Promise<void> | undefined;
+  const drop = () =>
+    (released ??= release(subscriber).then(() => void client.subscribers.delete(drop)));
   subscriber.on('error', () => undefined);
   subscriber.on('close', () => {
-    if (!closing) onFailure(new Error('The Redis subscriber was disconnected'));
+    if (!released) onFailure(new Error('The Redis subscriber was disconnected'));
   });
   subscriber.on('message', (channel: string, message: string) => onMessage({ channel, message }));
   subscriber.on('pmessage', (_pattern: string, channel: string, message: string) =>
     onMessage({ channel, message }),
   );
-  try {
-    await subscriber.connect();
-    const names = channels.filter((name) => !isPattern(name));
-    const patterns = channels.filter(isPattern);
-    if (names.length > 0) await subscriber.subscribe(...names);
-    if (patterns.length > 0) await subscriber.psubscribe(...patterns);
-  } catch {
-    closing = true;
-    subscriber.disconnect();
+  client.subscribers.add(drop);
+  await confirm(subscriber, channels).catch(drop);
+  // Refused, or closed with its connection while the store was confirming: nobody gets it.
+  if (released) {
+    await released;
     throw refused();
   }
-  return {
-    close: () => {
-      closing = true;
-      return release(subscriber);
-    },
-  };
+  return { close: drop };
 }
 
 /**
@@ -110,10 +124,10 @@ async function subscribe(
  * await using client = await drivers.keyValueClient(drivers.redis, { url: 'redis://127.0.0.1:6379' });
  * ```
  */
-export const redisDriver = defineKeyValueDriver<Redis>({
+export const redisDriver = defineKeyValueDriver<Connection>({
   name: 'redis',
   connect: (outputs, { signal }) => connect(outputs, signal),
-  close: release,
+  close,
   get: async (client, key) => (await client.get(key)) ?? undefined,
   set: async (client, key, value, { ttlMs }) => {
     if (ttlMs === undefined) await client.set(key, value);
