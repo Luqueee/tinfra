@@ -169,7 +169,7 @@ It inherits nothing, so each brief carries: the block and its tasks; `AGENTS.md`
   ```
 
 - **Order:** PRs are merged one at a time. After each merge, the open branches bring in the shared branch and repeat their focused checks before continuing.
-- **Fixes in `main`:** 0.11.x continues there. The coordinator merges `main` into the shared branch with a merge commit, never with a squash PR, at the start of each wave and before the final merge.
+- **Fixes in `main`:** 0.11.x continues there. The coordinator merges `main` into the shared branch with a merge commit, never with a squash PR, at the start of each wave and before the final merge. The maintainer moved the next sync forward to the close of wave 2, before its joint checks. Keep the push trigger for `redesign/0.12`, test the planner and `gate`, and leave the rulesets unchanged.
 - **Protection:** the ruleset `redesign/0.12` asks for a PR and the same green checks as `main`, on a branch that is up to date, with no bypass. It allows squash for the blocks and a merge commit for `main`, which also arrives through a PR.
 - **CI and previews:** both also run on every push to `redesign/0.12`. Take the branch out of `ci.yml` and `preview.yml` in the final merge to `main`.
 - **Old code:** a core may live next to the code it replaces. Its integration moves every use and deletes the old code in the same PR. No alias stays.
@@ -257,8 +257,8 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 4K transport                              | merged      | [#298](https://github.com/tinfra-dev/tinfra/pull/298) | `51174315`; status survives a lost body  |
 | 2    | 8K rows, SQL and documents                | merged      | [#299](https://github.com/tinfra-dev/tinfra/pull/299) | `e5a8e852`; no public entry change       |
 | 2    | 1E shared errors                          | merged      | [#301](https://github.com/tinfra-dev/tinfra/pull/301) | `f899a02b`; seven API reports approved   |
-| 2    | 6K checks                                 | in review   |                                                       | No public entry change                   |
-| 2    | 9K stores                                 | in progress |                                                       |                                          |
+| 2    | 6K checks                                 | merged      | [#304](https://github.com/tinfra-dev/tinfra/pull/304) | `8192a54e`; no public entry change       |
+| 2    | 9K stores                                 | in review   |                                                       | Five API reports approved                |
 | 2    | 2 environment                             | in progress |                                                       | Starts with the shared cleanup deadline  |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
@@ -283,6 +283,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **1E, errors.** The seven reports change no exported names. The adapters report only reorders declarations. `TinfraError.is` narrows to the base, and the guard on each class narrows to its own data across installed copies. The C3 transport error keeps the known `phase` for P08 without changing `Outcome`. Do not infer the result of a write from a lost connection. `TinfraError.diagnose` is the separate, bounded projection of phase 6, not a way to re-create a local exception.
 
 **6K, checks.** `atOnce` and `net.survives` now agree on a thrown HTTP response and a transport error from a typed client. They keep their rule for a bare `TypeError`. The new engine needs evidence from the adapter before it treats a failure as a transport failure. A fault that takes too long to release leaves a cleanup failure, even if it blocked the event loop long enough to answer before the timer fired. Tests use controlled faults. The installed entry, real protocol adapters and fault campaigns still require integration.
+
+**9K, key-value clients.** Redis, Valkey and Dragonfly use the same driver. `ttlMs` and `ttl()` use milliseconds. A message that arrived late stays queued. Cancelling during asynchronous validation leaves the same message for the next reader, even if the cancellation reason was a validation error from another subscription. A lost connection fails after any messages already received. The installed consumer exports the inferred delivery without naming an internal type. Block 9I connects the store's capabilities and the lifetime signal to the binding, including private scopes and borrowed replacements.
 
 ### Measurements
 
@@ -314,6 +316,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **8K, 2026-12-31.** #299 merged after 292 focused tests, `verify:fast`, `test:distribution` and the full CI. Lane D can start 9K. Block 8I still has to verify the generated consumers and private copies.
 
 **1E, 2026-12-31.** #301 merged at `f899a02b` after 498 focused tests, `verify:fast`, `test:distribution`, `verify:docs` and the full CI. The environment can now use the shared error family. At the next scheduled sync from `main`, keep `redesign/0.12` in the CI push triggers and check the new paths against the planner from #300 and the reuse rules from #302.
+
+**6K and 9K, 2026-12-31.** #304 merged after 349 focused tests in Bun and 152 in Node, `verify:fast`, `test:distribution`, `verify:docs` and CI. The maintainer approved the five 9K reports and the signal and disposal bridge for subscribers. The sync at the end of this wave includes #300, #302 and #303 from `main`. It does not merge the redesign into `main` or authorize wave 3.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
