@@ -1,0 +1,101 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { Effect } from 'effect';
+import { isFields } from '../schema';
+import { DatabaseError } from '../relational/errors';
+import { step, validated } from '../relational/open';
+import type { CollectionConnection, Document } from './driver';
+
+export const isScalarId = (value: unknown) =>
+  typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
+
+export function checkIdentity(connection: CollectionConnection, value: unknown, what: string) {
+  if (!isScalarId(value) && !connection.identifies(value))
+    throw new DatabaseError({ message: `${what} must be a string, number, boolean or identity` });
+}
+
+function checkDocument(document: unknown): asserts document is Document {
+  if (!isFields(document)) throw new DatabaseError({ message: 'A document must be an object' });
+  const operator = Object.keys(document).find((key) => key.startsWith('$'));
+  if (operator !== undefined)
+    throw new DatabaseError({ message: `A document field cannot start with "$": ${operator}` });
+}
+
+/** The output of a schema under the identity of its document, which the schema cannot change. */
+function identified(output: unknown, id: unknown, collection: string): Document {
+  if (!isFields(output))
+    throw new DatabaseError({
+      message: `A document of ${collection} must be an object after its schema`,
+    });
+  if (output['_id'] === undefined) return { ...output, _id: id };
+  if (isDeepStrictEqual(output['_id'], id)) return output;
+  throw new DatabaseError({ message: `The schema of ${collection} changes _id` });
+}
+
+/** Validates a stored document once. */
+export const readOne = (
+  schema: StandardSchemaV1 | undefined,
+  collection: string,
+  stored: Document,
+) =>
+  schema
+    ? validated(schema, stored, `A document of ${collection}`).pipe(
+        Effect.flatMap((output) => step(() => identified(output, stored['_id'], collection))),
+      )
+    : Effect.succeed(stored);
+
+/** What the schema is given: the document, without an `_id` that is there but `undefined`. */
+function inputOf(document: unknown) {
+  checkDocument(document);
+  const { _id: given, ...rest } = document;
+  return { given, input: given === undefined ? rest : document };
+}
+
+/** The output of the schema under the identity it will be stored with. */
+function candidateOf(
+  connection: CollectionConnection,
+  collection: string,
+  given: unknown,
+  output: unknown,
+): Document {
+  checkDocument(output);
+  if (given !== undefined && output['_id'] !== undefined) identified(output, given, collection);
+  const identity = given !== undefined ? given : (output['_id'] ?? connection.newIdentity());
+  checkIdentity(connection, identity, `The _id of a document of ${collection}`);
+  return { ...output, _id: identity };
+}
+
+/**
+ * The document to write: the output of the schema with its identity. Validating it again has to
+ * give the same, or what is stored would not be what a read accepts, and nothing is written.
+ */
+export const prepare = (
+  connection: CollectionConnection,
+  schema: StandardSchemaV1 | undefined,
+  collection: string,
+  document: unknown,
+) =>
+  Effect.gen(function* () {
+    const { given, input } = yield* step(() => inputOf(document));
+    const output = schema
+      ? yield* validated(schema, input, `The document for ${collection}`)
+      : input;
+    const candidate = yield* step(() => candidateOf(connection, collection, given, output));
+    if (schema) yield* checkStable(schema, collection, candidate);
+    return candidate;
+  });
+
+const checkStable = (schema: StandardSchemaV1, collection: string, candidate: Document) => {
+  const message = `The schema of ${collection} has to describe the stored document: validating what it produced rejects or changes it`;
+  return validated(schema, candidate, `The stored document of ${collection}`).pipe(
+    Effect.mapError(
+      (cause) => new DatabaseError({ message: `${message}. ${String(cause)}`, cause }),
+    ),
+    Effect.flatMap((again) =>
+      step(() => {
+        if (!isDeepStrictEqual(identified(again, candidate['_id'], collection), candidate))
+          throw new DatabaseError({ message });
+      }),
+    ),
+  );
+};

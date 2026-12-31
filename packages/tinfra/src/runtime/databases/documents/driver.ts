@@ -39,3 +39,49 @@ export interface DocumentDriver {
     options: { readonly database: string; readonly signal: AbortSignal },
   ): Promise<DocumentConnection>;
 }
+
+/** A filter of a {@link CollectionDriver}: equality with a scalar or with one of its identities. */
+export type CollectionQuery<Id> = Readonly<Record<string, FilterValue | Id>>;
+
+/**
+ * One open connection of a {@link CollectionDriver}. Every document it stores or gives back holds in
+ * `_id` the identity the database keeps it under, with its native type: a string never stands for an
+ * identity of another type that is spelled the same.
+ */
+export interface CollectionConnection<Id = unknown> extends AsyncDisposable {
+  /** Whether `value` is an identity this technology defines besides strings, numbers and booleans. */
+  identifies(value: unknown): value is Id;
+  /** An identity no stored document has, for a document that comes without one. */
+  newIdentity(): Id;
+  /**
+   * The matches of a filter, at most `limit` when given, in ascending `_id` order when the driver is
+   * `ordered`. A field matches only an equal value: an array that holds it does not.
+   */
+  find(
+    collection: string,
+    filter: CollectionQuery<Id>,
+    limit: number | undefined,
+  ): Promise<readonly Document[]>;
+  count(collection: string, filter: CollectionQuery<Id>): Promise<number>;
+  /** Stores a document that has its `_id`, and gives it back as the database holds it. */
+  insert(collection: string, document: Document): Promise<Document>;
+}
+
+/**
+ * The port of a document database that keeps identity exact. `identity` gives clients `get` and
+ * `ordered` gives them `first`; a driver that cannot keep the promise says `false`.
+ */
+export interface CollectionDriver<
+  Id = unknown,
+  Identity extends boolean = boolean,
+  Ordered extends boolean = boolean,
+> {
+  /** A filter on `_id` matches only the document stored under exactly that value and type. */
+  readonly identity: Identity;
+  /** `find` gives one total order by `_id`. */
+  readonly ordered: Ordered;
+  connect(
+    outputs: Readonly<Record<string, string>>,
+    options: { readonly database: string; readonly signal: AbortSignal },
+  ): Promise<CollectionConnection<Id>>;
+}

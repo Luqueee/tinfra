@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { drain, gate } from '../support';
 import { ConstraintViolation } from '../../../../src/protocols';
 import { defineRelationalDriver, drivers } from '../../../../src/runtime';
 import type { Dialect, RelationalDriverSpec } from '../../../../src/runtime';
@@ -77,4 +78,35 @@ it('leaves every other failure with the message of the technology', async () => 
   const { driver } = fake(numbered, () => new Error('relation does not exist'));
   const connection = await driver.connect({}, { signal: signal() });
   await expect(connection.count({ table: 't', where: {} })).rejects.toThrow('does not exist');
+});
+
+it('makes every disposal wait for the one close, and reports its failure once', async () => {
+  const closing = gate();
+  let closes = 0;
+  const driver = defineRelationalDriver({
+    name: 'fake',
+    dialect: numbered,
+    connect: async () => null,
+    async close() {
+      closes += 1;
+      await closing.pass();
+      throw new Error('the close failed');
+    },
+    query: async () => [],
+    catalog: async () => ({}),
+  });
+  const connection = await driver.connect({}, { signal: signal() });
+  expect('sql' in connection).toBe(false);
+  const failed = expect(connection[Symbol.asyncDispose]()).rejects.toThrow('the close failed');
+  let waiting = true;
+  const second = Promise.resolve(connection[Symbol.asyncDispose]()).then(() => {
+    waiting = false;
+  });
+  await closing.entered;
+  await drain();
+  expect(waiting).toBe(true);
+  closing.release();
+  await failed;
+  await second;
+  expect(closes).toBe(1);
 });

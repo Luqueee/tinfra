@@ -1,8 +1,8 @@
-import { defineRelationalDriver } from '../../../runtime/databases';
+import { defineSqlDriver } from '../../../runtime/databases';
 import { relationalIsolation } from '../../../runtime/providers/isolation';
-import type { IsolatingSpec, RelationalDriver } from '../../../runtime/databases';
+import type { IsolatingSpec, RelationalDriver, SqlDriver } from '../../../runtime/databases';
 import type { Isolation } from '../../../runtime/resources';
-import type { Client } from 'pg';
+import type { Client, QueryConfig } from 'pg';
 import { readCatalog } from './catalog';
 import { postgresDialect } from './dialect';
 import { constraint, refused } from './errors';
@@ -34,15 +34,24 @@ const spec: IsolatingSpec<Client> = {
   },
   close: (client) => client.end(),
   async query(client, { text, values }) {
-    return (await client.query<Record<string, unknown>>(text, [...values])).rows;
+    // Without values pg would send the simple protocol, which runs several statements at once.
+    const query: QueryConfig & { queryMode: 'extended' } = {
+      text,
+      values: [...values],
+      queryMode: 'extended',
+    };
+    return (await client.query<Record<string, unknown>>(query)).rows;
   },
   catalog: (client) => readCatalog(client, 'public'),
   constraint,
   isolation: postgresIsolationSpec,
 };
 
+/** PostgreSQL with its SQL capability; `pg` returns an object with names for every row. */
+export const postgresSql: SqlDriver<'named'> = defineSqlDriver(spec, 'named');
+
 /** PostgreSQL as a {@link RelationalDriver}: connects with `pg` and reads `information_schema`. */
-export const postgresDriver: RelationalDriver = defineRelationalDriver(spec);
+export const postgresDriver: RelationalDriver = postgresSql;
 
 /**
  * Gives each test or test file its own PostgreSQL database, copied from a template that Tinfra

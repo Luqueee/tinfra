@@ -38,5 +38,20 @@ export class ConstraintViolation extends Error {
   }
 }
 
+/**
+ * A selection that must hold exactly one entry held none, or several.
+ *
+ * @remarks The message names the table or collection and the fields of the filter, never a value.
+ */
+export class CardinalityError extends Error {
+  constructor(
+    readonly code: 'no_match' | 'multiple_matches',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'CardinalityError';
+  }
+}
+
 /** What a database operation may fail with. */
-export type DatabaseFailure = DatabaseError | ConstraintViolation;
+export type DatabaseFailure = DatabaseError | ConstraintViolation | CardinalityError;

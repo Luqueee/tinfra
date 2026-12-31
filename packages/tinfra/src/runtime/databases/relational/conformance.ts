@@ -1,8 +1,12 @@
 import { deepStrictEqual, ok, rejects } from 'node:assert/strict';
 import { Effect } from 'effect';
+import { isFields } from '../schema';
 import type { TableSchema } from '../schema';
 import type { RelationalConnection, RelationalDriver } from './driver';
 import { attempt, open, settle } from './open';
+import type { Connector } from './open';
+import { isSqlDriver } from './sql';
+import type { SqlConnection, SqlDriver } from './sql';
 
 /** What the database under test must already contain. */
 export interface RelationalConformanceOptions {
@@ -30,10 +34,10 @@ const shape = (table: TableSchema) => ({
   ),
 });
 
-function connected<A>(
-  driver: RelationalDriver,
+function connected<C extends RelationalConnection, A>(
+  driver: Connector<C>,
   options: RelationalConformanceOptions,
-  use: (connection: RelationalConnection, key: string) => Promise<A>,
+  use: (connection: C, key: string) => Promise<A>,
 ) {
   const [key] = options.schema.primaryKey;
   if (key === undefined || options.rows.length < 2)
@@ -97,6 +101,44 @@ function statements(driver: RelationalDriver, options: RelationalConformanceOpti
   ];
 }
 
+/** The checks of the SQL capability, on the table of the fixture. */
+function sql(driver: SqlDriver, options: RelationalConformanceOptions) {
+  const { table, rows } = options;
+  const run = (use: (connection: SqlConnection, key: string) => Promise<void>) =>
+    connected(driver, options, use);
+  return [
+    check('binds every value of a statement, whatever text it holds', () =>
+      run(async (connection) => {
+        for (const value of [`'; DROP TABLE ${table}; --`, `\\' OR 1=1 --`, '$1 ? :name', null]) {
+          const [row] = await connection.sql(['SELECT ', ' AS value'], [value]);
+          ok(isFields(row));
+          deepStrictEqual(Object.values(row), [value]);
+        }
+      }),
+    ),
+    check('gives the rows of a statement, and none when nothing matches', () =>
+      run(async (connection, key) => {
+        const select = [`SELECT * FROM ${table} WHERE ${key} = `, ''];
+        const [first] = rows;
+        const value = first?.[key];
+        ok(typeof value === 'string' || typeof value === 'number', 'The fixture key is a scalar');
+        const found = await connection.sql(select, [value]);
+        deepStrictEqual(found.length, 1);
+        if (driver.sqlRows === 'named') deepStrictEqual({ ...Object(found[0]) }, { ...first });
+        deepStrictEqual(
+          await connection.sql([`SELECT * FROM ${table} WHERE ${key} <> ${key}`], []),
+          [],
+        );
+      }),
+    ),
+    check('refuses two statements in one', () =>
+      run(async (connection) => {
+        await rejects(connection.sql(['SELECT 1; SELECT 2'], []));
+      }),
+    ),
+  ];
+}
+
 /**
  * The checks every {@link RelationalDriver} must pass: catalog, ordered and filtered selects, counts,
  * a connection attempt that is already cancelled, and a connection that closes twice.
@@ -116,6 +158,7 @@ export function runRelationalDriverConformance(
 ): readonly RelationalConformanceCheck[] {
   return [
     ...statements(driver, options),
+    ...(isSqlDriver(driver) ? sql(driver, options) : []),
     {
       name: 'refuses to connect once cancelled',
       run: () => rejects(driver.connect(options.outputs, { signal: AbortSignal.abort() })),
