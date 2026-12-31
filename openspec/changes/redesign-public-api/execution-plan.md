@@ -227,8 +227,8 @@ They are measured first and proposed with the figures. The other open points are
 
 **Approved for wave 2 on 2026-12-31.** These measurements are of the existing clients and local services, not acceptance tests of the new code.
 
-- **Cleanup:** 10,000 ms of grace per process or container and 60,000 ms for the whole release. With data to flush, the slowest cooperative stop and removal took 3.04 s. A chain of five with three ignoring SIGTERM took 31.4 s under uncontrolled load, beyond the old 30 s deadline. A process that exits early does not pay for the rest of the grace period.
-- **Exploration:** 500 scenarios, 5,000 injections and 120,000 ms per check. Two serial orders sampled twice and 100 pairs need 104 scenarios. At ten matching calls per submission, an `always()` fault could act 2,080 times. The Go checkout with 100 variations took 17.1 s idle and 106.7 s under load. A slower case with ten 200 ms calls took 124.7 s: it needs a larger budget or ends `incomplete`. These limits neither set nor extend the test runner's timeout.
+- **Cleanup:** 10,000 ms of grace per process or container and 60,000 ms for the whole release. With data to flush, the slowest cooperative stop and removal took 3.04 s. A chain of five with three ignoring SIGTERM took up to 31.04 s idle and 31.4 s under load, beyond the old 30 s deadline. Releasing ten independent Redis instances four at a time took a median of 646 ms instead of 2,034 ms in series (five trials each). A process that exits early does not pay for the rest of the grace period.
+- **Exploration:** 500 scenarios, 5,000 injections and 120,000 ms per check. Two serial orders sampled twice and 100 pairs need 104 scenarios. At ten matching calls per submission, an `always()` fault could act 2,080 times. The Go checkout with 100 variations took 17.1 s idle and 106.7 s under load. A slower case with ten 200 ms calls took 124.7 s: without a violation, running out of time means `incomplete`. These limits neither set nor extend the test runner's timeout.
 
 ## Release
 

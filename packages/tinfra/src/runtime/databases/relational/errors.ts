@@ -6,7 +6,7 @@ import type { ConstraintKind } from './spec/model';
 export class DatabaseError extends Data.TaggedError('DatabaseError')<{
   readonly message: string;
   readonly cause?: unknown;
-}> { }
+}> {}
 
 /**
  * A statement broke an integrity rule of the database, whatever the technology; nothing was stored.
