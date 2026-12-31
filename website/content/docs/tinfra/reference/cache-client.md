@@ -1,7 +1,7 @@
 ---
 title: Cache client
 seoTitle: 'Redis, Valkey and Dragonfly cache client reference | Tinfra'
-description: Look up key operations, logical databases and subscription behavior for Redis, Valkey and Dragonfly clients.
+description: Set key lifetimes with ttlMs, select a logical database and receive messages from Redis, Valkey or Dragonfly.
 group: Reference
 order: 510
 ---
