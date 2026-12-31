@@ -12,15 +12,14 @@ await cache.client.set('session:1', 'ana', { ttlMs: 60_000 }); // was { ttlSecon
 await cache.client.ttl('session:1'); // milliseconds left, up to 60_000
 ```
 
-A custom key-value driver receives `ttlMs`, returns milliseconds from `ttl`, and its `subscribe`
-hands messages over as they arrive instead of returning an iterable:
+A custom driver receives `ttlMs` and returns milliseconds from `ttl`. In `defineKeyValueDriver`,
+replace the iterable returned by `subscribe` with `subscribe(client, channels, onMessage, onFailure)`.
+Call `onMessage({ channel, message })` for each delivery and `onFailure(error)` if the connection
+drops. Once the store confirms the subscription, resolve with `{ close }`. Tinfra calls `close` once
+to release the subscriber.
 
-```ts
-subscribe: async (client, channels, onMessage, onFailure) => ({ close: async () => {} }),
-```
-
-A client of a driver without numbered databases or publish/subscribe no longer has those methods in
-its type.
+The client type offers `database` only if the driver supports `select`. It offers messaging only
+when the driver provides `publish`, `channels` and `subscribe`.
 
 **New.** A subscription can be awaited one message at a time, as well as iterated, and can parse and
 validate each message:
@@ -33,5 +32,5 @@ await cache.client.publish('orders', JSON.stringify({ id: 'o1' }));
 const { message } = await events.receive({ timeoutMs: 1000 }); // { id: string }
 ```
 
-A subscription now fails, instead of ending quietly, when the connection is lost or its reader is
-10 000 messages behind.
+A timeout or a cancelled read leaves the next message in the queue. A lost connection or more
+than 10 000 unread messages ends the subscription with an error.

@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 import type { KeyValueClient } from './model';
 import type { KeyValueConnection } from './driver';
-import { KeyValueError } from './errors';
+import { TinfraError } from '../../errors';
 import { attempt, refuse } from '../relational/open';
 import type { session } from '../relational/open';
 
@@ -52,7 +52,7 @@ function lookups(opened: Opened): Pick<KeyValueClient, 'count' | 'keys' | 'ttl'>
       );
       if (found.length <= limit) return found;
       if (partial) return found.slice(0, limit);
-      throw new KeyValueError(
+      throw new TinfraError(
         'keys_truncated',
         `More than ${limit} keys match '${pattern}'; narrow the pattern, raise limit or pass partial: true`,
       );

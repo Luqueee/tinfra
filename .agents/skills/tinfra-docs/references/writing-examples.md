@@ -174,7 +174,7 @@ import t from './tinfra.config';
 const test = t.test(vitest);
 
 test('reads the session it stored', async ({ cache }) => {
-  await cache.client.set('session:1', 'ana', { ttlSeconds: 60 });
+  await cache.client.set('session:1', 'ana', { ttlMs: 60_000 });
   expect(await cache.client.get('session:1')).toBe('ana');
 });
 ```

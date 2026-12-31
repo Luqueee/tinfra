@@ -1,6 +1,6 @@
 import { Effect, Exit, Scope } from 'effect';
 import type { ChannelMessage, Subscription } from '../driver';
-import { KeyValueError, MessageError } from '../errors';
+import { TinfraError } from '../../../errors';
 import { Queue } from './queue';
 import { read } from './read';
 import type { Decode, ReadOptions } from './read';
@@ -19,6 +19,8 @@ export interface SubscriptionSource {
   readonly decode: Decode;
   /** Aborted by the owner of the client; the reads reject with its reason. */
   readonly stopped: AbortSignal;
+  /** Aborted as soon as the client is cancelled or disposed, after which nothing is handed out. */
+  readonly closing: AbortSignal;
   /** The scope of the client, which closes the subscription with it. */
   readonly parent: Scope.Closeable;
 }
@@ -32,17 +34,23 @@ interface Held {
 }
 
 const disconnected = (cause: Error) =>
-  new KeyValueError(
+  new TinfraError(
     'subscription_disconnected',
     'The subscription lost its connection; messages may have been missed',
     { cause },
   );
 
-/** Runs `cancel` if the owner aborts while `scope` is open. */
-function whileScoped(scope: Scope.Scope, stopped: AbortSignal, cancel: () => void) {
-  stopped.addEventListener('abort', cancel, { once: true });
-  const remove = Effect.sync(() => stopped.removeEventListener('abort', cancel));
-  Effect.runFork(Scope.addFinalizer(scope, remove));
+/** Starts the subscriber, feeding the queue; a queue that breaks lets it go. */
+function start(source: SubscriptionSource, queue: Queue, abandon: () => void) {
+  return source.start(
+    (message) => {
+      if (!queue.push(message)) abandon();
+    },
+    (cause) => {
+      queue.fail(disconnected(cause));
+      abandon();
+    },
+  );
 }
 
 /** Starts the subscriber inside a scope of its own; the subscription ends when that scope or the owner does. */
@@ -55,43 +63,40 @@ async function hold(source: SubscriptionSource): Promise<Held> {
   const abandon = () => void release()?.catch(() => undefined);
   let disposing: Promise<void> | undefined;
   const dispose = () => (disposing ??= Effect.runPromise(Scope.close(scope, Exit.void)));
-  const start = () =>
-    source
-      .start(
-        (message) => {
-          if (!queue.push(message)) abandon();
-        },
-        (cause) => {
-          queue.fail(disconnected(cause));
-          abandon();
-        },
-      )
-      .then((started) => (subscriber = started));
-  const acquired = Effect.acquireRelease(
-    Effect.tryPromise({ try: start, catch: (error) => error }),
+  const cancel = () => {
+    queue.drop({ failure: source.stopped.reason });
+    abandon();
+  };
+  const listening = Effect.acquireRelease(
+    Effect.sync(() => source.stopped.addEventListener('abort', cancel, { once: true })),
+    () => Effect.sync(() => source.stopped.removeEventListener('abort', cancel)),
+  );
+  const subscribed = Effect.acquireRelease(
+    Effect.tryPromise({
+      try: async () => (subscriber = await start(source, queue, abandon)),
+      catch: (error) => error,
+    }),
     () =>
       Effect.sync(() => queue.drop('closed')).pipe(
         Effect.andThen(Effect.promise(async () => release())),
       ),
   );
-  await Effect.runPromise(Scope.provide(acquired, scope)).catch(async (error: unknown) => {
+  const held = listening.pipe(Effect.andThen(subscribed));
+  await Effect.runPromise(Scope.provide(held, scope)).catch(async (error: unknown) => {
     await dispose();
     throw error;
   });
-  if (source.stopped.aborted) {
+  // The client may have gone while the store was confirming: nobody gets a closed subscription.
+  if (source.closing.aborted) {
     await dispose();
-    source.stopped.throwIfAborted();
+    source.closing.throwIfAborted();
   }
-  whileScoped(scope, source.stopped, () => {
-    queue.drop({ failure: source.stopped.reason });
-    abandon();
-  });
   // It may have broken before the store confirmed, when there was nothing to release yet.
   if (queue.end !== undefined) abandon();
   return { queue, abandon, dispose };
 }
 
-const busy = (why: string) => new KeyValueError('subscription_busy', why);
+const busy = (why: string) => new TinfraError('subscription_busy', why);
 
 /** A timer cannot wait longer than this. */
 const longest = 2_147_483_647;
@@ -99,9 +104,9 @@ const longest = 2_147_483_647;
 function checkReceive(options: ReadOptions) {
   const { timeoutMs, signal } = options;
   if (!Number.isInteger(timeoutMs) || Number(timeoutMs) < 1 || Number(timeoutMs) > longest)
-    throw new KeyValueError('invalid_options', `timeoutMs must be from 1 to ${longest}`);
+    throw new TinfraError('invalid_options', `timeoutMs must be from 1 to ${longest}`);
   if (signal !== undefined && !(signal instanceof AbortSignal))
-    throw new KeyValueError('invalid_options', 'signal must be an AbortSignal');
+    throw new TinfraError('invalid_options', 'signal must be an AbortSignal');
 }
 
 /** The readers of a subscription: one at a time takes from the head of its queue. */
@@ -113,15 +118,10 @@ function readers({ queue, abandon, dispose }: Held, decode: Decode): Subscriptio
     reading = true;
     try {
       return await read(queue, decode, options);
-    } catch (error) {
-      // A message that cannot be read ends the subscription instead of being skipped.
-      if (error instanceof MessageError) {
-        queue.drop({ failure: error });
-        abandon();
-      }
-      throw error;
     } finally {
       reading = false;
+      // A broken subscription keeps no subscriber.
+      if (queue.end !== undefined) abandon();
     }
   };
   const close = () => {
@@ -134,7 +134,7 @@ function readers({ queue, abandon, dispose }: Held, decode: Decode): Subscriptio
       if (iterated && queue.end !== 'closed') throw busy('An iterator owns this subscription');
       const message = await next(options);
       if (message) return message;
-      throw new KeyValueError('subscription_closed', 'The subscription is closed');
+      throw new TinfraError('subscription_closed', 'The subscription is closed');
     },
     [Symbol.asyncIterator]() {
       if (iterated) throw busy('A subscription can be iterated once');

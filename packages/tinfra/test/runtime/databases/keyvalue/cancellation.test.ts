@@ -1,15 +1,104 @@
 import { getEventListeners } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
 import { drivers } from '../../../../src/runtime';
+import { TinfraError } from '../../../../src/runtime/errors';
 import { drain, gate, gatedSchema, misuse } from '../support';
 import { memoryKeyValueDriver } from './memory-driver';
 
 const reason = new Error('the test gave up');
 const within = { timeoutMs: 1000 };
+/** A read that should have been refused. */
+const unexpectedMessage = () => {
+  throw new Error('A message was delivered');
+};
 const on = (message: unknown) => ({ channel: 'orders', message });
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** A monotonic clock the test moves, whatever the event loop is doing. */
+function clock() {
+  const time = { now: 0 };
+  vi.spyOn(performance, 'now').mockImplementation(() => time.now);
+  return time;
+}
+
+it('counts a message that arrives after the deadline as late, and keeps it', async () => {
+  const { client, events, publish } = await subscribed();
+  await using _ = client;
+  const time = clock();
+  fakeClock();
+  const late = expect(events.receive({ timeoutMs: 100 })).rejects.toMatchObject({
+    code: 'timeout',
+  });
+  // A busy loop: the deadline passed, the message is handled before the timer callback runs.
+  time.now = 101;
+  await publish('A');
+  await late;
+  expect(await events.receive({ timeoutMs: 100 })).toEqual(on('A'));
+});
+
+it('delivers a message that arrived in time, however late the read resumes', async () => {
+  const { client, events, publish } = await subscribed();
+  await using _ = client;
+  const time = clock();
+  fakeClock();
+  const reading = events.receive({ timeoutMs: 100 });
+  time.now = 100;
+  const published = publish('A');
+  time.now = 500;
+  vi.advanceTimersByTime(500);
+  await published;
+  expect(await reading).toEqual(on('A'));
+});
+
+/** The failure of a real message that another subscription could not read. */
+async function invalidMessage() {
+  const { driver } = memoryKeyValueDriver();
+  await using client = await drivers.keyValueClient(driver, {});
+  const { schema } = gatedSchema(0);
+  const events = await client.subscribe(['orders'], { json: schema });
+  await client.publish('orders', 'not json');
+  return events.receive(within).catch((error: unknown) => error);
+}
+
+const unreadable = new Proxy(
+  {},
+  {
+    getPrototypeOf() {
+      throw new Error('This reason cannot be inspected');
+    },
+  },
+);
+
+for (const [kind, make] of [
+  ['the validation failure of another subscription', invalidMessage],
+  ['an object that throws when inspected', async () => unreadable],
+] as const)
+  it(`takes nothing and stays open when the reason is ${kind}`, async () => {
+    const foreign: unknown = await make();
+    const memory = memoryKeyValueDriver();
+    await using client = await drivers.keyValueClient(memory.driver, {});
+    const { schema, stop } = gatedSchema(1);
+    const events = await client.subscribe(['orders'], { json: schema });
+    await client.publish('orders', '1');
+    const identical = (error: unknown) => expect(Object.is(error, foreign)).toBe(true);
+    const before = AbortSignal.abort(foreign);
+    await events.receive({ timeoutMs: 1000, signal: before }).then(unexpectedMessage, identical);
+    const controller = new AbortController();
+    const during = events
+      .receive({ timeoutMs: 1000, signal: controller.signal })
+      .then(unexpectedMessage, identical);
+    await stop.entered;
+    controller.abort(foreign);
+    await during;
+    stop.release();
+    expect((await events.receive(within)).message).toBe(1);
+    expect(memory.bus.closed).toBe(0);
+  });
 
 async function subscribed(signal?: AbortSignal) {
   const memory = memoryKeyValueDriver();
@@ -23,7 +112,10 @@ it('takes nothing when the wait for a message times out', async () => {
   const { client, events, publish } = await subscribed();
   await using _ = client;
   fakeClock();
-  const late = expect(events.receive(within)).rejects.toMatchObject({ code: 'timeout' });
+  const late = events.receive(within).then(unexpectedMessage, (error: unknown) => {
+    expect(TinfraError.is(error)).toBe(true);
+    expect(error).toMatchObject({ code: 'timeout' });
+  });
   vi.advanceTimersByTime(1000);
   await late;
   await publish('A');

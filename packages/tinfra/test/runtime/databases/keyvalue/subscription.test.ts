@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { drivers } from '../../../../src/runtime';
+import { TinfraError } from '../../../../src/runtime/errors';
 import { gate, misuse } from '../support';
 import { memoryKeyValueDriver } from './memory-driver';
 
@@ -128,7 +129,9 @@ it('fails instead of dropping messages once a reader is 10 000 behind', async ()
   for (let index = 0; index < 10_000; index += 1) await publish(String(index));
   expect(await events.receive(within)).toEqual(on('0'));
   await publish('last that fits', 'one too many');
-  await expect(events.receive(within)).rejects.toMatchObject({ code: 'subscription_overflow' });
+  const failure: unknown = await events.receive(within).catch((error: unknown) => error);
+  expect(TinfraError.is(failure)).toBe(true);
+  expect(failure).toMatchObject({ code: 'subscription_overflow' });
   expect(bus.closed).toBe(1);
 });
 
@@ -166,9 +169,11 @@ it('parses and validates each message, keeping the output of an asynchronous sch
   }
 });
 
+const refused = [{ message: 'The value does not match the schema', path: ['id'] }];
+
 for (const [payload, issues, problem] of [
-  ['{"id":41secret', [], 'is not valid JSON'],
-  ['{"id":4141}', [{ path: 'id' }], 'does not match its schema at id'],
+  ['{"id":41secret', undefined, 'is not valid JSON'],
+  ['{"id":4141}', refused, 'does not match its schema at id'],
 ] as const)
   it(`ends the subscription on a message that ${problem}, without quoting it`, async () => {
     const { client, events, bus } = await orders();
@@ -176,7 +181,10 @@ for (const [payload, issues, problem] of [
     await client.publish('orders', payload);
     await client.publish('orders', '{"id":"7"}');
     const failure: unknown = await events.receive(within).catch((error: unknown) => error);
-    expect(failure).toMatchObject({ code: 'message_invalid', channel: 'orders', issues });
+    expect(TinfraError.is(failure)).toBe(true);
+    expect(failure).toMatchObject({ code: 'message_invalid', channel: 'orders' });
+    // A failure with a single cause has no `issues`, and ours never carry the validator's text.
+    expect(Reflect.get(Object(failure), 'issues')).toStrictEqual(issues);
     expect(String(failure)).toContain(`Message on channel orders ${problem}`);
     if (!(failure instanceof Error)) throw new Error('Expected an error');
     const reported = [failure.message, JSON.stringify(failure), String(failure.cause)].join(' ');
@@ -186,12 +194,50 @@ for (const [payload, issues, problem] of [
     expect(bus.closed).toBe(1);
   });
 
-it('refuses options that carry no schema', async () => {
+it('refuses options that carry no usable schema, before the store is asked', async () => {
   const { driver, listeners } = memoryKeyValueDriver();
   await using client = await drivers.keyValueClient(driver, {});
-  for (const options of [{}, { json: 'order' }, { json: null }])
+  for (const options of [
+    {},
+    { json: 'order' },
+    { json: null },
+    { json: { '~standard': null } },
+    { json: { '~standard': {} } },
+    { json: { '~standard': { validate: true } } },
+  ])
     await expect(misuse(client, 'subscribe', ['orders'], options)).rejects.toThrow(
       'Standard Schema',
     );
   expect(listeners.size).toBe(0);
+});
+
+it('accepts a schema that is a function, as some libraries make them', async () => {
+  const { driver } = memoryKeyValueDriver();
+  await using client = await drivers.keyValueClient(driver, {});
+  const schema = Object.assign(() => undefined, { '~standard': order['~standard'] });
+  await using events = await client.subscribe(['orders'], { json: schema });
+  await client.publish('orders', '{"id":"7"}');
+  expect((await events.receive(within)).message).toEqual({ id: 7 });
+});
+
+it('refuses a subscription confirmed while its client is closing, and lets it go once', async () => {
+  const { driver, bus, listeners } = memoryKeyValueDriver();
+  const client = await drivers.keyValueClient(driver, {});
+  const confirming = gate();
+  bus.confirm = () => confirming.pass();
+  const rejected = expect(client.subscribe(['late'])).rejects.toThrow('client is closed');
+  await confirming.entered;
+  bus.confirm = async () => {};
+  await client.subscribe(['newer']);
+  // The disposal is still busy with the newer subscription when the older one is confirmed.
+  const quitting = gate();
+  bus.closing = () => quitting.pass();
+  const disposed = client[Symbol.asyncDispose]();
+  await quitting.entered;
+  bus.closing = async () => {};
+  confirming.release();
+  await rejected;
+  quitting.release();
+  await disposed;
+  expect([bus.closed, listeners.size]).toEqual([2, 0]);
 });

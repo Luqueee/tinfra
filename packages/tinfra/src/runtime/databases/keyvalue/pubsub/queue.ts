@@ -1,6 +1,6 @@
 import { Deferred, Effect } from 'effect';
 import type { ChannelMessage } from '../driver';
-import { KeyValueError } from '../errors';
+import { TinfraError } from '../../../errors';
 
 /** Messages kept for a reader that is slower than the publisher; past it the read fails instead of growing without bound. */
 const limit = 10_000;
@@ -8,9 +8,15 @@ const limit = 10_000;
 /** How a subscription ended: its owner closed it, or something broke it. */
 export type End = 'closed' | { readonly failure: unknown };
 
+/** A message and when it arrived, by `performance.now()`. */
+interface Entry {
+  readonly message: ChannelMessage;
+  readonly at: number;
+}
+
 /** The messages of one subscription that nobody has taken yet, and how it ended. */
 export class Queue {
-  private messages: ChannelMessage[] = [];
+  private messages: Entry[] = [];
   private wake: (() => void) | undefined;
   end: End | undefined;
   /** Resolves once what was queued is thrown away, so a read in progress stops at once. */
@@ -33,14 +39,14 @@ export class Queue {
     if (this.end !== undefined) return true;
     if (this.messages.length >= limit) {
       this.drop({
-        failure: new KeyValueError(
+        failure: new TinfraError(
           'subscription_overflow',
           `The reader fell more than ${limit} messages behind`,
         ),
       });
       return false;
     }
-    this.messages.push(message);
+    this.messages.push({ message, at: performance.now() });
     this.wake?.();
     return true;
   }
@@ -59,7 +65,7 @@ export class Queue {
     this.wake?.();
   }
 
-  head(): ChannelMessage | undefined {
+  head(): Entry | undefined {
     return this.messages[0];
   }
 

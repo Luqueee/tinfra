@@ -54,3 +54,8 @@ export const cleaned = await project.clean();
 
 export const client = http.client({ baseUrl: 'http://localhost', contract });
 export const user = await client.result('getUser', {});
+
+export const store = await redis().store.client({ url: 'redis://127.0.0.1:6379' });
+export const events = await store.subscribe(['accounts'], { json: account });
+export const delivery = await events.receive({ timeoutMs: 1000 });
+export const accountId: string = delivery.message.id;

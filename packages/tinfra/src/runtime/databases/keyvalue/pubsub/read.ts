@@ -1,7 +1,8 @@
 import { Deferred, Effect, Result } from 'effect';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { ChannelMessage } from '../driver';
-import { KeyValueError, MessageError } from '../errors';
+import { TinfraError } from '../../../errors';
+import { MessageError } from '../errors';
 import type { Queue } from './queue';
 
 /** Turns a queued message into what the reader gets. */
@@ -9,15 +10,19 @@ export type Decode = (
   message: ChannelMessage,
 ) => Effect.Effect<ChannelMessage<unknown>, MessageError>;
 
-/** A path says where, never what was found there. */
+/** The place of an issue, never what was found there. */
 const where = (issue: StandardSchemaV1.Issue) =>
-  (issue.path ?? []).map((part) => String(typeof part === 'object' ? part.key : part)).join('.') ||
-  '(root)';
+  issue.path?.map((part) => (typeof part === 'object' ? part.key : part));
 
-function invalid(channel: string, issues: readonly StandardSchemaV1.Issue[]) {
-  const found = issues.map((issue) => ({ path: where(issue) }));
-  const paths = [...new Set(found.map(({ path }) => path))].join(', ');
-  return new MessageError(channel, found, `does not match its schema at ${paths}`);
+/** Our own issues: the text of a validator may quote the value it rejected. */
+function invalid(channel: string, found: readonly StandardSchemaV1.Issue[]) {
+  const issues = found.map((issue) => {
+    const path = where(issue);
+    return { message: 'The value does not match the schema', ...(path && { path }) };
+  });
+  const places = issues.map(({ path }) => path?.map(String).join('.') || '(root)');
+  const problem = `does not match its schema at ${[...new Set(places)].join(', ')}`;
+  return new MessageError(channel, problem, issues);
 }
 
 /** Messages as published, or parsed as JSON and validated by `schema`. No error quotes the payload. */
@@ -27,11 +32,11 @@ export function decoder(schema: StandardSchemaV1 | undefined): Decode {
     Effect.gen(function* () {
       const value = yield* Effect.try({
         try: (): unknown => JSON.parse(message),
-        catch: () => new MessageError(channel, [], 'is not valid JSON'),
+        catch: () => new MessageError(channel, 'is not valid JSON'),
       });
       const result = yield* Effect.tryPromise({
         try: async () => schema['~standard'].validate(value),
-        catch: () => new MessageError(channel, [], 'made its schema fail'),
+        catch: () => new MessageError(channel, 'made its schema fail'),
       });
       if (result.issues) return yield* Effect.fail(invalid(channel, result.issues));
       return { channel, message: result.value };
@@ -46,20 +51,24 @@ export interface ReadOptions {
 
 /** Waits for a message and decodes it, without taking it. `undefined` when the queue was dropped or closed. */
 function upcoming(queue: Queue, decode: Decode, timeoutMs: number | undefined) {
-  const arrival =
+  const deadline = performance.now() + (timeoutMs ?? Number.POSITIVE_INFINITY);
+  const waited =
     timeoutMs === undefined
       ? queue.arrival
-      : Effect.timeoutOrElse(queue.arrival, {
-          duration: timeoutMs,
-          orElse: () =>
-            Effect.fail(new KeyValueError('timeout', `No message arrived within ${timeoutMs} ms`)),
-        });
+      : Effect.raceFirst(queue.arrival, Effect.sleep(timeoutMs));
   const decoded = Effect.suspend(() => {
     const head = queue.head();
-    if (!head) return Effect.succeed(undefined);
-    return Effect.raceFirst(decode(head), Deferred.await(queue.dropped).pipe(Effect.as(undefined)));
+    // The arrival stamp decides, not which callback a busy event loop happened to run first.
+    if (head && head.at <= deadline)
+      return Effect.raceFirst(
+        decode(head.message),
+        Deferred.await(queue.dropped).pipe(Effect.as(undefined)),
+      );
+    if (!head && queue.end !== undefined) return Effect.succeed(undefined);
+    const late = `No message arrived within ${timeoutMs} ms`;
+    return Effect.fail(new TinfraError('timeout', late));
   });
-  return arrival.pipe(Effect.andThen(decoded));
+  return waited.pipe(Effect.andThen(decoded));
 }
 
 /**
@@ -81,7 +90,12 @@ export async function read(
   });
   // The one commit point: a caller that cancelled before it takes nothing, and after it nothing is taken back.
   signal?.throwIfAborted();
-  if (Result.isFailure(result)) throw result.failure;
+  if (Result.isFailure(result)) {
+    // Only a failure of the program gets here, never the reason of a signal. A message that cannot
+    // be read ends the subscription instead of being skipped.
+    if (result.failure.code === 'message_invalid') queue.drop({ failure: result.failure });
+    throw result.failure;
+  }
   if (result.success !== undefined && queue.head() !== undefined) {
     queue.take();
     return result.success;

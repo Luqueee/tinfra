@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { defineKeyValueDriver, drivers } from '../../../../src/runtime';
+import { TinfraError } from '../../../../src/runtime/errors';
 import type { KeyValueDriverSpec } from '../../../../src/runtime';
 import { misuse } from '../support';
 import { memoryKeyValueDriver } from './memory-driver';
@@ -158,7 +159,11 @@ it('lists keys by pattern up to a limit, and reports the lifetime of a key', asy
   expect((await client.keys('a:*')).toSorted()).toEqual(['a:1', 'a:2', 'a:3']);
   expect(await client.keys('a:*', { limit: 3 })).toHaveLength(3);
   expect(await client.keys('a:*', { limit: 2, partial: true })).toHaveLength(2);
-  await expect(client.keys('a:*', { limit: 2 })).rejects.toMatchObject({ code: 'keys_truncated' });
+  const truncated: unknown = await client
+    .keys('a:*', { limit: 2 })
+    .catch((error: unknown) => error);
+  expect(TinfraError.is(truncated)).toBe(true);
+  expect(truncated).toMatchObject({ code: 'keys_truncated' });
   expect(await client.keys('none*')).toEqual([]);
   expect(await client.keys()).toHaveLength(5);
   const left = await client.ttl('t');

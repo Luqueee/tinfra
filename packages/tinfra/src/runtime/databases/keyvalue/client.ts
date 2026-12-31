@@ -81,34 +81,52 @@ const select = (opened: Opened, database: number) =>
       : unnumbered(),
   );
 
+/** The signals a client takes from its owner, or from the client it was derived from. */
+interface Owner {
+  readonly signal?: AbortSignal | undefined;
+  readonly closing?: AbortSignal;
+}
+
+const closed = () => new DatabaseError({ message: 'The key-value client is closed' });
+
+const any = (...signals: readonly (AbortSignal | undefined)[]) =>
+  AbortSignal.any(signals.filter((signal) => signal !== undefined));
+
 /** One client over its own connection; with `database`, that connection acts on that logical database. */
 async function connectClient(
   driver: KeyValueDriver,
   outputs: Outputs,
-  signal: AbortSignal | undefined,
+  from: Owner,
   database?: number,
 ): Promise<AsyncDisposable> {
   const owner = new AbortController();
-  const stopped = signal ? AbortSignal.any([signal, owner.signal]) : owner.signal;
+  // Aborted before anything closes, unlike `owner`: whatever is still opening is refused.
+  const leaving = new AbortController();
+  const stopped = any(from.signal, owner.signal);
+  const closing = any(stopped, from.closing, leaving.signal);
   const opened = await session<KeyValueConnection>(driver, outputs, stopped);
   // Subscriptions and derived clients live in this scope, so they close before the connection.
   const scope = Scope.makeUnsafe();
   const close = Effect.promise(() => {
-    owner.abort(new DatabaseError({ message: 'The key-value client is closed' }));
+    owner.abort(closed());
     return Promise.resolve(opened[Symbol.asyncDispose]());
   });
   let disposing: Promise<void> | undefined;
-  const dispose = () =>
-    (disposing ??= Effect.runPromise(Scope.close(scope, Exit.void).pipe(Effect.ensuring(close))));
+  const dispose = () => {
+    leaving.abort(closed());
+    return (disposing ??= Effect.runPromise(
+      Scope.close(scope, Exit.void).pipe(Effect.ensuring(close)),
+    ));
+  };
   if (database !== undefined)
     await select(opened, database).catch(async (error: unknown) => {
       await dispose();
       throw error;
     });
-  const open = (next: number) => connectClient(driver, outputs, stopped, next);
+  const open = (next: number) => connectClient(driver, outputs, { signal: stopped, closing }, next);
   const client = {
     ...keyCommands(opened),
-    ...pubsubCommands(opened, stopped, scope),
+    ...pubsubCommands(opened, { stopped, closing, parent: scope }),
     database: derivedDatabases(opened, open, scope),
     [Symbol.asyncDispose]: dispose,
   };
@@ -137,5 +155,5 @@ export function keyValueClient(
   outputs: Outputs,
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<unknown> {
-  return connectClient(driver, outputs, options.signal);
+  return connectClient(driver, outputs, { signal: options.signal });
 }
