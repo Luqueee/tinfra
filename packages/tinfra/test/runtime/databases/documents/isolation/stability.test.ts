@@ -212,6 +212,67 @@ describe.each(every)('a stable map or class for %s', (_route, open) => {
   });
 });
 
+class NamedMap extends Map<string, number> {}
+
+const scanned = () => {
+  const pattern = /a/g;
+  pattern.lastIndex = 1;
+  return pattern;
+};
+
+const mark = Symbol('mark');
+
+describe('stable values normalized by structuredClone', () => {
+  it.each([
+    ['a map subclass', () => new NamedMap([['a', 1]])],
+    ['a boxed number', (): unknown => Object(1)],
+    ['a pattern with a position', scanned],
+  ])('accepts %s', async (_name, made) => {
+    const { db, rows } = await collections(memoryCollections(true, true))(z.custom<Fields>());
+    await using _ = db;
+    await misuse(db, 'insert', 'things', { value: made() });
+    expect(rows()).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'replaces a boxed number',
+      z.custom<{ value: unknown }>().superRefine((v) => {
+        v.value = Object(Number(v.value) + 1);
+      }),
+      (): unknown => Object(1),
+    ],
+    [
+      // `structuredClone` drops symbol keys.
+      'writes into a symbol of the identity',
+      z.custom<{ _id?: object }>().superRefine(({ _id }) => {
+        if (_id) Reflect.set(_id, mark, true);
+      }),
+      (): unknown => 1,
+    ],
+    [
+      'reorders a map subclass',
+      z.custom<{ value: NamedMap }>().superRefine(({ value }) => {
+        const entries = [...value].toReversed();
+        value.clear();
+        for (const [key, item] of entries) value.set(key, item);
+      }),
+      () =>
+        new NamedMap([
+          ['a', 1],
+          ['b', 2],
+        ]),
+    ],
+  ])('rejects a schema that %s', async (_name, things, made) => {
+    const { db, rows } = await collections(memoryCollections(true, true))(things);
+    await using _ = db;
+    await expect(
+      Promise.resolve(misuse(db, 'insert', 'things', { value: made() })),
+    ).rejects.toThrow('has to describe the stored document');
+    expect(rows()).toHaveLength(0);
+  });
+});
+
 it('ends the comparison of a map and a class instance in a cycle', async () => {
   const [, open] = plainCollections;
   const { db, rows } = await open(z.custom<Fields>());

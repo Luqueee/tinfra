@@ -207,6 +207,7 @@ const checkStable = (
 ) =>
   Effect.gen(function* () {
     const before = yield* snapshot(collection, candidate);
+    const kept = unwritten(candidate['_id']);
     const again = yield* validated(schema, candidate, `The stored document of ${collection}`).pipe(
       Effect.mapError(unreadable(collection)),
     );
@@ -227,9 +228,12 @@ const checkStable = (
           throw new DatabaseError({ message: unstable(collection) });
       });
     }
+    // Compare two snapshots: structuredClone turns Map subclasses into plain maps.
+    const after = yield* snapshot(collection, candidate);
     yield* step(() => {
       if (
-        !sameDocument(candidate, before) ||
+        !kept() ||
+        !sameDocument(after, before) ||
         !sameDocument(identified(again, candidate['_id'], collection), candidate)
       )
         throw new DatabaseError({ message: unstable(collection) });
