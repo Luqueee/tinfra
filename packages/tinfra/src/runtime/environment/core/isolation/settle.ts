@@ -1,6 +1,6 @@
 import type { Fork } from '../../../resources';
 
-/** How long creating a private copy may take when the resource declares no `timeoutMs`. */
+/** How long creating a private copy may take when the resource declares no `startupTimeoutMs`. */
 export const forkTimeoutMs = 60_000;
 
 /**

@@ -14,11 +14,16 @@ export interface Secret {
 /** A literal string, an output of another binding, or a secret. */
 export type Value = string | Ref | Secret;
 
-/** When a binding counts as ready; the same shapes `tinfra` accepts. */
+/**
+ * When a binding counts as ready: the conditions of `tinfra` that JSON can say, or `all` or `any`
+ * of several under a shared `timeoutMs`.
+ */
 export type Ready =
   | {
       readonly type: 'http';
       readonly path: string;
+      /** Any 2xx when absent. */
+      readonly status?: number;
       readonly timeoutMs?: number;
       /** A container endpoint; needed when several ports can answer. */
       readonly endpoint?: string;
@@ -29,7 +34,21 @@ export type Ready =
       readonly command: readonly string[];
       readonly timeoutMs?: number;
     }
-  | { readonly type: 'started'; readonly settleMs?: number };
+  /** The health check of the image of a container reports healthy. */
+  | { readonly type: 'imageHealth'; readonly timeoutMs?: number }
+  | { readonly type: 'started'; readonly settleMs?: number }
+  /** Every condition, waited for at once. */
+  | {
+      readonly all: readonly [Ready, ...Ready[]];
+      readonly timeoutMs?: number;
+      readonly any?: never;
+    }
+  /** The first condition that is met. */
+  | {
+      readonly any: readonly [Ready, ...Ready[]];
+      readonly timeoutMs?: number;
+      readonly all?: never;
+    };
 
 /** An image built from a Dockerfile; paths are relative to the project. */
 export interface ImageBuild {

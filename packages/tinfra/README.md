@@ -361,6 +361,10 @@ the latter case `outputProject` identifies the project directory that owns the o
 
 ### Process output and startup order
 
+`startupTimeoutMs` on a binding limits the entire start, including acquisition, readiness and required preparation. Use `ready.timeoutMs` for the check alone. The earlier deadline wins. The old binding option `timeoutMs` is no longer accepted.
+
+A listening socket can open before an application is ready. Use `ready: { all: [{ type: 'log', matches: /Listening/ }, { type: 'http', path: '/health' }] }` to require both a startup message and a successful health request. For alternative checks use `any`. Tinfra checks every branch for support before waiting, remembers log events from this start only, and stops probing on success. See [container readiness](https://tinfra.dev/reference/container-options/#wait-for-readiness) for image health and custom probes.
+
 Every service and job records its output in a file of the session and exposes it as the `log` output.
 In a test, `logs(binding).waitFor(/Listening on/)` resolves with the first matching line (already printed
 or still to come) and rejects with the end of the log on timeout; `logs(binding).text()` returns all of it.

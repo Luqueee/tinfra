@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
-import { container } from '../../runtime/resources/providers';
-import type { Address } from '../../runtime/resources/providers';
+import { TinfraError } from '../../runtime/errors';
+import { checkLeaf, checkTree, container } from '../../runtime/resources/providers';
+import type { Address, ReadyLeaf } from '../../runtime/resources/providers';
 import { compose } from './define';
 import type { ContainerBuild, ContainerResourceSpec } from './define';
 import { derived } from './overrides';
@@ -94,10 +95,14 @@ function overrides(
 }
 
 function readiness({ ready }: ContainerBuild<string>): string[] {
-  if (!ready || !['tcp', 'exec', 'http'].includes(ready.type))
-    return ['ready must declare a readiness probe'];
-  if (ready.type === 'exec' && !ready.command[0]) return ['ready.command must not be empty'];
-  return [];
+  if (!ready) return ['ready must declare a readiness probe'];
+  try {
+    checkTree<ReadyLeaf>(ready, checkLeaf);
+    return [];
+  } catch (error) {
+    if (error instanceof TinfraError) return [error.message];
+    throw error;
+  }
 }
 
 /** The checks that depend on the kind of driver a spec offers. */

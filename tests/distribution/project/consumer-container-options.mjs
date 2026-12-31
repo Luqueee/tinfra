@@ -5,6 +5,15 @@ import { container, external } from 'tinfra/resources';
 // The options no engine should receive are refused.
 const url = { protocol: 'http', port: 80 };
 assert.throws(
+  () =>
+    container({
+      image: 'x',
+      endpoints: { url },
+      ready: { any: [{ type: 'tcp' }, { all: [] }] },
+    }),
+  { code: 'invalid_options' },
+);
+assert.throws(
   () => container({ image: 'x', network: 'host', endpoints: { url: { ...url, hostPort: 80 } } }),
   /hostPort/,
 );

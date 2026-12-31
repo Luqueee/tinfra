@@ -1,6 +1,7 @@
 import { Effect } from 'effect';
-import { httpReady, tcpOpen, waitUntil } from '../../runtime/resources/providers';
-import type { Attempt } from '../../runtime/resources/providers';
+import { TinfraError } from '../../runtime/errors';
+import { awaitReady, httpReady, probeAttempt, tcpOpen } from '../../runtime/resources/providers';
+import type { Attempt, Observation } from '../../runtime/resources/providers';
 import { settle } from '../../runtime/resources/processes';
 import type { PrivateChild } from '../../runtime/resources/processes';
 import type { ComponentReady, ComponentResourceConfig } from './model';
@@ -23,26 +24,34 @@ const loopback = ['127.0.0.1', '[::1]', 'localhost'];
 
 const failure = (error: unknown) => error;
 
+type Leaf = Extract<ComponentReady, { readonly type: string }>;
+
+const silent = (timeoutMs: number) => new Error(`it did not report within ${timeoutMs} ms`);
+
 /** The child's one message; one still in the pipe when the process ended counts. */
-async function reply(starting: Starting, timeoutMs: number, signal: AbortSignal) {
+function reply(starting: Starting) {
   const { child, replies } = starting;
-  const first = await settle(
-    Effect.tryPromise({
-      try: () => Promise.race([replies.message, replies.violation, child.stopped]),
-      catch: failure,
-    }).pipe(
-      Effect.timeoutOrElse({
-        duration: timeoutMs,
-        orElse: () => Effect.fail(new Error(`it did not report within ${timeoutMs} ms`)),
-      }),
-    ),
-    signal,
+  return Effect.tryPromise({
+    try: () => Promise.race([replies.message, replies.violation, child.stopped]),
+    catch: failure,
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: handshakeMs,
+      orElse: () => Effect.fail(silent(handshakeMs)),
+    }),
+    Effect.flatMap((first) => {
+      if (!(first instanceof Error)) return Effect.succeed(first);
+      return Effect.tryPromise({
+        try: async () => {
+          await starting.stop();
+          const late = replies.received();
+          if (late) return late;
+          throw first;
+        },
+        catch: failure,
+      });
+    }),
   );
-  if (!(first instanceof Error)) return first;
-  await starting.stop();
-  const late = replies.received();
-  if (late) return late;
-  throw first;
 }
 
 /** A failure before the entry was loaded carries no version. */
@@ -75,39 +84,41 @@ function connects(value: string): Attempt {
   return (signal) => tcpOpen(host, Number(url.port), signal);
 }
 
-function answers(value: string, ready: Extract<ComponentReady, { type: 'http' }>): Attempt {
+function answers(value: string, ready: Extract<Leaf, { type: 'http' }>): Attempt {
   const url = new URL(value);
   if (!/^https?:$/.test(url.protocol)) throw new Error('http readiness needs an http output "url"');
   return (signal) => httpReady(url.origin, ready, signal);
 }
 
-function attemptOf(ready: ComponentReady, outputs: Readonly<Record<string, string>>): Attempt {
-  if (ready.type === 'tcp') return connects(outputs['url'] ?? '');
-  if (ready.type === 'http') return answers(outputs['url'] ?? '', ready);
-  return async (signal) => {
-    try {
-      return (await ready.probe(outputs, { signal })) || 'probe returned false';
-    } catch (error) {
-      if (signal.aborted) throw error;
-      // Its message is not shown: it may hold an output.
-      return 'probe threw';
-    }
-  };
+function attemptOf(leaf: Leaf, outputs: Readonly<Record<string, string>>): Attempt {
+  if (leaf.type === 'tcp') return connects(outputs['url'] ?? '');
+  if (leaf.type === 'http') return answers(outputs['url'] ?? '', leaf);
+  return probeAttempt(leaf, outputs);
 }
 
-/** Waits for the message and for the endpoint; `outputs` receives what the child reported. */
-export async function awaitReady(
-  starting: Starting,
-  outputs: Record<string, string>,
-  signal: AbortSignal,
-): Promise<void> {
-  const { config, child, replies } = starting;
-  const { ready } = config;
-  const timeoutMs = ready.timeoutMs ?? 30_000;
-  const deadline = Date.now() + timeoutMs;
-  const message = await reply(starting, Math.min(timeoutMs, handshakeMs), signal);
-  Object.assign(outputs, outputsOf(message, starting));
-  const lost = Effect.tryPromise({
+/** The conditions are set up before the child reports, so each reads the outputs when first asked. */
+function observe(leaf: Leaf, outputs: Readonly<Record<string, string>>): Observation {
+  let attempt: Attempt | undefined;
+  return { attempt: (signal) => (attempt ??= attemptOf(leaf, { ...outputs }))(signal) };
+}
+
+/** Waits for the child's message and puts what it reports into `outputs`. */
+function report(starting: Starting, outputs: Record<string, string>) {
+  return reply(starting).pipe(
+    Effect.flatMap((message) =>
+      Effect.try({
+        try: () => {
+          Object.assign(outputs, outputsOf(message, starting));
+        },
+        catch: failure,
+      }),
+    ),
+  );
+}
+
+/** Fails when the process can no longer become ready. */
+function lost({ child, replies }: Starting) {
+  return Effect.tryPromise({
     try: () =>
       Promise.race([
         replies.violation,
@@ -117,12 +128,27 @@ export async function awaitReady(
       ]),
     catch: failure,
   });
-  const probe = waitUntil(attemptOf(ready, { ...outputs }), {
+}
+
+/** Waits for the message and for the conditions; `outputs` receives what the child reported. */
+export async function awaitComponent(
+  starting: Starting,
+  outputs: Record<string, string>,
+  signal: AbortSignal,
+): Promise<void> {
+  const { ready } = starting.config;
+  const timeoutMs = ready.timeoutMs ?? 30_000;
+  const wait = awaitReady(ready, (leaf) => observe(leaf, outputs), {
     what: 'its endpoint',
-    timeoutMs: Math.max(0, deadline - Date.now()),
-    displayTimeoutMs: timeoutMs,
-    probe: ready.type,
+    timeoutMs,
     intervalMs: 50,
+    // The deadline covers the message too.
+    around: (conditions) =>
+      report(starting, outputs).pipe(Effect.andThen(Effect.raceFirst(conditions, lost(starting)))),
   });
-  await settle(Effect.raceFirst(probe, lost), signal);
+  const explained = Effect.mapError(wait, (error) => {
+    const late = TinfraError.is(error) && error.code === 'timeout';
+    return late && !starting.replies.received() ? silent(timeoutMs) : error;
+  });
+  await settle(explained, signal);
 }

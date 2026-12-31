@@ -34,7 +34,7 @@ export interface ServiceLogs {
 
 const pollMs = 25;
 
-function matches(pattern: string | RegExp, line: string): boolean {
+export function matches(pattern: string | RegExp, line: string): boolean {
   if (typeof pattern === 'string') return line.includes(pattern);
   pattern.lastIndex = 0;
   return pattern.test(line);

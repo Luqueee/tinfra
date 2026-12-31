@@ -1,31 +1,34 @@
 import { checkEndpointMetadata } from '..';
 import { lacking } from '../providers';
-import type { Dependency, Input, Resource } from '..';
+import type { Ready } from '../providers';
+import type { Resource } from '..';
 import type {
   JobConfig,
+  JobOptions,
   PortReady,
   ProcessConfig,
-  ServiceObserver,
+  ServiceDefaults,
   ServiceOptions,
   SocketReady,
   StartedReady,
 } from './model';
 import { checkListen, invalidListen, wantsPort } from './port';
-import { jobProvider, portInput, processProvider, startedProvider } from './provider';
+import { jobProvider, portInput, portlessProvider, processProvider } from './provider';
+import { checkReady, isSocket, probesPort } from './readiness';
 import { socketProvider } from './socket';
 
 /**
  * A local process that Tinfra starts for the session and stops afterwards, together with the
  * processes it started (it runs in its own process group).
  *
- * Either the process prints `TINFRA_READY http://127.0.0.1:<port>`, Tinfra fills `{port}` with a
- * free port, or `listen` says how the process takes its port.
- * Tinfra probes the URL and exposes it as `url`. With `ready: { type: 'started' }` there is no port
- * or `url`. A free-port check cannot reserve the port until the process binds it.
+ * With a port, the process prints `TINFRA_READY http://127.0.0.1:<port>`, Tinfra fills `{port}` with
+ * a free port, or `listen` says how the process takes it; Tinfra exposes it as `url`. With only
+ * `started`, `log` or `probe` conditions and no `listen` there is no `url`. A free-port check cannot
+ * reserve the port until the process binds it.
  *
  * @param options - Command, working directory, environment and readiness.
- * @returns A resource with the output `url`, `socket` with `socket`, or `log` only with `started`. Put references in `env` to
- * start after other resources.
+ * @returns A resource with the outputs `url` and `log`, `socket` and `log` with `socket`, or `log`
+ * alone when nothing needs a port. Put references in `env` to start after other resources.
  * @example
  * ```ts
  * service({
@@ -46,7 +49,11 @@ import { socketProvider } from './socket';
  * ```
  */
 export function service(
-  options: ServiceOptions & { readonly ready: StartedReady; readonly endpoints?: never },
+  options: ServiceOptions & {
+    readonly ready: Ready<Extract<PortReady, { readonly type: 'log' | 'probe' }> | StartedReady>;
+    readonly listen?: never;
+    readonly endpoints?: never;
+  },
 ): Resource<{ log: string }, ProcessConfig> & {
   readonly endpoints?: never;
   readonly provider: { readonly ownership: 'owned' };
@@ -89,7 +96,7 @@ function listening(options: ServiceOptions) {
   const { listen, ready } = options;
   if (listen === undefined) return undefined;
   checkListen(listen);
-  if (ready.type !== 'http' && ready.type !== 'tcp')
+  if (isSocket(ready) || ('type' in ready && ready.type === 'started'))
     throw invalidListen('`listen` needs HTTP or TCP readiness');
   if (wantsPort(options.command)) throw invalidListen('`listen` cannot be combined with {port}');
   const { env, port } = listen;
@@ -112,6 +119,7 @@ function configOf(options: ServiceOptions, listen: ProcessConfig['listen']): Pro
 }
 
 function build(options: ServiceOptions) {
+  checkReady(options.ready);
   const listen = listening(options);
   const config = configOf(options, listen?.config);
   const provider = providerFor(options);
@@ -132,22 +140,28 @@ function build(options: ServiceOptions) {
 }
 
 /** The provider of the readiness a service declares; `files` only make sense with a socket. */
-function providerFor(options: ServiceOptions) {
-  const { type } = options.ready;
-  if (options.files && type !== 'socket')
-    throw new Error("`files` needs `ready: { type: 'socket' }`");
-  if (type === 'started') return startedProvider;
-  return type === 'socket' ? socketProvider : processProvider;
+function providerFor({ ready, files, listen, command }: ServiceOptions) {
+  if (isSocket(ready)) return socketProvider;
+  if (files) throw new Error("`files` needs `ready: { type: 'socket' }`");
+  if ('type' in ready && ready.type === 'started') return portlessProvider;
+  return listen !== undefined || wantsPort(command) || probesPort(ready)
+    ? processProvider
+    : portlessProvider;
 }
 
-/** What {@link serviceWith} fixes for every service it creates. */
-export interface ServiceDefaults {
-  readonly cwd?: string;
-  /** Merged under the `env` of each service; the service wins on a clash. */
-  readonly env?: Readonly<Record<string, Input>>;
-  readonly observe?: ServiceObserver;
-  /** Added to the `dependsOn` of each service. */
-  readonly dependsOn?: readonly Dependency[];
+/** `options` over the shared settings: its own `env` wins and `dependsOn` adds up. */
+function withDefaults(defaults: ServiceDefaults, options: ServiceOptions): ServiceOptions {
+  return {
+    ...options,
+    ...(defaults.cwd !== undefined && options.cwd === undefined ? { cwd: defaults.cwd } : {}),
+    ...(defaults.observe !== undefined && options.observe === undefined
+      ? { observe: defaults.observe }
+      : {}),
+    env: { ...defaults.env, ...options.env },
+    ...(defaults.dependsOn || options.dependsOn
+      ? { dependsOn: [...(defaults.dependsOn ?? []), ...(options.dependsOn ?? [])] }
+      : {}),
+  };
 }
 
 /**
@@ -164,7 +178,11 @@ export interface ServiceDefaults {
  */
 export function serviceWith(defaults: ServiceDefaults) {
   function configured(
-    options: ServiceOptions & { readonly ready: StartedReady; readonly endpoints?: never },
+    options: ServiceOptions & {
+      readonly ready: Ready<Extract<PortReady, { readonly type: 'log' | 'probe' }> | StartedReady>;
+      readonly listen?: never;
+      readonly endpoints?: never;
+    },
   ): Resource<{ log: string }, ProcessConfig> & {
     readonly endpoints?: never;
     readonly provider: { readonly ownership: 'owned' };
@@ -190,33 +208,9 @@ export function serviceWith(defaults: ServiceDefaults) {
     readonly isolation?: never;
   };
   function configured(options: ServiceOptions) {
-    const merged = {
-      ...options,
-      ...(defaults.cwd !== undefined && options.cwd === undefined ? { cwd: defaults.cwd } : {}),
-      ...(defaults.observe !== undefined && options.observe === undefined
-        ? { observe: defaults.observe }
-        : {}),
-      env: { ...defaults.env, ...options.env },
-      ...(defaults.dependsOn || options.dependsOn
-        ? { dependsOn: [...(defaults.dependsOn ?? []), ...(options.dependsOn ?? [])] }
-        : {}),
-    };
-    return build(merged);
+    return build(withDefaults(defaults, options));
   }
   return configured;
-}
-
-export interface JobOptions {
-  /** Executable and arguments; no shell is involved. */
-  readonly command: readonly string[];
-  /** Working directory; defaults to the current one. */
-  readonly cwd?: string;
-  /** Environment of the command; values may be references to other resources. */
-  readonly env?: Readonly<Record<string, Input>>;
-  /** Resources that must be ready before the command runs, besides the ones its `env` references. */
-  readonly dependsOn?: readonly Dependency[];
-  /** Watches the command's output line by line. */
-  readonly observe?: ServiceObserver;
 }
 
 /**

@@ -160,6 +160,20 @@ function checkAttached({ resources }: ScopedPlan, attached: SessionOutputs) {
     );
 }
 
+/** A preload opens only resources that the whole run shares, where this process acquires them. */
+function checkPreload({ attached }: Bound, scoped: ScopedPlan, names: readonly string[]) {
+  if (attached)
+    throw new TinfraError('invalid_binding', 'Only the owner of the resources can preload them');
+  const refused = names.find(
+    (name) => !Object.hasOwn(scoped.resources, name) || scoped.deferred.has(name),
+  );
+  if (refused !== undefined)
+    throw new TinfraError(
+      'invalid_binding',
+      `Cannot preload "${refused}": it is not a resource that the whole run shares`,
+    );
+}
+
 /** What `name` is and needs, from the declaration of a value or the plan of a resource. */
 function declared(state: State, scoped: ScopedPlan, name: string) {
   const entry = state.entries.get(name);
@@ -173,10 +187,11 @@ function declared(state: State, scoped: ScopedPlan, name: string) {
 }
 
 /** Validates everything `names` asks for before anything starts; what is needed comes first. */
-export function define(bound: Bound, names: readonly string[]) {
+export function define(bound: Bound, names: readonly string[], preloading = false) {
   const { state, shares, attached } = bound;
   const needed = closure(state, names);
   const scoped = scopedPlan(environment(state), needed.resources);
+  if (preloading) checkPreload(bound, scoped, names);
   checkValueScopes(state, scoped, needed.values);
   if (attached) checkAttached(scoped, attached);
   else {

@@ -3,6 +3,7 @@ import type { Lease, Provider } from '../..';
 import { logPath } from '../logs';
 import type { ProcessConfig } from '../model';
 import { launch, lease, settle } from '../provider';
+import { isSocket } from '../readiness';
 import { prepareDir, removeDir, waitSocket } from './directory';
 
 /** Starts the process in its private directory; the directory goes when the process is released. */
@@ -14,7 +15,7 @@ function acquireSocket(
   return Effect.gen(function* () {
     const prepared = yield* prepareDir(config, inputs);
     const { ready } = prepared.config;
-    if (ready.type !== 'socket') return yield* Effect.die('A socket service needs a socket probe');
+    if (!isSocket(ready)) return yield* Effect.die('A socket service needs a socket probe');
     const log = logPath(context.session, context.id);
     const { child } = yield* Effect.tryPromise({
       try: () => launch({ ...prepared.config, log }, prepared.inputs, context.signal),

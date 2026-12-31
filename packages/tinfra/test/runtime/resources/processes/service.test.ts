@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,44 @@ const http = require('node:http');
 const server = http.createServer((req, res) => res.end(process.env.DATABASE_URL));
 server.listen(0, '127.0.0.1', () => console.log('TINFRA_READY http://127.0.0.1:' + server.address().port));
 `;
+
+const node = (body: string) => [process.execPath, '-e', body];
+
+/** A promise and what resolves it. */
+function deferred() {
+  const settle: (() => void)[] = [];
+  const promise = new Promise<void>((resolve) => {
+    settle.push(resolve);
+  });
+  return { promise, resolve: () => settle[0]?.() };
+}
+
+/** A probe that answers only when it is aborted, and says when it was asked and aborted. */
+function pendingProbe() {
+  const asked = deferred();
+  const aborted = deferred();
+  const probe = (_: unknown, { signal }: { readonly signal: AbortSignal }) =>
+    new Promise<boolean>((resolve) => {
+      signal.addEventListener('abort', () => {
+        aborted.resolve();
+        resolve(false);
+      });
+      asked.resolve();
+    });
+  return {
+    condition: { type: 'probe', probe } as const,
+    asked: asked.promise,
+    aborted: aborted.promise,
+  };
+}
+
+const starting = (session: string, signal: AbortSignal) => ({
+  id: 'worker',
+  session,
+  signal,
+  capabilities: {},
+  report: () => {},
+});
 
 describe('service', () => {
   it('describes what is spoken at `url` only when it says so and has a port', () => {
@@ -66,6 +105,91 @@ describe('service', () => {
   });
 });
 
+describe('grouped readiness', () => {
+  it('needs every condition of an `all` group, whatever order they happen in', async () => {
+    const api = service({
+      command: node(`console.log('warm'); ${server}`),
+      ready: { all: [{ type: 'log', matches: /warm/ }, { type: 'tcp' }], timeoutMs: 5000 },
+    });
+    await withSession({ api }, async (session) => {
+      expect(session.outputs.api?.url).toMatch(/^http:\/\/127\.0\.0\.1:/);
+    });
+  });
+
+  it('gives a process that needs no port no `url`, and fails at the deadline', async () => {
+    const script = node(`console.log('up'); setInterval(() => {}, 1000)`);
+    const worker = service({ command: script, ready: { any: [{ type: 'log', matches: /up/ }] } });
+    await withSession({ worker }, async ({ outputs }) => {
+      expect(Object.keys(outputs.worker ?? {})).toEqual(['log']);
+    });
+    const silent = service({
+      command: script,
+      ready: { all: [{ type: 'log', matches: /never/ }], timeoutMs: 300 },
+    });
+    const error = await withSession({ silent }, async () => {}).catch((cause: unknown) => cause);
+    if (!(error instanceof ResourceError)) throw new Error('expected a ResourceError');
+    expect(String(error.cause)).toContain('was not ready within 300 ms (last: no matching line)');
+  });
+  it('cancels the alternative of an `any` group that lost', async () => {
+    const pending = pendingProbe();
+    const worker = service({
+      command: node(`setTimeout(() => console.log('up'), 300); setInterval(() => {}, 1000)`),
+      ready: { any: [{ type: 'log', matches: /up/ }, pending.condition], timeoutMs: 5000 },
+    });
+    await withSession({ worker }, async () => {
+      await pending.asked;
+      await pending.aborted;
+    });
+  });
+
+  it('cancels every condition of a group when the start is aborted', async () => {
+    const first = pendingProbe();
+    const second = pendingProbe();
+    const worker = service({
+      command: node('setInterval(() => {}, 1000)'),
+      ready: { all: [first.condition, second.condition] },
+    });
+    const controller = new AbortController();
+    const context = starting(randomUUID(), controller.signal);
+    const lease = await worker.provider.acquire(worker.config, {}, context);
+    lease.failed?.catch(() => {});
+    try {
+      const ready = expect(lease.ready({ signal: controller.signal })).rejects.toThrow('cancelled');
+      await Promise.all([first.asked, second.asked]);
+      controller.abort(new Error('cancelled'));
+      await ready;
+      await Promise.all([first.aborted, second.aborted]);
+    } finally {
+      await lease.release({ signal: AbortSignal.timeout(5000) });
+    }
+  });
+
+  it('does not take a line that another instance printed, though both write one log', async () => {
+    const worker = service({
+      command: node(
+        'if (process.env.SAY) console.log(process.env.SAY); setInterval(() => {}, 1000)',
+      ),
+      ready: { all: [{ type: 'log', matches: /up/ }], timeoutMs: 2000 },
+    });
+    const { signal } = new AbortController();
+    const context = starting(randomUUID(), signal);
+    const first = await worker.provider.acquire(worker.config, { SAY: 'up' }, context);
+    first.failed?.catch(() => {});
+    try {
+      await first.ready({ signal });
+      const second = await worker.provider.acquire(worker.config, {}, context);
+      second.failed?.catch(() => {});
+      try {
+        await expect(second.ready({ signal })).rejects.toThrow('no matching line');
+      } finally {
+        await second.release({ signal: AbortSignal.timeout(5000) });
+      }
+    } finally {
+      await first.release({ signal: AbortSignal.timeout(5000) });
+    }
+  });
+});
+
 describe('serviceWith', () => {
   it('applies shared cwd, env, observer and dependencies, and lets each service override them', () => {
     const observe = { output: () => {} };
@@ -88,8 +212,6 @@ describe('serviceWith', () => {
     expect(worker.config.cwd).toBe('/elsewhere');
   });
 });
-
-const node = (body: string) => [process.execPath, '-e', body];
 
 describe('a job', () => {
   it('is ready when the command exits 0 and what depends on it starts afterwards', async () => {

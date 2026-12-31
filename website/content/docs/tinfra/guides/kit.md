@@ -82,6 +82,24 @@ ready: greeter
 
 If you run it again, the fourth line says `unchanged` instead of `created`. A validation problem stops the script before anything is written. A failed probe happens after the write, so `tinfra.config.ts` is already on disk; the script prints a hint and, if there is one, the end of the service log. Correct the plan and run the script again.
 
+## Wait for more than one condition
+
+To check both the port and the HTTP response, replace `ready` in the greeter example with:
+
+```ts
+ready: {
+  all: [
+    { type: 'tcp' },
+    { type: 'http', path: '/', status: 200 },
+  ],
+  timeoutMs: 10_000,
+},
+```
+
+Use `any` if one successful check is enough. Each group needs at least one check. Kit validates every branch before it writes a file or starts a process, even if a different branch could succeed.
+
+A container can use `exec` and `imageHealth`; a service cannot. For a container with several listeners, put `endpoint` on each TCP or HTTP check that needs it. A manifest is JSON, so it can't hold a regular expression for `log` or a function for `probe`. Declare those checks in a [TypeScript project](/reference/container-options/#wait-for-readiness) instead.
+
 ## Migrate a saved manifest
 
 `manifest.plan()` creates a version 2 manifest. If you saved a version 1 manifest, `validate`, `write` and `probe` reject it before anything runs. Rebuild it with `manifest.plan()` rather than changing just the version number.

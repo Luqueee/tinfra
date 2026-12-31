@@ -4,7 +4,7 @@ import { isProtocol } from '..';
 import { stopTimeoutOf } from '../containers';
 import type { ContainerSpec } from '../containers';
 import type { Address, ContainerOptions, Endpoints } from './container-options';
-import { checkReady, invalid } from './readiness';
+import { checkContainerReady, invalid } from './readiness';
 
 const accepted = [
   'image',
@@ -175,7 +175,7 @@ export function checkDeclaration(options: ContainerOptions): void {
   checkMounts(options);
   checkEndpoints(options);
   checkOutputs(options);
-  checkReady(options.ready ?? { type: 'tcp' }, options.endpoints);
+  checkContainerReady(options.ready ?? { type: 'tcp' }, options.endpoints);
 }
 
 /** Mounts with the host paths made absolute; a relative one is resolved against the working directory. */

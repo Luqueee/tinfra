@@ -150,7 +150,7 @@ describe('resource deadlines', () => {
         inputs: { url: ref(base, 'url') },
         ready: () => new Promise<void>(() => {}),
       }),
-      timeoutMs: 20,
+      startupTimeoutMs: 20,
     };
     await expect(withSession({ base, bad }, async () => {})).rejects.toMatchObject({
       code: 'resource_failed',
@@ -167,7 +167,7 @@ describe('resource deadlines', () => {
     const base = resource('base', events);
     const bad: Resource = {
       ...resource('bad', events, { inputs: { url: ref(base, 'url') } }),
-      timeoutMs: 20,
+      startupTimeoutMs: 20,
       provider: {
         kind: 'test',
         ownership: 'owned',

@@ -1,3 +1,4 @@
+import { TinfraError } from 'tinfra';
 import type { AcquireContext, Lease, Provider } from 'tinfra/adapters';
 import { combineFailures } from '../port';
 import type {
@@ -170,18 +171,20 @@ export function workspaces<Spec>(runtime: WorkspaceRuntime<Spec>): WorkspaceFact
       return lease(
         () => drop(held, instance),
         instance,
-        (signal) => waitForOrigin(instance, config.readyPath, config.timeoutMs, signal),
+        (signal) => waitForOrigin(instance, config.readyPath, config.startupTimeoutMs, signal),
       );
     },
   };
   return (spec, options = {}) => {
-    const timeoutMs = options.timeoutMs ?? defaultTimeoutMs;
+    if ('timeoutMs' in options)
+      throw new TinfraError('invalid_options', 'Use startupTimeoutMs for workspace startup');
+    const { startupTimeoutMs = defaultTimeoutMs } = options;
     return {
       kind: provider.kind,
       provider,
-      config: { spec, readyPath: options.readyPath ?? '/', timeoutMs },
+      config: { spec, readyPath: options.readyPath ?? '/', startupTimeoutMs },
       inputs: {},
-      timeoutMs,
+      startupTimeoutMs,
     };
   };
 }

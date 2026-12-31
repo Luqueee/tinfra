@@ -33,11 +33,19 @@ function running(
         throw new Error('Docker exec failed', { cause });
       }
     },
-    async logs() {
+    async logs(options) {
       try {
-        return await client.logs(id);
+        return await client.logs(id, options);
       } catch (cause) {
         throw new Error('Docker logs failed', { cause });
+      }
+    },
+    async inspect({ signal }) {
+      signal.throwIfAborted();
+      try {
+        return await client.inspect(id);
+      } catch (cause) {
+        throw new Error('Docker inspect failed', { cause });
       }
     },
     async remove({ signal }) {

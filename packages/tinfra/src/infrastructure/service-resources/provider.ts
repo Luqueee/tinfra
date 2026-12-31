@@ -11,7 +11,7 @@ import type { AcquireContext, Lease, Provider } from '../../runtime/resources';
 import { launcherScript } from './launcher';
 import type { ComponentResourceConfig } from './model';
 import { protocolVersion, readReplies } from './protocol';
-import { awaitReady } from './ready';
+import { awaitComponent } from './ready';
 import type { Starting } from './ready';
 
 type Step = (deadline?: AbortSignal) => Promise<void>;
@@ -108,7 +108,7 @@ function leaseOf<Outputs extends Record<string, string>>(
     failed,
     async ready({ signal }) {
       try {
-        await awaitReady(starting, outputs, signal);
+        await awaitComponent(starting, outputs, signal);
       } catch (error) {
         signal.throwIfAborted();
         // Stopping reads the rest of the log; the failure to report is the first one.

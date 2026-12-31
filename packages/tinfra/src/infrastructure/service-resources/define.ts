@@ -1,8 +1,14 @@
 import { resolve } from 'node:path';
+import { checkLeaf, checkTree } from '../../runtime/resources/providers';
 import { outline } from '../components';
 import type { ComponentOutline } from '../components';
 import { preparationOf, withCapabilities } from '../resources';
-import type { ComponentResource, ComponentResourceConfig, ComponentResourceOptions } from './model';
+import type {
+  ComponentReady,
+  ComponentResource,
+  ComponentResourceConfig,
+  ComponentResourceOptions,
+} from './model';
 import { componentProvider } from './provider';
 
 type Options = ComponentResourceOptions<string>;
@@ -22,11 +28,25 @@ function checkNames({ name }: Options, field: string, names: readonly string[]) 
   }
 }
 
+/** Refuses readiness a component cannot meet, before anything is fetched. */
+function checkReady(name: string, ready: ComponentReady) {
+  checkTree(ready, (leaf) => {
+    if (!['tcp', 'http', 'probe'].includes(leaf.type))
+      throw invalid(name, 'ready', 'a component is ready by "tcp", "http" or "probe"');
+    checkLeaf(leaf);
+  });
+}
+
+function connectsToUrl(ready: ComponentReady): boolean {
+  if ('type' in ready) return ready.type !== 'probe';
+  return (ready.all ?? ready.any).some(connectsToUrl);
+}
+
 /** Readiness by connection and every driver talk to the `url` output. */
-function needsUrl(options: Options): boolean {
-  const { ready, relationalDriver, keyValueDriver, documentDriver, isolation } = options;
+function needsUrl(options: Options, ready: ComponentReady): boolean {
+  const { relationalDriver, keyValueDriver, documentDriver, isolation } = options;
   return (
-    ready?.type !== 'probe' ||
+    connectsToUrl(ready) ||
     Boolean(relationalDriver ?? keyValueDriver ?? documentDriver ?? isolation)
   );
 }
@@ -67,10 +87,13 @@ function entryOf({ name, component, entry }: Options): string {
 export function defineComponentResource<const Output extends string>(
   options: ComponentResourceOptions<Output>,
 ): ComponentResource<Output> {
-  const { name, component, outputs, inputs = {}, ready = { type: 'tcp' }, timeoutMs } = options;
+  const { name, component, outputs, inputs = {}, ready = { type: 'tcp' } } = options;
+  const { startupTimeoutMs } = options;
+  if ('timeoutMs' in options) throw invalid(name, 'timeoutMs', 'is now `startupTimeoutMs`');
   checkNames(options, 'outputs', outputs);
   checkNames(options, 'inputs', Object.keys(inputs));
-  if (needsUrl(options) && !outputs.some((output) => output === 'url'))
+  checkReady(name, ready);
+  if (needsUrl(options, ready) && !outputs.some((output) => output === 'url'))
     throw invalid(
       name,
       'outputs',
@@ -88,7 +111,7 @@ export function defineComponentResource<const Output extends string>(
     provider: componentProvider(outputs),
     config,
     inputs,
-    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(startupTimeoutMs === undefined ? {} : { startupTimeoutMs }),
   };
   return withCapabilities(resource, options, preparationOf(options));
 }

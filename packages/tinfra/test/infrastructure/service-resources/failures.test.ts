@@ -63,6 +63,17 @@ describe('a component that does not start', () => {
     expect(message.length).toBeLessThan(80_000);
   }, 30_000);
 
+  it('waits for every condition of a group within the one deadline', async () => {
+    const message = await failure({
+      ready: {
+        all: [{ type: 'tcp' }, { type: 'probe', probe: async () => false }],
+        timeoutMs: 2000,
+      },
+    });
+    expect(message).toContain('its endpoint was not ready within 2000 ms');
+    expect(message).toContain('probe returned false');
+  }, 30_000);
+
   it('gives up after the readiness deadline', async () => {
     const message = await failure({
       inputs: { mode: 'silent' },

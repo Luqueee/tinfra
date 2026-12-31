@@ -292,10 +292,14 @@ export declare function logs(outputs: {
     readonly log: string;
 }): ServiceLogs;
 
-/** Readiness for a service that announces or is given a loopback port. */
-export type PortReady = Exclude<Ready, {
-    type: 'exec';
-}>;
+/**
+ * Readiness for a local process: TCP or HTTP on its loopback port, a line it printed, a probe of
+ * yours, staying alive (`started`), or nested `all`/`any` groups of them. A command or an image
+ * health check needs a container.
+ */
+export type PortReady = Exclude<Ready<Extract<ReadyLeaf, {
+    readonly type: 'tcp' | 'http' | 'log' | 'probe';
+}> | StartedReady>, StartedReady>;
 
 /** Readiness for a service that never listens, such as a background worker. */
 export interface StartedReady {
@@ -345,7 +349,7 @@ export interface ProcessConfig {
     };
     /** File that receives every line the process prints; set by the provider from the session. */
     readonly log?: string;
-    /** Probe after the process prints `TINFRA_READY <url>`, is given `{port}`, or uses `listen`; 30 seconds by default. */
+    /** When the process counts as ready; 30 seconds by default. */
     readonly ready: PortReady | StartedReady | SocketReady;
     readonly observe?: ServiceObserver;
 }
@@ -398,8 +402,10 @@ export interface ServiceOptions {
      */
     readonly files?: Readonly<Record<string, string>>;
     /**
-     * Probe the announced or given URL (30 seconds by default), `started` for a process with no port,
-     * or `socket` for one that listens on a Unix domain socket.
+     * What makes the process usable, 30 seconds by default: `tcp` or `http` on its loopback port, a
+     * `log` line it prints, a `probe`, `all` or `any` of them, `started` for a process that only has
+     * to stay alive, or `socket` for one that listens on a Unix domain socket. `url` needs `tcp`,
+     * `http` or `listen`.
      */
     readonly ready: PortReady | StartedReady | SocketReady;
     /**
@@ -413,6 +419,29 @@ export interface ServiceOptions {
     };
     /** Watches the process: its output line by line and the port it was given. */
     readonly observe?: ServiceObserver;
+}
+
+export interface JobOptions {
+    /** Executable and arguments; no shell is involved. */
+    readonly command: readonly string[];
+    /** Working directory; defaults to the current one. */
+    readonly cwd?: string;
+    /** Environment of the command; values may be references to other resources. */
+    readonly env?: Readonly<Record<string, Input>>;
+    /** Resources that must be ready before the command runs, besides the ones its `env` references. */
+    readonly dependsOn?: readonly Dependency[];
+    /** Watches the command's output line by line. */
+    readonly observe?: ServiceObserver;
+}
+
+/** What `serviceWith` fixes for every service it creates. */
+export interface ServiceDefaults {
+    readonly cwd?: string;
+    /** Merged under the `env` of each service; the service wins on a clash. */
+    readonly env?: Readonly<Record<string, Input>>;
+    readonly observe?: ServiceObserver;
+    /** Added to the `dependsOn` of each service. */
+    readonly dependsOn?: readonly Dependency[];
 }
 
 /**
@@ -450,14 +479,14 @@ declare function port(): Resource<{
  * A local process that Tinfra starts for the session and stops afterwards, together with the
  * processes it started (it runs in its own process group).
  *
- * Either the process prints `TINFRA_READY http://127.0.0.1:<port>`, Tinfra fills `{port}` with a
- * free port, or `listen` says how the process takes its port.
- * Tinfra probes the URL and exposes it as `url`. With `ready: { type: 'started' }` there is no port
- * or `url`. A free-port check cannot reserve the port until the process binds it.
+ * With a port, the process prints `TINFRA_READY http://127.0.0.1:<port>`, Tinfra fills `{port}` with
+ * a free port, or `listen` says how the process takes it; Tinfra exposes it as `url`. With only
+ * `started`, `log` or `probe` conditions and no `listen` there is no `url`. A free-port check cannot
+ * reserve the port until the process binds it.
  *
  * @param options - Command, working directory, environment and readiness.
- * @returns A resource with the output `url`, `socket` with `socket`, or `log` only with `started`. Put references in `env` to
- * start after other resources.
+ * @returns A resource with the outputs `url` and `log`, `socket` and `log` with `socket`, or `log`
+ * alone when nothing needs a port. Put references in `env` to start after other resources.
  * @example
  * ```ts
  * service({
@@ -478,7 +507,10 @@ declare function port(): Resource<{
  * ```
  */
 export declare function service(options: ServiceOptions & {
-    readonly ready: StartedReady;
+    readonly ready: Ready<Extract<PortReady, {
+        readonly type: 'log' | 'probe';
+    }> | StartedReady>;
+    readonly listen?: never;
     readonly endpoints?: never;
 }): Resource<{
     log: string;
@@ -526,16 +558,6 @@ export declare function service<const E extends {
     readonly isolation?: never;
 };
 
-/** What {@link serviceWith} fixes for every service it creates. */
-export interface ServiceDefaults {
-    readonly cwd?: string;
-    /** Merged under the `env` of each service; the service wins on a clash. */
-    readonly env?: Readonly<Record<string, Input>>;
-    readonly observe?: ServiceObserver;
-    /** Added to the `dependsOn` of each service. */
-    readonly dependsOn?: readonly Dependency[];
-}
-
 /**
  * A `service` with shared settings, for a project whose services have the same environment or
  * working directory.
@@ -550,7 +572,10 @@ export interface ServiceDefaults {
  */
 export declare function serviceWith(defaults: ServiceDefaults): {
     (options: ServiceOptions & {
-        readonly ready: StartedReady;
+        readonly ready: Ready<Extract<PortReady, {
+            readonly type: "log" | "probe";
+        }> | StartedReady>;
+        readonly listen?: never;
         readonly endpoints?: never;
     }): Resource<{
         log: string;
@@ -592,19 +617,6 @@ export declare function serviceWith(defaults: ServiceDefaults): {
         readonly isolation?: never;
     };
 };
-
-export interface JobOptions {
-    /** Executable and arguments; no shell is involved. */
-    readonly command: readonly string[];
-    /** Working directory; defaults to the current one. */
-    readonly cwd?: string;
-    /** Environment of the command; values may be references to other resources. */
-    readonly env?: Readonly<Record<string, Input>>;
-    /** Resources that must be ready before the command runs, besides the ones its `env` references. */
-    readonly dependsOn?: readonly Dependency[];
-    /** Watches the command's output line by line. */
-    readonly observe?: ServiceObserver;
-}
 
 /**
  * A command that runs once, to completion, when the session starts it: migrations, a seed, a build.
@@ -756,8 +768,12 @@ export declare function external<const O extends Record<string, string>, const E
     readonly isolation?: never;
 };
 
-/** A readiness check; HTTP accepts any 2xx unless a status is specified. */
-export type Ready = {
+/**
+ * One condition, or a group of them, that says when a resource is usable; HTTP accepts any 2xx
+ * unless a status is specified. The conditions of a group are waited for at once, and the group's
+ * `timeoutMs` bounds all of them. `Leaf` is what one kind of resource can observe.
+ */
+export type Ready<Leaf = {
     readonly type: 'tcp';
     readonly timeoutMs?: number;
 } | {
@@ -769,6 +785,36 @@ export type Ready = {
     readonly path: string;
     readonly status?: number;
     readonly timeoutMs?: number;
+}
+/** Matches a line that this start wrote so far, also before the wait began. */
+ | {
+    readonly type: 'log';
+    readonly matches: RegExp;
+    readonly timeoutMs?: number;
+}
+/** The health check of the image reports healthy; refused when the image has none. */
+ | {
+    readonly type: 'imageHealth';
+    readonly timeoutMs?: number;
+} | {
+    readonly type: 'probe';
+    /** Retried while it resolves `false`; `signal` aborts at the deadline or on cancellation. */
+    probe(outputs: Readonly<Record<string, string>>, options: {
+        readonly signal: AbortSignal;
+    }): Promise<boolean>;
+    readonly timeoutMs?: number;
+}> = Leaf
+/** Every condition; what can stop being true is still true when the last one is met. */
+ | {
+    readonly all: readonly [Ready<Leaf>, ...Ready<Leaf>[]];
+    readonly timeoutMs?: number;
+    readonly any?: never;
+}
+/** The first condition that is met. */
+ | {
+    readonly any: readonly [Ready<Leaf>, ...Ready<Leaf>[]];
+    readonly timeoutMs?: number;
+    readonly all?: never;
 };
 
 /** A Compose path or an inline fragment. */
@@ -1710,7 +1756,11 @@ export interface ContainerSpec {
     readonly labels: Readonly<Record<string, string>>;
 }
 
-/** A started container. */
+/**
+ * One start of a container. A runtime whose containers can start again must report `startedAt`
+ * from `inspect`, so that readiness fails instead of trusting what an earlier run showed; without
+ * it, one `RunningContainer` stands for one start and what was seen of it counts until the end.
+ */
 export interface RunningContainer {
     readonly id: string;
     /** Where published ports are reachable from the test process. */
@@ -1724,8 +1774,29 @@ export interface RunningContainer {
         exitCode: number;
         stdout: string;
     }>;
-    /** Everything the container wrote to stdout and stderr so far. */
-    logs(): Promise<string>;
+    /**
+     * What the container wrote to stdout and stderr so far.
+     *
+     * With `sinceStart`, a runtime must give all that was written since the last start of the
+     * container, also what came before this call, and nothing written before that start: readiness
+     * relies on it, so that a line of an earlier run cannot pass. The engine decides where that
+     * start is, never the clock of the caller.
+     */
+    logs(options?: {
+        readonly sinceStart?: boolean;
+    }): Promise<string>;
+    /**
+     * Whether the container still runs and, when its image has a health check, what that says. A
+     * platform without it refuses `imageHealth` readiness and notices an exit only as failing probes.
+     */
+    inspect?(options: {
+        readonly signal: AbortSignal;
+    }): Promise<{
+        readonly running: boolean;
+        readonly health?: 'starting' | 'healthy' | 'unhealthy';
+        /** When it last started, in the engine's words; another value means it started again. */
+        readonly startedAt?: string;
+    }>;
     /**
      * Stops the container, giving it `stopTimeoutMs` to exit, then removes it and its anonymous
      * volumes. An aborted `signal` skips what is left of the grace and removes it at once. Removing a
@@ -1983,8 +2054,8 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
     readonly dependsOn?: readonly Dependency[];
     /** A local generator capability; planning it must not acquire this resource. */
     readonly generator?: GeneratorCapability;
-    /** Maximum time in milliseconds for acquisition and readiness; unbounded when omitted. */
-    readonly timeoutMs?: number;
+    /** Bounds acquisition, readiness and preparation, and each private copy (else 60 000 ms). */
+    readonly startupTimeoutMs?: number;
     /** The host executables it needs that are missing; checked before any resource of a session starts. */
     readonly missing?: () => readonly Requirement[];
     /** Present on resources that hold structured data; read by `Tinfra.introspect`. */
@@ -2095,18 +2166,18 @@ type HttpEndpoint<E> = E extends Endpoints ? {
     [K in keyof E]: string extends E[K]['protocol'] ? K : E[K]['protocol'] extends 'http' | 'https' ? K : never;
 }[keyof E] & string : never;
 
-/** A readiness probe that can name the endpoint it connects to. */
-type ContainerReady<E> = Extract<Ready, {
-    type: 'exec';
-}> | (Extract<Ready, {
+/** Readiness whose TCP and HTTP conditions, also inside groups, can name their endpoint. */
+type ContainerReady<E> = Ready<Exclude<ReadyLeaf, {
+    readonly type: 'tcp' | 'http';
+}> | (Extract<ReadyLeaf, {
     type: 'tcp';
 }> & {
     readonly endpoint?: EndpointName<E>;
-}) | (Extract<Ready, {
+}) | (Extract<ReadyLeaf, {
     type: 'http';
 }> & {
     readonly endpoint?: HttpEndpoint<E>;
-});
+})>;
 
 interface ContainerCommon<Extra extends string, E extends Endpoints | undefined> {
     /** Image pull policy for `image`; defaults to `missing`. Not allowed with `build`. */
@@ -2148,8 +2219,9 @@ interface ContainerCommon<Extra extends string, E extends Endpoints | undefined>
     /** Overrides the image command. */
     readonly command?: readonly string[];
     /**
-     * Readiness probe; defaults to TCP with a 30 second timeout on the only declared port. With
-     * several, name one in `ready.endpoint`.
+     * When the container counts as ready: one condition, or `all` or `any` of several under a shared
+     * `timeoutMs`. Defaults to TCP with a 30 second timeout on the only declared port; with several,
+     * name one in `ready.endpoint`.
      */
     readonly ready?: NoInfer<ContainerReady<E>>;
     /**
@@ -2165,6 +2237,10 @@ interface ContainerCommon<Extra extends string, E extends Endpoints | undefined>
      */
     readonly expose?: Readonly<Record<Extra, (address: Address) => string>>;
 }
+
+export type ReadyLeaf = Extract<Ready, {
+    readonly type: string;
+}>;
 
 /** Source resolution and interpolation settings. */
 export interface SourceOptions {

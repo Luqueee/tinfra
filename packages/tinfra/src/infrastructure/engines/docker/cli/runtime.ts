@@ -12,6 +12,7 @@ import {
   buildFailure,
   failStart,
   imageTag,
+  inspectedState,
   splitMounts,
   stopAndRemove,
   stopSeconds,
@@ -47,6 +48,29 @@ async function remove(binary: string, id: string, signal?: AbortSignal): Promise
 async function stop(binary: string, id: string, seconds: number, signal: AbortSignal) {
   const result = await command(binary, ['stop', '-t', String(seconds), id], signal);
   if (result.code !== 0 && !missing.test(result.stderr)) throw refused(result);
+}
+
+async function inspect(binary: string, id: string, signal: AbortSignal) {
+  const args = ['container', 'inspect', '--format', '{{json .State}}', id];
+  const result = await command(binary, args, signal);
+  if (result.code === 0) return inspectedState(JSON.parse(result.stdout));
+  if (missing.test(result.stderr)) return { running: false };
+  throw refused(result);
+}
+
+/** The last start of the container, by the engine's clock, the one that stamps the log lines. */
+async function sinceStarted(binary: string, id: string): Promise<string[]> {
+  const args = ['container', 'inspect', '--format', '{{.State.StartedAt}}', id];
+  const result = await command(binary, args);
+  if (result.code !== 0) throw refused(result);
+  return ['--since', result.stdout.trim()];
+}
+
+async function logs(binary: string, id: string, sinceStart = false) {
+  const since = sinceStart ? await sinceStarted(binary, id) : [];
+  const result = await command(binary, ['logs', ...since, id]);
+  if (result.code !== 0) throw new Error(result.stderr || `Docker exited with code ${result.code}`);
+  return result.stdout + result.stderr;
 }
 
 function flags(flag: string, entries: Record<string, string> | undefined, join: string): string[] {
@@ -108,12 +132,8 @@ function running(
       }
       return { exitCode: result.code, stdout: result.stdout };
     },
-    async logs() {
-      const result = await command(binary, ['logs', id]);
-      if (result.code !== 0)
-        throw new Error(result.stderr || `Docker exited with code ${result.code}`);
-      return result.stdout + result.stderr;
-    },
+    logs: (options) => logs(binary, id, options?.sinceStart),
+    inspect: ({ signal }) => inspect(binary, id, signal),
     remove: ({ signal }) =>
       stopAndRemove(
         {

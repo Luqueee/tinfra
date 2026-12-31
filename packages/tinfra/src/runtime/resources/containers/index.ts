@@ -4,7 +4,7 @@ export { runContainerConformance } from './conformance/lazy';
 export { currentOwner, formatOwner, ownerLabel } from './owner';
 export { createStateDirectory, reapOrphans, removeStateDirectory } from './sweep';
 export { reapStateDirectories } from './sweep';
-export { bindString, splitMounts, validateHostPorts } from './model';
+export { bindString, inspectedState, splitMounts, validateHostPorts } from './model';
 export {
   defaultStopTimeoutMs,
   failStart,

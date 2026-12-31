@@ -92,6 +92,7 @@ function join(graph: Graph, name: string, binding: Binding, user: object) {
       answer: Deferred.makeUnsafe(),
       users: new Set([user]),
       pinned: false,
+      used: false,
       repeatable: true,
       abandoned: false,
     };
@@ -221,11 +222,23 @@ function close(graph: Graph, how: CloseOptions, deadline: Deadline) {
  * Bindings opened as they are asked for, each one once. Requests overlap: independent bindings open
  * at the same time, and those that need one another share it, or its failure.
  */
+/** Marks `names` as asked for, with everything they needed. */
+function promote(graph: Graph, names: readonly string[]) {
+  for (const name of names) {
+    const node = graph.nodes.get(name);
+    if (!node || node.used) continue;
+    node.used = true;
+    promote(graph, node.needs);
+  }
+}
+
 export function demandGraph(options: GraphOptions) {
   const graph: Graph = { ...options, nodes: new Map(), left: [], rollbacks: new Set() };
   return {
     has: (name: string) => graph.nodes.get(name)?.pinned === true,
     request: (plan: ReadonlyMap<string, Binding>) => request(graph, plan),
+    promote: (names: readonly string[]) => promote(graph, names),
+    used: (name: string) => graph.nodes.get(name)?.used === true,
     stop: (reason: unknown) => stop(graph, reason),
     close: (how: CloseOptions, deadline: Deadline) => close(graph, how, deadline),
   };

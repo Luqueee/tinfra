@@ -1,21 +1,13 @@
 import type { Component } from '../components';
-import type { Ready } from '../../runtime/resources/providers';
+import type { Ready, ReadyLeaf } from '../../runtime/resources/providers';
 import type { DatabasePreparation, Input, Resource } from '../../runtime/resources';
 import type { ContainerResourceSpec } from '../resources';
 
-/** When a component resource counts as ready; `tcp` (the default) and `http` use its `url` output. */
-export type ComponentReady =
-  | { readonly type: 'tcp'; readonly timeoutMs?: number }
-  | Extract<Ready, { type: 'http' }>
-  | {
-      readonly type: 'probe';
-      /** Retried until it resolves `true`; `signal` aborts at the deadline or on cancellation. */
-      probe(
-        outputs: Readonly<Record<string, string>>,
-        options: { readonly signal: AbortSignal },
-      ): Promise<boolean>;
-      readonly timeoutMs?: number;
-    };
+/**
+ * When a component resource counts as ready: `tcp` (the default) or `http` on its `url` output, a
+ * `probe` of the outputs, or nested `all`/`any` groups of them.
+ */
+export type ComponentReady = Ready<Extract<ReadyLeaf, { readonly type: 'tcp' | 'http' | 'probe' }>>;
 
 /** What `start` of a component entry receives. */
 export interface ComponentEntryContext {
@@ -58,7 +50,7 @@ export interface ComponentResourceOptions<Output extends string>
   /** Directory of `components.lock`; defaults to the current directory. */
   readonly cwd?: string;
   /** Maximum time for acquisition and readiness, in milliseconds. */
-  readonly timeoutMs?: number;
+  readonly startupTimeoutMs?: number;
 }
 
 /** What a component resource says about itself, without fetching or importing anything. */

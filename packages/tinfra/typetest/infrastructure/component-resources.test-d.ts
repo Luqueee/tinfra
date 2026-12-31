@@ -32,3 +32,17 @@ void ref(queue, 'port');
 
 // @ts-expect-error -- a container option a component resource does not have
 defineComponentResource({ name: 'queue', component, outputs: ['url'], image: 'redis:7' });
+
+const url = { type: 'tcp' } as const;
+defineComponentResource({
+  name: 'queue',
+  component,
+  outputs: ['url'],
+  ready: { any: [url, { type: 'http', path: '/' }] },
+  startupTimeoutMs: 1000,
+});
+// @ts-expect-error -- the former name of `startupTimeoutMs`
+defineComponentResource({ name: 'queue', component, outputs: ['url'], timeoutMs: 1000 });
+const log = { type: 'log', matches: /up/ } as const;
+// @ts-expect-error -- a component is not ready by what it prints
+defineComponentResource({ name: 'queue', component, outputs: ['url'], ready: { all: [log] } });

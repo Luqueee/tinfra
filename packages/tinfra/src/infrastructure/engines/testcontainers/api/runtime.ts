@@ -15,7 +15,13 @@ import {
   stopSeconds,
   validateHostPorts,
 } from '../../../../runtime/resources/containers';
-import { buildWithClient, removeByApi, stopByApi } from '../../engine-api';
+import {
+  buildWithClient,
+  removeByApi,
+  startedSince,
+  stateByApi,
+  stopByApi,
+} from '../../engine-api';
 import type { GenericContainer, StartedTestContainer } from 'testcontainers';
 import type { TestcontainersLibrary } from './model';
 import { loopbackContainer } from './adapter';
@@ -40,6 +46,28 @@ function raced<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
     signal.addEventListener('abort', onAbort, { once: true });
     work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
   });
+}
+
+async function inspect(lib: TestcontainersLibrary, id: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  try {
+    const { dockerode } = (await lib.getContainerRuntimeClient()).container;
+    return await stateByApi(dockerode.getContainer(id));
+  } catch (cause) {
+    throw new Error('Testcontainers inspect failed', { cause });
+  }
+}
+
+async function logs(lib: TestcontainersLibrary, id: string, sinceStart = false) {
+  try {
+    const client = await lib.getContainerRuntimeClient();
+    const container = client.container.dockerode.getContainer(id);
+    const since = sinceStart ? { since: await startedSince(container) } : {};
+    const output = await container.logs({ stdout: true, stderr: true, follow: false, ...since });
+    return demux(output).combined;
+  } catch (cause) {
+    throw new Error('Testcontainers logs failed', { cause });
+  }
 }
 
 function running(
@@ -68,17 +96,8 @@ function running(
         throw new Error('Testcontainers exec failed', { cause });
       }
     },
-    async logs() {
-      try {
-        const client = await lib.getContainerRuntimeClient();
-        const output = await client.container.dockerode
-          .getContainer(started.getId())
-          .logs({ stdout: true, stderr: true, follow: false });
-        return demux(output).combined;
-      } catch (cause) {
-        throw new Error('Testcontainers logs failed', { cause });
-      }
-    },
+    logs: (options) => logs(lib, started.getId(), options?.sinceStart),
+    inspect: ({ signal }) => inspect(lib, started.getId(), signal),
     async remove({ signal }) {
       try {
         await stopAndRemove({ stop, remove: () => removeRun(lib, run) }, signal);

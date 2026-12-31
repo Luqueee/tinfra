@@ -29,7 +29,8 @@ const ready = service.config.ready;
 
 export async function serve(context: ComponentEntryContext): Promise<ComponentEntryResult> {
   context.signal.throwIfAborted();
-  return { outputs: { url: `${ready.type}:${context.directory}` } };
+  const kind = 'type' in ready ? ready.type : ready.all ? 'all' : 'any';
+  return { outputs: { url: `${kind}:${context.directory}` } };
 }
 
 export async function preload(selection: ProjectComponentsOptions): Promise<void> {

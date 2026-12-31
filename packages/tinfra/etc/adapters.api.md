@@ -282,20 +282,13 @@ export interface ComponentResourceConformanceCheck {
  */
 export declare function defineComponentResource<const Output extends string>(options: ComponentResourceOptions<Output>): ComponentResource<Output>;
 
-/** When a component resource counts as ready; `tcp` (the default) and `http` use its `url` output. */
-export type ComponentReady = {
-    readonly type: 'tcp';
-    readonly timeoutMs?: number;
-} | Extract<Ready, {
-    type: 'http';
-}> | {
-    readonly type: 'probe';
-    /** Retried until it resolves `true`; `signal` aborts at the deadline or on cancellation. */
-    probe(outputs: Readonly<Record<string, string>>, options: {
-        readonly signal: AbortSignal;
-    }): Promise<boolean>;
-    readonly timeoutMs?: number;
-};
+/**
+ * When a component resource counts as ready: `tcp` (the default) or `http` on its `url` output, a
+ * `probe` of the outputs, or nested `all`/`any` groups of them.
+ */
+export type ComponentReady = Ready<Extract<ReadyLeaf, {
+    readonly type: 'tcp' | 'http' | 'probe';
+}>>;
 
 /** What `start` of a component entry receives. */
 export interface ComponentEntryContext {
@@ -332,7 +325,7 @@ export interface ComponentResourceOptions<Output extends string> extends Pick<Co
     /** Directory of `components.lock`; defaults to the current directory. */
     readonly cwd?: string;
     /** Maximum time for acquisition and readiness, in milliseconds. */
-    readonly timeoutMs?: number;
+    readonly startupTimeoutMs?: number;
 }
 
 /** What a component resource says about itself, without fetching or importing anything. */
@@ -1137,7 +1130,11 @@ export interface ContainerSpec {
     readonly labels: Readonly<Record<string, string>>;
 }
 
-/** A started container. */
+/**
+ * One start of a container. A runtime whose containers can start again must report `startedAt`
+ * from `inspect`, so that readiness fails instead of trusting what an earlier run showed; without
+ * it, one `RunningContainer` stands for one start and what was seen of it counts until the end.
+ */
 export interface RunningContainer {
     readonly id: string;
     /** Where published ports are reachable from the test process. */
@@ -1151,8 +1148,29 @@ export interface RunningContainer {
         exitCode: number;
         stdout: string;
     }>;
-    /** Everything the container wrote to stdout and stderr so far. */
-    logs(): Promise<string>;
+    /**
+     * What the container wrote to stdout and stderr so far.
+     *
+     * With `sinceStart`, a runtime must give all that was written since the last start of the
+     * container, also what came before this call, and nothing written before that start: readiness
+     * relies on it, so that a line of an earlier run cannot pass. The engine decides where that
+     * start is, never the clock of the caller.
+     */
+    logs(options?: {
+        readonly sinceStart?: boolean;
+    }): Promise<string>;
+    /**
+     * Whether the container still runs and, when its image has a health check, what that says. A
+     * platform without it refuses `imageHealth` readiness and notices an exit only as failing probes.
+     */
+    inspect?(options: {
+        readonly signal: AbortSignal;
+    }): Promise<{
+        readonly running: boolean;
+        readonly health?: 'starting' | 'healthy' | 'unhealthy';
+        /** When it last started, in the engine's words; another value means it started again. */
+        readonly startedAt?: string;
+    }>;
     /**
      * Stops the container, giving it `stopTimeoutMs` to exit, then removes it and its anonymous
      * volumes. An aborted `signal` skips what is left of the grace and removes it at once. Removing a
@@ -2500,7 +2518,9 @@ export interface BuildOptions {
 /**
  * The checks every {@link ContainerRuntime} must pass: labels, random and pinned ports, exec,
  * idempotent removal, leaving nothing behind when a run is aborted, binds, anonymous volumes,
- * capabilities, the host network and a graceful stop that an aborted signal cuts short.
+ * capabilities, the host network, a graceful stop that an aborted signal cuts short, early output
+ * with, for a runtime that has `inspect`, the running state and image health, and, given
+ * `restart`, that logs since the last start leave the earlier run out.
  *
  * @param runtime - The runtime under test.
  * @param options - The image to run.
@@ -2516,6 +2536,11 @@ export declare function runContainerConformance(runtime: ContainerRuntime, optio
 export interface ContainerConformanceOptions {
     /** An image that provides `httpd` and `sleep`, such as busybox; default `busybox:1.36`. */
     readonly image?: string;
+    /**
+     * Restarts a container by its id, with the means of the platform. With it, the suite checks that
+     * `logs({ sinceStart: true })` leaves the earlier run out.
+     */
+    readonly restart?: (id: string) => Promise<void>;
 }
 
 /** How long a private copy of a resource lives: for one test, or for every test of one file. */
@@ -2565,8 +2590,8 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
     readonly dependsOn?: readonly Dependency[];
     /** A local generator capability; planning it must not acquire this resource. */
     readonly generator?: GeneratorCapability;
-    /** Maximum time in milliseconds for acquisition and readiness; unbounded when omitted. */
-    readonly timeoutMs?: number;
+    /** Bounds acquisition, readiness and preparation, and each private copy (else 60 000 ms). */
+    readonly startupTimeoutMs?: number;
     /** The host executables it needs that are missing; checked before any resource of a session starts. */
     readonly missing?: () => readonly Requirement[];
     /** Present on resources that hold structured data; read by `Tinfra.introspect`. */
@@ -2658,18 +2683,18 @@ type HttpEndpoint<E> = E extends Endpoints ? {
     [K in keyof E]: string extends E[K]['protocol'] ? K : E[K]['protocol'] extends 'http' | 'https' ? K : never;
 }[keyof E] & string : never;
 
-/** A readiness probe that can name the endpoint it connects to. */
-type ContainerReady<E> = Extract<Ready, {
-    type: 'exec';
-}> | (Extract<Ready, {
+/** Readiness whose TCP and HTTP conditions, also inside groups, can name their endpoint. */
+type ContainerReady<E> = Ready<Exclude<ReadyLeaf, {
+    readonly type: 'tcp' | 'http';
+}> | (Extract<ReadyLeaf, {
     type: 'tcp';
 }> & {
     readonly endpoint?: EndpointName<E>;
-}) | (Extract<Ready, {
+}) | (Extract<ReadyLeaf, {
     type: 'http';
 }> & {
     readonly endpoint?: HttpEndpoint<E>;
-});
+})>;
 
 interface ContainerCommon<Extra extends string, E extends Endpoints | undefined> {
     /** Image pull policy for `image`; defaults to `missing`. Not allowed with `build`. */
@@ -2711,8 +2736,9 @@ interface ContainerCommon<Extra extends string, E extends Endpoints | undefined>
     /** Overrides the image command. */
     readonly command?: readonly string[];
     /**
-     * Readiness probe; defaults to TCP with a 30 second timeout on the only declared port. With
-     * several, name one in `ready.endpoint`.
+     * When the container counts as ready: one condition, or `all` or `any` of several under a shared
+     * `timeoutMs`. Defaults to TCP with a 30 second timeout on the only declared port; with several,
+     * name one in `ready.endpoint`.
      */
     readonly ready?: NoInfer<ContainerReady<E>>;
     /**
@@ -2809,8 +2835,12 @@ export declare function container<const Extra extends string = never, const E ex
     readonly isolation?: never;
 };
 
-/** A readiness check; HTTP accepts any 2xx unless a status is specified. */
-export type Ready = {
+/**
+ * One condition, or a group of them, that says when a resource is usable; HTTP accepts any 2xx
+ * unless a status is specified. The conditions of a group are waited for at once, and the group's
+ * `timeoutMs` bounds all of them. `Leaf` is what one kind of resource can observe.
+ */
+export type Ready<Leaf = {
     readonly type: 'tcp';
     readonly timeoutMs?: number;
 } | {
@@ -2822,7 +2852,41 @@ export type Ready = {
     readonly path: string;
     readonly status?: number;
     readonly timeoutMs?: number;
+}
+/** Matches a line that this start wrote so far, also before the wait began. */
+ | {
+    readonly type: 'log';
+    readonly matches: RegExp;
+    readonly timeoutMs?: number;
+}
+/** The health check of the image reports healthy; refused when the image has none. */
+ | {
+    readonly type: 'imageHealth';
+    readonly timeoutMs?: number;
+} | {
+    readonly type: 'probe';
+    /** Retried while it resolves `false`; `signal` aborts at the deadline or on cancellation. */
+    probe(outputs: Readonly<Record<string, string>>, options: {
+        readonly signal: AbortSignal;
+    }): Promise<boolean>;
+    readonly timeoutMs?: number;
+}> = Leaf
+/** Every condition; what can stop being true is still true when the last one is met. */
+ | {
+    readonly all: readonly [Ready<Leaf>, ...Ready<Leaf>[]];
+    readonly timeoutMs?: number;
+    readonly any?: never;
+}
+/** The first condition that is met. */
+ | {
+    readonly any: readonly [Ready<Leaf>, ...Ready<Leaf>[]];
+    readonly timeoutMs?: number;
+    readonly all?: never;
 };
+
+export type ReadyLeaf = Extract<Ready, {
+    readonly type: string;
+}>;
 
 /** Package managers supported by frontend start plans. */
 export type FrontendManager = 'npm' | 'pnpm' | 'bun' | 'yarn';

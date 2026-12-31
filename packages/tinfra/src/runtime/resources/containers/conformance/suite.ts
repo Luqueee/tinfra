@@ -3,6 +3,7 @@ import { connect, createServer, type Server } from 'node:net';
 import { Effect, Result, Schedule } from 'effect';
 import { buildCheck } from './build';
 import { abortCheck, hostNetworkCheck, hostOptionsCheck, neverPullCheck } from './checks';
+import { observationCheck } from './observation';
 import type {
   ContainerConformanceCheck,
   ContainerConformanceOptions,
@@ -223,7 +224,9 @@ function pinnedCheck(runtime: ContainerRuntime, image: string): ContainerConform
 /**
  * The checks every {@link ContainerRuntime} must pass: labels, random and pinned ports, exec,
  * idempotent removal, leaving nothing behind when a run is aborted, binds, anonymous volumes,
- * capabilities, the host network and a graceful stop that an aborted signal cuts short.
+ * capabilities, the host network, a graceful stop that an aborted signal cuts short, early output
+ * with, for a runtime that has `inspect`, the running state and image health, and, given
+ * `restart`, that logs since the last start leave the earlier run out.
  *
  * @param runtime - The runtime under test.
  * @param options - The image to run.
@@ -248,5 +251,6 @@ export function runContainerConformance(
     hostOptionsCheck(runtime, image),
     hostNetworkCheck(runtime, image),
     stopCheck(runtime, image),
+    observationCheck(runtime, image, options.restart),
   ];
 }

@@ -6,7 +6,7 @@ import type { Resource } from '../../../../src/runtime/resources';
 interface Steps {
   readonly kind?: 'job';
   readonly needs?: Resource;
-  readonly timeoutMs?: number;
+  readonly startupTimeoutMs?: number;
   readonly acquire?: (signal: AbortSignal) => unknown;
   readonly ready?: () => unknown;
   /** One per lease: rejects when it dies. */
@@ -19,7 +19,7 @@ function resource(name: string, events: string[], steps: Steps = {}): Resource {
     kind,
     config: {},
     inputs: steps.needs ? { in: ref(steps.needs, 'url') } : {},
-    ...(steps.timeoutMs === undefined ? {} : { timeoutMs: steps.timeoutMs }),
+    ...(steps.startupTimeoutMs === undefined ? {} : { startupTimeoutMs: steps.startupTimeoutMs }),
     provider: {
       kind,
       ownership: 'owned',
@@ -83,7 +83,7 @@ it('starts nothing that needs what failed, and both again when asked after the r
 it('fails only the request whose resource times out', async () => {
   const events: string[] = [];
   await using lab = await tinfra
-    .bind('slow', resource('slow', events, { timeoutMs: 20, acquire: aborted }))
+    .bind('slow', resource('slow', events, { startupTimeoutMs: 20, acquire: aborted }))
     .bind('other', resource('other', events))
     .start({ needs: [] });
   await lab.get('other');

@@ -62,7 +62,7 @@ export default tinfra.bind(
       guestTcpPort: 8080,
       env: { EXTRA: JSON.stringify('hello from Tinfra') },
     },
-    { readyPath: '/health', timeoutMs: 30_000 },
+    { readyPath: '/health', startupTimeoutMs: 30_000 },
   ),
 );
 ```

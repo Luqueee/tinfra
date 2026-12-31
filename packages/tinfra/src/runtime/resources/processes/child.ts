@@ -154,7 +154,8 @@ export function supervise(child: ChildProcess) {
   return { process: child, stopped, exit, closed };
 }
 
-export function spawnService(service: ProcessConfig): OwnedChild {
+/** `heard` receives every line from the first one. */
+export function spawnService(service: ProcessConfig, heard?: (line: string) => void): OwnedChild {
   const [command, ...args] = service.command;
   if (!command) throw new Error('Service command must contain an executable');
   // Node reports a missing cwd as `spawn <node> ENOENT`, which points at the wrong path.
@@ -166,6 +167,7 @@ export function spawnService(service: ProcessConfig): OwnedChild {
   // this process's own, as it did when the child inherited it.
   const record = (line: string, stream: 'stdout' | 'stderr') => {
     if (service.log) appendFileSync(service.log, `${line}\n`);
+    heard?.(line);
     if (service.observe?.output) service.observe.output(line);
     else if (stream === 'stderr') process.stderr.write(`${line}\n`);
   };

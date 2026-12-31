@@ -4,9 +4,9 @@ import type { Lease, Provider } from '..';
 import { spawnService, stopService } from './child';
 import type { ExitStatus, OwnedChild } from './child';
 import { logPath, removeLog } from './logs';
-import type { JobConfig, ProcessConfig } from './model';
+import type { JobConfig, PortReady, ProcessConfig, StartedReady } from './model';
 import { checkPort, fillPort, freePort, invalidListen, isPort, parsePort, wantsPort } from './port';
-import { waitForReady, waitStarted } from './readiness';
+import { isSocket, waitReady, waitStarted, watchLines } from './readiness';
 
 /** Runs an effect that may fail and rethrows its failure, or the abort reason when `signal` fired. */
 export async function settle<A>(
@@ -73,6 +73,7 @@ export async function launch(
   config: ProcessConfig,
   allInputs: Readonly<Record<string, string>>,
   signal: AbortSignal,
+  heard?: (line: string) => void,
 ) {
   const { referenced, inputs } = splitPort(allInputs);
   const port = await resolvePort(config, referenced, signal);
@@ -82,7 +83,7 @@ export async function launch(
   signal.throwIfAborted();
   const command =
     port === undefined ? config.command : config.command.map((part) => fillPort(part, port));
-  return { port, child: spawnService({ ...config, command, env }) };
+  return { port, child: spawnService({ ...config, command, env }, heard) };
 }
 
 export function lease<O extends { readonly log: string }>(
@@ -103,6 +104,34 @@ export function lease<O extends { readonly log: string }>(
   };
 }
 
+function conditionsOf({ ready }: ProcessConfig): PortReady | StartedReady {
+  if (isSocket(ready)) throw new Error('A socket service has its own provider');
+  return ready;
+}
+
+/** Spawns a process that is listening for its conditions from its first line. */
+async function begin(
+  config: ProcessConfig,
+  inputs: Readonly<Record<string, string>>,
+  context: { readonly id: string; readonly session: string; readonly signal: AbortSignal },
+) {
+  const ready = conditionsOf(config);
+  const log = logPath(context.session, context.id);
+  const lines = watchLines(ready);
+  const { child, port } = await launch({ ...config, log }, inputs, context.signal, (line) =>
+    lines.line(line),
+  );
+  const spawnedAt = performance.now();
+  return {
+    child,
+    port,
+    log,
+    ready,
+    lines,
+    start: { name: context.id, printed: lines.printed, spawnedAt },
+  };
+}
+
 export const processProvider: Provider<ProcessConfig, { url: string; log: string }> & {
   readonly ownership: 'owned';
 } = {
@@ -110,32 +139,33 @@ export const processProvider: Provider<ProcessConfig, { url: string; log: string
   ownership: 'owned',
   outputs: ['url', 'log'],
   async acquire(config, inputs, context) {
-    const log = logPath(context.session, context.id);
-    const { child, port } = await launch({ ...config, log }, inputs, context.signal);
+    const { child, port, log, ready, lines, start } = await begin(config, inputs, context);
     const outputs = { url: '', log };
     return lease(child, outputs, async (signal) => {
-      const { ready } = config;
-      if (ready.type === 'started' || ready.type === 'socket')
-        throw new Error('A service with a port needs a port probe');
-      outputs.url = await settle(waitForReady(child, ready, { name: context.id, port }), signal);
+      await settle(waitReady(child, ready, { ...start, outputs }, { port }), signal);
+      lines.stop();
     });
   },
 };
 
-/** A process that never listens: no `url`, ready once it has stayed alive. */
-export const startedProvider: Provider<ProcessConfig, { log: string }> & {
+/** A process without a port: no `url`. */
+export const portlessProvider: Provider<ProcessConfig, { log: string }> & {
   readonly ownership: 'owned';
 } = {
   kind: 'process',
   ownership: 'owned',
   outputs: ['log'],
   async acquire(config, inputs, context) {
-    const log = logPath(context.session, context.id);
-    const { child } = await launch({ ...config, log }, inputs, context.signal);
-    return lease(child, { log }, async (signal) => {
-      const { ready } = config;
-      if (ready.type !== 'started') throw new Error('A service without a port needs `started`');
-      await settle(waitStarted(child, ready), signal);
+    const { child, log, ready, lines, start } = await begin(config, inputs, context);
+    const outputs = { log };
+    return lease(child, outputs, async (signal) => {
+      // `started` alone is its settling time, which no deadline bounds.
+      const wait =
+        'type' in ready && ready.type === 'started'
+          ? waitStarted(child, ready)
+          : waitReady(child, ready, { ...start, outputs });
+      await settle(wait, signal);
+      lines.stop();
     });
   },
 };

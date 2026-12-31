@@ -23,7 +23,7 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
 const marker = () => join(dir, 'started');
-const api = (options: Omit<ServiceOptions, 'command' | 'ready' | 'endpoints'>) =>
+const api = (options: Omit<ServiceOptions, 'command' | 'ready' | 'listen' | 'endpoints'>) =>
   service({
     command: [
       process.execPath,

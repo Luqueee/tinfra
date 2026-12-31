@@ -3,9 +3,10 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Effect } from 'effect';
-import { waitUntil } from '../../providers';
+import { awaitReady } from '../../providers';
 import type { OwnedChild } from '../child';
 import type { ProcessConfig, SocketReady } from '../model';
+import { isSocket, stoppedEarly } from '../readiness';
 
 const placeholder = '{dir}';
 
@@ -34,10 +35,9 @@ async function populate(
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, fill(content), { mode: 0o600 });
   }
-  const ready =
-    config.ready.type === 'socket'
-      ? { ...config.ready, path: fill(config.ready.path) }
-      : config.ready;
+  const ready = isSocket(config.ready)
+    ? { ...config.ready, path: fill(config.ready.path) }
+    : config.ready;
   return {
     dir,
     config: { ...config, command: config.command.map(fill), ready },
@@ -86,15 +86,13 @@ function socketOpen(path: string, signal: AbortSignal): Promise<true | string> {
 
 /** Ready once the socket accepts a connection; fails if the process exits first. */
 export function waitSocket(child: OwnedChild, probe: SocketReady, name: string) {
-  const timeoutMs = probe.timeoutMs ?? 30_000;
-  const stopped = Effect.promise(() => child.stopped).pipe(
-    Effect.flatMap((error) => Effect.fail(error)),
-  );
-  return waitUntil(
-    async (signal) => {
+  const connects = () => ({
+    attempt: async (signal: AbortSignal) => {
       const result = await socketOpen(probe.path, signal);
       return result === true ? true : `socket ${result}`;
     },
-    { what: `"${name}"`, timeoutMs, probe: probe.type, intervalMs: 50 },
-  ).pipe(Effect.raceFirst(stopped));
+  });
+  return awaitReady(probe, connects, { what: `"${name}"`, intervalMs: 50 }).pipe(
+    Effect.raceFirst(stoppedEarly(child)),
+  );
 }

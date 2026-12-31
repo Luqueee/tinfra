@@ -1,21 +1,22 @@
-import { Data, Effect } from 'effect';
-import { listedFailures, TinfraError } from '../errors';
-import { mapRefs, refTarget } from '../resources';
-import type { AcquireContext, Capabilities, Fork, Lease, Resource } from '../resources';
+import { Effect } from 'effect';
+import {
+  bounded,
+  mapRefs,
+  refTarget,
+  releaseLate,
+  startupTimeout,
+  unbounded,
+  unlessExpired,
+} from '../resources';
+import type { AcquireContext, Capabilities, Fork, Lease, Resource, Startup } from '../resources';
 import { reapOrphans, reapStateDirectories } from '../resources/containers';
-import { ResourceError } from './errors';
+import { asFailure, ResourceError, ResourceFailure, startFailure } from './errors';
 import { prepareTarget } from './isolation';
 import type { SessionOptions } from './model';
 import { race } from './race';
 import type { Releases } from './release';
 
 type Outputs = Record<string, string>;
-
-export class ResourceFailure extends Data.TaggedError('ResourceFailure')<{
-  readonly id: string;
-  readonly phase: 'acquire' | 'ready' | 'release';
-  readonly cause: unknown;
-}> {}
 
 export interface State {
   /** By name; a session that grows adds each resource as it is asked for. */
@@ -59,6 +60,7 @@ interface Running extends Attempt {
   readonly signal: AbortSignal;
   /** Rejections already split into `cleanup`; see `State.split`. */
   readonly split: Set<unknown>;
+  readonly startup: Startup<ResourceFailure>;
 }
 
 /** Containers and directories a dead run left behind; whatever goes wrong never fails the session. */
@@ -103,40 +105,33 @@ function resolvedInputs(state: State, resource: Resource, { outputs }: Attempt):
   return inputs;
 }
 
-/**
- * A start that failed. What the provider could not undo is listed as a release that failed, not
- * inside the failure, so it stays with the session even when this failure loses to another one.
- */
-function startFailure(id: string, phase: 'acquire' | 'ready', error: unknown, running: Running) {
-  const { split, cleanup } = running;
-  const [cause, ...left] = listedFailures(error);
-  if (!split.has(error))
-    for (const failure of left)
-      cleanup.push(new ResourceFailure({ id, phase: 'release', cause: failure }));
-  if (left.length > 0) split.add(error);
-  return new ResourceFailure({ id, phase, cause });
-}
-
 /** Calls the provider, and records how to release the lease before anything else can happen. */
 function lease(id: string, resource: Resource, state: State, running: Running) {
+  const record = (release: Releases[number]) => {
+    if (resource.provider.ownership !== 'borrowed') running.releases.push(release);
+    state.held.set(id, running.releases);
+  };
   return Effect.uninterruptible(
-    Effect.tryPromise({
-      try: () =>
+    Effect.suspend(() => {
+      const work = (async () =>
         resource.provider.acquire(
           resource.config,
           resolvedInputs(state, resource, running),
           acquireContext(id, state, running.signal),
+        ))();
+      const { expired } = running.startup;
+      return unlessExpired(work, expired).pipe(
+        Effect.tap((item) => Effect.sync(() => record((signal) => item.release({ signal })))),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            // Given up, not failed: the cleanup waits for it and releases what arrives.
+            if (expired?.aborted && error === expired.reason)
+              record((signal) => releaseLate(work, (item) => item.release({ signal })));
+          }),
         ),
-      catch: (error) => startFailure(id, 'acquire', error, running),
-    }).pipe(
-      Effect.tap((item) =>
-        Effect.sync(() => {
-          if (resource.provider.ownership !== 'borrowed')
-            running.releases.push((signal) => item.release({ signal }));
-          state.held.set(id, running.releases);
-        }),
-      ),
-    ),
+        Effect.mapError((error) => asFailure(id, 'acquire', running, error)),
+      );
+    }),
   );
 }
 
@@ -157,10 +152,6 @@ function watch(id: string, state: State, item: Lease<Outputs>, { controller, rel
   return failed;
 }
 
-function asReadyFailure(id: string, running: Running, error: unknown) {
-  return error instanceof ResourceFailure ? error : startFailure(id, 'ready', error, running);
-}
-
 function waitReady(
   id: string,
   item: Lease<Outputs>,
@@ -172,7 +163,7 @@ function waitReady(
   const ready = Promise.resolve().then(() => item.ready({ signal }));
   return race(failed ? [ready, failed] : [ready], signal).pipe(
     Effect.mapError((cause) =>
-      cause instanceof ResourceError ? cause : asReadyFailure(id, running, cause),
+      cause instanceof ResourceError ? cause : asFailure(id, 'ready', running, cause),
     ),
   );
 }
@@ -186,37 +177,41 @@ function publishView(id: string, item: Lease<Outputs>, views: State['views']) {
   views.set(id, view);
 }
 
+type Stage = 'acquire' | 'readiness' | 'preparation';
+
 /** Takes the resource to ready, and only then publishes its outputs. */
-function start(
-  id: string,
-  state: State,
-  running: Running,
-  phase: { current: 'acquire' | 'ready' },
-) {
+function start(id: string, state: State, running: Running, stage: { current: Stage }) {
   const resource = state.environment[id];
   if (!resource) return Effect.fail(new Error(`Unknown resource ${id}`));
   const { signal } = running;
   const checked = Effect.try({
     try: () => signal.throwIfAborted(),
-    catch: (error) => asReadyFailure(id, running, error),
+    catch: (error) => asFailure(id, 'ready', running, error),
   });
   return Effect.gen(function* () {
     yield* checked;
     const item = yield* lease(id, resource, state, running);
-    phase.current = 'ready';
     const failed = watch(id, state, item, running);
+    // Between stages, and before publishing: a stage that blocked past the deadline ends here.
+    const { inTime } = running.startup;
+    yield* inTime;
+    stage.current = 'readiness';
     yield* waitReady(id, item, running, failed);
+    yield* inTime;
+    stage.current = 'preparation';
     const outputs = yield* prepareTarget(resource, item.outputs, {
       session: state.id,
       signal,
+      startup: running.startup,
       cleanupTimeoutMs: state.cleanupTimeoutMs,
       migrationCwd: state.migrationCwd,
-      failure: (error) => asReadyFailure(id, running, error),
+      failure: (error) => asFailure(id, 'ready', running, error),
       release: (step) => running.releases.unshift(step),
       register: (prepared) => running.prepared.push(prepared),
     });
     // Cancelled or dead while it was starting: what arrives late is released, never published.
     yield* checked;
+    yield* inTime;
     if (resource.provider.local)
       yield* Effect.try({
         try: () => publishView(id, item, state.views),
@@ -232,26 +227,18 @@ export function acquire(id: string, state: State, attempt: Attempt) {
     controller === state.controller
       ? state.signal
       : AbortSignal.any([state.signal, controller.signal]);
-  const phase: { current: 'acquire' | 'ready' } = { current: 'acquire' };
-  const timeoutMs = state.environment[id]?.timeoutMs;
-  return start(id, state, { ...attempt, signal, split: state.split }, phase).pipe(
-    (effect) =>
-      timeoutMs === undefined
-        ? effect
-        : Effect.raceFirst(
-            Effect.interruptible(effect),
-            Effect.sleep(timeoutMs).pipe(
-              Effect.flatMap(() => {
-                const cause = new TinfraError(
-                  'timeout',
-                  `Resource ${id} timed out after ${timeoutMs} ms`,
-                );
-                const failure = new ResourceFailure({ id, phase: phase.current, cause });
-                controller.abort(failure);
-                return Effect.fail(failure);
-              }),
-            ),
-          ),
+  const stage: { current: Stage } = { current: 'acquire' };
+  const ms = state.environment[id]?.startupTimeoutMs;
+  const starting = (startup: Startup<ResourceFailure>) =>
+    start(id, state, { ...attempt, signal, startup, split: state.split }, stage);
+  const overdue = (limit: number) => {
+    const cause = startupTimeout(`Resource ${id}`, limit, stage.current);
+    const phase = stage.current === 'acquire' ? 'acquire' : 'ready';
+    const failure = new ResourceFailure({ id, phase, cause });
+    controller.abort(failure);
+    return failure;
+  };
+  return (ms === undefined ? starting(unbounded) : bounded(ms, starting, overdue)).pipe(
     Effect.tapError((error) => Effect.sync(() => controller.abort(error))),
   );
 }

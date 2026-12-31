@@ -135,7 +135,7 @@ describe('container', () => {
     const error = await failure(
       withSession({ slow }, async () => {}, { capabilities: { containers: runtime } }),
     );
-    expect(String(error.cause)).toContain('exec false exited 3');
+    expect(String(error.cause)).toContain('exec exited 3');
     expect(removed).toEqual(['c1']);
   });
 

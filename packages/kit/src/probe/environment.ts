@@ -3,7 +3,7 @@ import { ref } from 'tinfra';
 import type { Ref, Resource } from 'tinfra';
 import { handle } from 'tinfra/adapters';
 import { ProjectError } from 'tinfra/project';
-import type { Binding, Environment, Manifest, Value } from 'tinfra/project';
+import type { Binding, Environment, Manifest, ProjectReady, Value } from 'tinfra/project';
 import { container, postgres, redis, service } from 'tinfra/resources';
 import type { ServiceObserver } from 'tinfra/resources';
 
@@ -35,38 +35,72 @@ function template(text: string): (found: { host: string; port: number }) => stri
     );
 }
 
+type Condition = Extract<ProjectReady, { readonly type: string }>;
+
+/** A declaration whose conditions, also inside groups, are all of the types `Type`. */
+type Only<Type extends Condition['type']> =
+  | Extract<Condition, { readonly type: Type }>
+  | {
+      readonly all: readonly [Only<Type>, ...Only<Type>[]];
+      readonly timeoutMs?: number;
+      readonly any?: never;
+    }
+  | {
+      readonly any: readonly [Only<Type>, ...Only<Type>[]];
+      readonly timeoutMs?: number;
+      readonly all?: never;
+    };
+
+function only<Type extends Condition['type']>(
+  ready: ProjectReady,
+  types: readonly Type[],
+): ready is Only<Type> {
+  if ('type' in ready) return types.some((type) => type === ready.type);
+  const members: readonly ProjectReady[] = ready.all ?? ready.any ?? [];
+  return members.every((member) => only(member, types));
+}
+
+function readiness<Type extends Condition['type']>(
+  name: string,
+  kind: 'service' | 'container',
+  ready: ProjectReady,
+  types: readonly Type[],
+): Only<Type> {
+  if (!only(ready, types))
+    throw new ProjectError(
+      'bad_ready',
+      `${name}: a ${kind} cannot use this readiness check`,
+      'Validate the manifest first',
+    );
+  return ready;
+}
+
 function serviceResource(
   binding: Extract<Binding, { kind: 'service' }>,
   context: Context,
 ): Resource {
-  const { ready } = binding;
-  if (ready.type === 'exec')
-    throw new ProjectError(
-      'bad_ready',
-      `${binding.name}: a service cannot use an exec check`,
-      'Validate the manifest first',
-    );
+  const ready = readiness(binding.name, 'service', binding.ready, ['http', 'tcp', 'started']);
   const base = {
     command: binding.command,
     cwd: resolve(context.root, binding.cwd ?? '.'),
-    ...(binding.listen === undefined ? {} : { listen: binding.listen }),
     env: values(binding.env, context),
     observe: context.observe(binding.name),
   };
-  return ready.type === 'started' ? service({ ...base, ready }) : service({ ...base, ready });
+  // A worker that only has to stay alive takes no `listen`: validation refuses the pair.
+  if ('type' in ready && ready.type === 'started') return service({ ...base, ready });
+  const { listen } = binding;
+  return service({ ...base, ...(listen === undefined ? {} : { listen }), ready });
 }
 
 function containerResource(
   binding: Extract<Binding, { kind: 'container' }>,
   context: Context,
 ): Resource {
-  const { ready, build, image } = binding;
-  if (ready?.type === 'started')
-    throw new ProjectError(
-      'bad_ready',
-      `${binding.name}: a container cannot use a started check`,
-      'Validate the manifest first',
-    );
+  const { build, image } = binding;
+  const ready =
+    binding.ready === undefined
+      ? undefined
+      : readiness(binding.name, 'container', binding.ready, ['http', 'tcp', 'exec', 'imageHealth']);
   const common = {
     ...(binding.endpoints === undefined ? {} : { endpoints: binding.endpoints }),
     ...(binding.command === undefined ? {} : { command: binding.command }),

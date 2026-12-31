@@ -20,7 +20,7 @@ Specify exactly one image source: `image` to run an existing image or `build` to
 | `network`           | own network   | `'host'`, see below                                                                                                                                                    |
 | `env`               |               | Environment. Values can be references to other resources                                                                                                               |
 | `command`           | image command | Replaces the image command                                                                                                                                             |
-| `ready`             | TCP, 30 s     | `{ type: 'tcp', endpoint? }`, `{ type: 'exec', command }` or `{ type: 'http', endpoint?, path, status? }`, each with `timeoutMs?`                                      |
+| `ready`             | TCP, 30 s     | [Wait for readiness](#wait-for-readiness) with one check or a group of checks. `timeoutMs` limits the wait.                                                            |
 | `afterReady`        |               | Async function run after readiness and before dependents, for a seed. A failure fails the resource                                                                     |
 | `expose`            |               | Functions that build extra outputs from `{ host, port }`                                                                                                               |
 | `mounts`            | none          | An array of host binds and anonymous volumes. Each target must be an absolute container path and appear only once.                                                     |
@@ -47,7 +47,34 @@ export const broker = container({
 
 For a binding called `broker`, `broker.messages` is a `host:port` pair and `broker.monitor` is an HTTP URL. Use `ref(broker, 'messages')` to give the address to another service. HTTP and HTTPS endpoints return URLs. Other protocols return `host:port` unless you supply an `expose` function with the same name.
 
-There are no automatic `host`, `port` or `address` outputs on `container()`. Without an endpoint, use an `exec` probe. If several endpoints could answer a probe, set `ready.endpoint` explicitly. To pin a host port, put `hostPort` next to that endpoint's `port`. Sessions that try to use the same fixed port collide.
+There are no automatic `host`, `port` or `address` outputs on `container()`. If several endpoints could answer a probe, set `endpoint` on that probe. To pin a host port, put `hostPort` next to that endpoint's `port`. Sessions that try to use the same fixed port collide.
+
+## Wait for readiness
+
+A listening socket doesn't mean the application has finished starting. To wait for both the NATS startup message and a successful health request, replace `ready` in `broker.ts` with:
+
+```ts
+ready: {
+  all: [
+    { type: 'log', matches: /Server is ready/ },
+    { type: 'http', endpoint: 'monitor', path: '/healthz' },
+  ],
+  timeoutMs: 15_000,
+},
+```
+
+`all` remembers a matching log line from this start, even if the server printed it early. The other checks must still pass together. Use `any` for alternatives, such as two health routes on different versions of an image. The first success ends the wait. Both groups need at least one check and share one deadline.
+
+| Check         | What counts as ready                                                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tcp`         | A connection to the selected endpoint succeeds.                                                                                                      |
+| `http`        | A local `path` returns a 2xx response or the exact `status` you specify.                                                                             |
+| `exec`        | The `command` array runs inside the container and exits with status zero. No endpoint is required.                                                   |
+| `log`         | A line from the current start matches the `matches` regular expression.                                                                              |
+| `imageHealth` | The engine reports a healthy container. A missing or disabled health check is an error, even inside `any`.                                           |
+| `probe`       | Your `probe(outputs, { signal })` returns a promise that resolves to `true`. Return `false` to try again and pass the signal to any pending request. |
+
+Readiness gates startup. Tinfra doesn't keep running these checks after it hands you the resource.
 
 ## Mount files and storage
 
