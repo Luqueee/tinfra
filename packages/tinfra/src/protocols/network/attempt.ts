@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { stripVTControlCharacters } from 'node:util';
 import { Effect } from 'effect';
 import { TinfraError } from '../../runtime/errors';
+import { brief, drain, outcomeOf, responseOf } from '../checks';
+import type { Outcome as Verdict } from '../checks';
 import type { Script } from './model';
 import { repeated } from './wire';
 import type { Call, How, Wire } from './wire';
@@ -41,16 +42,9 @@ export interface Outcome {
 
 const STEP_MS = 25;
 
-/** The start of a message, without colours. */
-export function brief(error: unknown, lines = 1): string {
-  const text = stripVTControlCharacters(error instanceof Error ? error.message : String(error));
-  const kept = text.split('\n').filter((line) => line.trim() !== '');
-  return kept.slice(0, lines).join('\n') || 'failed without a message';
-}
-
 /** Waits until the application makes no more calls: it may go on working after it answers. */
 const settle = (stage: Stage) =>
-  Effect.gen(function* () {
+  Effect.gen(function*() {
     const { wire, quiet, patience } = stage;
     const start = performance.now();
     let last = start;
@@ -66,43 +60,31 @@ const settle = (stage: Stage) =>
   });
 
 const waitUntil = (done: () => boolean, patience: number) =>
-  Effect.gen(function* () {
+  Effect.gen(function*() {
     const end = performance.now() + patience;
     while (!done() && performance.now() < end) yield* Effect.sleep(STEP_MS);
   });
 
-/** A typed client answers with an object that has the `Response`, and does not throw when it is not `ok`. */
-const answerOf = (seen: unknown) =>
-  typeof seen === 'object' && seen !== null && 'response' in seen ? seen.response : seen;
-
-/** Frees the connection without cutting an application that is still answering. */
-const drain = async (response: Response) => {
-  if (response.bodyUsed) return;
-  await response.arrayBuffer().catch((error: unknown) => {
-    // A crash stays a crash when its body does not arrive.
-    if (response.status < 500) throw error;
-  });
-};
-
-const answered = ({ ok, status }: Response) => ({
-  ok,
-  crashed: status >= 500,
-  said: String(status),
-});
+function clientOf({ kind, label }: Verdict, response: Response | undefined): Client {
+  let said = kind === 'accepted' ? 'ok' : label;
+  if (response) said = String(response.status);
+  return { ok: kind === 'accepted', crashed: kind === 'crashed' || kind === 'transport', said };
+}
 
 const actAsClient = (run: () => unknown) =>
   Effect.promise(async (): Promise<Client> => {
     try {
-      const seen = answerOf(await run());
-      if (!(seen instanceof Response)) return { ok: true, said: 'ok' };
-      await drain(seen);
-      return answered(seen);
+      const value = await run();
+      const response = responseOf(value);
+      if (response) await drain(response);
+      return clientOf(outcomeOf(value, false), response);
     } catch (error) {
-      // A typed client throws an error that has the `Response`, such as `HttpStatusError`.
-      const seen = answerOf(error);
-      if (seen instanceof Response && !seen.ok) return { ...answered(seen), cause: error };
+      const outcome = outcomeOf(error, true);
       // What `fetch` throws when there is no answer. It is also how a bug looks.
-      return { ok: false, crashed: error instanceof TypeError, said: brief(error), cause: error };
+      if (outcome.kind === 'unclassified') {
+        return { ok: false, crashed: error instanceof TypeError, said: brief(error), cause: error };
+      }
+      return { ...clientOf(outcome, responseOf(error)), cause: error };
     }
   });
 
@@ -117,9 +99,9 @@ const checkOnce = (check: () => unknown) =>
 
 /** The application may still be recovering, so a failed check is repeated for a while. */
 const checkPatiently = (check: () => unknown, patience: number) =>
-  Effect.gen(function* () {
+  Effect.gen(function*() {
     const end = performance.now() + patience;
-    for (;;) {
+    for (; ;) {
       const problem = yield* checkOnce(check);
       if (!problem || performance.now() >= end) return problem;
       yield* Effect.sleep(STEP_MS);
@@ -127,7 +109,7 @@ const checkPatiently = (check: () => unknown, patience: number) =>
   });
 
 const prepare = (stage: Stage, { name, data }: Variant, id: string) =>
-  Effect.gen(function* () {
+  Effect.gen(function*() {
     const { wire, script } = stage;
     if (!script.given) return data;
     wire.begin({ id, given: true });
@@ -144,7 +126,7 @@ const breaksSomething = ({ twice, plan }: How) => twice === true || plan !== und
 
 /** Runs the scenario once, with a new id, breaking what `how` says. */
 export const runAttempt = (stage: Stage, variant: Variant, how: How) =>
-  Effect.gen(function* () {
+  Effect.gen(function*() {
     const { wire, script, patience } = stage;
     const id = `t${randomBytes(6).toString('hex')}`;
     const data = yield* prepare(stage, variant, id);
