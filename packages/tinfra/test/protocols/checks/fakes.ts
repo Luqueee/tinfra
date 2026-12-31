@@ -5,6 +5,7 @@ import type {
   FaultReport,
   Injection,
   TransportCode,
+  TransportError,
 } from '../../../src/protocols/checks';
 
 export type Effect = Injection['effect'];
@@ -74,9 +75,13 @@ export function fake(plan: Plan = {}, label = 'lose the reply of billing'): Fake
 export const answer = (status: number) => new Response(null, { status });
 
 /** An error as an adapter throws it for a call that got no response. */
-export function noResponse(code: TransportCode, phase = 'before_response') {
+export function noResponse(
+  code: TransportCode,
+  phase: NonNullable<TransportError['phase']> = 'before_response',
+) {
   const label = `no response (${code})`;
-  return Object.assign(new Error(label, { cause: new Error('socket') }), {
+  return Object.assign(new Error(label), {
+    cause: new Error('socket'),
     code,
     phase,
     '~outcome': { kind: 'transport' as const, code, label },

@@ -2,6 +2,11 @@ import type { Outcome, TransportCode, TransportError } from './outcome';
 
 const CODES: readonly TransportCode[] = ['timeout', 'connection_refused', 'connection_lost', 'dns'];
 const PLAIN = ['accepted', 'refused', 'cancelled', 'unclassified'] as const;
+const PHASES: readonly NonNullable<TransportError['phase']>[] = [
+  'dns',
+  'connect',
+  'before_response',
+];
 
 function field(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null && key in value
@@ -75,6 +80,13 @@ export function outcomeOf(value: unknown, threw: boolean): Outcome {
   }
 }
 
+/** An adapter may not say how far the call got, but what it says must be in the contract. */
+function phased(value: Error): boolean {
+  if (!('phase' in value)) return true;
+  const said = value.phase;
+  return PHASES.some((one) => one === said);
+}
+
 /** Whether a value is the adapter's own error for a call that got no response. */
 export function isTransportError(value: unknown): value is TransportError {
   try {
@@ -83,7 +95,8 @@ export function isTransportError(value: unknown): value is TransportError {
       mark?.kind === 'transport' &&
       value instanceof Error &&
       field(value, 'code') === mark.code &&
-      'cause' in value
+      'cause' in value &&
+      phased(value)
     );
   } catch {
     return false;

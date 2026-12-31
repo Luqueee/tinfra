@@ -67,6 +67,25 @@ const trap = () => {
   throw new Error('a trap of the thrown value');
 };
 
+describe.concurrent('the phase of a transport error', () => {
+  it('may be absent', () => {
+    const { code, '~outcome': outcome } = noResponse('dns');
+    const silent = Object.assign(new Error('x'), { cause: 1, code, '~outcome': outcome });
+    expect(isTransportError(silent)).toBe(true);
+  });
+
+  it.each(['sent', undefined, 3])('may not be %s', (phase) => {
+    expect(isTransportError(Object.assign(noResponse('dns'), { phase }))).toBe(false);
+  });
+
+  it('that cannot be read leaves the error as it was thrown', () => {
+    const error = Object.defineProperty(noResponse('dns'), 'phase', { get: trap });
+    expect(isTransportError(error)).toBe(false);
+    expect(outcomeOf(error, true)).toMatchObject({ kind: 'transport', code: 'dns' });
+    expect(brief(error)).toBe('no response (dns)');
+  });
+});
+
 describe.concurrent('a value that cannot be read', () => {
   const hostile = new Proxy({}, { get: trap, has: trap, getPrototypeOf: trap });
   const getter = Object.defineProperty(new Error('x'), '~outcome', { get: trap });
