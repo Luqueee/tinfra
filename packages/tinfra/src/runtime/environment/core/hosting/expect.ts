@@ -1,6 +1,6 @@
-import { TinfraError } from '../../../errors';
+import { combineFailures, TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
-import type { SessionOutputs } from '../../types';
+import type { Deadline, SessionOutputs } from '../../types';
 
 /** A probe that never settles would block teardown; past this it counts as not verified. */
 const defaultExpectTimeoutMs = 30_000;
@@ -63,28 +63,28 @@ async function verifyUsed(environment: Environment, outputs: SessionOutputs) {
  * Checks `expect` after the tests and before `close` (skipped when `failed`: the run already
  * failed), so the probe can still reach the resources. Everything is released even when a check
  * fails; then what failed is thrown, the checks and the release together in one `AggregateError`.
+ * The checks have their own timeouts and do not count against the cleanup deadline.
  */
 export async function closeChecked(
   environment: Environment,
   outputs: SessionOutputs,
-  failed: boolean,
+  { failed, deadline }: { readonly failed: boolean; readonly deadline: Deadline },
   close: () => Promise<void>,
 ) {
   const unused = failed
     ? undefined
-    : await verifyUsed(environment, outputs).then(
-        () => undefined,
-        (error: unknown) => ({ error }),
-      );
+    : await deadline
+        .outside(() => verifyUsed(environment, outputs))
+        .then(
+          () => undefined,
+          (error: unknown) => ({ error }),
+        );
   const released = await close().then(
     () => undefined,
     (error: unknown) => ({ error }),
   );
   if (unused && released)
-    throw new AggregateError(
-      [released.error, unused.error],
-      'Expectations failed and cleanup failed',
-    );
+    throw combineFailures([released.error, unused.error], 'Expectations failed and cleanup failed');
   if (released) throw released.error;
   if (unused) throw unused.error;
 }

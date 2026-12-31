@@ -1,4 +1,14 @@
-export { blameCaller } from './blame';
+export {
+  checkTimerMs,
+  cleanupDeadline,
+  cleanupTimeoutOf,
+  defaultCleanupTimeoutMs,
+  isDuration,
+  maxTimerMs,
+} from './duration';
+export type { Deadline } from './duration';
+export { combineFailures } from '../errors';
+export { blameCaller } from './diagnostic';
 export type { CheckFinding, Diagnostic } from './diagnostic';
 export { missingBinaries, requireBinaries } from './requirements';
 export type { MissingBinary } from './requirements';

@@ -29,6 +29,7 @@ export const databases = tinfra
   });
 
 export const project = databases
+  .configure({ cleanupTimeoutMs: 90_000 })
   .value('label', () => 'suite', { scope: 'suite' })
   .include('again', databases)
   .with({});

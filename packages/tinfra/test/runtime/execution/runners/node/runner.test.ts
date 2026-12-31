@@ -48,3 +48,27 @@ it('aborts the signal of a test that times out', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it('stops a hung `afterAll` hook at the timeout it is given', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'tinfra-node-hook-'));
+  try {
+    const entry = pathToFileURL(
+      resolve('packages/tinfra/dist/runtime/execution/runners/node/index.js'),
+    );
+    await writeFile(
+      join(root, 'hook.test.mjs'),
+      `import { nodeTest } from '${entry.href}';
+      nodeTest.test('passes', {}, () => {});
+      nodeTest.afterAll(() => new Promise((done) => setTimeout(done, 1_000)), 100);`,
+    );
+    const { status, stdout } = spawnSync('node', ['--test', 'hook.test.mjs'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
+    expect(status).toBe(1);
+    expect(stdout).toContain('timed out after 100ms');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

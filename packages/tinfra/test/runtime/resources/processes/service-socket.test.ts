@@ -35,6 +35,34 @@ describe('service with a Unix socket', () => {
     expect(existsSync(dir)).toBe(false);
   });
 
+  it('stops the process and removes the directory when the deadline is already over', async () => {
+    const api = service({
+      command: [process.execPath, '-e', server, '{dir}/s.sock', '{dir}/pid'],
+      files: { pid: '' },
+      ready: { type: 'socket', path: '{dir}/s.sock', timeoutMs: 5000 },
+    });
+    const lease = await api.provider.acquire(
+      api.config,
+      {},
+      {
+        id: 'api',
+        session: 'aaaa',
+        signal: new AbortController().signal,
+        capabilities: {},
+        report: () => {},
+      },
+    );
+    // Stopping the process settles `failed`, which a session observes.
+    lease.failed?.catch(() => {});
+    await lease.ready({ signal: new AbortController().signal });
+    const socket = lease.outputs.socket ?? '';
+    await lease.release({ signal: AbortSignal.abort() });
+    expect(existsSync(socket.slice(0, -'/s.sock'.length))).toBe(false);
+    await expect(
+      new Promise((resolve, reject) => connect(socket).on('connect', resolve).on('error', reject)),
+    ).rejects.toThrow();
+  });
+
   it('fails when the process exits before the socket exists', async () => {
     const api = service({
       command: [process.execPath, '-e', 'process.exit(3)'],

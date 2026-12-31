@@ -42,6 +42,6 @@ export const nodeTest: Runner<TestOptions> = {
       only: (name: string, options: TestOptions, fn: Body) => test.only(name, options, awaited(fn)),
     },
   ),
-  afterAll: (fn) => after(awaited(fn)),
+  afterAll: (fn, timeoutMs) => after(awaited(fn), timeoutMs ? { timeout: timeoutMs } : {}),
   outputs: readOutputs,
 };

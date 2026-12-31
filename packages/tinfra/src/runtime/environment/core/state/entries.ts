@@ -45,6 +45,8 @@ export interface State {
   readonly testing?: { readonly inferNeeds: boolean };
   readonly outputRoot?: string;
   readonly outputProject?: string;
+  /** The one deadline of a cleanup; see `Tinfra.configure`. */
+  readonly cleanupTimeoutMs?: number;
 }
 
 export const rank = { session: 0, suite: 1, test: 2 } as const satisfies Readonly<

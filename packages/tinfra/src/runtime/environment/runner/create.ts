@@ -1,6 +1,6 @@
 import { Effect, Exit, Result } from 'effect';
-import { openScopes } from '../core';
-import type { onDemand } from '../core';
+import { closeFailed, openScopes } from '../core';
+import type { Attachable, onDemand } from '../core';
 import type {
   Bindings,
   TinfraRegister,
@@ -12,29 +12,10 @@ import type {
   RunnerTest,
   Scope,
   Selected,
-  SessionOutputs,
   SessionScope,
   SuiteScope,
   TestContext,
 } from '../types';
-
-/** The part of a `Tinfra` that connects it to a runner: opening the session scope. */
-export interface Attachable<B extends Bindings> {
-  session(
-    names: readonly Names<B>[],
-    options: { readonly outputs: SessionOutputs },
-  ): Promise<SessionScope<B, Names<B>>>;
-}
-
-/** Closes after a failure; a cleanup that fails too is reported with it, never instead of it. */
-export async function closeFailed(error: unknown, close: () => Promise<unknown>): Promise<never> {
-  await close().catch((cleanupError: unknown) => {
-    throw new AggregateError([error, cleanupError], 'Execution and cleanup failed', {
-      cause: error,
-    });
-  });
-  throw error;
-}
 
 export async function runScoped<B extends Bindings, N extends Names<B>>(
   open: () => Promise<Scope<B, N>>,
@@ -140,6 +121,7 @@ export function createTest<B extends Bindings, O extends object>(
   t: Attachable<B>,
   runner: Runner<O>,
   local: () => ReturnType<typeof onDemand>,
+  hookTimeoutMs: number,
 ): TinfraTest<B, O> {
   const wanted = new Set<Names<B>>();
   let opened:
@@ -147,7 +129,7 @@ export function createTest<B extends Bindings, O extends object>(
     | undefined;
   // Opened by the first test that runs: by then the file has declared every test, so `wanted` is complete.
   const open = () => (opened ??= openScopes(t, () => runner.outputs(), [...wanted]));
-  runner.afterAll(() => closeOpened(opened));
+  runner.afterAll(() => closeOpened(opened), hookTimeoutMs);
   const register =
     (run: RunnerTest<O>, skipped = false): TinfraRegister<B, O> =>
     <const N extends readonly Names<B>[]>(

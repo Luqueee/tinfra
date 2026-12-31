@@ -101,3 +101,14 @@ it('asks the host to prepare when there is no template or no url', async () => {
   ).rejects.toMatchObject({ code: 'missing_output' });
   await expect(isolation.prepare({}, context)).rejects.toMatchObject({ code: 'missing_output' });
 });
+
+it('removes its databases also when the removal starts after the deadline', async () => {
+  const { spec, databases } = technology();
+  const isolation = drivers.relationalIsolation(spec);
+  const prepared = await isolation.prepare({ url: server }, context);
+  const copy = await isolation.fork(prepared.outputs, { scope: 'test', signal: context.signal });
+  await copy.release({ signal: AbortSignal.abort() });
+  expect(databases.size).toBe(3);
+  await prepared.release({ signal: AbortSignal.abort() });
+  expect([...databases]).toEqual(['app', 'tinfra_other_session_x']);
+});

@@ -1,6 +1,7 @@
 import type { onDemand } from '../core';
 import type { Bindings, StackHandle, StackOptions, StackUse } from '../types';
-import { closeFailed, useOf } from './create';
+import { closeFailed } from '../core';
+import { useOf } from './create';
 
 const interrupts = ['SIGINT', 'SIGTERM'] as const;
 const noop = () => undefined;

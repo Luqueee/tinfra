@@ -33,6 +33,6 @@ declare module 'vitest' {
  */
 export const vitest: Runner<TestOptions> = {
   test,
-  afterAll: (fn) => afterAll(fn),
+  afterAll: (fn, timeoutMs) => afterAll(fn, timeoutMs),
   outputs: () => inject('tinfraOutputs'),
 };

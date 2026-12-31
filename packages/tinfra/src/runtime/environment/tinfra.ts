@@ -1,14 +1,17 @@
 import type { HttpClient } from '../../protocols/clients/http';
 import type { HttpContract } from '../../protocols/contracts/http';
 import { TinfraError } from '../errors';
-import { reapOrphans, reapStateDirectories } from '../resources/containers';
+import { cleanupDeadline } from '../resources';
+import { cleanLeftovers } from './clean';
 import type { RelationalClient, DatabaseSchema } from '../databases';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';
 import { hostState, missingFor, onDemand, openSession, sessionState, startScopes } from './core';
-import { nested, plain } from './scope-object';
+import { nested, plain, testFiles } from './scope-object';
 import type { ClientOptions, Generated, KeyedClient, KeyedClientOf } from './clients';
 import {
   check,
+  configure,
+  hookTimeoutMs,
   select,
   closure,
   declareValue,
@@ -52,7 +55,7 @@ import type { TinfraTest, Runner } from './types';
 
 /**
  * The only implementation of `Tinfra`: a typed face over one immutable `State`, whose rules live in
- * `core`. Methods that describe (`use`, `bind`, `include`, `value`, `with`, `testing`) derive a new
+ * `core`. Methods that describe (`use`, `bind`, `include`, `value`, `with`, `configure`, `testing`) derive a new
  * `Root` through `inheritOutput`, because `output` is assigned to the object and is not in `State`.
  * Methods that run (`start`, `session`, `test`, `run`, `up`) begin with `sessionState`, which settles
  * that output. `B` exists only for the compiler; the untyped implementations follow the overloads.
@@ -178,6 +181,10 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return fn(this);
   }
 
+  configure(settings: { readonly cleanupTimeoutMs?: number }): Root<B> {
+    return inheritOutput(this, new Root<B>(configure(this.#state, settings)));
+  }
+
   testing(): { readonly inferNeeds: boolean };
   testing(options: { readonly inferNeeds: boolean }): Root<B>;
   testing(options?: { readonly inferNeeds: boolean }) {
@@ -197,7 +204,10 @@ class Root<B extends Bindings> implements Tinfra<B> {
       names,
       () => openSession(sessionState(this.#state, this), names, options),
       nested,
-      options.signal,
+      {
+        signal: options.signal,
+        deadline: cleanupDeadline(this.#state.cleanupTimeoutMs),
+      },
     );
   }
 
@@ -217,7 +227,9 @@ class Root<B extends Bindings> implements Tinfra<B> {
   }
 
   test<O extends object>(runner: Runner<O>): TinfraTest<B, O> {
-    return createTest(this, runner, () => onDemand(sessionState(this.#state, this)));
+    const local = () => onDemand(sessionState(this.#state, this));
+    const files = testFiles<B>(() => sessionState(this.#state, this));
+    return createTest(files, runner, local, hookTimeoutMs(this.#state));
   }
 
   run<const N extends readonly Names<B>[], R>(
@@ -231,18 +243,8 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return upStack(() => onDemand(sessionState(this.#state, this)), options);
   }
 
-  async clean(options: Pick<StartOptions, 'signal'> = {}): Promise<readonly string[]> {
-    const { containers } = this.#state.capabilities;
-    await reapStateDirectories();
-    if (containers)
-      return reapOrphans(containers, { signal: options.signal ?? AbortSignal.timeout(30_000) });
-    // A project of component resources alone has nothing left to do without a platform.
-    const resources = Object.values(environment(this.#state));
-    if (resources.some(({ provider }) => provider.kind === 'component')) return [];
-    throw new TinfraError(
-      'missing_capability',
-      'No container platform is registered: tinfra.use(docker())',
-    );
+  clean(options: Pick<StartOptions, 'signal'> = {}): Promise<readonly string[]> {
+    return cleanLeftovers(this.#state, options.signal);
   }
 
   async introspect(name: Names<B>, options: IntrospectOptions): Promise<IntrospectResult> {

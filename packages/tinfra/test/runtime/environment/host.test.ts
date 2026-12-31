@@ -352,10 +352,7 @@ describe('bind expect.used outside tinfra test', () => {
     });
     const outcome = tests[0]?.();
     if (answer) await outcome;
-    else
-      await expect(outcome).rejects.toMatchObject({
-        errors: [{ code: 'expectation_failed' }],
-      });
+    else await expect(outcome).rejects.toMatchObject({ code: 'expectation_failed' });
     expect(log).toEqual(['acquire sim', 'body', 'check sim url:sim', 'release sim']);
   });
 

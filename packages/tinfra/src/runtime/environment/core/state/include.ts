@@ -74,6 +74,7 @@ export function include(state: State, prefix: string, project: State, owner: obj
     entries.set(full, renamed(entry, prefix, outputRoot));
   }
   return {
+    ...state,
     entries,
     capabilities: { ...project.capabilities, ...state.capabilities },
     generators: [

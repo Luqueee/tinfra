@@ -127,6 +127,8 @@ export default tinfra.use(docker()).bind('db', postgres()).bind('cache', redis()
 
 A test that requests `{ db, cache }` receives `db.url` and `cache.url`. These servers are shared for the session by default and removed when it ends. To reuse a configuration helper, `project.pipe(withCache)` is equivalent to `withCache(project)`. See [Share services between tests](https://tinfra.dev/guides/projects/).
 
+Cleanup has 60 seconds for the whole session, not per resource. To give this project 90 seconds, start the chain with `tinfra.configure({ cleanupTimeoutMs: 90_000 }).use(docker())`. A timeout fails the run. The test runner's own test timeout is separate.
+
 ## Integration details
 
 See the [API reference](https://tinfra.dev/reference/api/) for released signatures and the [repository](https://github.com/tinfra-dev/tinfra) for implementation and development instructions. Tinfra is [MIT licensed](https://github.com/tinfra-dev/tinfra/blob/main/LICENSE).

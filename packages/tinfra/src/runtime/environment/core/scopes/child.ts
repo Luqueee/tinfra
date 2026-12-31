@@ -1,10 +1,12 @@
-import { Effect, Exit, Scope } from 'effect';
+import { Effect, Scope } from 'effect';
 import { TinfraError } from '../../../errors';
+import { cleanupDeadline } from '../../../resources';
 import { scopedResources } from '../hosting';
-import { closeLifetime, run } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import { closure, rank } from '../state';
+import { runOpening, undoing } from './open';
 import type { Open, Values } from './open';
+import type { Deadline } from '../../types';
 import { fill } from './values';
 
 import { enterResources } from './scoped-resources';
@@ -37,31 +39,33 @@ export async function openChild(
   parent: Open,
   kind: 'suite' | 'test',
   names: readonly string[],
-  signal?: AbortSignal,
+  // `deadline` is that of a cleanup already under way, which a failure here is part of.
+  options: { readonly signal?: AbortSignal | undefined; readonly deadline?: Deadline } = {},
 ): Promise<Open> {
   const needed = checkChild(parent, kind, names);
-  return run(
+  const errors: unknown[] = [];
+  return runOpening(
     Effect.gen(function* () {
-      const lifetime: Lifetime = { scope: yield* Scope.make(), errors: [] };
+      const lifetime: Lifetime = {
+        scope: yield* Scope.make(),
+        errors,
+        deadline: options.deadline ?? cleanupDeadline(parent.state.cleanupTimeoutMs),
+      };
       const all: Values = new Map(parent.all);
       const { plan } = parent;
       const outputs = { ...parent.outputs };
       const parts = { kind, state: parent.state, all, names, lifetime, parent, plan, outputs };
       const resources = scopedResources(plan, needed.resources);
-      return yield* Effect.gen(function* () {
+      const opening = Effect.gen(function* () {
         yield* enterResources(
           { ...parts, resources: plan.resources },
           { ...resources, clients: needed.resources },
         );
         return yield* fill(parts, needed.values);
-      }).pipe(
-        Effect.onExit((exit) =>
-          Exit.isFailure(exit)
-            ? Effect.asVoid(Effect.result(closeLifetime(lifetime)))
-            : Effect.void,
-        ),
-      );
+      });
+      return yield* undoing(lifetime, opening);
     }),
-    signal,
+    errors,
+    options.signal,
   );
 }

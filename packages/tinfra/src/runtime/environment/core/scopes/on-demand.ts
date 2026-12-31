@@ -1,7 +1,9 @@
-import { Effect, Exit, Scope } from 'effect';
-import type { CloseOptions, ScopeKind, SessionOutputs } from '../../types';
+import { Effect, Scope } from 'effect';
+import { combineFailures, TinfraError } from '../../../errors';
+import { cleanupDeadline } from '../../../resources';
+import type { CloseOptions, Deadline, ScopeKind, SessionOutputs } from '../../types';
 import { acquire, scopedPlan, scopedResources } from '../hosting';
-import { attempt, closeLifetime, own, run } from '../lifetime';
+import { attempt, closeLifetime, own, run, SessionError } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import { closure, environment } from '../state';
 import type { State } from '../state';
@@ -13,6 +15,7 @@ import {
   withClients,
 } from './scoped-resources';
 import { build } from './values';
+import { undoing } from './open';
 
 const kinds: readonly ScopeKind[] = ['session', 'suite', 'test'];
 
@@ -25,8 +28,13 @@ function extend(state: State, current: Snapshot, names: readonly string[], lifet
     const available = borrow(plan.resources, current.outputs);
     const acquired = yield* own(
       lifetime,
-      attempt(() => acquire(available, pending, { capabilities: state.capabilities })),
-      (owned) => owned.release(lifetime.failed),
+      attempt(() =>
+        acquire(available, pending, {
+          capabilities: state.capabilities,
+          cleanupTimeoutMs: state.cleanupTimeoutMs,
+        }),
+      ),
+      (owned, deadline) => owned.release(lifetime.failed, deadline),
     );
     const fresh = newOutputs(acquired.outputs, current.outputs);
     const opened = yield* withClients(state, plan.resources, fresh, lifetime);
@@ -78,18 +86,71 @@ interface Snapshot {
   readonly testClients: ReadonlySet<string>;
 }
 
-async function closeAll(lifetimes: readonly Lifetime[], options: CloseOptions) {
-  const failures: unknown[] = [];
+/** Each increment may use the ones before it, so they close newest first, against one deadline. */
+async function closeAll(
+  lifetimes: readonly Lifetime[],
+  options: CloseOptions,
+  deadline: Deadline,
+  failures: unknown[],
+) {
   for (const lifetime of lifetimes.toReversed()) {
     lifetime.failed = options;
-    try {
-      await run(closeLifetime(lifetime));
-    } catch (error) {
-      failures.push(error);
-    }
+    lifetime.deadline = deadline;
+    failures.push(...(await run(closeLifetime(lifetime))));
   }
-  if (failures.length)
-    throw new AggregateError(failures, 'Failed closing standalone test bindings');
+  if (failures.length) throw combineFailures(failures, 'Failed closing standalone test bindings');
+}
+
+const finished = () =>
+  new TinfraError('scope_violation', 'Cannot use a binding after its test has finished');
+
+/** The lifetimes of the increments of one test, in the order they were opened. */
+interface Increments {
+  readonly lifetimes: Lifetime[];
+  /** Set once `close` takes them: an increment that arrives later releases itself. */
+  taken: boolean;
+}
+
+function acquireMore(
+  state: State,
+  current: Snapshot,
+  names: readonly string[],
+  increments: Increments,
+) {
+  return run(
+    Effect.gen(function* () {
+      const lifetime: Lifetime = {
+        scope: yield* Scope.make(),
+        errors: [],
+        deadline: cleanupDeadline(state.cleanupTimeoutMs),
+      };
+      const snapshot = yield* undoing(lifetime, extend(state, current, names, lifetime));
+      // `close` stopped waiting for this acquisition: nobody else will release it.
+      if (increments.taken) {
+        const errors = yield* closeLifetime(lifetime);
+        const cause = combineFailures([finished(), ...errors]);
+        return yield* Effect.fail(new SessionError({ cause }));
+      }
+      increments.lifetimes.push(lifetime);
+      return snapshot;
+    }),
+  );
+}
+
+/** Waits for the pending acquisition and closes every increment, against one deadline. */
+async function closeIncrements(
+  increments: Increments,
+  pending: Promise<unknown>,
+  options: CloseOptions,
+  deadline: Deadline,
+) {
+  const failures: unknown[] = [];
+  // An acquisition that ignores cancellation must not hang the close.
+  await run(
+    attempt(() => Effect.runPromise(deadline.run('A binding still being acquired', () => pending))),
+  ).catch((error: unknown) => failures.push(error));
+  increments.taken = true;
+  await closeAll(increments.lifetimes, options, deadline, failures);
 }
 
 export function onDemand(state: State) {
@@ -99,29 +160,16 @@ export function onDemand(state: State) {
     forked: new Set(),
     testClients: new Set(),
   };
-  const lifetimes: Lifetime[] = [];
+  const increments: Increments = { lifetimes: [], taken: false };
   const requested = new Set<string>();
   let pending = Promise.resolve();
   let closed = false;
   return {
     get(names: readonly string[]) {
-      if (closed) throw new Error('Cannot use a binding after its test has finished');
+      if (closed) throw finished();
       const result = pending.then(async () => {
         if (!names.every((name) => requested.has(name))) {
-          current = await run(
-            Effect.gen(function* () {
-              const lifetime: Lifetime = { scope: yield* Scope.make(), errors: [] };
-              const snapshot = yield* extend(state, current, names, lifetime).pipe(
-                Effect.onExit((exit) =>
-                  Exit.isFailure(exit)
-                    ? Effect.asVoid(Effect.result(closeLifetime(lifetime)))
-                    : Effect.void,
-                ),
-              );
-              lifetimes.push(lifetime);
-              return snapshot;
-            }),
-          );
+          current = await acquireMore(state, current, names, increments);
           for (const name of names) requested.add(name);
         }
         return names.map((name) => current.all.get(name));
@@ -132,10 +180,10 @@ export function onDemand(state: State) {
       );
       return result;
     },
-    async close(options: CloseOptions) {
+    close(options: CloseOptions) {
       closed = true;
-      await pending;
-      await closeAll(lifetimes, options);
+      const deadline = cleanupDeadline(state.cleanupTimeoutMs);
+      return closeIncrements(increments, pending, options, deadline);
     },
   };
 }
