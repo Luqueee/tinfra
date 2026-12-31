@@ -34,6 +34,13 @@ function owned(release: () => unknown, expectUsed?: Resource['expect']): Resourc
 
 const noop = () => {};
 
+/** `passed` resolves once the test, or what it holds, calls `pass`. */
+function barrier() {
+  let pass = noop;
+  const passed = new Promise<void>((done) => (pass = () => done()));
+  return { passed, pass: () => pass() };
+}
+
 /** The timeout that `project.test` asks the runner to give the hook that cleans up. */
 function hookTimeout(project: { test(runner: Runner): unknown }): number | undefined {
   let timeout: number | undefined;
@@ -152,44 +159,59 @@ describe('the cleanup deadline of a project', () => {
     expect(events).toEqual(['row disposed', 'db released']);
     expect(await child).toContain('row');
   });
+});
 
+describe('what the cleanup deadline covers', () => {
   it('covers a `run` whose body left an acquisition that never ends', async () => {
+    const entered = barrier();
+    const acquire = () => {
+      entered.pass();
+      return never();
+    };
     const stuck: Resource = {
       ...owned(() => {}),
-      provider: { kind: 'test', ownership: 'owned', outputs: ['url'], acquire: never },
+      provider: { kind: 'test', ownership: 'owned', outputs: ['url'], acquire },
     };
     const project = tinfra.configure({ cleanupTimeoutMs: 100 }).bind('db', stuck);
     const failed = await failure(
-      project.run({ needs: [] }, ({ use }) => {
+      project.run({ needs: [] }, async ({ use }) => {
         void use('db').catch(() => {});
+        await entered.passed;
       }),
     );
     expect(failed).toContain('A binding still being acquired was not released within 100 ms');
   });
-});
 
-describe('what the cleanup deadline covers', () => {
   it('releases what an acquisition delivers after the close gave up on it', async () => {
     const released: string[] = [];
-    const late = owned(() => released.push('db'));
+    const [entered, arrival, gone] = [barrier(), barrier(), barrier()];
+    const late = owned(() => {
+      released.push('db');
+      gone.pass();
+    });
     const slow: Resource = {
       ...late,
       provider: {
         ...late.provider,
         acquire: async (...args) => {
-          await after(200);
+          entered.pass();
+          await arrival.passed;
           return late.provider.acquire(...args);
         },
       },
     };
     const project = tinfra.configure({ cleanupTimeoutMs: 50 }).bind('db', slow);
-    await failure(
-      project.run({ needs: [] }, ({ use }) => {
+    const failed = await failure(
+      project.run({ needs: [] }, async ({ use }) => {
         void use('db').catch(() => {});
+        await entered.passed;
       }),
     );
+    expect(failed).toContain('A binding still being acquired was not released within 50 ms');
     expect(released).toEqual([]);
-    await after(300);
+    // The close gave up: only now does the lease arrive.
+    arrival.pass();
+    await gone.passed;
     expect(released).toEqual(['db']);
   });
 

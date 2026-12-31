@@ -37,10 +37,12 @@ function resource(name: string, events: string[], steps: Steps = {}): Resource {
   };
 }
 
+const unset = (): void => {};
+
 /** A promise that the test settles. */
 function gate<T>() {
-  let resolve: (value: T) => void = () => {};
-  let reject: (reason: Error) => void = () => {};
+  let resolve: (value: T) => void = unset;
+  let reject: (reason: Error) => void = unset;
   const promise = new Promise<T>((pass, fail) => {
     resolve = pass;
     reject = fail;
@@ -53,11 +55,11 @@ function gate<T>() {
 }
 
 it.each([
-  { then: 'answers that it was used', answers: true, timeoutMs: 30_000 },
+  { outcome: 'answers that it was used', answers: true, timeoutMs: 30_000 },
   // The death is delivered before any timer can fire, so a short deadline does not race it.
-  { then: 'misses its deadline', answers: false, timeoutMs: 20 },
+  { outcome: 'misses its deadline', answers: false, timeoutMs: 20 },
 ])(
-  'fails a run whose checked dependency dies while its check runs and then $then',
+  'fails a run whose checked dependency dies while its check runs and then $outcome',
   async ({ answers, timeoutMs }) => {
     const events: string[] = [];
     const death = new Error('db died');

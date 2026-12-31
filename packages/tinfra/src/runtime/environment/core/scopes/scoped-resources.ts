@@ -7,7 +7,7 @@ import { acquire } from '../hosting';
 import type { ScopedPlan } from '../hosting';
 import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
-import { attempt, disposeOf, own } from '../lifetime';
+import { attempt, attemptOwned, disposeOf, own } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import { rank } from '../state';
 import type { State } from '../state';
@@ -38,7 +38,7 @@ export function withClients(
       const clientFactory = entry.client;
       const client = yield* own(
         lifetime,
-        attempt((signal) =>
+        attemptOwned(lifetime, (signal) =>
           clientFactory(ownOutputs, resource, {
             signal,
             outputRoot: state.outputRoot ?? '.tinfra',
@@ -119,7 +119,7 @@ function testClient(parts: ForkParts, name: string, clients: Scope.Scope) {
     const clientFactory = entry.client;
     const client = yield* own(
       parts.lifetime,
-      attempt((signal) =>
+      attemptOwned(parts.lifetime, (signal) =>
         clientFactory(outputs, resource, {
           signal,
           outputRoot: parts.state.outputRoot ?? '.tinfra',

@@ -262,34 +262,41 @@ it('gives the test-scoped client of a script, made once, to its test values only
   expect(events.at(-1)).toBe('release');
 });
 
-it('cancels the test client factory a script waits for, leaving no work behind', async () => {
-  const { resource, events } = watched();
-  const controller = new AbortController();
-  let started!: () => void;
-  const waiting = new Promise<void>((resolve) => {
-    started = resolve;
-  });
-  const project = tinfra.bind('site', resource, {
-    clientScope: 'test',
-    client: async (_outputs, { signal }) =>
-      new Promise<never>((_resolve, reject) => {
-        signal.addEventListener(
-          'abort',
-          () => {
-            events.push('cancelled');
-            reject(new Error('cancelled'));
-          },
-          { once: true },
-        );
-        started();
-      }),
-  });
-  const running = project.run({ needs: [], signal: controller.signal }, async ({ use }) => {
-    await use('site');
-    events.push('used');
-  });
-  await waiting;
-  controller.abort(new Error('stop it'));
-  await expect(running).rejects.toThrow('stop it');
-  expect(events).toEqual(['cancelled', 'release']);
-}, 10_000);
+it.each<{ scope: string; options: { readonly clientScope?: 'test' } }>([
+  { scope: 'test', options: { clientScope: 'test' } },
+  { scope: 'session', options: {} },
+])(
+  'cancels the $scope client factory a script waits for, leaving no work behind',
+  async ({ options }) => {
+    const { resource, events } = watched();
+    const controller = new AbortController();
+    let started!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const project = tinfra.bind('site', resource, {
+      ...options,
+      client: async (_outputs, { signal }) =>
+        new Promise<never>((_resolve, reject) => {
+          signal.addEventListener(
+            'abort',
+            () => {
+              events.push('cancelled');
+              reject(new Error('cancelled'));
+            },
+            { once: true },
+          );
+          started();
+        }),
+    });
+    const running = project.run({ needs: [], signal: controller.signal }, async ({ use }) => {
+      await use('site');
+      events.push('used');
+    });
+    await waiting;
+    controller.abort(new Error('stop it'));
+    await expect(running).rejects.toThrow('stop it');
+    expect(events).toEqual(['cancelled', 'release']);
+  },
+  10_000,
+);

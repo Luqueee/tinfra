@@ -77,6 +77,8 @@ function acquire(script: Script, node: Node, name: string, plan: ScopedPlan) {
     if (!resource) throw new Error(`Planned resource "${name}" is missing`);
     // The session and the providers take a signal: this is where the cancellation becomes one.
     const controller = new AbortController();
+    // What is built on top of the lease, such as its clients, is cancelled by it too.
+    node.lifetime.cancelled = controller.signal;
     yield* Deferred.await(node.cancel).pipe(
       Effect.flatMap((reason) => Effect.sync(() => controller.abort(reason))),
       Effect.forkChild({ startImmediately: true }),

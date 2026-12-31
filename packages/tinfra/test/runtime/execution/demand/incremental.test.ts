@@ -57,6 +57,8 @@ function resource(name: string, log: Journal, steps: Steps = {}): Resource {
 }
 
 const unset = (): void => {};
+/** Stands for the request of a callback that has not run yet. */
+const idle = (): Promise<unknown> => Promise.resolve();
 
 /** A step that the test holds: `entered` resolves once Tinfra is in it, `open` lets it through. */
 function gate() {
@@ -334,14 +336,15 @@ it('starts four at once at most across separate requests, and the next as one en
 
 it('cuts a waiting run when a resource opened on demand dies, dependents released first', async () => {
   const log = new Journal();
-  const died = gate();
+  let die: (reason: Error) => void = unset;
+  const death = new Promise<never>((_, reject) => (die = reject));
   const releasing = gate();
   const callback = gate();
   const db = resource('db', log);
-  const api = resource('api', log, { needs: [db], failed: died.step() });
+  const api = resource('api', log, { needs: [db], failed: death });
   const worker = resource('worker', log, { needs: [api], release: releasing.step });
   const project = tinfra.bind('db', db).bind('api', api).bind('worker', worker);
-  let request = (): Promise<unknown> => Promise.resolve();
+  let request = idle;
   const running = rejection(
     project.run({ needs: ['db'] }, async ({ use }) => {
       request = () => use('api');
@@ -353,7 +356,7 @@ it('cuts a waiting run when a resource opened on demand dies, dependents release
   const reason = new Error('api died');
   try {
     await soon('the callback is waiting', callback.entered);
-    died.fail(reason);
+    die(reason);
     await soon('the teardown starts', releasing.entered);
     const again = rejection(request());
     releasing.open();

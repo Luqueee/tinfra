@@ -48,6 +48,15 @@ function once(error: Error) {
   };
 }
 
+const unset = (): void => {};
+
+/** A step that ends only when its signal aborts it. */
+function aborted(signal: AbortSignal) {
+  return new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
+}
+
 it('never runs a job again, even when releasing what it started worked', async () => {
   const events: string[] = [];
   const boom = new Error('failed after writing');
@@ -71,10 +80,6 @@ it('starts nothing that needs what failed, and both again when asked after the r
 
 it('fails only the request whose resource times out', async () => {
   const events: string[] = [];
-  const aborted = (signal: AbortSignal) =>
-    new Promise((_, reject) => {
-      signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
-    });
   await using lab = await tinfra
     .bind('slow', resource('slow', events, { timeoutMs: 20, acquire: aborted }))
     .bind('other', resource('other', events))
@@ -88,7 +93,7 @@ it('fails only the request whose resource times out', async () => {
 it('keeps the session when a resource dies before it is ready', async () => {
   const events: string[] = [];
   const exit = new Error('exited');
-  let die: (reason: Error) => void = () => {};
+  let die: (reason: Error) => void = unset;
   const failed = new Promise<never>((_, reject) => (die = reject));
   const dying = resource('dying', events, {
     failed: () => failed,

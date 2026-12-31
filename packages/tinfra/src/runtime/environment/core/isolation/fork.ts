@@ -1,6 +1,6 @@
 import { Effect, Scope } from 'effect';
 import type { Environment, Resource } from '../../../resources';
-import { attempt, disposeOf, own } from '../lifetime';
+import { attempt, attemptOwned, disposeOf, own } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import type { State } from '../state';
 import type { ScopeKind } from '../../types';
@@ -56,7 +56,7 @@ function forkOne(parts: ForkParts, name: string, resource: Resource, copies: Sco
       clientFactory && entry.clientScope !== 'test'
         ? yield* own(
             lifetime,
-            attempt((signal) =>
+            attemptOwned(lifetime, (signal) =>
               clientFactory(copy.outputs, resource, {
                 signal,
                 outputRoot: parts.state.outputRoot ?? '.tinfra',
