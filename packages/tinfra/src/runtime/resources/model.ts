@@ -170,8 +170,8 @@ export interface Resource<
   readonly dependsOn?: readonly Dependency[];
   /** A local generator capability; planning it must not acquire this resource. */
   readonly generator?: GeneratorCapability;
-  /** Maximum time in milliseconds for acquisition and readiness; unbounded when omitted. */
-  readonly timeoutMs?: number;
+  /** Bounds acquisition, readiness and preparation, and each private copy (else 60 000 ms). */
+  readonly startupTimeoutMs?: number;
   /** The host executables it needs that are missing; checked before any resource of a session starts. */
   readonly missing?: () => readonly Requirement[];
   /** Present on resources that hold structured data; read by `Tinfra.introspect`. */

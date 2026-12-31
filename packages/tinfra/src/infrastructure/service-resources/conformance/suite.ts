@@ -87,7 +87,8 @@ function answers(options: ComponentResourceConformanceOptions, outputs: Outputs)
     const [file, ...args] = options.command(outputs);
     return succeedsSync(args, { file, timeoutMs });
   }
-  const http = options.resource().config.ready.type === 'http';
+  const { ready } = options.resource().config;
+  const http = 'type' in ready && ready.type === 'http';
   return succeedsSync(connectScript(outputs.url, http), { timeoutMs });
 }
 

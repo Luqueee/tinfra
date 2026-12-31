@@ -122,6 +122,12 @@ By default, a service has 30 seconds to become ready. When the check fails, the 
 
 This run had `path: '/nope'` and `timeoutMs: 3000`. When you see this error, check the command, the health path and, for containers, the image and Docker access. Raise `ready.timeoutMs` only when the program needs longer.
 
+## Limit the whole startup
+
+`ready.timeoutMs` limits only the readiness check. To limit the entire startup, including building an image, starting the service and preparing a database, set `startupTimeoutMs` on the binding. For example, `tinfra.bind('api', api, { startupTimeoutMs: 60_000 })` gives `api` one minute in total. If startup takes 50 seconds before a 30-second readiness check begins, the check has at most 10 seconds left.
+
+Use `startupTimeoutMs` instead of the old binding option `timeoutMs`. Leave `timeoutMs` inside `ready` and `expect`. [Cleanup has its own deadline](/guides/projects/#give-cleanup-more-time), even when startup times out.
+
 ## Run any image
 
 For an image without a built-in resource, use `container`. Give each listener a name in `endpoints`. That name becomes the output a test reads or another binding uses with `ref`.

@@ -46,14 +46,14 @@ export interface WorkspaceHttpOptions {
   /** HTTP path that must answer 2xx before the `url` output is published; defaults to `/`. */
   readonly readyPath?: string;
   /** Maximum time in milliseconds to acquire and become ready; defaults to 30 000. */
-  readonly timeoutMs?: number;
+  readonly startupTimeoutMs?: number;
 }
 
 /** The static configuration a workspace resource carries. */
 export interface WorkspaceConfig<Spec> {
   readonly spec: Spec;
   readonly readyPath: string;
-  readonly timeoutMs: number;
+  readonly startupTimeoutMs: number;
 }
 
 /** Declares workspaces for one runtime; each call is one HTTP service, exposed as its `url`. */

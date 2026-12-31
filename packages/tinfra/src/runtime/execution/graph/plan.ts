@@ -1,5 +1,5 @@
 import { TinfraError } from '../../errors';
-import { dependencyTarget, refTarget, refsOf } from '../../resources';
+import { dependencyTarget, isDuration, maxTimerMs, refTarget, refsOf } from '../../resources';
 import type { Environment, Resource } from '../../resources';
 import { CycleError } from './errors';
 
@@ -15,6 +15,23 @@ function checkIsolated(environment: Environment): void {
           : undefined;
     if (why)
       throw new TinfraError('isolation_unsupported', `Resource "${id}" cannot be isolated: ${why}`);
+  }
+}
+
+/** Refuses a startup bound no timer can hold, and the name it had before. */
+function checkStartup(environment: Environment): void {
+  for (const [id, resource] of Object.entries(environment)) {
+    if (Reflect.get(resource, 'timeoutMs') !== undefined)
+      throw new TinfraError(
+        'invalid_options',
+        `Resource "${id}" declares \`timeoutMs\`, which is now \`startupTimeoutMs\``,
+      );
+    const { startupTimeoutMs } = resource;
+    if (startupTimeoutMs !== undefined && !isDuration(startupTimeoutMs))
+      throw new TinfraError(
+        'invalid_options',
+        `Resource "${id}": startupTimeoutMs must be a whole number of milliseconds from 1 to ${maxTimerMs}`,
+      );
   }
 }
 
@@ -62,6 +79,7 @@ function awaited(id: string, resource: Resource, { environment, ids }: Context):
 
 function dependencies(environment: Environment): Map<string, string[]> {
   checkIsolated(environment);
+  checkStartup(environment);
   const context: Context = {
     environment,
     ids: new Map<object, string>(Object.entries(environment).map(([id, item]) => [item, id])),

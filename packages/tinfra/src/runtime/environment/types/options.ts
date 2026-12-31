@@ -6,7 +6,7 @@ type SourceOptions =
   | { readonly source: ServiceSource; readonly openapi?: string };
 
 /**
- * What a binding can set next to its definition: a source, a deadline, isolation, a fresh instance per scope, keeping and an expectation of use.
+ * What a binding can set next to its definition: a source, a startup deadline, isolation, a fresh instance per scope, keeping and an expectation of use.
  *
  * `expect` declares that the resource must have been used during the session, for projects that
  * redirect a service to a simulator and want a silent redirect failure to fail the run. `used`
@@ -31,7 +31,8 @@ type SourceOptions =
  */
 export type BindingOptions = SourceOptions &
   Pick<Resource, 'expect'> & {
-    readonly timeoutMs?: number;
+    /** Bounds acquisition, readiness and required preparation; `ready.timeoutMs` only the probe. */
+    readonly startupTimeoutMs?: number;
     readonly isolate?: IsolationScope;
     readonly fresh?: IsolationScope;
     readonly keep?: 'on-failure';

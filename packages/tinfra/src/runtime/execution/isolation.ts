@@ -1,14 +1,17 @@
 import { Effect } from 'effect';
 import { TinfraError } from '../errors';
-import { runMigration } from '../resources';
+import { releaseLate, runMigration, unlessExpired } from '../resources';
 import type { Fork, Resource } from '../resources';
 import { commandOf } from './graph';
+import type { Startup } from './race';
 
 type Outputs = Readonly<Record<string, string>>;
 
 interface Context<E> {
   readonly session: string;
   readonly signal: AbortSignal;
+  /** Past `expired` the preparation is no longer waited for; a migration runs only `inTime`. */
+  readonly startup: Startup<E>;
   /** For a preparation that fails half way and has to undo it. */
   readonly cleanupTimeoutMs: number;
   /** Where a declared migration runs; defaults to the working directory. */
@@ -19,6 +22,8 @@ interface Context<E> {
   readonly register: (prepared: Fork) => void;
 }
 
+const releaseOf = (prepared: Fork) => (signal: AbortSignal) => prepared.release({ signal });
+
 /**
  * Prepares a resource for isolation once per session; the preparation, and any copy left, is removed
  * before the resource is released. Resources that are not isolated keep their outputs.
@@ -27,19 +32,27 @@ function prepareIsolated<E>(resource: Resource, outputs: Outputs, context: Conte
   const { isolation } = resource;
   if (!isolation || resource.isolate === undefined) return Effect.succeed(outputs);
   const { session, signal, cleanupTimeoutMs } = context;
+  const { expired } = context.startup;
   const preparing = { session, signal, cleanupTimeoutMs };
   return Effect.uninterruptible(
-    Effect.tryPromise({
-      try: () => isolation.prepare(outputs, preparing),
-      catch: context.failure,
-    }).pipe(
-      Effect.tap((prepared) =>
-        Effect.sync(() => {
-          context.release((releaseSignal) => prepared.release({ signal: releaseSignal }));
-          if (resource.keep === 'on-failure') context.register(prepared);
-        }),
-      ),
-    ),
+    Effect.suspend(() => {
+      const work = (async () => isolation.prepare(outputs, preparing))();
+      return unlessExpired(work, expired).pipe(
+        Effect.tap((prepared) =>
+          Effect.sync(() => {
+            context.release(releaseOf(prepared));
+            if (resource.keep === 'on-failure') context.register(prepared);
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!expired?.aborted || error !== expired.reason) return;
+            context.release((late) => releaseLate(work, (prepared) => releaseOf(prepared)(late)));
+          }),
+        ),
+        Effect.mapError(context.failure),
+      );
+    }),
   ).pipe(Effect.map((prepared) => prepared.outputs));
 }
 
@@ -67,6 +80,8 @@ function migrate<E>(resource: Resource, outputs: Outputs, context: Context<E>) {
 /** Leaves a ready resource as its dependents and tests get it: copyable first, then migrated. */
 export function prepareTarget<E>(resource: Resource, outputs: Outputs, context: Context<E>) {
   return prepareIsolated(resource, outputs, context).pipe(
+    // A preparation that blocked the event loop past the deadline must not start the command.
+    Effect.tap(() => context.startup.inTime),
     Effect.tap((prepared) => migrate(resource, prepared, context)),
   );
 }

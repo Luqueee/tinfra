@@ -1,8 +1,16 @@
+import type { ReadyGroup, ReadyLeaf } from '../providers';
 import type { Dependency, Input, Ref, Requirement } from '..';
-import type { Ready } from '../providers';
 
-/** Readiness for a service that announces or is given a loopback port. */
-export type PortReady = Exclude<Ready, { type: 'exec' }>;
+/**
+ * Readiness for a local process: TCP or HTTP on its loopback port, a line it printed, a probe of
+ * yours, staying alive (`started`), or nested `all`/`any` groups of them. A command or an image
+ * health check needs a container.
+ */
+export type PortReady =
+  | Extract<ReadyLeaf, { readonly type: 'tcp' | 'http' | 'log' | 'probe' }>
+  | ReadyGroup<
+      Extract<ReadyLeaf, { readonly type: 'tcp' | 'http' | 'log' | 'probe' }> | StartedReady
+    >;
 
 /** Readiness for a service that never listens, such as a background worker. */
 export interface StartedReady {
@@ -49,7 +57,7 @@ export interface ProcessConfig {
   readonly listen?: { readonly env?: string; readonly port?: number };
   /** File that receives every line the process prints; set by the provider from the session. */
   readonly log?: string;
-  /** Probe after the process prints `TINFRA_READY <url>`, is given `{port}`, or uses `listen`; 30 seconds by default. */
+  /** When the process counts as ready; 30 seconds by default. */
   readonly ready: PortReady | StartedReady | SocketReady;
   readonly observe?: ServiceObserver;
 }
@@ -98,8 +106,10 @@ export interface ServiceOptions {
    */
   readonly files?: Readonly<Record<string, string>>;
   /**
-   * Probe the announced or given URL (30 seconds by default), `started` for a process with no port,
-   * or `socket` for one that listens on a Unix domain socket.
+   * What makes the process usable, 30 seconds by default: `tcp` or `http` on its loopback port, a
+   * `log` line it prints, a `probe`, `all` or `any` of them, `started` for a process that only has
+   * to stay alive, or `socket` for one that listens on a Unix domain socket. `url` needs `tcp`,
+   * `http` or `listen`.
    */
   readonly ready: PortReady | StartedReady | SocketReady;
   /**
@@ -109,4 +119,27 @@ export interface ServiceOptions {
   readonly endpoints?: { readonly url: { readonly protocol: string } };
   /** Watches the process: its output line by line and the port it was given. */
   readonly observe?: ServiceObserver;
+}
+
+export interface JobOptions {
+  /** Executable and arguments; no shell is involved. */
+  readonly command: readonly string[];
+  /** Working directory; defaults to the current one. */
+  readonly cwd?: string;
+  /** Environment of the command; values may be references to other resources. */
+  readonly env?: Readonly<Record<string, Input>>;
+  /** Resources that must be ready before the command runs, besides the ones its `env` references. */
+  readonly dependsOn?: readonly Dependency[];
+  /** Watches the command's output line by line. */
+  readonly observe?: ServiceObserver;
+}
+
+/** What `serviceWith` fixes for every service it creates. */
+export interface ServiceDefaults {
+  readonly cwd?: string;
+  /** Merged under the `env` of each service; the service wins on a clash. */
+  readonly env?: Readonly<Record<string, Input>>;
+  readonly observe?: ServiceObserver;
+  /** Added to the `dependsOn` of each service. */
+  readonly dependsOn?: readonly Dependency[];
 }

@@ -1,5 +1,6 @@
 import type { Binding, Problem } from '../../manifest';
 import { isEnvName, isRecord, portProblems, problem, unknownFields } from '../fields';
+import { conditionsOf } from '../ready';
 
 type Service = Extract<Binding, { kind: 'service' }>;
 type Listen = NonNullable<Service['listen']>;
@@ -7,7 +8,7 @@ type Listen = NonNullable<Service['listen']>;
 /** The ways of getting a port that cannot be combined with `listen`. */
 function modeProblems({ name, ready, command }: Service): Problem[] {
   const problems: Problem[] = [];
-  if (ready.type !== 'http' && ready.type !== 'tcp')
+  if (!conditionsOf(ready).some(({ type }) => type === 'http' || type === 'tcp'))
     problems.push(
       problem(
         'listen-ready',

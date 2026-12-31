@@ -230,8 +230,8 @@ describe('start', () => {
       },
     };
     const t = tinfra
-      .bind('db', base, { timeoutMs: 500 })
-      .bind('api', slow, { timeoutMs: 20 })
+      .bind('db', base, { startupTimeoutMs: 500 })
+      .bind('api', slow, { startupTimeoutMs: 20 })
       .with({ api: replacement });
     await expect(t.start({ needs: ['api'] })).rejects.toMatchObject({
       code: 'resource_failed',

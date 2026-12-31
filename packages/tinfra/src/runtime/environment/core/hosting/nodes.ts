@@ -20,6 +20,8 @@ export interface Node {
   readonly users: Set<object>;
   /** A request that needed it succeeded, so it stays until the graph closes. */
   pinned: boolean;
+  /** It was asked for, itself or through a dependent: a preload alone does not. */
+  used: boolean;
   /** Releasing it cleanly is enough to open it again. */
   repeatable: boolean;
   /** Its release stopped waiting for its opening, which then releases what arrived. */

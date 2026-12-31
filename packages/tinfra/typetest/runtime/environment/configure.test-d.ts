@@ -15,3 +15,8 @@ tinfra.configure({ cleanupTimeoutMs: '90s' });
 tinfra.configure({ limits: {} });
 // @ts-expect-error -- the settings are required
 tinfra.configure();
+
+// The bound of a start, which had another name.
+tinfra.bind('cache', external({ url: 'redis://cache' }), { startupTimeoutMs: 60_000 });
+// @ts-expect-error -- now `startupTimeoutMs`
+tinfra.bind('cache', external({ url: 'redis://cache' }), { timeoutMs: 60_000 });

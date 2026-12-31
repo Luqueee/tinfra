@@ -64,7 +64,7 @@ export interface Tinfra<B extends Bindings = NoBindings>
    * - `isolate: 'test' | 'suite'` gives each test, or each test file, a private copy of a resource
    *   that holds data; its owned dependents start in the same scope. `keep: 'on-failure'` (needs
    *   `isolate`) keeps the copy of a failed test. `fresh` starts a new instance instead.
-   * - `timeoutMs`, `expect`, `source` and `openapi`.
+   * - `startupTimeoutMs`, `expect`, `source` and `openapi`.
    *
    * `with` keeps all of them and asks them of the replacement.
    * @returns A new `Tinfra` that knows the name, the resource's outputs and the clients.

@@ -6,7 +6,7 @@ import type { ClientOptions } from '../../clients';
 import type { ScopeKind, ValueOptions } from '../../types';
 import { rank } from './entries';
 import type { Entry, ResourceEntry, State } from './entries';
-import { checkSource, settings } from './settings';
+import { checkRenamed, checkSource, settings } from './settings';
 import type { Settings } from './settings';
 
 export function invoke(fn: unknown, argument: unknown): unknown {
@@ -19,6 +19,7 @@ export function fromDefinition(
   definition: unknown,
   options?: ClientOptions & Settings,
 ): ResourceEntry {
+  checkRenamed(options);
   checkSource(options);
   const clients = boundClients(options);
   const build =

@@ -1,4 +1,4 @@
-import type { Problem, Ready, Value } from '../manifest';
+import type { Problem, Value } from '../manifest';
 
 const envName = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const secretName = /^[A-Z_][A-Z0-9_]*$/;
@@ -70,44 +70,8 @@ export function commandProblems(owner: string, command: readonly string[] | unde
     : [];
 }
 
-function positive(value: number | undefined): boolean {
+export function positive(value: number | undefined): boolean {
   return value === undefined || (Number.isInteger(value) && value > 0);
-}
-
-/** An `exec` check with nothing to run. */
-function lacksCommand(ready: Ready): boolean {
-  if (ready.type !== 'exec') return false;
-  const command: unknown = ready.command;
-  return !Array.isArray(command) || !command[0];
-}
-
-/** A readiness check with a usable path, command and times. */
-export function readyProblems(owner: string, ready: Ready | undefined): Problem[] {
-  if (ready === undefined) return [];
-  const hint =
-    'Use { type: "http", path: "/health" }, "tcp", "exec" with a command, or "started" for a worker';
-  if (!isRecord(ready))
-    return [problem('bad-ready', `${owner}: ready is not a readiness check`, hint)];
-  const wait = ready.type === 'started' ? ready.settleMs : ready.timeoutMs;
-  if (ready.type === 'http' && !ready.path.startsWith('/'))
-    return [
-      problem(
-        'bad-ready',
-        `${owner}: the readiness path "${ready.path}" must start with "/"`,
-        hint,
-      ),
-    ];
-  if (lacksCommand(ready))
-    return [problem('bad-ready', `${owner}: the readiness command is empty`, hint)];
-  return positive(wait)
-    ? []
-    : [
-        problem(
-          'bad-ready',
-          `${owner}: the readiness time must be a positive whole number of milliseconds`,
-          hint,
-        ),
-      ];
 }
 
 /** A valid listening port. */

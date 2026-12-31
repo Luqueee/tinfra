@@ -6,31 +6,7 @@ import type { ContainerRuntime, ContainerSpec, RunningContainer } from '../conta
 import type { AcquireContext, Lease, Provider } from '..';
 import type { Address, ContainerOptions } from './container-options';
 import { outputNames, outputsOf, publication, resolveMounts } from './container-host-options';
-import { httpReady, probeEndpoint, tcpOpen, waitUntil } from './readiness';
-
-/** One attempt of the declared probe; `at` gives where a container port is reached. */
-function probe(
-  running: RunningContainer,
-  { ready = { type: 'tcp' }, endpoints }: ContainerOptions,
-  at: (port: number) => Address,
-) {
-  if (ready.type === 'exec') {
-    return async (signal: AbortSignal) => {
-      const result = await running.exec(ready.command, { signal });
-      return result.exitCode === 0 || `exec ${ready.command[0] ?? ''} exited ${result.exitCode}`;
-    };
-  }
-  const target = probeEndpoint(ready, endpoints);
-  const { host, port } = at(target.port);
-  if (ready.type === 'http') {
-    const base = `${target.protocol}://${host}:${port}`;
-    return (signal: AbortSignal) => httpReady(base, ready, signal);
-  }
-  return async (signal: AbortSignal) => {
-    const result = await tcpOpen(host, port, signal);
-    return result === true ? true : `tcp ${result}`;
-  };
-}
+import { containerReady } from './readiness';
 
 function published(
   running: RunningContainer,
@@ -45,15 +21,12 @@ function published(
     return { host: running.host, port: mapped };
   };
   const outputs = outputsOf(options, at);
-  const attempt = probe(running, options, at);
+  const target = { running, endpoints: options.endpoints, at, outputs };
+  const ready = options.ready ?? ({ type: 'tcp' } as const);
   return {
     outputs,
     async ready({ signal }) {
-      const program = waitUntil(attempt, {
-        what: `"${details.name}"`,
-        probe: options.ready?.type ?? 'tcp',
-        timeoutMs: options.ready?.timeoutMs ?? 30_000,
-      });
+      const program = containerReady(target, ready, `"${details.name}"`);
       const outcome = await Effect.runPromise(Effect.result(program), { signal }).catch(
         (error: unknown) => {
           if (signal.aborted) throw signal.reason;

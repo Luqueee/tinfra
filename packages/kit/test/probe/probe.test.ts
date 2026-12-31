@@ -46,6 +46,15 @@ describe('consent', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it('waits for every condition of a group', async () => {
+    const declared = manifest.plan().service('api', {
+      command: node(listen('127.0.0.1')),
+      listen: { env: 'PORT' },
+      ready: { all: [{ type: 'http', path: '/', status: 200 }, tcp(5000)], timeoutMs: 10_000 },
+    });
+    expect(await probe(declared, { confirm: true })).toEqual({ ok: true, ready: ['api'] });
+  });
+
   it('runs what the allow list covers', async () => {
     const declared = manifest.plan().service('api', {
       command: node(listen('127.0.0.1')),
@@ -103,6 +112,10 @@ describe('data no type has checked', () => {
     ['bad-expose', { ...box, expose: { url: 1 } }],
     ['bad-ready', { ...box, ready: null }],
     ['bad-ready', { ...box, ready: { type: 'exec' } }],
+    [
+      'bad-ready',
+      { ...service, ready: { any: [{ type: 'started' }, { type: 'exec', command: ['x'] }] } },
+    ],
     ['bad-ready', { ...service, ready: undefined }],
     ['bad-listen', { ...service, listen: [] }],
     ['bad-env-name', { ...service, ready: { type: 'tcp' }, listen: { env: null } }],

@@ -1,6 +1,10 @@
 import { Effect, Scope } from 'effect';
-import type { Environment, Resource } from '../../../resources';
-import { attempt, own, ownClients } from '../lifetime';
+import type { TinfraError } from '../../../errors';
+import { bounded } from '../../../execution';
+import type { Startup } from '../../../execution';
+import { releaseLate, startupTimeout, unlessExpired } from '../../../resources';
+import type { Environment, Isolation, IsolationScope, Resource } from '../../../resources';
+import { own, ownClients, SessionError } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import type { State } from '../state';
 import type { ScopeKind } from '../../types';
@@ -27,6 +31,44 @@ function forksHere(
   return isolate === kind || (kind === 'test' && parent?.kind === 'session');
 }
 
+interface Binding {
+  readonly name: string;
+  readonly isolate: IsolationScope;
+  readonly isolation: Isolation;
+  readonly shared: Readonly<Record<string, string>>;
+  readonly ms: number;
+  readonly keep: 'on-failure' | undefined;
+  readonly scope: Scope.Scope;
+}
+
+/** A private copy, owned by its scope from before it arrives: one given up is still removed, once. */
+function copyOf(lifetime: Lifetime, { name, isolate, isolation, shared, ms, ...owned }: Binding) {
+  const copy = ({ expired, inTime }: Required<Startup<TinfraError>>) =>
+    Effect.gen(function* () {
+      const forking = yield* own(
+        lifetime,
+        Effect.sync(() =>
+          (async () => isolation.fork(shared, { scope: isolate, signal: expired }))(),
+        ),
+        (work, deadline) =>
+          releaseLate(work, (made) =>
+            settle(made, deadline.signal, { name, failed: lifetime.failed, keep: owned.keep }),
+          ),
+        { what: `The copy of "${name}"`, scope: owned.scope },
+      );
+      const made = yield* unlessExpired(forking, expired);
+      yield* inTime;
+      return made;
+    });
+  return bounded(ms, copy, (limit) =>
+    startupTimeout(`The copy of "${name}"`, limit, 'isolation'),
+  ).pipe(
+    Effect.mapError((cause) =>
+      cause instanceof SessionError ? cause : new SessionError({ cause }),
+    ),
+  );
+}
+
 /** Gives one isolated binding its private copy, owned by `copies` in the lifetime of `parts`. */
 function forkOne(parts: ForkParts, name: string, resource: Resource, copies: Scope.Scope) {
   const { all, lifetime } = parts;
@@ -40,18 +82,15 @@ function forkOne(parts: ForkParts, name: string, resource: Resource, copies: Sco
     if (!shared) throw new Error(`Missing shared outputs for isolated binding "${name}"`);
     // A copy goes after its client, but independently of the other copies.
     const scope = yield* Scope.fork(copies, 'sequential');
-    const copy = yield* own(
-      lifetime,
-      attempt(() =>
-        isolation.fork(shared, {
-          scope: isolate,
-          signal: AbortSignal.timeout(resource.timeoutMs ?? forkTimeoutMs),
-        }),
-      ),
-      (value, deadline) =>
-        settle(value, deadline.signal, { name, failed: lifetime.failed, keep: entry.keep }),
-      { what: `The copy of "${name}"`, scope },
-    );
+    const copy = yield* copyOf(lifetime, {
+      name,
+      isolate,
+      isolation,
+      shared,
+      ms: resource.startupTimeoutMs ?? forkTimeoutMs,
+      keep: entry.keep,
+      scope,
+    });
     // The clients of the copy close together, before the copy goes.
     const view =
       clients && entry.clientScope !== 'test'

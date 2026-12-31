@@ -107,6 +107,7 @@ it.each(Object.entries({ postgres, mysql, mongo, redis, valkey, dragonfly }))(
   (_name, resource) => {
     const { ready, endpoints } = resource({ container: { port: 6111 } }).config;
     expect(endpoints?.['url']?.port).toBe(6111);
-    expect(ready?.type === 'exec' ? ready.command.join(' ') : '').toContain('6111');
+    const command = ready && 'type' in ready && ready.type === 'exec' ? ready.command : [];
+    expect(command.join(' ')).toContain('6111');
   },
 );

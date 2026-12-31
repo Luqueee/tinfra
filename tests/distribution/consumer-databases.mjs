@@ -60,7 +60,10 @@ const workspaceRuntime = {
     close: async () => {},
   }),
 };
-const workspace = workspaces(workspaceRuntime)('spec', { readyPath: '/health' });
+const declare = workspaces(workspaceRuntime);
+assert.throws(() => declare('spec', { timeoutMs: 1200 }), /startupTimeoutMs/);
+const workspace = declare('spec', { readyPath: '/health', startupTimeoutMs: 1200 });
+assert.equal(workspace.startupTimeoutMs, 1200);
 assert.equal(workspace.kind, 'workspace:fake');
 assert.deepEqual(workspace.provider.outputs, ['url']);
 assert.equal(workspace.config.readyPath, '/health');

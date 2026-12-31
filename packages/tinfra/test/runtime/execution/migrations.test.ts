@@ -240,3 +240,70 @@ describe('migration run', () => {
     expect(log).toEqual(['acquire db', 'release db']);
   });
 });
+
+describe('a migration and the bound of the start', () => {
+  it('ends a command that outlives the bound before the database is released', async () => {
+    const pidFile = join(dir, 'pid');
+    const migrate = script(
+      `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));setInterval(() => {}, 1000)`,
+    );
+    /** Signal 0 only asks whether the process that the command started still exists. */
+    const running = async () => {
+      const pid = Number(await readFile(pidFile, 'utf8'));
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    const provider: Resource<Url>['provider'] = {
+      ...database().provider,
+      acquire: async () => ({
+        outputs: { url: 'fake://db' },
+        ready: async () => {},
+        release: async () => void log.push(`release while running: ${await running()}`),
+      }),
+    };
+    const db = database({ data: 'new', migrate, provider, startupTimeoutMs: 2000 });
+    await expect(withSession({ db }, async () => {})).rejects.toMatchObject({
+      phase: 'ready',
+      cause: { code: 'timeout' },
+      cleanup: [],
+    });
+    expect(log).toEqual(['release while running: false']);
+  });
+
+  it('reports the failed command and the release that failed after it', async () => {
+    const provider: Resource<Url>['provider'] = {
+      ...database().provider,
+      acquire: async () => ({
+        outputs: { url: 'fake://db' },
+        ready: async () => {},
+        release: async () => Promise.reject(new Error('still locked')),
+      }),
+    };
+    const db = database({ data: 'new', migrate: record(3), provider });
+    await expect(withSession({ db }, async () => {})).rejects.toMatchObject({
+      phase: 'ready',
+      cause: { code: 'migration_failed' },
+      cleanup: [{ phase: 'release', cause: { message: 'still locked' } }],
+    });
+  });
+
+  it('does not start the command after a preparation that blocked past the bound', async () => {
+    const blocking = {
+      ...isolation,
+      templateUrl: () => 'fake://template',
+      prepare: async (outputs: Readonly<Record<string, string>>) => {
+        const until = performance.now() + 120;
+        while (performance.now() < until);
+        return isolation.prepare(outputs);
+      },
+    };
+    const db = database({ isolation: blocking, migrate: record() });
+    const t = tinfra.bind('db', db, { isolate: 'test', startupTimeoutMs: 100 });
+    await expect(t.start({ needs: ['db'] })).rejects.toMatchObject({ cause: { code: 'timeout' } });
+    expect(await runs()).toEqual([]);
+    expect(log).toEqual(['acquire db', 'drop template', 'release db']);
+  });
+});

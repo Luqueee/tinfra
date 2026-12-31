@@ -2,6 +2,7 @@ import type {
   BuildOptions,
   BuildSpec,
   ContainerSpec,
+  RunningContainer,
 } from '../../../../runtime/resources/containers';
 
 export interface DockerClient {
@@ -19,7 +20,8 @@ export interface DockerClient {
     command: readonly string[],
     signal: AbortSignal,
   ): Promise<{ readonly exitCode: number; readonly stdout: string }>;
-  logs(id: string): Promise<string>;
+  logs(id: string, options?: Parameters<RunningContainer['logs']>[0]): Promise<string>;
+  inspect(id: string): ReturnType<NonNullable<RunningContainer['inspect']>>;
   /** Kills and removes the container and its anonymous volumes; resolves once it is gone. */
   remove(id: string): Promise<void>;
   list(key: string): Promise<readonly { readonly id: string; readonly value: string }[]>;

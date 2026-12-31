@@ -1,14 +1,9 @@
-import type { Binding, Problem, Ready } from '../manifest';
-import {
-  commandProblems,
-  envProblems,
-  isRecord,
-  problem,
-  readyProblems,
-  unknownFields,
-} from './fields';
+import type { Binding, Problem } from '../manifest';
+import { commandProblems, envProblems, isRecord, problem, unknownFields } from './fields';
 import { pathProblem } from './naming';
 import { containerPortProblems, listenProblems } from './ports';
+import { readyProblems } from './ready';
+import type { Condition } from './ready';
 import { supportedEngines } from './references';
 
 const fields: Readonly<Record<Binding['kind'], readonly string[]>> = {
@@ -58,27 +53,33 @@ function databaseProblems(binding: Extract<Binding, { kind: 'database' }>): Prob
   ];
 }
 
-function kindProblems(
-  owner: string,
-  what: string,
-  ready: Ready | undefined,
-  refused: readonly string[],
-): Problem[] {
-  if (!isRecord(ready) || !refused.includes(ready.type)) return [];
-  return [
-    {
+function compactIf(condition: boolean, item: Problem): Problem[] {
+  return condition ? [item] : [];
+}
+
+/** What a service cannot check, or name. */
+function serviceCondition(owner: string) {
+  return (condition: Condition): Problem[] => [
+    ...compactIf(condition.type === 'exec' || condition.type === 'imageHealth', {
       code: 'bad-ready',
-      message: `${owner}: ${what} cannot use a "${ready.type}" readiness check`,
-      hint:
-        ready.type === 'exec'
-          ? 'Use "http" or "tcp" for a service, or "started" for a worker with no port'
-          : 'Use "http", "tcp" or "exec" for a container',
-    },
+      message: `${owner}: a service cannot use a "${condition.type}" readiness check`,
+      hint: 'Use "http" or "tcp" for a service, or "started" for a worker with no port',
+    }),
+    ...compactIf('endpoint' in condition && condition.endpoint !== undefined, {
+      code: 'bad-ready',
+      message: `${owner}: a service has no endpoints to name in ready.endpoint`,
+      hint: 'Remove ready.endpoint; a service is checked on the port it listens on',
+    }),
   ];
 }
 
-function compactIf(condition: boolean, item: Problem): Problem[] {
-  return condition ? [item] : [];
+function containerCondition(owner: string) {
+  return (condition: Condition): Problem[] =>
+    compactIf(condition.type === 'started', {
+      code: 'bad-ready',
+      message: `${owner}: a container cannot use a "started" readiness check`,
+      hint: 'Use "http", "tcp", "exec" or "imageHealth" for a container',
+    });
 }
 
 function webClientProblems(owner: string, value: unknown): Problem[] {
@@ -115,14 +116,8 @@ function serviceProblems(binding: Extract<Binding, { kind: 'service' }>): Proble
     ...listenProblems(binding),
     ...compact([binding.cwd === undefined ? undefined : pathProblem(owner, 'cwd', binding.cwd)]),
     ...envProblems(owner, binding.env),
-    ...readyProblems(owner, ready),
-    ...compactIf('endpoint' in ready && ready.endpoint !== undefined, {
-      code: 'bad-ready',
-      message: `${owner}: a service has no endpoints to name in ready.endpoint`,
-      hint: 'Remove ready.endpoint; a service is checked on the port it listens on',
-    }),
+    ...readyProblems(owner, ready, serviceCondition(owner)),
     ...webClientProblems(owner, binding.webClient),
-    ...kindProblems(owner, 'a service', ready, ['exec']),
   ];
 }
 
@@ -150,8 +145,9 @@ function containerProblems(binding: Extract<Binding, { kind: 'container' }>): Pr
     ...containerPortProblems(binding),
     ...commandProblems(owner, binding.command),
     ...envProblems(owner, binding.env),
-    ...readyProblems(owner, binding.ready),
-    ...kindProblems(owner, 'a container', binding.ready, ['started']),
+    ...(binding.ready === undefined
+      ? []
+      : readyProblems(owner, binding.ready, containerCondition(owner))),
   ];
 }
 

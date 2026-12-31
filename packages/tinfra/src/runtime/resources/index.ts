@@ -4,6 +4,9 @@ export {
   cleanupTimeoutOf,
   defaultCleanupTimeoutMs,
   isDuration,
+  releaseLate,
+  startupTimeout,
+  unlessExpired,
 } from './duration';
 export type { Deadline } from './duration';
 export { defaultStopTimeoutMs, maxTimerMs } from './containers';

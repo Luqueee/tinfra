@@ -61,6 +61,19 @@ beforeEach(() => {
   docker.list.mockResolvedValue([{ Id: 'id' }]);
 });
 
+it('reads the logs since the last start by the engine clock, to the nanosecond', async () => {
+  const container = await createApiRuntime().run(
+    { image: 'image', labels: {}, ports: [] },
+    { signal: new AbortController().signal },
+  );
+  docker.inspect.mockResolvedValue({ State: { StartedAt: '2026-01-02T03:04:05.000000123Z' } });
+  await container.logs({ sinceStart: true });
+  const seconds = Date.UTC(2026, 0, 2, 3, 4, 5) / 1000;
+  expect(docker.logs).toHaveBeenLastCalledWith(
+    expect.objectContaining({ since: `${seconds}.000000123` }),
+  );
+});
+
 it('maps Docker options, demultiplexes output, and filters labels', async () => {
   const runtime = createApiRuntime();
   const signal = new AbortController().signal;

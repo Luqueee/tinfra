@@ -29,12 +29,15 @@ function compareEnvironment(
 function compareFields(start: StartPlan, spec: ServiceSpec, differences: string[]) {
   if (JSON.stringify(start.command) !== JSON.stringify(spec.command)) differences.push('command');
   if (start.port.value !== spec.listen?.port) differences.push('port');
-  if (
-    start.readiness.type !== spec.ready.type ||
-    (start.readiness.type === 'http' &&
-      (spec.ready.type !== 'http' || (start.readiness.path ?? '/') !== spec.ready.path))
-  )
-    differences.push('readiness');
+  if (!sameReadiness(start, spec.ready)) differences.push('readiness');
+}
+
+/** A plan has one check that accepts any 2xx: a group or a required status is another one. */
+function sameReadiness({ readiness }: StartPlan, ready: ServiceSpec['ready']): boolean {
+  if (!('type' in ready) || readiness.type !== ready.type) return false;
+  return (
+    ready.type !== 'http' || (ready.status === undefined && (readiness.path ?? '/') === ready.path)
+  );
 }
 
 /**

@@ -90,7 +90,29 @@ export function validateHostPorts(spec: ContainerSpec): void {
   }
 }
 
-/** A started container. */
+const field = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null
+    ? Object.getOwnPropertyDescriptor(value, key)?.value
+    : undefined;
+
+/** The `State` of an engine's container inspection, as `RunningContainer.inspect` reports it. */
+export function inspectedState(state: unknown) {
+  const running = field(state, 'Running') === true;
+  const reported = field(field(state, 'Health'), 'Status');
+  const health = (['starting', 'healthy', 'unhealthy'] as const).find((name) => name === reported);
+  const startedAt = field(state, 'StartedAt');
+  return {
+    running,
+    ...(health ? { health } : {}),
+    ...(typeof startedAt === 'string' ? { startedAt } : {}),
+  };
+}
+
+/**
+ * One start of a container. A runtime whose containers can start again must report `startedAt`
+ * from `inspect`, so that readiness fails instead of trusting what an earlier run showed; without
+ * it, one `RunningContainer` stands for one start and what was seen of it counts until the end.
+ */
 export interface RunningContainer {
   readonly id: string;
   /** Where published ports are reachable from the test process. */
@@ -102,8 +124,25 @@ export interface RunningContainer {
     command: readonly string[],
     options: { readonly signal: AbortSignal },
   ): Promise<{ exitCode: number; stdout: string }>;
-  /** Everything the container wrote to stdout and stderr so far. */
-  logs(): Promise<string>;
+  /**
+   * What the container wrote to stdout and stderr so far.
+   *
+   * With `sinceStart`, a runtime must give all that was written since the last start of the
+   * container, also what came before this call, and nothing written before that start: readiness
+   * relies on it, so that a line of an earlier run cannot pass. The engine decides where that
+   * start is, never the clock of the caller.
+   */
+  logs(options?: { readonly sinceStart?: boolean }): Promise<string>;
+  /**
+   * Whether the container still runs and, when its image has a health check, what that says. A
+   * platform without it refuses `imageHealth` readiness and notices an exit only as failing probes.
+   */
+  inspect?(options: { readonly signal: AbortSignal }): Promise<{
+    readonly running: boolean;
+    readonly health?: 'starting' | 'healthy' | 'unhealthy';
+    /** When it last started, in the engine's words; another value means it started again. */
+    readonly startedAt?: string;
+  }>;
   /**
    * Stops the container, giving it `stopTimeoutMs` to exit, then removes it and its anonymous
    * volumes. An aborted `signal` skips what is left of the grace and removes it at once. Removing a
@@ -142,6 +181,11 @@ export interface ContainerRuntime {
 export interface ContainerConformanceOptions {
   /** An image that provides `httpd` and `sleep`, such as busybox; default `busybox:1.36`. */
   readonly image?: string;
+  /**
+   * Restarts a container by its id, with the means of the platform. With it, the suite checks that
+   * `logs({ sinceStart: true })` leaves the earlier run out.
+   */
+  readonly restart?: (id: string) => Promise<void>;
 }
 
 /** One check of the conformance suite. */

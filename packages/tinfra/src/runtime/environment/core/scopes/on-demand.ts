@@ -34,35 +34,57 @@ const alive = (running: Running) =>
     return cause ? Effect.fail(new SessionError({ cause })) : Effect.void;
   });
 
+/** Opens what is planned and not yet open, and returns the names of the whole plan. */
+function openPlan(running: Running, planned: () => ReturnType<typeof define>) {
+  const { bound, graph } = running;
+  return Effect.gen(function* () {
+    const plan = yield* Effect.try({
+      try: planned,
+      catch: (cause) => new SessionError({ cause }),
+    });
+    // A dead session is the failure of whoever was waiting for it.
+    yield* graph
+      .request(plan)
+      .pipe(
+        Effect.mapError((cause) => new SessionError({ cause: bound.session.death() ?? cause })),
+      );
+    return [...plan.keys()];
+  });
+}
+
 function get(running: Running, names: readonly string[]) {
   const { bound, graph } = running;
   return run(
     Effect.gen(function* () {
       yield* alive(running);
-      if (!names.every((name) => graph.has(name))) {
-        const plan = yield* Effect.try({
-          try: () => define(bound, names),
-          catch: (cause) => new SessionError({ cause }),
-        });
-        // A dead session is the failure of whoever was waiting for it.
-        yield* graph
-          .request(plan)
-          .pipe(
-            Effect.mapError((cause) => new SessionError({ cause: bound.session.death() ?? cause })),
-          );
-      }
+      const planned = names.every((name) => graph.has(name))
+        ? []
+        : yield* openPlan(running, () => define(bound, names));
       yield* alive(running);
+      // Not before: a request that failed asked for nothing that `expect` has to check.
+      graph.promote([...planned, ...names]);
       return names.map((name) => bound.all.get(name));
     }),
   );
 }
 
-/** The resources that are up for good, in the order they were declared. */
+/** Opens shared resources ahead of any request: they stay up, and count as not asked for. */
+function preload(running: Running, names: readonly string[]) {
+  return run(
+    Effect.gen(function* () {
+      yield* alive(running);
+      yield* openPlan(running, () => define(running.bound, names, true));
+      yield* alive(running);
+    }),
+  );
+}
+
+/** The resources that were asked for, in the order they were declared. */
 function startedResources({ bound, graph }: Running): Environment {
   const resources: Record<string, Resource> = {};
   for (const name of bound.state.entries.keys()) {
     const resource = bound.started.get(name);
-    if (resource && graph.has(name)) resources[name] = resource;
+    if (resource && graph.used(name)) resources[name] = resource;
   }
   return resources;
 }
@@ -127,6 +149,7 @@ export function onDemand(
     all: bound.all,
     outputs: bound.outputs,
     get: (names: readonly string[]) => get(running, names),
+    preload: (names: readonly string[]) => preload(running, names),
     guard: <A>(work: () => Promise<A>) => guard(session, work),
     onDeath: (tell: () => void) => onDeath(session, tell),
     /** Cancels what is still being acquired; what is up stays until `close`. */

@@ -1,6 +1,6 @@
 import type { BuildSpec, ContainerSpec } from '../containers';
 import type { Input } from '..';
-import type { Ready } from './readiness';
+import type { ReadyLeaf, ReadyTree } from './readiness';
 
 /** Where a published container port is reachable from the test process. */
 export interface Address {
@@ -46,11 +46,12 @@ type HttpEndpoint<E> = E extends Endpoints
       string
   : never;
 
-/** A readiness probe that can name the endpoint it connects to. */
-type ContainerReady<E> =
-  | Extract<Ready, { type: 'exec' }>
-  | (Extract<Ready, { type: 'tcp' }> & { readonly endpoint?: EndpointName<E> })
-  | (Extract<Ready, { type: 'http' }> & { readonly endpoint?: HttpEndpoint<E> });
+/** Readiness whose TCP and HTTP conditions, also inside groups, can name their endpoint. */
+type ContainerReady<E> = ReadyTree<
+  | Exclude<ReadyLeaf, { readonly type: 'tcp' | 'http' }>
+  | (Extract<ReadyLeaf, { type: 'tcp' }> & { readonly endpoint?: EndpointName<E> })
+  | (Extract<ReadyLeaf, { type: 'http' }> & { readonly endpoint?: HttpEndpoint<E> })
+>;
 
 interface ContainerCommon<Extra extends string, E extends Endpoints | undefined> {
   /** Image pull policy for `image`; defaults to `missing`. Not allowed with `build`. */
@@ -92,8 +93,9 @@ interface ContainerCommon<Extra extends string, E extends Endpoints | undefined>
   /** Overrides the image command. */
   readonly command?: readonly string[];
   /**
-   * Readiness probe; defaults to TCP with a 30 second timeout on the only declared port. With
-   * several, name one in `ready.endpoint`.
+   * When the container counts as ready: one condition, or `all` or `any` of several under a shared
+   * `timeoutMs`. Defaults to TCP with a 30 second timeout on the only declared port; with several,
+   * name one in `ready.endpoint`.
    */
   readonly ready?: NoInfer<ContainerReady<E>>;
   /**

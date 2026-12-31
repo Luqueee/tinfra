@@ -1,5 +1,7 @@
-import type { Binding, Problem, Ready } from '../../manifest';
+import type { Binding, Problem } from '../../manifest';
 import { isRecord, portProblems, problem, unknownFields } from '../fields';
+import { conditionsOf } from '../ready';
+import type { Condition } from '../ready';
 
 type Endpoints = NonNullable<Extract<Binding, { kind: 'container' }>['endpoints']>;
 type Expose = Readonly<Record<string, string>>;
@@ -96,9 +98,8 @@ function exposeProblems(owner: string, expose: Expose, endpoints: Endpoints): Pr
 }
 
 /** The TCP or HTTP check connects to the endpoint it names, or to the only port that can answer. */
-function probeProblems(owner: string, ready: Ready, endpoints: Endpoints): Problem[] {
-  // A check that is not an object is reported with the other readiness problems.
-  if (!isRecord(ready) || (ready.type !== 'tcp' && ready.type !== 'http')) return [];
+function probeProblems(owner: string, ready: Condition, endpoints: Endpoints): Problem[] {
+  if (ready.type !== 'tcp' && ready.type !== 'http') return [];
   const able = Object.entries(endpoints).filter(
     ([, { protocol }]) => ready.type === 'tcp' || protocol === 'http' || protocol === 'https',
   );
@@ -107,7 +108,7 @@ function probeProblems(owner: string, ready: Ready, endpoints: Endpoints): Probl
     return able.some(([name]) => name === ready.endpoint)
       ? []
       : bad(
-          `ready.endpoint "${ready.endpoint}" is not an endpoint the ${ready.type} check can use`,
+          `ready.endpoint is not an endpoint the ${ready.type} check can use`,
           'Name a declared endpoint; an HTTP check needs one with the protocol http or https',
         );
   if (able.length === 0)
@@ -155,6 +156,6 @@ export function containerPortProblems(binding: Extract<Binding, { kind: 'contain
   return [
     ...hostPortProblems(name, endpoints),
     ...exposeProblems(name, expose, endpoints),
-    ...probeProblems(name, ready, endpoints),
+    ...conditionsOf(ready).flatMap((condition) => probeProblems(name, condition, endpoints)),
   ];
 }

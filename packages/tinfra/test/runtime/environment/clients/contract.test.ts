@@ -40,7 +40,7 @@ describe('a resource bound with a contract', () => {
   it('keeps the client when the resource is redefined with with()', async () => {
     const t = tinfra.bind('api', external({ url: 'http://127.0.0.1:1' }), {
       contract,
-      timeoutMs: 1000,
+      startupTimeoutMs: 1000,
     });
     await using env = await t.with({ api: external({ url }) }).start({ needs: ['api'] });
     expect(await env.values.api.client.call('hello')).toBe('world');

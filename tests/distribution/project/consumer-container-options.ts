@@ -5,6 +5,24 @@ export const hostOptions: ContainerOptions = {
   image: 'nginx:stable-alpine',
   network: 'host',
   endpoints: { url: { protocol: 'http', port: 80 } },
+  ready: {
+    all: [
+      { type: 'log', matches: /ready for start up/ },
+      {
+        any: [
+          { type: 'http', endpoint: 'url', path: '/' },
+          {
+            type: 'probe',
+            probe: async (outputs, { signal }) => {
+              const response = await fetch(outputs.url, { signal });
+              return response.ok;
+            },
+          },
+        ],
+      },
+    ],
+    timeoutMs: 20_000,
+  },
   mounts: [
     {
       type: 'bind',

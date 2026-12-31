@@ -58,7 +58,7 @@ it('hands the test a client built from the schema, and closes it before the reso
 it('keeps the client when a binding is redefined with with()', async () => {
   const order: string[] = [];
   const t = tinfra
-    .bind('db', external({ url: 'x' }), { schema, timeoutMs: 1000 })
+    .bind('db', external({ url: 'x' }), { schema, startupTimeoutMs: 1000 })
     .with({ db: database(order) });
   await using env = await t.start({ needs: ['db'] });
   expect(await env.values.db.client.find('users')).toEqual([]);

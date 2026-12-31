@@ -161,6 +161,87 @@ describe('validate binding fields', () => {
   });
 });
 
+describe('validate readiness groups', () => {
+  const service = (ready: object) =>
+    unchecked({ kind: 'service', name: 'a', command: ['x'], ready });
+  const container = (ready: object) =>
+    unchecked({ kind: 'container', name: 'c', image: 'x', ready });
+  const exec = { type: 'exec', command: ['ok'] };
+  const refused = [expect.objectContaining({ code: 'bad-ready' })];
+
+  it('accepts nested groups of what each kind of binding can check', () => {
+    const nested = { any: [{ all: [health, { type: 'tcp' }] }, { type: 'started' }] };
+    expect(service({ ...nested, timeoutMs: 1000 })).toEqual([]);
+    expect(container({ all: [{ type: 'imageHealth' }, { any: [exec] }] })).toEqual([]);
+  });
+
+  it.each([
+    ['an empty group', { all: [] }],
+    ['both all and any', { all: [health], any: [health] }],
+    ['a group with a type', { type: 'tcp', all: [health] }],
+    ['a condition JSON cannot say', { any: [health, { type: 'probe' }] }],
+    ['a command check of a service', { any: [health, exec] }],
+    ['an image health of a service', { all: [{ type: 'imageHealth' }] }],
+    ['a bad time deep inside', { all: [{ any: [health], timeoutMs: -1 }] }],
+    ['a path that leaves the host', { any: [{ type: 'http', path: '//elsewhere' }, health] }],
+    ['a status that is no number', { ...health, status: 'ok' }],
+  ])('refuses %s', (_, ready) => {
+    expect(service(ready)).toMatchObject(refused);
+  });
+
+  it.each([
+    ['a backslash that names a host', { ...health, path: '/\\elsewhere' }],
+    ['a tab that hides one', { ...health, path: '/\t/elsewhere' }],
+    ['a line break in the path', { ...health, path: '/health\n' }],
+    ['a full URL', { ...health, path: 'http://elsewhere/' }],
+    ['a status under 100', { ...health, status: 99 }],
+    ['a status over 599', { ...health, status: 999 }],
+    ['a time no timer can hold', { type: 'tcp', timeoutMs: 2_147_483_648 }],
+    ['such a time to settle', { any: [health, { type: 'started', settleMs: 2_147_483_648 }] }],
+  ])('refuses %s', (_, ready) => {
+    expect(service(ready)).toMatchObject(refused);
+  });
+
+  it('accepts the limits of a status and of a time, and a query', () => {
+    const path = '/health?token=x';
+    const timeoutMs = 2_147_483_647;
+    expect(service({ type: 'http', path, status: 100, timeoutMs })).toEqual([]);
+    expect(service({ ...health, status: 599 })).toEqual([]);
+  });
+
+  it.each([
+    ['a blank program', ['  ']],
+    ['no program', []],
+    ['a NUL in the program', ['o\0k']],
+    ['a NUL in an argument', ['ok', 'a\0b']],
+  ])('refuses a command with %s, in any branch', (_, command) => {
+    expect(container({ any: [exec, { type: 'exec', command }] })).toMatchObject(refused);
+  });
+
+  it('does not repeat what it was given, which may hold a secret', () => {
+    const given = [
+      service({ type: 'http', path: '//elsewhere/?token=s3cret' }),
+      service({ type: 's3cret' }),
+      service({ type: 'tcp', endpoint: 's3cret' }),
+      container({ type: 'exec', command: ['s3cret\0'] }),
+      unchecked({
+        kind: 'container',
+        name: 'c',
+        image: 'x',
+        endpoints: { api: tcp(80) },
+        ready: { type: 'tcp', endpoint: 's3cret' },
+      }),
+    ];
+    expect(JSON.stringify(given)).not.toContain('s3cret');
+  });
+
+  it('checks the endpoint of every condition of a container', () => {
+    // Without endpoints a TCP check has nowhere to go, also when another condition would do.
+    expect(container({ any: [exec, { type: 'tcp' }] })).toMatchObject(refused);
+    expect(container({ any: [exec, { type: 'started' }] })).toMatchObject(refused);
+  });
+});
+
 describe('validate container endpoints', () => {
   const two = { api: { protocol: 'http', port: 80 }, admin: tcp(81) };
 

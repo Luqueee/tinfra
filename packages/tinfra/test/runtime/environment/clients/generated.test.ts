@@ -70,7 +70,7 @@ it('binds a generated client and validates requests and statuses', async () => {
   const project = tinfra.bind('api', external({ url: 'http://127.0.0.1:1' }), {
     contract,
     source,
-    timeoutMs: 1000,
+    startupTimeoutMs: 1000,
   });
   const child = project.with({ api: external({ url }) });
   expect(project.sources()).toEqual({ api: { source } });

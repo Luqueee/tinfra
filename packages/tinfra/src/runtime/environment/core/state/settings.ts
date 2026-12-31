@@ -4,8 +4,17 @@ import type { Entry, ResourceEntry, State } from './entries';
 
 export type Settings = Pick<
   ResourceEntry,
-  'timeoutMs' | 'isolate' | 'fresh' | 'keep' | 'expect' | 'source' | 'openapi'
+  'startupTimeoutMs' | 'isolate' | 'fresh' | 'keep' | 'expect' | 'source' | 'openapi'
 >;
+
+/** Refuses the former name of `startupTimeoutMs`, which plain JavaScript can still write. */
+export function checkRenamed(options?: Settings) {
+  if (options && Reflect.get(options, 'timeoutMs') !== undefined)
+    throw new TinfraError(
+      'invalid_binding',
+      'The binding option `timeoutMs` is now `startupTimeoutMs`',
+    );
+}
 
 export function checkSource(options?: Settings) {
   if (options?.openapi !== undefined && options.source === undefined)
@@ -22,7 +31,10 @@ export function checkSource(options?: Settings) {
     );
 }
 
-export type OwnSettings = Pick<Settings, 'timeoutMs' | 'isolate' | 'fresh' | 'keep' | 'expect'>;
+export type OwnSettings = Pick<
+  Settings,
+  'startupTimeoutMs' | 'isolate' | 'fresh' | 'keep' | 'expect'
+>;
 
 function scopeSettings(options?: Settings): Pick<Settings, 'isolate' | 'fresh' | 'keep'> {
   return {
@@ -35,7 +47,9 @@ function scopeSettings(options?: Settings): Pick<Settings, 'isolate' | 'fresh' |
 /** What the resource itself carries: the part of the binding options the runtime reads. */
 export function ownSettings(options?: Settings): OwnSettings {
   return {
-    ...(options?.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+    ...(options?.startupTimeoutMs === undefined
+      ? {}
+      : { startupTimeoutMs: options.startupTimeoutMs }),
     ...(options?.expect === undefined ? {} : { expect: options.expect }),
     ...scopeSettings(options),
   };

@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { TinfraError } from '../errors';
+import { listedFailures, TinfraError } from '../errors';
 import { maxTimerMs } from './containers';
 
 /** The deadline of a whole cleanup, unless the project configures another. */
@@ -15,6 +15,41 @@ export function checkTimerMs(value: number, name: string, max = maxTimerMs): num
   if (!isDuration(value, max))
     throw new RangeError(`${name} must be a whole number of milliseconds from 1 to ${max}`);
   return value;
+}
+
+/**
+ * Waits for `work`, which may never settle, until `expired` aborts: then it fails with that reason,
+ * and `work` is the caller's to clean up with `releaseLate`. Without `expired` it only waits.
+ */
+export function unlessExpired<T>(work: Promise<T>, expired: AbortSignal | undefined) {
+  // Not two raced fibers: a start is uninterruptible, and would wait for the loser.
+  return Effect.callback<T, unknown>((resume) => {
+    const expire = () => resume(Effect.fail(expired?.reason));
+    if (expired?.aborted) expire();
+    else expired?.addEventListener('abort', expire, { once: true });
+    work.then(
+      (value) => resume(Effect.succeed(value)),
+      (error: unknown) => resume(Effect.fail(error)),
+    );
+  });
+}
+
+/** The failure of what did not start within its `startupTimeoutMs`. */
+export function startupTimeout(what: string, ms: number, stage: string) {
+  return new TinfraError('timeout', `${what} timed out after ${ms} ms during ${stage}`);
+}
+
+/** Releases what a start that was given up yields late, and reports what its failure left behind. */
+export async function releaseLate<T>(work: Promise<T>, release: (value: T) => unknown) {
+  let value: T;
+  try {
+    value = await work;
+  } catch (error) {
+    const left = listedFailures(error).slice(1);
+    if (left.length > 0) throw new AggregateError(left, 'A start given up left something behind');
+    return;
+  }
+  await release(value);
 }
 
 /**

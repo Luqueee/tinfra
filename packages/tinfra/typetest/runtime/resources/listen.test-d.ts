@@ -22,3 +22,13 @@ service({ command, ready, listen: {} });
 service({ command, ready, listen: { env: 'PORT', host: 'localhost' } });
 // @ts-expect-error -- the flat option is gone
 service({ command, ready, port: 8080 });
+
+// A service that needs no port has no `url`, also with a group of conditions.
+const portless = service({ command, ready: { all: [{ type: 'log', matches: /up/ }] } });
+const served = service({ command, ready: { all: [ready, { type: 'log', matches: /up/ }] } });
+void ref(served, 'url');
+void ref(portless, 'log');
+// @ts-expect-error -- no `url` without tcp, http or `listen`
+void ref(portless, 'url');
+// @ts-expect-error -- a command needs a container
+service({ command, ready: { all: [{ type: 'exec', command: ['true'] }] } });

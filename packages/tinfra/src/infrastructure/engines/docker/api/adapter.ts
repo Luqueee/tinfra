@@ -1,7 +1,13 @@
 import type Dockerode from 'dockerode';
 import type { ContainerSpec } from '../../../../runtime/resources/containers';
 import { bindString, splitMounts, stopSeconds } from '../../../../runtime/resources/containers';
-import { buildWithClient, removeByApi, stopByApi } from '../../engine-api';
+import {
+  buildWithClient,
+  removeByApi,
+  startedSince,
+  stateByApi,
+  stopByApi,
+} from '../../engine-api';
 import type { DockerClient } from './client';
 import { collect, demux } from './streams';
 
@@ -142,11 +148,13 @@ export function adapt(docker: Dockerode): DockerClient {
       if (info.ExitCode === null) throw new Error('Docker exec has no exit code');
       return { exitCode: info.ExitCode, stdout: output.stdout };
     },
-    async logs(id) {
-      return demux(
-        await docker.getContainer(id).logs({ stdout: true, stderr: true, follow: false }),
-      ).combined;
+    async logs(id, options) {
+      const container = docker.getContainer(id);
+      const since = options?.sinceStart ? { since: await startedSince(container) } : {};
+      return demux(await container.logs({ stdout: true, stderr: true, follow: false, ...since }))
+        .combined;
     },
+    inspect: (id) => stateByApi(docker.getContainer(id)),
     stop: (id, seconds, signal) => stopByApi(docker.getContainer(id), seconds, signal),
     remove: (id) => removeByApi(docker.getContainer(id)),
   };

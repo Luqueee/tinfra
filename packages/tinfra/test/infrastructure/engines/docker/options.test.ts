@@ -158,6 +158,7 @@ describe.each(engines)('container host options on the %s engine', (_name, create
 
 describe.each(engines)('container conformance on the %s engine', (_name, create) => {
   const runtime = create();
-  for (const check of runContainerConformance(runtime, { image }))
+  const restart = async (id: string) => void (await run('docker', ['restart', '-t', '0', id]));
+  for (const check of runContainerConformance(runtime, { image, restart }))
     it(check.name, () => check.run(), minute);
 });

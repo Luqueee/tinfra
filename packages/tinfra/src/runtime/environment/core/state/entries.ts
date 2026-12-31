@@ -17,7 +17,7 @@ export interface ResourceEntry {
   /** Adds `client` and `clients` to what the test receives for this resource. */
   readonly clients?: readonly BoundClient[];
   readonly clientScope?: 'test';
-  readonly timeoutMs?: number;
+  readonly startupTimeoutMs?: number;
   /** A private copy of the resource per scope of this kind; see `Resource.isolate`. */
   readonly isolate?: IsolationScope;
   /** A new instance of the resource per scope of this kind; see `Resource.fresh`. */

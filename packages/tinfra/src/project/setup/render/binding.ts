@@ -45,21 +45,36 @@ function env(record: Readonly<Record<string, Value>> | undefined, context: Conte
   return ['env', block(sorted(rendered), context.depth + 1)];
 }
 
-function ready(item: Ready | undefined): Pair {
-  if (item === undefined) return undefined;
-  const parts: string[] = [`type: ${quote(item.type)}`];
-  if (item.type === 'http') parts.push(`path: ${quote(item.path)}`);
-  if (item.type === 'exec') parts.push(`command: ${strings(item.command)}`);
-  if ((item.type === 'tcp' || item.type === 'http') && item.endpoint !== undefined)
-    parts.push(`endpoint: ${quote(item.endpoint)}`);
-  const wait = item.type === 'started' ? item.settleMs : item.timeoutMs;
-  if (wait !== undefined)
-    parts.push(`${item.type === 'started' ? 'settleMs' : 'timeoutMs'}: ${wait}`);
-  return ['ready', `{ ${parts.join(', ')} }`];
-}
-
 function inline(parts: readonly (string | undefined)[]): string {
   return `{ ${parts.filter((part) => part !== undefined).join(', ')} }`;
+}
+
+function time(name: 'timeoutMs' | 'settleMs', value: number | undefined): string | undefined {
+  return value === undefined ? undefined : `${name}: ${value}`;
+}
+
+function condition(item: Extract<Ready, { readonly type: string }>): string {
+  return inline([
+    `type: ${quote(item.type)}`,
+    item.type === 'http' ? `path: ${quote(item.path)}` : undefined,
+    item.type === 'http' && item.status !== undefined ? `status: ${item.status}` : undefined,
+    item.type === 'exec' ? `command: ${strings(item.command)}` : undefined,
+    (item.type === 'tcp' || item.type === 'http') && item.endpoint !== undefined
+      ? `endpoint: ${quote(item.endpoint)}`
+      : undefined,
+    item.type === 'started' ? time('settleMs', item.settleMs) : time('timeoutMs', item.timeoutMs),
+  ]);
+}
+
+function tree(item: Ready): string {
+  if ('type' in item) return condition(item);
+  const name = item.all === undefined ? 'any' : 'all';
+  const members: readonly Ready[] = item.all ?? item.any ?? [];
+  return inline([`${name}: [${members.map(tree).join(', ')}]`, time('timeoutMs', item.timeoutMs)]);
+}
+
+function ready(item: Ready | undefined): Pair {
+  return item === undefined ? undefined : ['ready', tree(item)];
 }
 
 type Service = Extract<Binding, { kind: 'service' }>;

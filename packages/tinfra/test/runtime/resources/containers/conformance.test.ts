@@ -137,7 +137,7 @@ function fake(
           return { exitCode: 7, stdout: 'conformance' };
         },
         async logs() {
-          return '';
+          return spec.command?.join(' ').includes('tinfra-run') ? 'tinfra-run-1\n' : '';
         },
         async remove(release) {
           if (!honours(ignored, 'deadline')) release.signal.throwIfAborted();
@@ -191,6 +191,29 @@ describe('container conformance', () => {
         server.close((error) => (error ? reject(error) : resolve())),
       );
     }
+  });
+
+  it('asks a restarted container only for what its last start wrote', async () => {
+    const restarting = (honoured: boolean) => {
+      let starts = 1;
+      const base = fake(1);
+      const runtime: ContainerRuntime = {
+        ...base,
+        run: async (...args) => ({
+          ...(await base.run(...args)),
+          logs: async (options) =>
+            honoured && options?.sinceStart
+              ? `tinfra-run-${starts}\n`
+              : Array.from({ length: starts }, (_, n) => `tinfra-run-${n + 1}\n`).join(''),
+        }),
+      };
+      const restart = async () => void (starts += 1);
+      const check = runContainerConformance(runtime, { restart }).at(-1);
+      if (!check) throw new Error('Missing check');
+      return check.run();
+    };
+    await restarting(true);
+    await expect(restarting(false)).rejects.toThrow('held an earlier run');
   });
 
   it('catches leaked containers after abort', async () => {
