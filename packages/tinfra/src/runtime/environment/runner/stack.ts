@@ -58,10 +58,10 @@ async function open<B extends Bindings>(
     guard: resources.guard,
     onDeath: resources.onDeath,
     stop: (failed: boolean, primary?: unknown) =>
-    (stopped ??= (async () => {
-      for (const undo of detach) undo();
-      await resources.close({ name: 'stack', failed }, primary);
-    })()),
+      (stopped ??= (async () => {
+        for (const undo of detach) undo();
+        await resources.close({ name: 'stack', failed }, primary);
+      })()),
   };
   try {
     if (options.needs.length) await Promise.race([resources.get(options.needs), interrupted]);
