@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { runMigration } from '../../../src/runtime/databases';
+import { stopGroup } from '../../../src/runtime/databases/command';
 import { listedFailures } from '../../../src/runtime/errors';
 
 const url = 'postgres://app:p%40ss@127.0.0.1:5433/shop';
@@ -22,7 +23,10 @@ beforeEach(async () => {
   dir = await realpath(await mkdtemp(join(tmpdir(), 'tinfra-migration-')));
   file = join(dir, 'out');
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await rm(dir, { recursive: true, force: true });
+});
 
 const node = (script: string) => [process.execPath, '-e', script];
 const options = () => ({ signal: new AbortController().signal, cleanupTimeoutMs: 5000 });
@@ -177,6 +181,44 @@ it('reports with the abort reason that the end was not confirmed in time', async
   } finally {
     end(pid);
   }
+});
+
+/**
+ * Stands in for a process group, so no signal is really sent: the group ends at `endsAt`, and the
+ * calls that `refuses` picks are answered with `EPERM`. Answers what was sent to it.
+ */
+function fakeGroup(endsAt: NodeJS.Signals, refuses: (signal: string | number) => boolean) {
+  const sent: (string | number)[] = [];
+  let ended = false;
+  vi.spyOn(process, 'kill').mockImplementation((_, signal = 'SIGTERM') => {
+    sent.push(signal);
+    if (refuses(signal)) throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+    if (ended) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+    ended = signal === endsAt;
+    return true;
+  });
+  return sent;
+}
+
+it('takes a passing EPERM from probing the group it is stopping for no failure', async () => {
+  let refusals = 3;
+  const sent = fakeGroup('SIGTERM', (signal) => signal === 0 && refusals-- > 0);
+  await stopGroup(4321, 5000);
+  expect(sent).not.toContain('SIGKILL');
+});
+
+it('reports an EPERM from probing that lasts as an end that was not confirmed', async () => {
+  fakeGroup('SIGKILL', (signal) => signal === 0);
+  await expect(stopGroup(4321, 100)).rejects.toMatchObject({
+    code: 'timeout',
+    cause: { code: 'EPERM' },
+  });
+});
+
+it.each(['SIGTERM', 'SIGKILL'])('fails at once when %s is refused', async (refused) => {
+  const sent = fakeGroup('SIGKILL', (signal) => signal === refused);
+  await expect(stopGroup(4321, 100)).rejects.toMatchObject({ code: 'EPERM' });
+  expect(sent.at(-1)).toBe(refused);
 });
 
 it('starts nothing once aborted', async () => {

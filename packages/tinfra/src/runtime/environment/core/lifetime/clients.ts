@@ -32,9 +32,20 @@ export interface ClientRequest<R> {
   readonly interruptible?: boolean;
 }
 
+/** A client from before its factory is called. */
+interface Making {
+  client?: Promise<unknown>;
+}
+
+/** Waits for the client, also one that nothing waited for any more, and disposes it. */
+function disposeMade({ client }: Making) {
+  // The failure of the factory is for who waits for the client; only disposing fails the release.
+  return client?.then(disposeOf, () => undefined);
+}
+
 /**
  * The one way the clients of a binding are made: it answers what the test receives, the outputs with
- * `client` and `clients`. Each client is owned as soon as it exists, so none leaks when a later
+ * `client` and `clients`. Each client is owned before it is made, so none leaks when a later
  * factory fails.
  */
 export function ownClients<R>(lifetime: Lifetime, request: ClientRequest<R>) {
@@ -49,12 +60,14 @@ export function ownClients<R>(lifetime: Lifetime, request: ClientRequest<R>) {
     for (const { alias, create } of clients) {
       const what =
         alias === undefined ? `The client of "${name}"` : `The client "${alias}" of "${name}"`;
-      const client = yield* own(
-        lifetime,
-        attemptOwned(lifetime, (signal) => create(outputs, resource, { signal, ...generated })),
-        disposeOf,
-        { what, interruptible, scope },
-      );
+      const making: Making = {};
+      // Owned before it is made: what arrives after a cancelled wait is still disposed.
+      yield* own(lifetime, Effect.succeed(making), disposeMade, { what, scope });
+      const made = attemptOwned(lifetime, (signal) => {
+        making.client = create(outputs, resource, { signal, ...generated });
+        return making.client;
+      });
+      const client = yield* interruptible ? made : Effect.uninterruptible(made);
       if (alias === undefined) view['client'] = client;
       else named.push([alias, client]);
     }

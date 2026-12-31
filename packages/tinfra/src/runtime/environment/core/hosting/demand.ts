@@ -187,8 +187,10 @@ function request(graph: Graph, plan: ReadonlyMap<string, Binding>) {
     if (Exit.isSuccess(outcome)) {
       for (const node of wanted) node.pinned = true;
     } else {
+      // Read now: the rollback of another request may mark what they share while this one releases.
+      const failed = wanted.filter((node) => node.failure);
       yield* rollBack(graph, plan.keys(), Cause.squash(outcome.cause));
-      yield* answers(wanted.filter((node) => node.failure));
+      yield* answers(failed);
     }
   });
 }
