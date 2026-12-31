@@ -2,14 +2,15 @@
  * Installs a tinfra tarball into an independent consumer, in directories with spaces and non-ASCII
  * names, and runs Gin discovery with its packaged analyzer under Node and Bun. Needs Go on PATH.
  *
- * Usage: smoke.ts [tinfra.tgz]. Without a tarball it builds, packs and verifies one first, which
- * needs a Go toolchain able to build the analyzer; with one it also runs on Windows.
+ * Usage: smoke.ts [tinfra.tgz [go-bin-dir...]]. Without a tarball it builds, packs and verifies one
+ * first, which needs a Go toolchain able to build the analyzer; with one it also runs on Windows.
+ * With Go `bin` directories, the consumers run once for each, with that Go first on PATH.
  */
 import { $ } from 'bun';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { exec } from '../../process';
 
 const root = resolve(import.meta.dir, '../../../../..');
@@ -27,10 +28,19 @@ async function writeApp(app: string, main: string): Promise<void> {
   await writeFile(join(app, 'main.go'), main);
 }
 
+/** `env` with the Go of `bin` first. */
+function withGo(env: Record<string, string | undefined>, bin: string) {
+  // Windows spells it `Path`: keep one spelling. An inherited GOROOT belongs to another Go.
+  const rest = Object.entries(env).filter(
+    ([name]) => !['PATH', 'GOROOT'].includes(name.toUpperCase()),
+  );
+  return { ...Object.fromEntries(rest), PATH: `${resolve(bin)}${delimiter}${Bun.env.PATH}` };
+}
+
 const temp = await mkdtemp(join(tmpdir(), 'tinfra go wasm ü '));
 try {
   const archive = join(temp, 'tinfra.tgz');
-  const [given] = process.argv.slice(2);
+  const [given, ...goBins] = process.argv.slice(2);
   if (given) await copyFile(resolve(given), archive);
   else {
     exec('bun', ['run', 'build'], { cwd: root, stdio: 'inherit' });
@@ -53,18 +63,24 @@ try {
   await copyFile(join(root, 'tests/distribution/consumer-go-wasm.mjs'), join(temp, 'consumer.mjs'));
   // Discovery uses the bundled analyzer: offline, with no component cache, and creating none.
   const componentCache = join(temp, 'component-cache');
-  for (const runtime of ['node', 'bun'])
-    exec(runtime, ['consumer.mjs', app, broken], {
-      cwd: temp,
-      env: {
-        ...Bun.env,
-        GOPROXY: 'off',
-        GOTOOLCHAIN: 'local',
-        TINFRA_OFFLINE: '1',
-        TINFRA_CACHE_DIR: componentCache,
-      },
-      stdio: 'inherit',
-    });
+  const versions = new Set<string>();
+  for (const bin of goBins.length > 0 ? goBins : [undefined]) {
+    const offline = {
+      ...Bun.env,
+      GOPROXY: 'off',
+      GOTOOLCHAIN: 'local',
+      TINFRA_OFFLINE: '1',
+      TINFRA_CACHE_DIR: componentCache,
+    };
+    const env = bin ? withGo(offline, bin) : offline;
+    const version = exec('go', ['version'], { cwd: temp, env }).trim();
+    console.log(version);
+    // A wrong directory falls back to the Go on PATH, which would test one Go twice.
+    if (versions.has(version)) throw new Error(`Two Go directories give ${version}`);
+    versions.add(version);
+    for (const runtime of ['node', 'bun'])
+      exec(runtime, ['consumer.mjs', app, broken], { cwd: temp, env, stdio: 'inherit' });
+  }
   if (existsSync(componentCache)) throw new Error('Go discovery created a component cache');
 } finally {
   await rm(temp, { recursive: true, force: true });
