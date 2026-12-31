@@ -216,6 +216,7 @@ describe('ci-plan-check.sh', () => {
       failed('verify', 'Run unit tests'),
       failed('go-wasm (windows-2025, Go 1.25.0 and 1.27.4)'),
       failed('scope'),
+      failed('gate'),
       { name: 'browser', conclusion: 'success', steps: [] },
       { name: 'analyzer', conclusion: 'skipped' },
     );
@@ -269,7 +270,7 @@ describe('ci-plan-check.sh', () => {
 
   it('has an owner for every job and named step of ci.yml', async () => {
     const jobs = Object.values(await ci());
-    const ignored = ['scope', 'plan check'];
+    const ignored = ['scope', 'gate', 'plan check'];
     const names = jobs.flatMap(jobNames).filter((name) => !ignored.includes(name));
     const { lines } = await check(['none'], list(...names.map((name) => failed(name))));
     expect(lines).toHaveLength(names.length);
