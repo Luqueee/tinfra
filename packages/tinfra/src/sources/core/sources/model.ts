@@ -37,3 +37,12 @@ export interface OpenApiSourceOptions {
   /** Raises the slice limit of each document; defaults are 20 operations and 128 schemas. */
   readonly limits?: { readonly operations?: number; readonly schemas?: number };
 }
+
+/**
+ * The `source` of a binding whose contract is described by TypeSpec: `entry` is compiled and the
+ * OpenAPI 3.1 document it describes is imported like an OpenAPI source.
+ */
+export interface TypeSpecSourceOptions extends Omit<OpenApiSourceOptions, 'files'> {
+  /** The `.tsp` file of the service, relative to the configuration directory. */
+  readonly entry: string;
+}

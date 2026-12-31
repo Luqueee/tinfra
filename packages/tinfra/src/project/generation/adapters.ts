@@ -4,15 +4,13 @@ import { Schema } from 'effect';
 import { generateClients } from '../../artifacts';
 import { mergeContracts } from '../../protocols/contracts/http';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
-import {
-  defineSourceAdapter,
-  importCancellableOpenApi,
-  importDescriptorSet,
-  sha256,
-  sourcePackageIdentity,
-  treeDigest,
+import { defineSourceAdapter, importCancellableOpenApi, importDescriptorSet } from '../../sources';
+import type {
+  OpenApiImportOptions,
+  OpenApiSourceOptions,
+  SourceAdapter,
+  TypeSpecSourceOptions,
 } from '../../sources';
-import type { OpenApiImportOptions, OpenApiSourceOptions, SourceAdapter } from '../../sources';
 import type { SourceContext } from '../../sources/core';
 
 async function descriptorBytes(path: string, signal: AbortSignal): Promise<Buffer> {
@@ -69,9 +67,7 @@ export const descriptorAdapter = {
   },
 };
 
-const sourceSchema = Schema.Struct({
-  kind: Schema.Literal('openapi'),
-  files: Schema.Array(Schema.String),
+const importFields = {
   roots: Schema.optionalKey(Schema.Array(Schema.String)),
   ignore: Schema.optionalKey(Schema.Array(Schema.Literals(['extensions', 'security', 'headers']))),
   limits: Schema.optionalKey(
@@ -80,16 +76,29 @@ const sourceSchema = Schema.Struct({
       schemas: Schema.optionalKey(Schema.Number),
     }),
   ),
+};
+const sourceSchema = Schema.Struct({
+  kind: Schema.Literal('openapi'),
+  files: Schema.Array(Schema.String),
+  ...importFields,
 });
 const decodeSource = Schema.decodeUnknownSync(sourceSchema, { onExcessProperty: 'error' });
 
 function decode(source: unknown): OpenApiSourceOptions {
   const { kind: _kind, ...options } = decodeSource(source);
   if (options.files.length === 0) throw new Error('An OpenAPI source needs at least one file');
+  const typespec = options.files.find((file) => file.endsWith('.tsp'));
+  if (typespec !== undefined)
+    throw new Error(
+      `An OpenAPI source takes OpenAPI documents: for ${typespec} use { kind: 'typespec', entry: '${typespec}' }`,
+    );
   return options;
 }
 
-function importOptions(options: OpenApiSourceOptions, cwd: string): OpenApiImportOptions {
+function importOptions(
+  options: Omit<OpenApiSourceOptions, 'files'>,
+  cwd: string,
+): OpenApiImportOptions {
   return {
     roots: (options.roots ?? ['.']).map((root) => resolve(cwd, root)),
     ...(options.ignore === undefined ? {} : { ignore: options.ignore }),
@@ -97,49 +106,57 @@ function importOptions(options: OpenApiSourceOptions, cwd: string): OpenApiImpor
   };
 }
 
-async function discover(options: OpenApiSourceOptions, { cwd, signal }: SourceContext) {
-  const settings = importOptions(options, cwd);
-  const contracts: PortableHttpContract[] = [];
-  for (const file of options.files) {
-    try {
-      contracts.push(await importCancellableOpenApi(resolve(cwd, file), settings, signal));
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      throw new Error(`${file}: ${message}`, { cause });
-    }
+async function importFile(
+  file: string,
+  settings: OpenApiImportOptions,
+  { cwd, signal }: SourceContext,
+): Promise<PortableHttpContract> {
+  try {
+    return await importCancellableOpenApi(resolve(cwd, file), settings, signal);
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`${file}: ${message}`, { cause });
   }
+}
+
+async function discover(options: OpenApiSourceOptions, context: SourceContext) {
+  const settings = importOptions(options, context.cwd);
+  const contracts: PortableHttpContract[] = [];
+  for (const file of options.files) contracts.push(await importFile(file, settings, context));
   return { contract: mergeContracts(contracts), diagnostics: [] };
 }
 
-async function fingerprint(options: OpenApiSourceOptions, cwd: string) {
-  // shortcut: TypeSpec sources are compiled on every run, because only compiling tells which files
-  // and libraries were read; digest those with the cache entry if compile time hurts.
-  if (options.files.some((file) => file.endsWith('.tsp'))) return undefined;
-  try {
-    const settings = importOptions(options, cwd);
-    const roots = await Promise.all(
-      settings.roots.map((root) => treeDigest(root, { sourceFilter: /\.(?:ya?ml|json)$/ })),
-    );
-    return sha256(
-      JSON.stringify({
-        files: options.files.map((file) => resolve(cwd, file)),
-        settings,
-        roots,
-        adapterCode: (await sourcePackageIdentity()).code,
-      }),
-    );
-  } catch {
-    return undefined;
-  }
-}
+// Only reading the references, or compiling, tells which files a document source depends on, so
+// these sources are imported on every run instead of being cached.
+const uncached = () => Promise.resolve(undefined);
 
 export const openApiSourceAdapter: SourceAdapter<PortableHttpContract> = defineSourceAdapter<
   OpenApiSourceOptions,
   PortableHttpContract
+>({ kind: 'openapi', version: '1', decode, discover, fingerprint: uncached });
+
+const typespecSchema = Schema.Struct({
+  kind: Schema.Literal('typespec'),
+  entry: Schema.String,
+  ...importFields,
+});
+const decodeTypespec = Schema.decodeUnknownSync(typespecSchema, { onExcessProperty: 'error' });
+
+export const typespecSourceAdapter: SourceAdapter<PortableHttpContract> = defineSourceAdapter<
+  TypeSpecSourceOptions,
+  PortableHttpContract
 >({
-  kind: 'openapi',
+  kind: 'typespec',
   version: '1',
-  decode,
-  discover: (options, context) => discover(options, context),
-  fingerprint: (options, context) => fingerprint(options, context.cwd),
+  decode(source) {
+    const { kind: _kind, ...options } = decodeTypespec(source);
+    if (!options.entry.endsWith('.tsp'))
+      throw new Error(`A TypeSpec source needs a .tsp entry: ${options.entry}`);
+    return options;
+  },
+  async discover(options, context) {
+    const settings = importOptions(options, context.cwd);
+    return { contract: await importFile(options.entry, settings, context), diagnostics: [] };
+  },
+  fingerprint: uncached,
 });

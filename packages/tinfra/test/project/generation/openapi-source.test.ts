@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
@@ -123,3 +123,103 @@ it.each(['file', 'symbolic link'])(
     }
   },
 );
+
+// Each change below must be seen by the next check: nothing about these documents is cached.
+const schemaRef = (file: string) => `{ $ref: ${JSON.stringify(file)} }`;
+
+async function graph() {
+  const root = await mkdtemp(join(tmpdir(), 'tinfra-openapi-graph-'));
+  const cwd = join(root, 'project');
+  await mkdir(join(cwd, 'api/node_modules/dep'), { recursive: true });
+  const response = { description: 'ok', content: { 'application/json': { schema: {} } } };
+  const spec = {
+    openapi: '3.1.0',
+    paths: { '/user': { get: { operationId: 'user', responses: { 200: response } } } },
+  };
+  response.content['application/json'].schema = { $ref: './model.yaml' };
+  await writeFile(join(cwd, 'api/openapi.json'), JSON.stringify(spec));
+  await writeFile(
+    join(cwd, 'api/model.yaml'),
+    `type: object\nproperties:\n  name: ${schemaRef('./user.schema')}\n  tag: ${schemaRef('./alias.yaml')}\n  dep: ${schemaRef('./node_modules/dep/id.yaml')}\n`,
+  );
+  await writeFile(join(cwd, 'api/user.schema'), 'type: string\n');
+  await writeFile(join(cwd, 'api/text.yaml'), 'type: string\n');
+  await writeFile(join(cwd, 'api/count.yaml'), 'type: integer\n');
+  await writeFile(join(cwd, 'api/node_modules/dep/id.yaml'), 'type: string\n');
+  await writeFile(join(root, 'outside.yaml'), 'type: string\n');
+  await symlink('text.yaml', join(cwd, 'api/alias.yaml'));
+  const options = {
+    cwd,
+    name: 'api',
+    source: { kind: 'openapi', files: ['api/openapi.json'], roots: ['api'] },
+    registry: new Map([['openapi', openApiSourceAdapter]]),
+    signal: new AbortController().signal,
+  };
+  const api = (file: string) => join(cwd, 'api', file);
+  return { root, api, options };
+}
+
+type Change = (api: (file: string) => string) => Promise<unknown>;
+
+const replace = async (file: string, from: string, to: string) =>
+  writeFile(file, (await readFile(file, 'utf8')).replace(from, to));
+
+const keepingTime = async (file: string, content: string) => {
+  const { atime, mtime } = await stat(file);
+  await writeFile(file, content);
+  await utimes(file, atime, mtime);
+};
+
+const retarget = async (link: string, target: string) => {
+  await rm(link);
+  await symlink(target, link);
+};
+
+const stale: [string, Change][] = [
+  ['a transitive document', (api) => writeFile(api('user.schema'), 'type: boolean\n')],
+  ['same size and time', (api) => keepingTime(api('user.schema'), 'type: number\n')],
+  ['a removed reference', (api) => replace(api('model.yaml'), schemaRef('./user.schema'), '{}')],
+  ['a redirected reference', (api) => replace(api('model.yaml'), 'user.schema', 'count.yaml')],
+  ['a retargeted alias', (api) => retarget(api('alias.yaml'), 'count.yaml')],
+  ['a dependency', (api) => writeFile(api('node_modules/dep/id.yaml'), 'type: integer\n')],
+];
+
+const invalid: [string, Change, string][] = [
+  ['a missing document', (api) => rm(api('user.schema')), 'user.schema'],
+  [
+    'a path leaving the root',
+    (api) => replace(api('model.yaml'), './user.schema', '../../outside.yaml'),
+    'outside permitted roots',
+  ],
+  [
+    'an alias leaving the root',
+    (api) => retarget(api('alias.yaml'), '../../outside.yaml'),
+    'outside permitted roots',
+  ],
+];
+
+it.each(stale)('reports the contract stale after %s changes', async (_name, change) => {
+  const { root, api, options } = await graph();
+  try {
+    await prepareBinding({ ...options, write: true });
+    expect(await prepareBinding({ ...options, write: false })).toEqual([]);
+    await change(api);
+    expect(await prepareBinding({ ...options, write: false })).toEqual(['.tinfra/api/contract.ts']);
+    await prepareBinding({ ...options, write: true });
+    expect(await prepareBinding({ ...options, write: false })).toEqual([]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it.each(invalid)('fails instead of reusing a contract after %s', async (_name, change, reason) => {
+  const { root, api, options } = await graph();
+  try {
+    await prepareBinding({ ...options, write: true });
+    await change(api);
+    await expect(prepareBinding({ ...options, write: false })).rejects.toThrow(reason);
+    await expect(prepareBinding({ ...options, write: true })).rejects.toThrow(reason);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

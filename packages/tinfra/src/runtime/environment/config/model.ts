@@ -4,6 +4,7 @@ import type {
   FiberSourceOptions,
   GinSourceOptions,
   OpenApiSourceOptions,
+  TypeSpecSourceOptions,
 } from '../../../sources/core';
 
 export interface TinfraSources {
@@ -12,6 +13,7 @@ export interface TinfraSources {
   readonly fiber: FiberSourceOptions;
   readonly gin: GinSourceOptions;
   readonly openapi: OpenApiSourceOptions;
+  readonly typespec: TypeSpecSourceOptions;
   readonly descriptor: { readonly path: string; readonly methods?: readonly string[] };
   readonly web: { readonly path?: string; readonly driver?: 'playwright' | 'puppeteer' };
 }

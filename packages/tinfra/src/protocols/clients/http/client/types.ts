@@ -61,6 +61,13 @@ type LocationInput<TInput> = {
       : never
   ]?: TInput[K] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TInput[K]> : never;
 };
+export type OperationInput<TOperation> = TOperation extends {
+  readonly input: infer TInput extends HttpInput;
+}
+  ? {} extends LocationInput<TInput>
+    ? LocationInput<TInput> | undefined
+    : LocationInput<TInput>
+  : undefined;
 export type OperationArguments<TOperation> = HttpContract[string] extends TOperation
   ? [input: never]
   : [TOperation] extends [{ readonly params: StandardSchemaV1 }]

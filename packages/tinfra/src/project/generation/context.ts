@@ -6,7 +6,7 @@ import { projects, resolveOutputRoot } from '../config';
 import type { AdapterRegistry } from '../config';
 import type { CommandOptions } from '../config/options';
 import { webAdapter } from '../observation';
-import { descriptorAdapter, openApiSourceAdapter } from './adapters';
+import { descriptorAdapter, openApiSourceAdapter, typespecSourceAdapter } from './adapters';
 
 export interface ProjectContext {
   readonly cwd: string;
@@ -28,6 +28,7 @@ export async function context(options: CommandOptions): Promise<ProjectContext> 
     fiberSourceAdapter,
     ginSourceAdapter,
     openApiSourceAdapter,
+    typespecSourceAdapter,
     descriptorAdapter,
     webAdapter,
   ]);

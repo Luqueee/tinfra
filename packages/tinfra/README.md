@@ -256,14 +256,15 @@ what it cannot represent; list `ignore: ['security', 'headers', 'extensions']` t
 credentials with `credentials` on `bind`), and `limits` to raise the 20 operations / 128 schemas slice per document.
 `mergeContracts`, from `tinfra/codegen`, joins portable contracts programmatically.
 
-A file ending in `.tsp` is compiled with [TypeSpec](https://typespec.io) and imported as the OpenAPI 3.1 it describes,
-without writing it; `importOpenApi` accepts one too. Install `@typespec/compiler`, `@typespec/openapi3` and the
-libraries your files import in your project: Tinfra does not download them. Compiling runs the decorators and libraries
-those files import, so trust them as you trust `tinfra.config.ts`; `roots` does not limit what the compiler reads.
-The file must describe one service without versions, `tspconfig.yaml` is not read, and these sources are compiled on
-every run instead of cached. Cancelling generation kills the compiler, and so does taking more than 60 seconds. The importer's limits still apply: declare `@query(#{ explode: true })` on query arrays
-and give every response a numeric status. A constraint such as `@maxLength` on a nullable (`T | null`) property is
-rejected by the importer's strict schema check.
+With [TypeSpec](https://typespec.io) use `source: { kind: 'typespec', entry: 'main.tsp' }`: the entry is compiled and
+imported as the OpenAPI 3.1 it describes, without writing it; `importOpenApi` accepts a `.tsp` file too. Install
+`@typespec/compiler`, `@typespec/openapi3` and the libraries your files import in your project: Tinfra does not
+download them. Compiling runs the decorators and libraries those files import, so trust them as you trust
+`tinfra.config.ts`; `roots` does not limit what the compiler reads. The file must describe one service without
+versions, `tspconfig.yaml` is not read, and these sources are compiled on every run instead of cached. Cancelling
+generation kills the compiler, and so does taking more than 60 seconds. The importer's limits still apply: declare
+`@query(#{ explode: true })` on query arrays and give every response a numeric status. A constraint such as
+`@maxLength` on a nullable (`T | null`) property is rejected by the importer's strict schema check.
 
 A response may declare one JSON media type, `application/json` or `application/*+json` such as
 `application/problem+json`. Request bodies are `application/json`.
