@@ -29,9 +29,7 @@ function timeProblems(owner: string, time: unknown): Problem[] {
 /** A path that stays on the checked host, by the rule the runtime applies to it. */
 function isLocalPath(path: unknown): boolean {
   // The URL parser drops tabs and line breaks and reads `\` as `/`: `/\t/host` names a host.
-  if (typeof path !== 'string' || /\p{Cc}/u.test(path) || !/^\/(?![/\\])/.test(path)) return false;
-  const base = 'http://localhost';
-  return new URL(path, base).origin === base;
+  return typeof path === 'string' && /^\/(?!\/)/.test(path) && !/[\\\p{Cc}]/u.test(path);
 }
 
 function isStatus(status: unknown): boolean {
@@ -45,7 +43,10 @@ function httpProblems(
   { path, status }: Extract<Condition, { readonly type: 'http' }>,
 ): Problem[] {
   if (!isLocalPath(path))
-    return bad(owner, 'the readiness path must start with one "/" and stay on the checked host');
+    return bad(
+      owner,
+      'the readiness path must start with one "/" and hold no backslash or control character',
+    );
   return isStatus(status) ? [] : bad(owner, 'ready.status must be an HTTP status, 100 to 599');
 }
 

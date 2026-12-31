@@ -1,7 +1,9 @@
+import { Result } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { validate } from '../../../../src/project/setup/check';
 import { plan, ref, secret } from '../../../../src/project/setup/manifest';
 import type { Manifest } from '../../../../src/project/setup/manifest';
+import { localUrl } from '../../../../src/runtime/resources/providers/readiness/condition';
 
 const health = { type: 'http', path: '/health' } as const;
 const codes = (manifest: Manifest) => validate(manifest).map((problem) => problem.code);
@@ -166,6 +168,9 @@ const serviceReady = (ready: object) =>
 const containerReady = (ready: object) =>
   unchecked({ kind: 'container', name: 'c', image: 'x', ready });
 
+/** Whether the runtime would request this readiness path. */
+const requested = (path: string) => Result.isSuccess(Result.try(() => localUrl(path)));
+
 describe('validate readiness groups', () => {
   const exec = { type: 'exec', command: ['ok'] };
   const refused = [expect.objectContaining({ code: 'bad-ready' })];
@@ -174,6 +179,26 @@ describe('validate readiness groups', () => {
     const nested = { any: [{ all: [health, { type: 'tcp' }] }, { type: 'started' }] };
     expect(serviceReady({ ...nested, timeoutMs: 1000 })).toEqual([]);
     expect(containerReady({ all: [{ type: 'imageHealth' }, { any: [exec] }] })).toEqual([]);
+  });
+
+  it.each([
+    ['/', true],
+    ['/health?deep=1#x', true],
+    ['/a%5Cb', true],
+    ['/a b/../é', true],
+    ['', false],
+    ['health', false],
+    ['//other', false],
+    ['http://other/', false],
+    ['/\\other', false],
+    ['/a\\b', false],
+    ['/a\\', false],
+    ['/a/\\\\other', false],
+    ['/a\tb', false],
+    ['/\u0000', false],
+  ])('judges the readiness path %j as the runtime does', (path, accepted) => {
+    expect(requested(path)).toBe(accepted);
+    expect(serviceReady({ type: 'http', path })).toEqual(accepted ? [] : refused);
   });
 
   it.each([
