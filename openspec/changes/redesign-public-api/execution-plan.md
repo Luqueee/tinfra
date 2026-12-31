@@ -233,7 +233,7 @@ Each step needs its own authorization. Nothing of the redesign enters `main` bef
 
 ## Progress
 
-**Current state: wave 0 is finished. In wave 1, 1A and 1B are merged and 1C is the last block. Next step: merge 1C, run the joint tests with the packages of the integrated commit and stop before wave 2.**
+**Current state: waves 0 and 1 are finished. Work is stopped here: wave 2 needs a new authorization.**
 
 States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
 
@@ -265,15 +265,15 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 ### Measurements
 
-0.11.0 from npm against the packages of `73fe6bce` (1B), Node 26.15.0 and Bun 1.5.0, one Linux machine with no other load. Medians in fresh processes, installed with npm; pnpm and Bun installs give the same numbers within 6%. `vitest` and `@typespec/*` were not installed.
+0.11.0 from npm against the packages of `79ae9ea3`, the last commit of wave 1, Node 26.15.0 and Bun 1.5.0, one Linux machine with no other load. Medians in fresh processes, installed with npm; pnpm and Bun installs give the same numbers within 4%. `vitest` and `@typespec/*` were not installed.
 
-| Measure                                                     | 0.11.0             | 1B                 |
-| ----------------------------------------------------------- | ------------------ | ------------------ |
-| Import `tinfra`, Node / Bun                                 | 124 / 104 ms       | 105 / 69 ms        |
-| Import a config with four entries, Node / Bun               | 124 / 104 ms       | 113 / 90 ms        |
-| Import the lightest new entry, `tinfra/engines`, Node / Bun |                    | 82 / 54 ms         |
-| Start a service, call it and stop, Node / Bun               | 230 / 174 ms       | 213 / 157 ms       |
-| `tsc` on a config with a database and a typed client        | 0.65 s, 1006 files | 0.65 s, 1032 files |
+| Measure                                                     | 0.11.0            | Wave 1            |
+| ----------------------------------------------------------- | ----------------- | ----------------- |
+| Import `tinfra`, Node / Bun                                 | 116 / 96 ms       | 96 / 62 ms        |
+| Import a config with four entries, Node / Bun               | 116 / 96 ms       | 105 / 82 ms       |
+| Import the lightest new entry, `tinfra/engines`, Node / Bun |                   | 76 / 47 ms        |
+| Start a service, call it and stop, Node / Bun               | 222 / 166 ms      | 204 / 150 ms      |
+| `tsc` on a config with a database and a typed client        | 0.59 s, 911 files | 0.59 s, 940 files |
 
 ### Log
 
@@ -286,6 +286,7 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 | 2026-12-30 | 1A, 1B and 1C written. `test:preview` passes with the packages of 1B. The public API waits for approval                                                                                                                                          |
 | 2026-12-30 | The maintainer approved the public API, its reports and the internal contracts, with three conditions: the count of added types, no accepted errors in the consumer proof, and a runner with a host and several workers in C4. The three are met |
 | 2026-12-30 | #293 and #294 merged with the full CI                                                                                                                                                                                                            |
+| 2026-12-31 | #295 merged. On `79ae9ea3`, the full CI, `test:distribution` and `test:preview` pass, and every installed file equals its build. Wave 1 finished                                                                                                 |
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
