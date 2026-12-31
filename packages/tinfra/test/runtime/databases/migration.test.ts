@@ -183,6 +183,52 @@ it('reports with the abort reason that the end was not confirmed in time', async
   }
 });
 
+// The same, on a real command, with what macOS answers while a group is exiting.
+it('says the same when the group refuses both the probe and SIGKILL', async () => {
+  const abort = new AbortController();
+  const reason = new Error('deadline');
+  // No wrapper: the process that tells its id leads the group.
+  const script = `${write('String(process.pid)')};setInterval(() => {}, 1000)`;
+  const run = failure(
+    runMigration(node(script), url, { signal: abort.signal, cleanupTimeoutMs: 0 }),
+  );
+  const pid = await started();
+  const kill = process.kill.bind(process);
+  // Whatever looks after the refused `SIGKILL` would find the group gone.
+  const refused = exiting(0);
+  const spy = vi.spyOn(process, 'kill').mockImplementation((to, signal = 'SIGTERM') => {
+    if (to === -pid && refused(signal)) throw refusal();
+    return kill(to, signal);
+  });
+  try {
+    abort.abort(reason);
+    const error = await run;
+    const unconfirmed: unknown = expect.stringMatching(
+      /not confirmed stopped|may still be running/,
+    );
+    expect(listedFailures(error)).toMatchObject([reason, { message: unconfirmed }]);
+  } finally {
+    spy.mockRestore();
+    end(pid);
+  }
+});
+
+const refusal = () => Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+
+/**
+ * What macOS is seen to answer while a group is exiting: `EPERM` to every probe and to `SIGKILL`,
+ * and the group is gone only `looks` probes after the latter.
+ */
+function exiting(looks: number) {
+  let left: number | undefined;
+  return (signal: string | number) => {
+    if (signal === 'SIGKILL') left = looks;
+    else if (signal !== 0) return false;
+    else if (left !== undefined) return left-- > 0;
+    return true;
+  };
+}
+
 /**
  * Stands in for a process group, so no signal is really sent: the group ends at `endsAt`, and the
  * calls that `refuses` picks are answered with `EPERM`. Answers what was sent to it.
@@ -192,7 +238,7 @@ function fakeGroup(endsAt: NodeJS.Signals, refuses: (signal: string | number) =>
   let ended = false;
   vi.spyOn(process, 'kill').mockImplementation((_, signal = 'SIGTERM') => {
     sent.push(signal);
-    if (refuses(signal)) throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+    if (refuses(signal)) throw refusal();
     if (ended) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
     ended = signal === endsAt;
     return true;
@@ -209,6 +255,45 @@ it('takes a passing EPERM from probing the group it is stopping for no failure',
 
 it('reports an EPERM from probing that lasts as an end that was not confirmed', async () => {
   fakeGroup('SIGKILL', (signal) => signal === 0);
+  await expect(stopGroup(4321, 100)).rejects.toMatchObject({
+    code: 'timeout',
+    cause: { code: 'EPERM' },
+  });
+});
+
+it('takes a refused probe and SIGKILL for no failure when the group goes within the budget', async () => {
+  fakeGroup('SIGTERM', exiting(3));
+  await expect(stopGroup(4321, 400)).resolves.toBeUndefined();
+});
+
+it('does not look again after a refused SIGKILL with no time left', async () => {
+  const sent = fakeGroup('SIGTERM', exiting(0));
+  await expect(stopGroup(4321, 0)).rejects.toMatchObject({
+    code: 'timeout',
+    message: 'The migration command was not confirmed stopped within 0 ms',
+    cause: { code: 'EPERM' },
+  });
+  expect(sent.at(-1)).toBe('SIGKILL');
+});
+
+it.each([0, 100])(
+  'keeps the EPERM of a group that goes on refusing for %d ms, and says it was not confirmed',
+  async (budgetMs) => {
+    fakeGroup('SIGTERM', exiting(Number.POSITIVE_INFINITY));
+    await expect(stopGroup(4321, budgetMs)).rejects.toMatchObject({
+      code: 'timeout',
+      message: `The migration command was not confirmed stopped within ${budgetMs} ms`,
+      cause: { code: 'EPERM' },
+    });
+  },
+);
+
+it('keeps the refusal of SIGKILL when the group then takes probes and stays', async () => {
+  let killed = false;
+  fakeGroup('SIGKILL', (signal) => {
+    killed ||= signal === 'SIGKILL';
+    return signal === 'SIGKILL' || (signal === 0 && !killed);
+  });
   await expect(stopGroup(4321, 100)).rejects.toMatchObject({
     code: 'timeout',
     cause: { code: 'EPERM' },
