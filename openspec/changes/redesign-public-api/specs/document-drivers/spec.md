@@ -64,12 +64,12 @@ With `collections`, names SHALL be the declared keys, with no fallback to dynami
 #### Scenario: A schema changes a document in place
 
 - **WHEN** a schema increments a nested field on each validation and returns the same object it received
-- **THEN** Tinfra compares `structuredClone` snapshots of the candidate before and after the second validation as well as the typed result, detects the change and writes nothing
+- **THEN** Tinfra compares the candidate after the second validation with an independent snapshot taken before it, checks the typed result too, detects the change and writes nothing
 - **AND** the schema and driver receive the original values, not the snapshots; the comparison does not cover private class state or closed-over variables
 
 #### Scenario: An output that cannot be copied
 
-- **WHEN** a collection schema produces a document containing a function or either snapshot otherwise fails
+- **WHEN** a collection schema produces a document containing a function, `structuredClone` rejects it or the independent snapshot fails
 - **THEN** the insert fails before writing, without disclosing document values
 
 #### Scenario: The storage codec changes a field before a later read
