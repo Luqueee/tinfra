@@ -11,7 +11,13 @@ import type {
   ContainerOutputs,
   Ready,
 } from '../../runtime/resources/providers';
-import type { DocumentDriver, KeyValueDriver, RelationalDriver } from '../../runtime/databases';
+import type {
+  DocumentDriver,
+  KeyValueConnection,
+  KeyValueDriver,
+  KeyValueSource,
+  RelationalDriver,
+} from '../../runtime/databases';
 import type { Input, Isolation, Resource } from '../../runtime/resources';
 
 /**
@@ -96,10 +102,17 @@ export interface ContainerResourceSpec<Options, Extra extends string> {
   isolation?(migrate: readonly string[] | undefined): Isolation;
 }
 
-/** The function `defineContainerResource` returns: call it to describe the resource. */
-export type ContainerResourceFactory<Options, Extra extends string> = ((
+/**
+ * The function `defineContainerResource` returns: call it to describe the resource.
+ *
+ * @typeParam Offers - What the resource offers besides its outputs, such as its key-value client.
+ */
+export type ContainerResourceFactory<Options, Extra extends string, Offers = unknown> = ((
   options?: Options & ContainerOverrides,
-) => Resource<ContainerOutputs<Extra>>) & { readonly spec: ContainerResourceSpec<Options, Extra> };
+  // Offers first: its `store` is the precise one, so its signature is the one a call picks.
+) => Offers & Resource<ContainerOutputs<Extra>>) & {
+  readonly spec: ContainerResourceSpec<Options, Extra>;
+};
 
 /**
  * Applies the user's overrides over what the technology built: the single merge rule of every
@@ -193,6 +206,18 @@ function migrateOnReady(command: readonly string[]): NonNullable<ContainerOption
  * tinfra.bind('cache', redis({ image: 'redis:7.2', hostPort: 6380 }));
  * ```
  */
+export function defineContainerResource<
+  Options,
+  const Extra extends string,
+  Connection extends KeyValueConnection = KeyValueConnection,
+>(
+  spec: ContainerResourceSpec<Options, Extra> & {
+    readonly keyValueDriver: KeyValueDriver<Connection>;
+  },
+): ContainerResourceFactory<Options, Extra, { readonly store: KeyValueSource<Connection> }>;
+export function defineContainerResource<Options, const Extra extends string>(
+  spec: ContainerResourceSpec<Options, Extra>,
+): ContainerResourceFactory<Options, Extra>;
 export function defineContainerResource<Options, const Extra extends string>(
   spec: ContainerResourceSpec<Options, Extra>,
 ): ContainerResourceFactory<Options, Extra> {

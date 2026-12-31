@@ -1,160 +1,29 @@
 import { Effect, Exit, Scope } from 'effect';
 import type { KeyValueClient } from './model';
-import type { Subscription } from './driver';
-import { pubsubCommands } from './pubsub';
-import type { DatabaseFailure } from '../relational/errors';
-import { attempt, open, refuse, settle } from '../relational/open';
-import type { KeyValueDriver } from './driver';
+import type { KeyValueConnection, KeyValueDriver } from './driver';
+import { keyCommands } from './commands';
+import type { Opened } from './commands';
+import { pubsubCommands } from './pubsub/commands';
+import { DatabaseError } from '../relational/errors';
+import { attempt, refuse, session, settle } from '../relational/open';
 
-const checkKey = (key: unknown) =>
-  typeof key === 'string' && key.length > 0
-    ? Effect.void
-    : refuse('A key must be a non-empty string');
-const checkValue = (value: unknown) =>
-  typeof value === 'string' ? Effect.void : refuse('A value must be a string');
-const checkPattern = (pattern: unknown) =>
-  typeof pattern === 'string' ? Effect.void : refuse('A pattern must be a string');
-const checkTtl = (ttl: unknown) =>
-  ttl === undefined || (typeof ttl === 'number' && Number.isInteger(ttl) && ttl >= 1)
-    ? Effect.void
-    : refuse('ttlSeconds must be a whole number of at least 1');
-
-const defaultKeysLimit = 1000;
-const checkLimit = (limit: unknown) =>
-  typeof limit === 'number' && Number.isInteger(limit) && limit >= 1
-    ? Effect.void
-    : refuse('limit must be a whole number of at least 1');
-const checkPartial = (partial: unknown) =>
-  typeof partial === 'boolean' ? Effect.void : refuse('partial must be a boolean');
 const checkDatabase = (database: unknown) =>
   typeof database === 'number' && Number.isInteger(database) && database >= 0
     ? Effect.void
     : refuse('A database must be a whole number of at least 0');
+const unnumbered = () => refuse('This store has no numbered databases');
 
-type Connection = Awaited<ReturnType<KeyValueDriver['connect']>>;
-
-/** The commands that read keys without their values. */
-function lookups(connection: Connection): Pick<KeyValueClient, 'keys' | 'ttl'> {
-  return {
-    keys: async (pattern = '*', options = {}) => {
-      const { limit = defaultKeysLimit, partial = false } = options;
-      // One key more than `limit` is read, only to know whether the result was cut.
-      const found = await settle(
-        Effect.gen(function* () {
-          yield* checkPattern(pattern);
-          yield* checkLimit(limit);
-          yield* checkPartial(partial);
-          return yield* attempt(() => connection.scan(pattern, limit + 1));
-        }),
-      );
-      if (found.length <= limit) return found;
-      if (partial) return found.slice(0, limit);
-      throw Object.assign(
-        new Error(
-          `More than ${limit} keys match '${pattern}'; narrow the pattern, raise limit or pass partial: true`,
-        ),
-        { code: 'keys_truncated' },
-      );
-    },
-    // The driver reports the server's -1 (no lifetime) and -2 (no key); the client owns the meaning.
-    ttl: (key) =>
-      settle(
-        Effect.gen(function* () {
-          yield* checkKey(key);
-          const left = yield* attempt(() => connection.ttl(key));
-          return left === -2 ? undefined : left === -1 ? null : left;
-        }),
-      ),
-  };
-}
-
-/** The commands of the client over one connection; every argument is checked before the driver. */
-function commands(
-  connection: Connection,
-  subscriptions: Set<Subscription>,
-): Omit<KeyValueClient, typeof Symbol.asyncDispose | 'database'> {
-  return {
-    get: (key) =>
-      settle(
-        Effect.gen(function* () {
-          yield* checkKey(key);
-          return yield* attempt(() => connection.get(key));
-        }),
-      ),
-    set: (key, value, options = {}) =>
-      settle(
-        Effect.gen(function* () {
-          yield* checkKey(key);
-          yield* checkValue(value);
-          yield* checkTtl(options.ttlSeconds);
-          yield* attempt(() => connection.set(key, value, options));
-        }),
-      ),
-    delete: (key) =>
-      settle(
-        Effect.gen(function* () {
-          yield* checkKey(key);
-          return yield* attempt(() => connection.delete(key));
-        }),
-      ),
-    exists: (key) =>
-      settle(
-        Effect.gen(function* () {
-          yield* checkKey(key);
-          return yield* attempt(() => connection.exists(key));
-        }),
-      ),
-    ...pubsubCommands(connection, subscriptions),
-    ...lookups(connection),
-    count: (pattern = '*') =>
-      settle(
-        Effect.gen(function* () {
-          yield* checkPattern(pattern);
-          return (yield* attempt(() => connection.scan(pattern))).length;
-        }),
-      ),
-  };
-}
-
-/**
- * Opens typed access to a key-value store through its driver.
- *
- * @param driver - The technology of the store.
- * @param outputs - The outputs of the acquired resource, such as `url`.
- * @returns A connected client; disposing it closes the connection.
- * @throws If the driver cannot connect; the message is the driver's.
- * @remarks Keys, values, patterns, limits, database numbers and lifetimes are checked here, before
- * the driver is called.
- */
-export function keyValueClient(
-  driver: KeyValueDriver,
-  outputs: Readonly<Record<string, string>>,
-): Promise<KeyValueClient> {
-  return connectClient(driver, outputs);
-}
-
-/** Makes the connection act on `database`; on failure it closes the scope so no connection stays open. */
-async function selectDatabase(connection: Connection, scope: Scope.Closeable, database: number) {
-  try {
-    await settle(
-      connection.select
-        ? attempt(() => connection.select?.(database) ?? Promise.resolve())
-        : refuse('This store has no numbered databases'),
-    );
-  } catch (error) {
-    await settle(Scope.close(scope, Exit.void));
-    throw error;
-  }
-}
+type Outputs = Readonly<Record<string, string>>;
 
 /** A derived client and how many `database(n)` handles still hold it. */
 interface Shared {
-  readonly client: Promise<KeyValueClient>;
+  readonly client: Promise<AsyncDisposable>;
+  readonly scope: Scope.Closeable;
   holders: number;
 }
 
 /** One caller's handle on a shared derived client: disposing it closes the connection only if no one else holds it. */
-function holder(client: KeyValueClient, shared: Shared): KeyValueClient {
+function holder(client: AsyncDisposable, shared: Shared): AsyncDisposable {
   let released = false;
   return {
     ...client,
@@ -162,74 +31,111 @@ function holder(client: KeyValueClient, shared: Shared): KeyValueClient {
       if (released) return;
       released = true;
       shared.holders -= 1;
-      if (shared.holders === 0) await client[Symbol.asyncDispose]();
+      if (shared.holders === 0) await Effect.runPromise(Scope.close(shared.scope, Exit.void));
     },
   };
 }
 
 /**
- * The `database(n)` clients of one client: one connection per number while anyone holds it. Each
- * call gets its own handle, and the connection closes when the last handle is disposed.
+ * The `database(n)` clients of one client: one connection per number while anyone holds it, closed
+ * by its last handle or with the client that made it.
  */
-function derivedDatabases(driver: KeyValueDriver, outputs: Readonly<Record<string, string>>) {
+function derivedDatabases(
+  opened: Opened,
+  open: (database: number) => Promise<AsyncDisposable>,
+  scope: Scope.Closeable,
+) {
   const derived = new Map<number, Shared>();
-  return {
-    open: async (next: number): Promise<KeyValueClient> => {
-      await settle(checkDatabase(next));
-      let shared = derived.get(next);
-      if (!shared) {
-        const opened: Shared = {
-          client: connectClient(driver, outputs, next, () => derived.delete(next)),
-          holders: 0,
-        };
-        derived.set(next, opened);
-        opened.client.catch(() => derived.delete(next));
-        shared = opened;
-      }
-      shared.holders += 1;
-      return holder(await shared.client, shared);
-    },
-    async closeAll() {
-      for (const { client } of derived.values())
-        await client.then(
-          (child) => child[Symbol.asyncDispose](),
-          () => undefined,
-        );
-    },
+  const share = (database: number) => {
+    const shared: Shared = { client: open(database), scope: Scope.forkUnsafe(scope), holders: 0 };
+    derived.set(database, shared);
+    const forget = () => {
+      if (derived.get(database) === shared) derived.delete(database);
+    };
+    shared.client.catch(forget);
+    const close = Effect.promise(() =>
+      shared.client.then(
+        (client) => client[Symbol.asyncDispose](),
+        () => undefined,
+      ),
+    );
+    // Forked: a scope that is already closed runs the finalizer at once.
+    Effect.runFork(
+      Scope.addFinalizer(shared.scope, Effect.sync(forget).pipe(Effect.andThen(close))),
+    );
+    return shared;
+  };
+  return async (database: number) => {
+    await settle(checkDatabase(database));
+    await opened.run((connection) => (connection.select ? Effect.void : unnumbered()));
+    const shared = derived.get(database) ?? share(database);
+    shared.holders += 1;
+    return holder(await shared.client, shared);
   };
 }
+
+const select = (opened: Opened, database: number) =>
+  opened.run((connection) =>
+    connection.select
+      ? attempt(() => connection.select?.(database) ?? Promise.resolve())
+      : unnumbered(),
+  );
 
 /** One client over its own connection; with `database`, that connection acts on that logical database. */
 async function connectClient(
   driver: KeyValueDriver,
-  outputs: Readonly<Record<string, string>>,
+  outputs: Outputs,
+  signal: AbortSignal | undefined,
   database?: number,
-  released?: () => void,
-): Promise<KeyValueClient> {
-  const scope = Effect.runSync(Scope.make());
-  const failures: DatabaseFailure[] = [];
-  const connection = await settle(
-    Scope.provide(
-      open(driver, outputs, new AbortController().signal, (error) => failures.push(error)),
-      scope,
-    ),
-  );
-  let disposed = false;
-  const subscriptions = new Set<Subscription>();
-  const derived = derivedDatabases(driver, outputs);
-  if (database !== undefined) await selectDatabase(connection, scope, database);
-  return {
-    ...commands(connection, subscriptions),
-    database: derived.open,
-    async [Symbol.asyncDispose]() {
-      if (disposed) return;
-      disposed = true;
-      released?.();
-      await derived.closeAll();
-      for (const subscription of subscriptions) await subscription[Symbol.asyncDispose]();
-      await settle(Scope.close(scope, Exit.void));
-      const [failure] = failures;
-      if (failure) throw failure;
-    },
+): Promise<AsyncDisposable> {
+  const owner = new AbortController();
+  const stopped = signal ? AbortSignal.any([signal, owner.signal]) : owner.signal;
+  const opened = await session<KeyValueConnection>(driver, outputs, stopped);
+  // Subscriptions and derived clients live in this scope, so they close before the connection.
+  const scope = Scope.makeUnsafe();
+  const close = Effect.promise(() => {
+    owner.abort(new DatabaseError({ message: 'The key-value client is closed' }));
+    return Promise.resolve(opened[Symbol.asyncDispose]());
+  });
+  let disposing: Promise<void> | undefined;
+  const dispose = () =>
+    (disposing ??= Effect.runPromise(Scope.close(scope, Exit.void).pipe(Effect.ensuring(close))));
+  if (database !== undefined)
+    await select(opened, database).catch(async (error: unknown) => {
+      await dispose();
+      throw error;
+    });
+  const open = (next: number) => connectClient(driver, outputs, stopped, next);
+  const client = {
+    ...keyCommands(opened),
+    ...pubsubCommands(opened, stopped, scope),
+    database: derivedDatabases(opened, open, scope),
+    [Symbol.asyncDispose]: dispose,
   };
+  return client;
+}
+
+/**
+ * Opens typed access to a key-value store through its driver.
+ *
+ * @param driver - The technology of the store.
+ * @param outputs - The outputs of the acquired resource, such as `url`.
+ * @param options - `signal` is the owner's: aborting it closes the client and everything it opened,
+ * and what was waiting rejects with its reason.
+ * @returns A connected client that offers what the driver can do; disposing it closes the connection.
+ * @throws If the driver cannot connect; the message is the driver's.
+ * @remarks Keys, values, patterns, limits, database numbers and lifetimes are checked here, before
+ * the driver is called.
+ */
+export function keyValueClient<C extends KeyValueConnection>(
+  driver: KeyValueDriver<C>,
+  outputs: Readonly<Record<string, string>>,
+  options?: { readonly signal?: AbortSignal },
+): Promise<KeyValueClient<C>>;
+export function keyValueClient(
+  driver: KeyValueDriver,
+  outputs: Outputs,
+  options: { readonly signal?: AbortSignal } = {},
+): Promise<unknown> {
+  return connectClient(driver, outputs, options.signal);
 }

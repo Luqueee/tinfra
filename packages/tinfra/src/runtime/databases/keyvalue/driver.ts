@@ -1,21 +1,39 @@
 /** The options of a write. */
 export interface SetOptions {
-  /** The key expires after this many seconds; a whole number of at least 1. */
-  readonly ttlSeconds?: number;
+  /** The key expires after this many milliseconds; a whole number of at least 1. */
+  readonly ttlMs?: number;
 }
 
 /** One message received on a channel. */
-export interface ChannelMessage {
+export interface ChannelMessage<M = string> {
   /** The channel it was published to. */
   readonly channel: string;
-  readonly message: string;
+  /** What was published, or what the `json` schema of the subscription made of it. */
+  readonly message: M;
 }
 
 /**
- * Messages from the channels of a subscription, read with `for await`. Iterate it once; disposing it
- * ends the iteration and releases its connection.
+ * Messages from the channels of a subscription. `receive` and one `for await` take them from the
+ * same queue, in the order they arrived, one reader at a time; disposing it ends both and releases
+ * its connection.
  */
-export interface Subscription extends AsyncIterable<ChannelMessage>, AsyncDisposable {}
+export interface Subscription<M = string>
+  extends AsyncIterable<ChannelMessage<M>>, AsyncDisposable {
+  /**
+   * The next message.
+   *
+   * @param options - `timeoutMs` bounds the wait for a message to arrive (not its validation);
+   * `signal` cancels this read. A read that is cancelled or times out takes nothing.
+   * @returns The oldest message nobody has taken yet.
+   * @throws The reason of `signal`, or an error with code `timeout`, `subscription_busy`,
+   * `subscription_closed`, `subscription_overflow`, `subscription_disconnected` or
+   * `message_invalid`; the last three end the subscription.
+   */
+  receive(options: {
+    readonly timeoutMs: number;
+    readonly signal?: AbortSignal;
+  }): Promise<ChannelMessage<M>>;
+}
 
 /** One open connection to a key-value store; disposing it closes the connection. */
 export interface KeyValueConnection extends AsyncDisposable {
@@ -29,7 +47,7 @@ export interface KeyValueConnection extends AsyncDisposable {
   exists(key: string): Promise<boolean>;
   /** The keys that match a glob pattern (`*` and `?`): every one, or the first `limit` when given. */
   scan(pattern: string, limit?: number): Promise<readonly string[]>;
-  /** The seconds left of a key; `-1` when it exists without a lifetime and `-2` when it does not exist. */
+  /** The milliseconds left of a key; `-1` when it exists without a lifetime and `-2` when it does not exist. */
   ttl(key: string): Promise<number>;
   /**
    * Makes the commands of this connection act on numbered logical database `database`. Absent when
@@ -43,17 +61,28 @@ export interface KeyValueConnection extends AsyncDisposable {
   /** The active channels that match a glob pattern. Absent when the store has no publish/subscribe. */
   channels?(pattern: string): Promise<readonly string[]>;
   /**
-   * Subscribes to channels or glob patterns; resolves once the store confirms, so a message
-   * published next is delivered. Absent when the store has no publish/subscribe.
+   * Subscribes to channels or glob patterns on a connection of its own and calls `onMessage` for
+   * each message; resolves once the store confirms, so a message published next is delivered. It
+   * calls `onFailure` if that connection is lost, and never subscribes again on its own. Absent
+   * when the store has no publish/subscribe.
+   *
+   * @returns `close` releases the subscriber; it is called once.
    */
-  subscribe?: (channels: readonly string[]) => Promise<Subscription>;
+  subscribe?(
+    channels: readonly string[],
+    onMessage: (message: ChannelMessage) => void,
+    onFailure: (error: Error) => void,
+  ): Promise<{ readonly close: () => Promise<void> }>;
 }
 
 /**
  * How Tinfra talks to one key-value store. A technology is a value that implements this port; the
  * client imports no technology, so a driver can live outside this repository.
+ *
+ * @typeParam C - The connection it opens. The optional commands it declares as present are the ones
+ * the client offers in its type.
  */
-export interface KeyValueDriver {
+export interface KeyValueDriver<C extends KeyValueConnection = KeyValueConnection> {
   /**
    * Opens a connection to a running store.
    *
@@ -65,5 +94,5 @@ export interface KeyValueDriver {
   connect(
     outputs: Readonly<Record<string, string>>,
     options: { readonly signal: AbortSignal },
-  ): Promise<KeyValueConnection>;
+  ): Promise<C>;
 }

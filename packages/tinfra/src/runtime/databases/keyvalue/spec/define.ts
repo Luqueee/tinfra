@@ -1,6 +1,15 @@
 import type { KeyValueConnection, KeyValueDriver } from '../driver';
-import { openSubscription } from '../subscription';
 import type { KeyValueDriverSpec } from './model';
+
+/** A connection that has numbered databases, publish/subscribe, or both. */
+type Numbered = KeyValueConnection & Required<Pick<KeyValueConnection, 'select'>>;
+type Publishing = KeyValueConnection &
+  Required<Pick<KeyValueConnection, 'publish' | 'channels' | 'subscribe'>>;
+
+type SpecWithSelect<Conn> = Required<Pick<KeyValueDriverSpec<Conn>, 'select'>>;
+type SpecWithPubsub<Conn> = Required<
+  Pick<KeyValueDriverSpec<Conn>, 'publish' | 'channels' | 'subscribe'>
+>;
 
 /** The publish/subscribe commands of a technology that has them. */
 function pubsub<Conn>(
@@ -14,8 +23,11 @@ function pubsub<Conn>(
     }),
     ...(channels && { channels: (pattern: string) => channels(native, pattern) }),
     ...(subscribe && {
-      subscribe: (names: readonly string[]) =>
-        openSubscription((onMessage) => subscribe(native, names, onMessage)),
+      subscribe: (
+        names: readonly string[],
+        onMessage: Parameters<typeof subscribe>[2],
+        onFailure: Parameters<typeof subscribe>[3],
+      ) => subscribe(native, names, onMessage, onFailure),
     }),
   };
 }
@@ -24,15 +36,26 @@ function pubsub<Conn>(
  * Turns the spec of a technology into the driver the client uses.
  *
  * @typeParam Conn - The native connection of the technology.
- * @param spec - What the technology provides.
+ * @param spec - What the technology provides. Its `select`, and `publish` with `channels` and
+ * `subscribe`, decide what the client of the driver offers.
  * @returns A driver whose connections delegate to the spec and close once.
  */
+export function defineKeyValueDriver<Conn>(
+  spec: KeyValueDriverSpec<Conn> & SpecWithSelect<Conn> & SpecWithPubsub<Conn>,
+): KeyValueDriver<Numbered & Publishing>;
+export function defineKeyValueDriver<Conn>(
+  spec: KeyValueDriverSpec<Conn> & SpecWithPubsub<Conn>,
+): KeyValueDriver<Publishing>;
+export function defineKeyValueDriver<Conn>(
+  spec: KeyValueDriverSpec<Conn> & SpecWithSelect<Conn>,
+): KeyValueDriver<Numbered>;
+export function defineKeyValueDriver<Conn>(spec: KeyValueDriverSpec<Conn>): KeyValueDriver;
 export function defineKeyValueDriver<Conn>(spec: KeyValueDriverSpec<Conn>): KeyValueDriver {
   const { select } = spec;
   return {
     async connect(outputs, options) {
       const native = await spec.connect(outputs, options);
-      let closed = false;
+      let closing: Promise<void> | undefined;
       const connection: KeyValueConnection = {
         get: (key) => spec.get(native, key),
         set: (key, value, set) => spec.set(native, key, value, set),
@@ -42,11 +65,7 @@ export function defineKeyValueDriver<Conn>(spec: KeyValueDriverSpec<Conn>): KeyV
         ttl: (key) => spec.ttl(native, key),
         ...(select && { select: (database: number) => select(native, database) }),
         ...pubsub(spec, native),
-        async [Symbol.asyncDispose]() {
-          if (closed) return;
-          closed = true;
-          await spec.close(native);
-        },
+        [Symbol.asyncDispose]: () => (closing ??= spec.close(native)),
       };
       return connection;
     },

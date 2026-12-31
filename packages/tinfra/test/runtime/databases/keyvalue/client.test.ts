@@ -1,13 +1,14 @@
 import { expect, it } from 'vitest';
 import { defineKeyValueDriver, drivers } from '../../../../src/runtime';
 import type { KeyValueDriverSpec } from '../../../../src/runtime';
+import { misuse } from '../support';
 import { memoryKeyValueDriver } from './memory-driver';
 
 it('reads, writes, counts and deletes through any driver', async () => {
   const { driver } = memoryKeyValueDriver();
   await using client = await drivers.keyValueClient(driver, {});
   await client.set('session:1', 'a');
-  await client.set('session:2', 'b', { ttlSeconds: 60 });
+  await client.set('session:2', 'b', { ttlMs: 60_000 });
   await client.set('other', 'c');
   expect(await client.get('session:1')).toBe('a');
   expect(await client.get('nothing')).toBeUndefined();
@@ -30,8 +31,8 @@ it('rejects an invalid key, value, pattern or lifetime before the driver is call
   await expect(client.set('', 'v')).rejects.toThrow('non-empty string');
   await expect(client.get('')).rejects.toThrow('non-empty string');
   await expect(client.set('k', 1)).rejects.toThrow('must be a string');
-  for (const ttlSeconds of [0, -1, 1.5, Number.NaN])
-    await expect(client.set('k', 'v', { ttlSeconds })).rejects.toThrow('whole number');
+  for (const ttlMs of [0, -1, 1.5, Number.NaN, 2 ** 53, '1000'])
+    await expect(client.set('k', 'v', { ttlMs })).rejects.toThrow('whole number');
   await expect(client.count(1)).rejects.toThrow('pattern');
   expect(store.size).toBe(0);
 });
@@ -120,9 +121,10 @@ it('says so when the store has no publish/subscribe', async () => {
     ttl: async () => -2,
   };
   await using client = await drivers.keyValueClient(defineKeyValueDriver(spec), {});
-  await expect(client.publish('c', 'm')).rejects.toThrow('does not support publish/subscribe');
-  await expect(client.channels()).rejects.toThrow('does not support publish/subscribe');
-  await expect(client.subscribe(['c'])).rejects.toThrow('does not support publish/subscribe');
+  const unsupported = 'does not support publish/subscribe';
+  await expect(misuse(client, 'publish', 'c', 'm')).rejects.toThrow(unsupported);
+  await expect(misuse(client, 'channels')).rejects.toThrow(unsupported);
+  await expect(misuse(client, 'subscribe', ['c'])).rejects.toThrow(unsupported);
 });
 
 it('ends the subscriptions of a client when the client is disposed, and reads a subscription once', async () => {
@@ -143,14 +145,16 @@ it('fails a reader that falls too far behind instead of growing without bound', 
   await using client = await drivers.keyValueClient(driver, {});
   await using inbox = await client.subscribe(['c']);
   for (let index = 0; index < 10_001; index += 1) await client.publish('c', String(index));
-  await expect(inbox[Symbol.asyncIterator]().next()).rejects.toThrow('buffer exceeded');
+  await expect(inbox[Symbol.asyncIterator]().next()).rejects.toMatchObject({
+    code: 'subscription_overflow',
+  });
 });
 
 it('lists keys by pattern up to a limit, and reports the lifetime of a key', async () => {
   const { driver } = memoryKeyValueDriver();
   await using client = await drivers.keyValueClient(driver, {});
   for (const name of ['a:1', 'a:2', 'a:3', 'b:1']) await client.set(name, 'x');
-  await client.set('t', 'x', { ttlSeconds: 60 });
+  await client.set('t', 'x', { ttlMs: 60_000 });
   expect((await client.keys('a:*')).toSorted()).toEqual(['a:1', 'a:2', 'a:3']);
   expect(await client.keys('a:*', { limit: 3 })).toHaveLength(3);
   expect(await client.keys('a:*', { limit: 2, partial: true })).toHaveLength(2);
@@ -158,8 +162,8 @@ it('lists keys by pattern up to a limit, and reports the lifetime of a key', asy
   expect(await client.keys('none*')).toEqual([]);
   expect(await client.keys()).toHaveLength(5);
   const left = await client.ttl('t');
-  expect(left).toBeGreaterThan(0);
-  expect(left).toBeLessThanOrEqual(60);
+  expect(left).toBeGreaterThan(59_000);
+  expect(left).toBeLessThanOrEqual(60_000);
   expect(await client.ttl('a:1')).toBeNull();
   expect(await client.ttl('missing')).toBeUndefined();
 });
@@ -189,7 +193,7 @@ it('reads several logical databases at once and closes them with the client', as
   const two = await client.database(2);
   await client.set('k', 'zero');
   await one.set('k', 'one');
-  await two.set('k', 'two', { ttlSeconds: 30 });
+  await two.set('k', 'two', { ttlMs: 30_000 });
   expect([await client.get('k'), await one.get('k'), await two.get('k')]).toEqual([
     'zero',
     'one',
@@ -244,5 +248,6 @@ it('refuses a database on a store without numbered databases', async () => {
   const { driver, log } = memoryKeyValueDriver(undefined, false);
   await using client = await drivers.keyValueClient(driver, {});
   await expect(client.database(1)).rejects.toThrow('This store has no numbered databases');
-  expect(log.closes).toBe(1);
+  // Refused before a connection is opened for it.
+  expect(log.connects).toBe(1);
 });
