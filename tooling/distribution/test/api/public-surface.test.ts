@@ -33,11 +33,40 @@ beforeAll(async () => {
       "export type { Shape } from './load.js';",
       "import * as space from './members.js';",
       'export { space };',
+      "import type { Report, Plain, shapes } from 'library';",
+      'export declare const named: shapes.Used;',
+      'export declare function fetched(): Report;',
+      'export declare const untouched: Plain;',
+      "export type { Run, ring } from 'library';",
     ].join('\n'),
   );
   await put(
     `${dist}/index.js`,
     "import * as space from './members.js';\nexport { space };\nexport const load = () => 1;\nexport const plain = 1;\nexport const group = { plan() {} };\n",
+  );
+  // Installed dependencies: what a public type takes from them is part of that type.
+  await put('node_modules/library/package.json', '{"name":"library","types":"./index.d.ts"}');
+  await put(
+    'node_modules/library/index.d.ts',
+    [
+      "import type { Effect } from 'effect';",
+      'export type Report = { run: Effect<string> };',
+      'export type Plain = { name: string };',
+      'export type Unused = Effect<number>;',
+      'export declare namespace shapes {',
+      '  type Used = string;',
+      '  type Other = Effect<number>;',
+      '}',
+      "export * from './run';",
+      "export * as ring from './ring-a';",
+    ].join('\n'),
+  );
+  await put('node_modules/library/run.d.ts', "export type { Effect as Run } from 'effect';\n");
+  // Two modules that re-export each other as namespaces: the walk has to end, and still arrive.
+  await put('node_modules/library/ring-a.d.ts', "export * as next from './ring-b';\n");
+  await put(
+    'node_modules/library/ring-b.d.ts',
+    "import type { Effect } from 'effect';\nexport * as back from './ring-a';\nexport type Looped = Effect<number>;\n",
   );
   await put(`${dist}/members.d.ts`, "export { load as run } from './load.js';\n");
   await put(`${dist}/members.js`, 'export const run = () => 1;\n');
@@ -66,8 +95,13 @@ it('finds Effect behind an inferred type of another file, and names the path', a
   const via =
     "(packages/example/dist/load.d.ts) -> Report (packages/example/dist/report.d.ts) -> Effect from 'effect'";
   const leak = 'reaches Effect. Write the public type in plain TypeScript. Path:';
+  // `untouched` takes a type of a dependency that also exports Effect it does not reach.
+  const library = '(node_modules/library/index.d.ts)';
   expect(leaks.toSorted()).toEqual([
+    `example: \`Run\` ${leak} Run of effect/index.d.ts`,
+    `example: \`fetched\` ${leak} fetched (packages/example/dist/index.d.ts) -> Report ${library} -> Effect from 'effect'`,
     `example: \`load\` ${leak} load ${via}`,
+    `example: \`ring\` ${leak} ring.next.Looped (node_modules/library/ring-b.d.ts) -> Effect from 'effect'`,
     `example: \`space\` ${leak} space.run ${via}`,
   ]);
 });
@@ -80,6 +114,14 @@ it('reads values, type-only names and group members of the built entry', async (
   // Both sides see the same groups; other values also carry what every function or number has.
   for (const exports of [surface.values, surface.esm])
     expect(members(exports)).toMatchObject({ group: ['plan'], space: ['run'] });
-  expect([...surface.values.keys()].toSorted()).toEqual(['group', 'load', 'plain', 'space']);
-  expect([...surface.types]).toEqual(['Shape']);
+  expect([...surface.values.keys()].toSorted()).toEqual([
+    'fetched',
+    'group',
+    'load',
+    'named',
+    'plain',
+    'space',
+    'untouched',
+  ]);
+  expect([...surface.types].toSorted()).toEqual(['Run', 'Shape', 'ring']);
 });

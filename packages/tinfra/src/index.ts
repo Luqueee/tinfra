@@ -25,6 +25,7 @@ export type { HttpRawResult } from './protocols/clients/http';
 export { defineHttpContract } from './protocols/contracts/http';
 export type {
   ClientBinding,
+  Requested,
   Selected,
   SourceBinding,
   ValueBinding,

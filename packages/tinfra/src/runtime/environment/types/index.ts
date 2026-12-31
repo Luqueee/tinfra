@@ -9,7 +9,7 @@ export type {
   Names,
   NoBindings,
   OutputsOf,
-  Overrides,
+  Requested,
   ResourceBinding,
   Scope,
   ScopeKind,
@@ -20,14 +20,13 @@ export type {
   SuiteScope,
   ValueBinding,
   ValueOf,
-  ValueOptions,
   Values,
   ViewOf,
 } from './bindings';
 export type { Admitted, BindOptions, Bound, Reserved, Suggested } from './admission';
-export type { Checked, Rechecked, Replaced } from './derivation';
+export type { Checked, Overrides, Rechecked, Replaced } from './derivation';
 export type { Deadline } from '../../resources';
 export type { Tinfra } from './model';
-export type { BindingOptions, SourceBinding, WebBindingMetadata } from './options';
+export type { BindingOptions, SourceBinding, ValueOptions, WebBindingMetadata } from './options';
 export type { Runner, RunnerTest, TestContext } from './adapter';
 export type { TinfraRegister, TinfraTest, TinfraTestOptions, Running, Get } from './runner';

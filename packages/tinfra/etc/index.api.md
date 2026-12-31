@@ -270,22 +270,6 @@ export interface ValueBinding<Value, Kind extends ScopeKind> {
     readonly scope: Kind;
 }
 
-/** Options of a value binding. */
-export interface ValueOptions<Kind extends ScopeKind, Needs extends readonly string[], Value = unknown> {
-    /** When the factory runs and how long its value lives. */
-    readonly scope: Kind;
-    /**
-     * Bindings the factory reads. It receives exactly these, so dependencies are explicit and never
-     * inferred from the function. Defaults to none.
-     */
-    readonly needs?: Needs;
-    /**
-     * Cleans the value up when its scope closes, even if the test failed. It replaces the value's own
-     * `[Symbol.asyncDispose]` / `[Symbol.dispose]`, which is still used when this is omitted.
-     */
-    readonly dispose?: (value: NoInfer<Value>) => void | Promise<void>;
-}
-
 /** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
 export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
@@ -307,6 +291,14 @@ export interface StartOptions {
 export type Selected<B extends Bindings, N extends string, S extends ScopeKind = 'test'> = {
     readonly [K in N & keyof B]: ValueOf<B[K], S>;
 };
+
+/**
+ * `V` as the list `N` asks for it: required where a name is certainly asked, optional where it may
+ * be. A union of lists gives one member per list, where what only the others ask for is absent.
+ */
+export type Requested<V, N extends readonly string[], All extends string = N[number]> = N extends unknown ? Flat<Partial<Pick<V, N[number] & keyof V>> & Pick<V, Certain<N> & keyof V> & {
+    readonly [K in Exclude<All, N[number]>]?: never;
+}> : never;
 
 /** The bindings of a project that has bound nothing yet. */
 export type NoBindings = {
@@ -426,7 +418,7 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      *   });
      * ```
      */
-    value<const Name extends string, const S extends ScopeKind, const Needs extends readonly (keyof Values<B, S> & string)[], V>(name: Name, factory: (values: Pick<Values<B, S>, Needs[number] & keyof Values<B, S>>) => V | Promise<V>, options: ValueOptions<S, Needs, Awaited<V>>): Tinfra<B & {
+    value<const Name extends string, const S extends ScopeKind, const Needs extends readonly (keyof Values<B, S> & string)[] = [], V = unknown>(name: Name, factory: (values: Requested<Values<B, S>, Needs>) => V | Promise<V>, options: ValueOptions<S, Needs, Awaited<V>>): Tinfra<B & {
         readonly [K in Name]: ValueBinding<Awaited<V>, S>;
     }>;
     /**
@@ -461,6 +453,22 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
     include<const P extends string, O extends Bindings>(prefix: P, project: Tinfra<O>): Tinfra<B & {
         readonly [K in keyof O & string as `${P}-${K}`]: O[K];
     }>;
+}
+
+/** Options of a value binding. */
+export interface ValueOptions<Kind extends ScopeKind, Needs extends readonly string[], Value = unknown> {
+    /** When the factory runs and how long its value lives. */
+    readonly scope: Kind;
+    /**
+     * Bindings the factory reads. It receives exactly these, so dependencies are explicit and never
+     * inferred from the function. Defaults to none.
+     */
+    readonly needs?: Needs;
+    /**
+     * Cleans the value up when its scope closes, even if the test failed. It replaces the value's own
+     * `[Symbol.asyncDispose]` / `[Symbol.dispose]`, which is still used when this is omitted.
+     */
+    readonly dispose?: (value: NoInfer<Value>) => void | Promise<void>;
 }
 
 export type SourceBinding = {
@@ -1915,15 +1923,16 @@ export interface Host extends AsyncDisposable {
     kept(): Promise<readonly string[]>;
 }
 
-/** What replaces a local resource has to hand out the same view. */
-type LocalResource<View> = Resource<Record<string, string>, unknown, View>;
+type IsUnion<T, Whole = T> = T extends unknown ? ([Whole] extends [T] ? false : true) : never;
 
-/** What `Tinfra.with` accepts: a new definition for any name already bound. */
-export type Overrides<B extends Bindings> = {
-    readonly [K in Names<B>]?: B[K] extends {
-        readonly view: infer View;
-    } ? LocalResource<View> | ((handles: Handles<B>) => LocalResource<View>) : B[K] extends ResourceBinding<Record<string, string>> ? Resource | ((handles: Handles<B>) => Resource) : (values: Values<B>) => unknown;
-};
+type One<Name> = IsUnion<Name> extends true ? never : Name;
+
+/** The names a list certainly holds: a position with a single name, before or after any rest. */
+type Certain<N> = N extends readonly [infer Head, ...infer Rest] ? One<Head> | Certain<Rest> : N extends readonly [...infer Rest, infer Last] ? One<Last> | Certain<Rest> : never;
+
+type Flat<T> = {
+    [K in keyof T]: T[K];
+} & {};
 
 declare const none: unique symbol;
 
@@ -1932,11 +1941,11 @@ declare const none: unique symbol;
  *
  * @remarks `AsyncDisposable`: `await using scope = await t.runtime.session([...])` closes it for you.
  */
-export interface Scope<B extends Bindings, N extends string, S extends ScopeKind = 'test'> extends AsyncDisposable {
+export interface Scope<B extends Bindings, N extends string, S extends ScopeKind = 'test', V = Selected<B, N, S>> extends AsyncDisposable {
     /** Which level this is. */
     readonly kind: S;
     /** The requested bindings that exist at this level or an enclosing one. */
-    readonly values: Selected<B, N, S>;
+    readonly values: V;
     /**
      * Closes the open scopes inside this one, then releases what this one opened, in reverse order.
      * Calling it again returns the same result. If several cleanups fail, the errors are aggregated.
@@ -1947,7 +1956,7 @@ export interface Scope<B extends Bindings, N extends string, S extends ScopeKind
 }
 
 /** The longest-lived scope, opened with `Tinfra.runtime.session`: one per run. */
-export interface SessionScope<B extends Bindings, N extends string> extends Scope<B, N, 'session'> {
+export interface SessionScope<B extends Bindings, N extends string, V = Selected<B, N, 'session'>> extends Scope<B, N, 'session', V> {
     /**
      * Opens the scope of one test file inside this session. It builds only the `suite` values and
      * reuses what the session shares.
@@ -1961,7 +1970,7 @@ export interface SessionScope<B extends Bindings, N extends string> extends Scop
      * const suite = await session.suite(['db', 'users']);
      * ```
      */
-    suite<const M extends readonly Names<B>[]>(names: M): Promise<SuiteScope<B, M[number]>>;
+    suite<const M extends readonly Names<B>[]>(names: M): Promise<SuiteScope<B, M[number], Requested<Selected<B, M[number], 'suite'>, M>>>;
     /**
      * Opens the scope of one test directly inside this session; every `test` value is built fresh.
      *
@@ -1969,11 +1978,11 @@ export interface SessionScope<B extends Bindings, N extends string> extends Scop
      * @returns The test scope; close it when the test ends.
      * @throws Like {@link SessionScope.suite}, and if a `suite` value is needed: only a suite opens it.
      */
-    test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number]>>;
+    test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number], 'test', Requested<Selected<B, M[number]>, M>>>;
 }
 
 /** The scope of one test file, opened with `SessionScope.suite`. */
-export interface SuiteScope<B extends Bindings, N extends string> extends Scope<B, N, 'suite'> {
+export interface SuiteScope<B extends Bindings, N extends string, V = Selected<B, N, 'suite'>> extends Scope<B, N, 'suite', V> {
     /**
      * Opens the scope of one test: every `test` value is built fresh and released with it.
      *
@@ -1985,8 +1994,18 @@ export interface SuiteScope<B extends Bindings, N extends string> extends Scope<
      * const test = await suite.test(['user']);
      * ```
      */
-    test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number]>>;
+    test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number], 'test', Requested<Selected<B, M[number]>, M>>>;
 }
+
+/** What replaces a local resource has to hand out the same view. */
+type LocalResource<View> = Resource<Record<string, string>, unknown, View>;
+
+/** What `Tinfra.with` accepts: a new definition for any name already bound. */
+export type Overrides<B extends Bindings> = {
+    readonly [K in Names<B>]?: B[K] extends {
+        readonly view: infer View;
+    } ? LocalResource<View> | ((handles: Handles<B>) => LocalResource<View>) : B[K] extends ResourceBinding<Record<string, string>> ? Resource | ((handles: Handles<B>) => Resource) : (values: Values<B>) => unknown;
+};
 
 /** How a project is derived from another without changing a binding. */
 export interface TinfraDerivation<Description> {
@@ -2155,7 +2174,7 @@ interface Selection<N extends readonly string[]> {
 
 /** Declares one test with inferred or explicitly selected bindings. */
 export interface TinfraRegister<B extends Bindings, O extends object> {
-    <const N extends readonly Names<B>[]>(name: string, options: TinfraTestOptions<N, O>, fn: (values: Selected<B, N[number]>, context: TestContext) => unknown): void;
+    <const N extends readonly Names<B>[]>(name: string, options: TinfraTestOptions<N, O>, fn: (values: Requested<Selected<B, N[number]>, N>, context: TestContext) => unknown): void;
     /** Infer the callback bindings with `tinfra test`, or use the standalone `use` helper. */
     (name: string, fn: (values: TestBindings<B>, context: TestContext) => unknown): void;
 }
@@ -2188,8 +2207,11 @@ export interface Running<B extends Bindings> {
      * ```
      */
     start<const N extends readonly Names<B>[]>(options: Selection<N>): Promise<AsyncDisposable & {
-        /** The bindings named in `needs`; what they need is not included. */
-        readonly values: Selected<B, N[number]>;
+        /**
+         * The bindings named in `needs`; what they need is not included. A name that the type of
+         * `needs` does not guarantee is optional.
+         */
+        readonly values: Requested<Selected<B, N[number]>, N>;
         /**
          * Acquires, on first ask, any binding of the project: one, or a tuple of them in the order
          * and with the repeats asked, typed per name.
@@ -2220,7 +2242,7 @@ export interface Running<B extends Bindings> {
      * });
      * ```
      */
-    run<const N extends readonly Names<B>[], R>(options: Selection<N>, fn: (values: Selected<B, N[number]>, context: {
+    run<const N extends readonly Names<B>[], R>(options: Selection<N>, fn: (values: Requested<Selected<B, N[number]>, N>, context: {
         readonly get: Get<B>;
         readonly signal: AbortSignal;
     }) => R): Promise<Awaited<R>>;
@@ -2266,7 +2288,7 @@ export interface Running<B extends Bindings> {
          * await test.close();
          * ```
          */
-        session<const N extends readonly Names<B>[]>(names: N, options?: StartOptions): Promise<SessionScope<B, N[number]>>;
+        session<const N extends readonly Names<B>[]>(names: N, options?: StartOptions): Promise<SessionScope<B, N[number], Requested<Selected<B, N[number], 'session'>, N>>>;
     };
     /**
      * Connects the project to a test runner and returns its `test` function.

@@ -3,6 +3,7 @@ import type {
   NoBindings,
   ResourceBinding,
   ClientBinding,
+  Requested,
   Selected,
   SourceBinding,
   ValueBinding,
@@ -95,6 +96,7 @@ export type {
   NoBindings,
   ResourceBinding,
   ClientBinding,
+  Requested,
   Selected,
   SourceBinding,
   ValueBinding,
@@ -170,3 +172,8 @@ export type {
   SshDockerWorkspace,
   WorkspaceConformanceCheck,
 };
+
+type Url = { readonly url: string };
+type Either = Requested<{ db: Url; api: Url }, readonly ['db'] | readonly ['api']>;
+/** A union of lists stays correlated: whoever has no `db` certainly has `api`. */
+export const either = (values: Either): Url => values.db ?? values.api;

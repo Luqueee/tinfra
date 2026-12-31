@@ -12,6 +12,7 @@
         "ManifestService",
         "NoBindings",
         "Ref",
+        "Requested",
         "Resource",
         "ResourceBinding",
         "ScopeKind",

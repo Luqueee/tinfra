@@ -5,15 +5,14 @@ import type {
   BoundResource,
   Handles,
   NoBindings,
-  Overrides,
+  Requested,
   ScopeKind,
   ValueBinding,
-  ValueOptions,
   Values,
 } from './bindings';
-import type { TinfraInspection } from './options';
+import type { TinfraInspection, ValueOptions } from './options';
 import type { TinfraTesting, Running } from './runner';
-import type { Checked, Replaced, TinfraDerivation } from './derivation';
+import type { Checked, Overrides, Replaced, TinfraDerivation } from './derivation';
 
 /**
  * An immutable project description: capabilities, resources and values, composed by name.
@@ -137,11 +136,11 @@ export interface Tinfra<B extends Bindings = NoBindings>
   value<
     const Name extends string,
     const S extends ScopeKind,
-    const Needs extends readonly (keyof Values<B, S> & string)[],
-    V,
+    const Needs extends readonly (keyof Values<B, S> & string)[] = [],
+    V = unknown,
   >(
     name: Name,
-    factory: (values: Pick<Values<B, S>, Needs[number] & keyof Values<B, S>>) => V | Promise<V>,
+    factory: (values: Requested<Values<B, S>, Needs>) => V | Promise<V>,
     options: ValueOptions<S, Needs, Awaited<V>>,
   ): Tinfra<B & { readonly [K in Name]: ValueBinding<Awaited<V>, S> }>;
   /**

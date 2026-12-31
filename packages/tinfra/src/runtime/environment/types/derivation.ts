@@ -4,11 +4,26 @@ import type {
   Bindings,
   BoundResource,
   ClientBinding,
+  Handles,
+  Names,
   NoBindings,
   NoLocalClient,
   OutputsOf,
   ResourceBinding,
+  Values,
 } from './bindings';
+
+/** What replaces a local resource has to hand out the same view. */
+type LocalResource<View> = Resource<Record<string, string>, unknown, View>;
+
+/** What `Tinfra.with` accepts: a new definition for any name already bound. */
+export type Overrides<B extends Bindings> = {
+  readonly [K in Names<B>]?: B[K] extends { readonly view: infer View }
+    ? LocalResource<View> | ((handles: Handles<B>) => LocalResource<View>)
+    : B[K] extends ResourceBinding<Record<string, string>>
+      ? Resource | ((handles: Handles<B>) => Resource)
+      : (values: Values<B>) => unknown;
+};
 
 /** How a project is derived from another without changing a binding. */
 export interface TinfraDerivation<Description> {

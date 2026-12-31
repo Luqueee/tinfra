@@ -1,7 +1,7 @@
 import { sep } from 'node:path';
 import ts from 'typescript';
 import type { PublicEntry } from '../entries';
-import { declarationOptions, resolved, statementOf } from '../rollup';
+import { declarationOptions, resolved } from '../rollup';
 
 const effectName = (name: string): boolean => /^(effect|@effect\/[^/]+)(\/|$)/.test(name);
 
@@ -11,8 +11,8 @@ type Step =
   | { readonly effect: string };
 
 interface Walk {
+  readonly program: ts.Program;
   readonly checker: ts.TypeChecker;
-  readonly local: (file: string) => boolean;
   readonly steps: Map<ts.Statement, Step[]>;
 }
 
@@ -33,25 +33,49 @@ function inGlobalAugmentation(node: ts.Node): boolean {
   return false;
 }
 
-function symbolSteps(walk: Walk, symbol: ts.Symbol | undefined, name: string): Step[] {
+/** The step that a name imported straight from Effect ends the walk with. */
+function effectImport(symbol: ts.Symbol, name: string): Step[] {
+  if (!(symbol.flags & ts.SymbolFlags.Alias)) return [];
+  const from = symbol.declarations?.map(importedFrom).find((text) => text && effectName(text));
+  return from ? [{ effect: `${name} from '${from}'` }] : [];
+}
+
+/** Inside a namespace or a `declare module`, the declaration alone: its siblings are not reached. */
+function declarationStatement(node: ts.Declaration): ts.Statement {
+  let current: ts.Node = node;
+  while (current.parent && !ts.isSourceFile(current.parent) && !ts.isModuleBlock(current.parent))
+    current = current.parent;
+  if (!ts.isStatement(current)) throw new Error('Declaration outside a statement');
+  return current;
+}
+
+function symbolSteps(
+  walk: Walk,
+  symbol: ts.Symbol | undefined,
+  name: string,
+  opened = new Set<ts.Symbol>(),
+): Step[] {
   if (!symbol) return [];
-  if (symbol.flags & ts.SymbolFlags.Alias) {
-    const from = symbol.declarations?.map(importedFrom).find((text) => text && effectName(text));
-    if (from) return [{ effect: `${name} from '${from}'` }];
-  }
+  const imported = effectImport(symbol, name);
+  if (imported.length) return imported;
   const target = resolved(walk.checker, symbol);
   const declarations = target?.declarations?.filter((node) => !inGlobalAugmentation(node)) ?? [];
   return declarations.flatMap((declaration): Step[] => {
-    const file = declaration.getSourceFile().fileName;
+    const source = declaration.getSourceFile();
+    const file = source.fileName;
     if (/\/node_modules\/(effect|@effect\/[^/]+)\//.test(file))
       return [{ effect: `${name} of ${file.slice(file.lastIndexOf('/node_modules/') + 14)}` }];
-    if (!walk.local(file)) return [];
+    if (walk.program.isSourceFileDefaultLibrary(source)) return [];
     // `import * as group`: the name reaches every member of the module.
-    if (target && ts.isSourceFile(declaration))
+    if (target && ts.isSourceFile(declaration)) {
+      // Modules may re-export each other as namespaces.
+      if (opened.has(target)) return [];
+      opened.add(target);
       return walk.checker
         .getExportsOfModule(target)
-        .flatMap((member) => symbolSteps(walk, member, `${name}.${member.name}`));
-    return [{ name, statement: statementOf(declaration) }];
+        .flatMap((member) => symbolSteps(walk, member, `${name}.${member.name}`, opened));
+    }
+    return [{ name, statement: declarationStatement(declaration) }];
   });
 }
 
@@ -75,8 +99,16 @@ function stepsOf(walk: Walk, statement: ts.Statement): Step[] {
   const steps: Step[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isImportTypeNode(node)) steps.push(...importTypeSteps(walk, node));
-    if (ts.isIdentifier(node))
-      steps.push(...symbolSteps(walk, walk.checker.getSymbolAtLocation(node), node.text));
+    if (ts.isIdentifier(node)) {
+      const symbol = walk.checker.getSymbolAtLocation(node);
+      // A qualifier only leads to the member it names, which is visited next.
+      const leads = ts.isQualifiedName(node.parent) && node.parent.left === node;
+      steps.push(
+        ...(leads && symbol
+          ? effectImport(symbol, node.text)
+          : symbolSteps(walk, symbol, node.text)),
+      );
+    }
     ts.forEachChild(node, visit);
   };
   visit(statement);
@@ -100,19 +132,15 @@ function pathToEffect(walk: Walk, start: readonly Step[]): string[] | undefined 
 }
 
 /**
- * Follows the built declarations of every public export, inferred types included, across files and
- * workspace packages. A package of this repository is walked; any other dependency ends the walk.
+ * Follows the built declarations of every public export, inferred types included, across files,
+ * workspace packages and the dependencies it takes types from: only what the type reaches.
  */
 export function effectLeaks(root: string, entries: readonly PublicEntry[]): string[] {
   const program = ts.createProgram(
     entries.map((entry) => entry.types),
     declarationOptions,
   );
-  const walk: Walk = {
-    checker: program.getTypeChecker(),
-    local: (file) => file.startsWith(`${root}${sep}`) && !file.includes('/node_modules/'),
-    steps: new Map(),
-  };
+  const walk: Walk = { program, checker: program.getTypeChecker(), steps: new Map() };
   return entries.flatMap(({ name, types }) => {
     const source = program.getSourceFile(types);
     const module = source && walk.checker.getSymbolAtLocation(source);
