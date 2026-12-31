@@ -6,6 +6,7 @@ import type {
   DocumentConnection,
   DocumentDriver,
 } from './driver';
+import { preparedCheck, storedFormCheck } from './stored-conformance';
 import { isScalarId } from './validation';
 
 /** What the database under test needs. */
@@ -25,6 +26,24 @@ export interface DocumentConformanceCheck {
   run(): Promise<void>;
 }
 
+const check = (name: string, run: DocumentConformanceCheck['run']) => ({ name, run });
+
+/** What the checks of a connection attempt need of either port. */
+type Connects = Pick<DocumentDriver, 'connect'> | Pick<CollectionDriver, 'connect'>;
+
+const lifecycle = (driver: Connects, options: DocumentConformanceOptions) => {
+  const connect = (signal: AbortSignal) =>
+    driver.connect(options.outputs, { database: options.database, signal });
+  return [
+    check('refuses to connect once cancelled', () => rejects(connect(AbortSignal.abort()))),
+    check('closes a connection twice without failing', async () => {
+      const connection = await connect(new AbortController().signal);
+      await connection[Symbol.asyncDispose]();
+      await connection[Symbol.asyncDispose]();
+    }),
+  ];
+};
+
 async function connected(
   driver: DocumentDriver,
   options: DocumentConformanceOptions,
@@ -37,10 +56,9 @@ async function connected(
   await use(connection, `${options.prefix}${randomUUID().replaceAll('-', '')}`);
 }
 
-const check = (name: string, run: DocumentConformanceCheck['run']) => ({ name, run });
-
 function reads(driver: DocumentDriver, options: DocumentConformanceOptions) {
   return [
+    preparedCheck((use) => connected(driver, options, use)),
     check('stores a document and gives it back with a string _id when the database made it', () =>
       connected(driver, options, async (connection, collection) => {
         const stored = await connection.insert(collection, { name: 'Ana', age: 31 });
@@ -108,7 +126,8 @@ function queries(driver: DocumentDriver, options: DocumentConformanceOptions) {
 
 /**
  * The checks every {@link DocumentDriver} must pass: insert and read back, a caller's `_id`,
- * equality filters of every kind, ordering and limit, unknown collections, a connection attempt
+ * equality filters of every kind, ordering and limit, unknown collections, what `prepare` promises
+ * when the driver has it, a connection attempt
  * that is already cancelled, and a connection that closes twice.
  *
  * @param driver - The driver under test.
@@ -124,31 +143,7 @@ export function runDocumentDriverConformance(
   driver: DocumentDriver,
   options: DocumentConformanceOptions,
 ): readonly DocumentConformanceCheck[] {
-  return [
-    ...reads(driver, options),
-    ...queries(driver, options),
-    {
-      name: 'refuses to connect once cancelled',
-      run: () =>
-        rejects(
-          driver.connect(options.outputs, {
-            database: options.database,
-            signal: AbortSignal.abort(),
-          }),
-        ),
-    },
-    {
-      name: 'closes a connection twice without failing',
-      async run() {
-        const connection = await driver.connect(options.outputs, {
-          database: options.database,
-          signal: new AbortController().signal,
-        });
-        await connection[Symbol.asyncDispose]();
-        await connection[Symbol.asyncDispose]();
-      },
-    },
-  ];
+  return [...reads(driver, options), ...queries(driver, options), ...lifecycle(driver, options)];
 }
 
 async function opened<Id>(
@@ -210,6 +205,7 @@ const documents = <Id>(driver: CollectionDriver<Id>, options: DocumentConformanc
       await rejects(connection.insert(collection, given));
     }),
   ),
+  storedFormCheck((use) => opened(driver, options, use)),
   check('filters by equality: an array that holds a value is not equal to it', () =>
     opened(driver, options, async (connection, collection) => {
       await connection.insert(collection, { _id: '1', tag: 'x', on: true, gone: null });
@@ -226,22 +222,6 @@ const documents = <Id>(driver: CollectionDriver<Id>, options: DocumentConformanc
     opened(driver, options, async (connection, collection) => {
       deepStrictEqual(await connection.find(collection, {}, undefined), []);
       deepStrictEqual(await connection.count(collection, {}), 0);
-    }),
-  ),
-];
-
-const lifecycle = <Id>(driver: CollectionDriver<Id>, options: DocumentConformanceOptions) => [
-  check('refuses to connect once cancelled', () =>
-    rejects(
-      driver.connect(options.outputs, {
-        database: options.database,
-        signal: AbortSignal.abort(),
-      }),
-    ),
-  ),
-  check('closes a connection twice without failing', () =>
-    opened(driver, options, async (connection) => {
-      await connection[Symbol.asyncDispose]();
     }),
   ),
 ];

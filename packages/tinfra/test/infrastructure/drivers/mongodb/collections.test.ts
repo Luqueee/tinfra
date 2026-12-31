@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { MongoClient, ObjectId } from 'mongodb';
+import { Binary, MongoClient, ObjectId, UUID } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { openCollections } from '../../../../src/runtime/databases/documents/collections';
@@ -49,6 +49,42 @@ beforeAll(async () => {
 afterAll(() => {
   if (container) docker('rm', '-f', '-v', container);
 });
+
+/** Registers the tests of the stored form on the server of this file. */
+function storedForms() {
+  it('refuses before writing a schema of Buffer, which the server reads back as Binary', async () => {
+    await using db = await openCollections(mongoCollections, outputs, {
+      database: 'tinfra_forms',
+      collections: { things: z.object({ bytes: z.instanceof(Buffer) }) },
+      signal: signal(),
+    });
+    await expect(db.insert('things', { bytes: Buffer.from('a') })).rejects.toThrow(
+      'has to describe the stored document',
+    );
+    expect(await db.count('things')).toBe(0);
+  });
+
+  it('keeps every Binary subtype and UUID, also for a schema that takes either form', async () => {
+    const things = z.object({
+      binaries: z.array(z.instanceof(Binary)),
+      id: z.instanceof(UUID),
+      either: z.union([z.instanceof(Buffer), z.instanceof(Binary)]),
+    });
+    await using db = await openCollections(mongoCollections, outputs, {
+      database: 'tinfra_subtypes',
+      collections: { things },
+      signal: signal(),
+    });
+    const binaries = [0, 2, 5, 128].map((subtype) => new Binary(Buffer.from('a'), subtype));
+    const id = new UUID();
+    const stored = await db.insert('things', { binaries, id, either: Buffer.from('b') });
+    expect(await db.find('things')).toStrictEqual([stored]);
+    expect(await db.count('things')).toBe(1);
+    expect(stored.binaries).toStrictEqual(binaries);
+    expect(stored.id).toStrictEqual(id);
+    expect(stored.either).toStrictEqual(new Binary(Buffer.from('b')));
+  });
+}
 
 describe('MongoDB collections with exact identity', () => {
   for (const check of runCollectionDriverConformance(mongoCollections, {
@@ -122,6 +158,10 @@ describe('MongoDB collections with exact identity', () => {
     expect(await db.get('things', stored['_id'])).toStrictEqual(stored);
     expect(await db.one('things', { name: 'a', _id: stored['_id'] })).toStrictEqual(stored);
     expect(await db.count('things', { name: 'zz' })).toBe(0);
+  });
+
+  describe('what a read would give back', () => {
+    storedForms();
   });
 
   it('cancels and closes', async () => {

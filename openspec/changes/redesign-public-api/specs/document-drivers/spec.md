@@ -72,9 +72,22 @@ With `collections`, names SHALL be the declared keys, with no fallback to dynami
 - **WHEN** a collection schema produces a document containing a function or either snapshot otherwise fails
 - **THEN** the insert fails before writing, without disclosing document values
 
+#### Scenario: The storage codec changes a field before a later read
+
+- **WHEN** a collection schema accepts an input, but rejects the representation the driver predicts for a read
+- **THEN** the insert fails before writing, including when a MongoDB schema accepts only `Buffer` and BSON returns `Binary`
+- **AND** a schema that accepts both forms can still store the document; the driver does not discard binary subtypes or turn UUIDs into plain buffers
+
 ### Requirement: Implement a document driver as a port
 
 A document technology SHALL be supplied as a driver whose `connect(outputs, { database, signal })` returns a connection with `find`, `count` and `insert`, which closes once however often it is disposed. A connection failure SHALL NOT include the URL or credentials. A conformance suite, `conformance.document` from `tinfra/adapters`, SHALL check the port for any driver.
+
+#### Scenario: Predict the stored representation without writing
+
+- **WHEN** a driver supplies the optional `prepare(document)` operation
+- **THEN** it returns the document to write and an independent `stored` view using its own codec and read options, with the same identity and without writing
+- **AND** the schema-checked client validates the read view before dispatch, inserts the prepared document, and returns the validated view only after the driver confirms the write
+- **AND** drivers without this operation keep their existing contract, and an insert without a schema needs no such check
 
 #### Scenario: Run the suite against a real server
 

@@ -107,6 +107,12 @@ Inserting a document without `name` then fails the test:
 DatabaseError: The document for users does not match its schema: name: Invalid input: expected string, received undefined
 ```
 
+The schema must also accept what MongoDB returns. For example, MongoDB reads a Node.js `Buffer` back as BSON `Binary`. A schema that only accepts `Buffer` now rejects the insert **before writing**. To store bytes, accept both representations or use `Binary` for both. Tinfra keeps binary subtypes, including UUIDs.
+
+Omit an optional field rather than passing `undefined` if your schema rejects `null`. The MongoDB client can read an explicit `undefined` back as `null`.
+
+For a collection with a schema, `insert` returns the validated read representation after MongoDB confirms the write. If your schema accepts both `Buffer` and `Binary` unchanged, you get `Binary` from both `insert` and `get`. The check uses the BSON codec. It cannot predict changes made by the server or a custom `toBSON` method that returns different results on successive calls.
+
 ## Client methods and limits
 
 | Method                         | Returns                                        |

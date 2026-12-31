@@ -1,5 +1,6 @@
 import type {
   Collection,
+  Db,
   Document as BsonDocument,
   MongoClient,
   MongoClientOptions,
@@ -61,6 +62,10 @@ function query(mongo: Mongo, filter: DocumentFilter): BsonDocument {
   return { ...rest, _id: { $in: ids } };
 }
 
+/** `document` through the codec of `db`, as a read would give it: BSON has its own forms. */
+const decoded = ({ BSON }: Mongo, { bsonOptions }: Db, document: Document): BsonDocument =>
+  BSON.deserialize(BSON.serialize(document, bsonOptions), bsonOptions);
+
 function connection(mongo: Mongo, client: MongoClient, database: string): DocumentConnection {
   const collection = (name: string): Collection => client.db(database).collection(name);
   let closed = false;
@@ -76,6 +81,14 @@ function connection(mongo: Mongo, client: MongoClient, database: string): Docume
       const stored: BsonDocument = { ...document };
       await collection(name).insertOne(stored);
       return plain(mongo, stored);
+    },
+    prepare(document) {
+      // `insertOne` keeps an `_id` it is given: what is validated is what gets written.
+      const written = { ...document, _id: document['_id'] ?? new mongo.ObjectId() };
+      return {
+        document: written,
+        stored: plain(mongo, decoded(mongo, client.db(database), written)),
+      };
     },
     async [Symbol.asyncDispose]() {
       if (closed) return;
@@ -122,6 +135,7 @@ function identityConnection(
       if (!stored) throw new Error(`Insert into ${name} returned no document`);
       return stored;
     },
+    stored: (document) => decoded(mongo, client.db(database), document),
     async [Symbol.asyncDispose]() {
       // Every caller waits for the one close; only the first hears of its failure.
       if (closing) return closing.catch(() => undefined);
