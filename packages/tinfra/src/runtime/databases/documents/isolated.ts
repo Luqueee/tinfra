@@ -1,4 +1,4 @@
-import { isDataView, isSharedArrayBuffer } from 'node:util/types';
+import { isBoxedPrimitive, isDataView, isSharedArrayBuffer, isSymbolObject } from 'node:util/types';
 
 type ViewConstructor = new (buffer: unknown, offset: number, length: number) => object;
 
@@ -132,10 +132,15 @@ function filled(value: object, copies: Map<object, unknown>): unknown {
   return copy;
 }
 
-/** An object of the same kind with nothing in it; an array keeps its length, holes at its end included. */
+/**
+ * An object of the same kind with no fields of its own; an array keeps its length, holes at its end
+ * included, and a boxed primitive what it boxes.
+ */
 function emptyLike(value: object): object {
   if (!Array.isArray(value)) {
-    const object = {};
+    // What it boxes is not a field: only a clone carries it over. A boxed `Symbol` has no clone.
+    const object: object =
+      isBoxedPrimitive(value) && !isSymbolObject(value) ? structuredClone(value) : {};
     Reflect.setPrototypeOf(object, Reflect.getPrototypeOf(value));
     return object;
   }

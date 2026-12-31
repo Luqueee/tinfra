@@ -362,6 +362,63 @@ describe('map entries compared by position', () => {
   });
 });
 
+type Linked = Map<string, unknown>;
+
+/** A map that links back to itself. */
+const looped = () => {
+  const map: Linked = new Map();
+  return map.set('back', map);
+};
+
+/** Two maps that link back to each other, which unroll like one that links to itself. */
+const paired = () => {
+  const map: Linked = new Map();
+  return map.set('back', new Map([['back', map]]));
+};
+
+/** A schema that answers `other(value)` for a map that links to itself, or else such a map. */
+const relinking = (other: (value: Linked) => Linked) =>
+  z.custom<{ value: Linked }>().transform(({ value }) => ({
+    value: value.get('back') === value ? other(value) : looped(),
+  }));
+
+describe('maps in cycles', () => {
+  it.each([
+    ['one map for two', relinking(paired), paired],
+    ['two maps for one', relinking(paired), looped],
+    ['a map that links into what it had', relinking((v) => new Map([['back', v]])), paired],
+  ])('rejects a schema that answers %s', async (_name, things, made) => {
+    const { db, rows } = await collections(memoryCollections(true, true))(things);
+    await using _ = db;
+    await expect(
+      Promise.resolve(misuse(db, 'insert', 'things', { value: made() })),
+    ).rejects.toThrow('has to describe the stored document');
+    expect(rows()).toHaveLength(0);
+  });
+
+  it.each([
+    ['a new map that links to itself', relinking(looped), looped],
+    [
+      'two new maps that link to each other',
+      z.custom<Fields>().transform(() => ({ value: paired() })),
+      looped,
+    ],
+    [
+      'an equal object shared or not, outside a cycle',
+      z.custom<{ value: object[] }>().transform(({ value }) => {
+        const item = { x: 1 };
+        return { value: value[0] === value[1] ? [item, { ...item }] : [item, item] };
+      }),
+      () => [{ x: 1 }, { x: 1 }],
+    ],
+  ])('accepts %s', async (_name, things, made) => {
+    const { db, rows } = await collections(memoryCollections(true, true))(things);
+    await using _ = db;
+    await misuse(db, 'insert', 'things', { value: made() });
+    expect(rows()).toHaveLength(1);
+  });
+});
+
 it('ends the comparison of a map and a class instance in a cycle', async () => {
   const [, open] = plainCollections;
   const { db, rows } = await open(z.custom<Fields>());

@@ -8,9 +8,15 @@ import {
   runDocumentDriverConformance,
   type DocumentConformanceCheck,
 } from '../../../../src/runtime/databases/documents/conformance';
-import type { Document, DocumentDriver } from '../../../../src/runtime/databases/documents/driver';
+import type {
+  CollectionDriver,
+  Document,
+  DocumentDriver,
+} from '../../../../src/runtime/databases/documents/driver';
+import { isolated } from '../../../../src/runtime/databases/documents/isolated';
 import { misuse } from '../support';
 import { bsonCollections, bsonDocuments, preparing } from './bson';
+import { memoryCollections } from './memory-collections';
 import { memoryDocumentDriver } from './memory-driver';
 
 class Point {
@@ -255,5 +261,50 @@ describe('the conformance of a stored form', () => {
   it('fails a driver that writes under another _id than it showed', async () => {
     const check = storedCheck(runDocumentDriverConformance(diverging, options));
     await expect(check.run()).rejects.toThrow('viewed');
+  });
+});
+
+/** A collection driver whose form of a document boxes its `value`. */
+function boxing() {
+  const memory = memoryCollections(true, true);
+  const driver: CollectionDriver = {
+    identity: true,
+    ordered: true,
+    async connect(outputs, settings) {
+      const connection = await memory.driver.connect(outputs, settings);
+      return {
+        ...connection,
+        stored(document) {
+          const value: unknown = Object(document['value']);
+          return structuredClone({ ...document, value });
+        },
+      };
+    },
+  };
+  return { driver, collections: memory.collections };
+}
+
+describe('a stored form that boxes a primitive', () => {
+  it.each([1, 'a', true, 1n])('is given to the schema as a whole value: %s', async (value) => {
+    const { driver, collections: stored } = boxing();
+    const things = z.custom<Record<string, unknown>>();
+    await using db = await openCollections(
+      driver,
+      {},
+      { database: 'app', collections: { things }, signal: signal() },
+    );
+    await db.insert('things', { _id: 'a', value });
+    expect(stored.get('things')).toStrictEqual([{ _id: 'a', value }]);
+  });
+
+  it('is copied with its class and its fields, sharing none of them', () => {
+    class Labelled extends Number {}
+    const given = Object.assign(new Labelled(1), { tags: ['a'] });
+    const copy = isolated(given);
+    if (!(copy instanceof Labelled && 'tags' in copy && Array.isArray(copy.tags)))
+      throw new Error('Not a copy of its class');
+    expect(copy.valueOf()).toBe(1);
+    copy.tags.push('b');
+    expect(given.tags).toStrictEqual(['a']);
   });
 });

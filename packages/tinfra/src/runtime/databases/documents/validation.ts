@@ -36,22 +36,29 @@ function identified(output: unknown, id: unknown, collection: string): Document 
   throw changesId(collection);
 }
 
+type Open = readonly [walkedWithPartner: Map<object, object>, partners: Set<object>];
+
 /**
  * Whether two values are equal, with the fields of their objects and the entries of their maps in
  * the same order, which is the one a codec writes them in.
  */
-// `open` pairs the objects being walked, which ends a cycle.
-function sameValue(a: unknown, b: unknown, open: Map<object, object>): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return false;
-  if (open.has(a)) return open.get(a) === b;
-  open.set(a, b);
+function sameValue(a: unknown, b: unknown, open: Open): boolean {
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null)
+    return Object.is(a, b);
+  // An object being walked has one partner, either way round: it ends a cycle, even for itself.
+  const [pairs, partners] = open;
+  const partner = pairs.get(a);
+  if (partner !== undefined || partners.has(b)) return partner === b;
+  if (a === b) return true;
+  pairs.set(a, b);
+  partners.add(b);
   const same = sameObject(a, b, open);
-  open.delete(a);
+  pairs.delete(a);
+  partners.delete(b);
   return same;
 }
 
-function sameObject(a: object, b: object, open: Map<object, object>) {
+function sameObject(a: object, b: object, open: Open) {
   // The bytes of a view are a binary payload, not fields of a document.
   if (ArrayBuffer.isView(a)) return isDeepStrictEqual(a, b);
   // What another built-in holds is for `node:util` to read; only its own fields are walked.
@@ -76,7 +83,7 @@ const enumerableSymbols = (value: object) =>
   );
 
 /** Whether two objects hold the same own fields, in the same order if `ordered`. */
-function sameFields(a: object, b: object, open: Map<object, object>, ordered: boolean) {
+function sameFields(a: object, b: object, open: Open, ordered: boolean) {
   const keys = Object.keys(a);
   const others = Object.keys(b);
   const symbols = enumerableSymbols(a);
@@ -95,7 +102,7 @@ function sameFields(a: object, b: object, open: Map<object, object>, ordered: bo
 function sameEntries(
   a: ReadonlyMap<unknown, unknown>,
   b: ReadonlyMap<unknown, unknown>,
-  open: Map<object, object>,
+  open: Open,
 ) {
   // `entries()` on both sides: a codec writes what it gives, and a class can override it.
   const others = b.entries();
@@ -114,7 +121,8 @@ function sameEntries(
  * count.
  */
 export const sameDocument = (a: Document, b: Document) =>
-  Object.getPrototypeOf(a) === Object.getPrototypeOf(b) && sameFields(a, b, new Map(), false);
+  Object.getPrototypeOf(a) === Object.getPrototypeOf(b) &&
+  sameFields(a, b, [new Map(), new Set()], false);
 
 /**
  * Whether a schema that answered `view` for `stored` keeps it: as it is, or in another form, as
