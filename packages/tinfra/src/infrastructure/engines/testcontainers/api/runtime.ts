@@ -7,8 +7,14 @@ import type {
   ContainerSpec,
   RunningContainer,
 } from '../../../../runtime/resources/containers';
-import { imageTag, validateHostPorts } from '../../../../runtime/resources/containers';
-import { buildWithClient } from '../../build';
+import {
+  failStart,
+  imageTag,
+  stopAndRemove,
+  stopSeconds,
+  validateHostPorts,
+} from '../../../../runtime/resources/containers';
+import { buildWithClient, removeByApi, stopByApi } from '../../engine-api';
 import type { GenericContainer, StartedTestContainer } from 'testcontainers';
 import type { TestcontainersLibrary } from './model';
 import { loopbackContainer } from './adapter';
@@ -20,27 +26,9 @@ async function find(lib: TestcontainersLibrary, label: string) {
   return { dockerode, ids: found.map((item) => item.Id) };
 }
 
-type Dockerode = Awaited<
-  ReturnType<TestcontainersLibrary['getContainerRuntimeClient']>
->['container']['dockerode'];
-
-async function removeById(dockerode: Dockerode, id: string): Promise<void> {
-  try {
-    await dockerode.getContainer(id).remove({ force: true, v: true });
-  } catch (error) {
-    if (!(
-      typeof error === 'object' &&
-      error !== null &&
-      'statusCode' in error &&
-      error.statusCode === 404
-    ))
-      throw error;
-  }
-}
-
 async function removeRun(lib: TestcontainersLibrary, run: string): Promise<void> {
   const { dockerode, ids } = await find(lib, `${run}=1`);
-  await Promise.all(ids.map((id) => removeById(dockerode, id)));
+  await Promise.all(ids.map((id) => removeByApi(dockerode.getContainer(id))));
 }
 
 /** Rejects with the signal reason as soon as it aborts, without abandoning `work`. */
@@ -59,7 +47,11 @@ function running(
   spec: ContainerSpec,
   run: string,
 ): RunningContainer {
-  let removed: Promise<void> | undefined;
+  const seconds = stopSeconds(spec.stopTimeoutMs);
+  const stop = async (signal: AbortSignal) => {
+    const { dockerode } = (await lib.getContainerRuntimeClient()).container;
+    await stopByApi(dockerode.getContainer(started.getId()), seconds, signal);
+  };
   return {
     id: started.getId(),
     host: '127.0.0.1',
@@ -87,9 +79,8 @@ function running(
       }
     },
     async remove({ signal }) {
-      signal.throwIfAborted();
       try {
-        await (removed ??= removeRun(lib, run));
+        await stopAndRemove({ stop, remove: () => removeRun(lib, run) }, signal);
       } catch (cause) {
         throw new Error('Testcontainers remove failed', { cause });
       }
@@ -147,10 +138,9 @@ async function start(
       () => undefined,
       () => undefined,
     );
-    await removeRun(lib, run);
-    if (signal.aborted) throw signal.reason;
     const pinned = Object.values(spec.hostPorts ?? {});
-    throw runError(cause, spec, pinned);
+    const failure: unknown = signal.aborted ? signal.reason : runError(cause, spec, pinned);
+    return failStart(failure, () => removeRun(lib, run));
   }
 }
 
@@ -202,7 +192,7 @@ export function createRuntime(load: () => Promise<TestcontainersLibrary>): Conta
     async removeAll(ids, { signal }) {
       signal.throwIfAborted();
       const { dockerode } = (await (await load()).getContainerRuntimeClient()).container;
-      await Promise.all(ids.map((id) => removeById(dockerode, id)));
+      await Promise.all(ids.map((id) => removeByApi(dockerode.getContainer(id))));
     },
     async listByLabel({ key, value }) {
       return (await find(await load(), `${key}=${value}`)).ids;

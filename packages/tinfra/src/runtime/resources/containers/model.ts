@@ -36,8 +36,11 @@ export interface ContainerSpec {
   readonly capAdd?: readonly string[];
   /** Linux capabilities to drop, such as `ALL`; applied before `capAdd`. */
   readonly capDrop?: readonly string[];
-  /** Seconds the container gets to stop after SIGTERM before it is killed. */
-  readonly stopTimeout?: number;
+  /**
+   * Milliseconds the container gets to stop after its stop signal before it is killed; an integer
+   * from 0, default 10 000. An engine that takes whole seconds rounds up.
+   */
+  readonly stopTimeoutMs?: number;
   /** Removes the container as soon as it exits, which is what lets a short-lived helper leave nothing behind. */
   readonly autoRemove?: boolean;
   /** Labels set on the container; they let leftovers be found and removed later. */
@@ -79,7 +82,11 @@ export interface RunningContainer {
   ): Promise<{ exitCode: number; stdout: string }>;
   /** Everything the container wrote to stdout and stderr so far. */
   logs(): Promise<string>;
-  /** Stops and removes the container. Removing a container that is already gone succeeds. */
+  /**
+   * Stops the container, giving it `stopTimeoutMs` to exit, then removes it and its anonymous
+   * volumes. An aborted `signal` skips what is left of the grace and removes it at once. Removing a
+   * container that is already gone succeeds.
+   */
   remove(options: { readonly signal: AbortSignal }): Promise<void>;
 }
 
@@ -91,7 +98,8 @@ export interface ContainerRuntime {
    * @param spec - What to run.
    * @param options - `signal`: aborting it cancels the start and removes whatever was created.
    * @returns The running container.
-   * @throws If the container cannot be started; the container is removed first.
+   * @throws If the container cannot be started; the container is removed first, and a removal that
+   * fails follows that failure in an `AggregateError`.
    */
   run(spec: ContainerSpec, options: { readonly signal: AbortSignal }): Promise<RunningContainer>;
   /**

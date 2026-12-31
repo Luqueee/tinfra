@@ -1,6 +1,8 @@
 import { assert, describe, expect, it } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Runner, TestContext } from '../../../src/runtime/environment';
+import { ResourceError, withSession } from '../../../src/runtime/execution';
+import { combineFailures } from '../../../src/runtime/resources';
 import type { Resource } from '../../../src/runtime/resources';
 
 const never = () => new Promise<never>(() => {});
@@ -182,5 +184,50 @@ describe('the failure of a body and that of its cleanup', () => {
     assert(error instanceof AggregateError);
     expect(error.errors[0] === own).toBe(true);
     expect(error.errors[1]).toBe(refused);
+  });
+});
+
+/** A resource whose start fails with `rejection`, once both of the two that start have been called. */
+function unstartable(rejection: unknown, met: () => Promise<void>): Resource {
+  const acquire = async () => {
+    await met();
+    throw rejection;
+  };
+  return {
+    kind: 'test',
+    config: {},
+    inputs: {},
+    provider: { kind: 'test', ownership: 'owned', outputs: [], acquire },
+  };
+}
+
+/** What a session lists as not released when its two resources fail to start with these. */
+async function unreleasedBy(first: unknown, second: unknown) {
+  let meet = noop;
+  const both = new Promise<void>((done) => (meet = done));
+  let waiting = 0;
+  const met = () => {
+    if (++waiting === 2) meet();
+    return both;
+  };
+  const error = await caught(
+    withSession({ a: unstartable(first, met), b: unstartable(second, met) }, async () => {}),
+  );
+  assert(error instanceof ResourceError);
+  return error.cleanup.map((failure) => failure.cause);
+}
+
+describe('a start that fails and cannot undo what it did', () => {
+  it('lists what two starts left, however equal the values are', async () => {
+    for (const left of [null, Number.NaN, new Error('left')]) {
+      const first = combineFailures([new Error('a'), left]);
+      const second = combineFailures([new Error('b'), left]);
+      expect(await unreleasedBy(first, second)).toEqual([left, left]);
+    }
+  });
+
+  it('lists once what one start shared by two resources left', async () => {
+    const shared = combineFailures([new Error('start'), null]);
+    expect(await unreleasedBy(shared, shared)).toEqual([null]);
   });
 });

@@ -154,6 +154,8 @@ It inherits nothing, so each brief carries: the block and its tasks; `AGENTS.md`
 
 **Wave 2, C7.** `runtime/errors` is a pure module with no module dependencies. All domains use the same family; applications and other packages import `TinfraError` from `tinfra`. To keep the six-directory limit, the resource providers and processes live next to containers under `runtime/resources`. No public entry is added. Domain errors keep their own fields, and built-in codes use snake_case. The family guard identifies a Tinfra error, not its payload type.
 
+**Wave 2, graceful stop.** The maintainer approved renaming the internal `infrastructure/engines/build` module to `infrastructure/engines/engine-api`. Docker API and Testcontainers share image builds, stop requests and confirmation of removal there. Neither adapter depends on the other. The runtime owns the deadline, grace and order of operations without knowing the engine's API or status codes.
+
 ## Branches and integration
 
 - **Shared branch:** `redesign/0.12`, created from `main`. Nothing is written on it directly.
@@ -259,7 +261,8 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 1E shared errors                          | merged      | [#301](https://github.com/tinfra-dev/tinfra/pull/301) | `f899a02b`; seven API reports approved   |
 | 2    | 6K checks                                 | merged      | [#304](https://github.com/tinfra-dev/tinfra/pull/304) | `8192a54e`; no public entry change       |
 | 2    | 9K stores                                 | merged      | [#305](https://github.com/tinfra-dev/tinfra/pull/305) | `d92d5fb4`; five API reports approved    |
-| 2    | 2 environment                             | in progress |                                                       | 2A: one deadline, including rollback     |
+| 2    | 2A cleanup                                | merged      | [#306](https://github.com/tinfra-dev/tinfra/pull/306) | `68d37260`; six API reports approved     |
+| 2    | 2 environment                             | in progress |                                                       | 2B: graceful stop and forced removal     |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -322,6 +325,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **6K and 9K, 2026-12-31.** #304 merged after 349 focused tests in Bun and 152 in Node, `verify:fast`, `test:distribution`, `verify:docs` and CI. The maintainer approved the five 9K reports and the signal and disposal bridge for subscribers. The sync at the end of this wave includes #300, #302 and #303 from `main`. It does not merge the redesign into `main` or authorize wave 3.
 
 **9K, 2026-12-31.** #305 merged after 345 focused tests, `verify:fast`, `test:distribution`, the cache and Compose examples, `verify:docs` and CI. Redis, Valkey and Dragonfly reported 59,999, 60,000 and 60,000 ms on the first read of a 60,000 ms key. The shared CI and package preview passed on `d92d5fb4`.
+
+**2A, 2026-12-31.** #306 merged after 857 focused tests, `verify:fast`, `test:distribution`, the Bun and Node examples, `verify:docs` and CI. A Node process with nothing else keeping it alive reported a stalled release after 121 ms for a 120 ms deadline. Node, Bun and Vitest each named the stalled value rather than cutting off the file hook.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

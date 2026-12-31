@@ -39,13 +39,13 @@ function runtimeFor(port: number, run: (spec: ContainerSpec) => void, removed: s
         ports: { 8080: port },
         exec: async () => ({ exitCode: 0, stdout: '' }),
         logs: async () => '',
-        remove: async () => void removed.push('reaper'),
+        remove: async () => {},
       };
     },
     build: async () => 'built',
     listByLabel: async () => [],
     list: async () => [],
-    removeAll: async () => {},
+    removeAll: async (ids) => void removed.push(...ids),
   };
   return runtime;
 }

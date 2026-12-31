@@ -20,6 +20,7 @@ function fake() {
     ports: vi.fn(async () => ({ 80: 12345 })),
     exec: vi.fn(async () => ({ exitCode: 7, stdout: 'hello' })),
     logs: vi.fn(async () => 'logs'),
+    stop: vi.fn(async () => {}),
     remove: vi.fn(async () => {}),
     build: vi.fn(async () => {}),
     list: vi.fn(async () => [{ id: 'id', value: 'v' }]),

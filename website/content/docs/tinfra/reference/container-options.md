@@ -1,6 +1,6 @@
 ---
 title: Container options
-description: Configure container images, readiness checks, port mappings, host networking and cleanup in Tinfra.
+description: Configure container images, readiness checks, port mappings, host networking and stopTimeoutMs in Tinfra.
 group: Reference
 order: 520
 ---
@@ -27,13 +27,21 @@ Specify exactly one image source: `image` to run an existing image or `build` to
 | `binds`             |               | Host path to container path. Add `:ro` for read-only                                                                                                                   |
 | `volumes`           |               | Container paths that get an anonymous volume, deleted with the container                                                                                               |
 | `capDrop`, `capAdd` |               | Capability names without `CAP_`. Drops apply first, so `ALL` plus a few is an allowlist                                                                                |
-| `stopTimeout`       |               | Seconds between SIGTERM and kill                                                                                                                                       |
+| `stopTimeoutMs`     | `10_000`      | Milliseconds to wait for the container to exit after its stop signal. Use `0` to allow immediate termination.                                                          |
 
 Tinfra resolves relative host paths in `binds` against the working directory. A missing path causes startup to fail before Tinfra creates the container.
 
 The binding exposes `host`, `port` and `address`, plus one output for each key in `expose`.
 
 Built-in resources such as `postgres()` accept `image`, `pull`, `port`, `hostPort`, `env`, `command` and `ready.timeoutMs`. You can adjust how long Tinfra waits for the built-in readiness probe, but you can't replace the probe itself.
+
+## Give a container time to stop
+
+Tinfra asks each container it started to stop before removing it and its anonymous volumes. The process receives the image's stop signal, usually `SIGTERM`. If it exits early, Tinfra doesn't wait out the rest of the grace period.
+
+Set `stopTimeoutMs` to a whole number of milliseconds. Docker accepts whole seconds, so it rounds up: `500` ms gives the process one second, `1_500` ms gives it two, and `0` stays zero. When migrating from `stopTimeout: 30`, use `stopTimeoutMs: 30_000`.
+
+This grace period is per container. It can't extend the [project's cleanup deadline](/guides/projects/#give-cleanup-more-time). If the deadline expires, Tinfra attempts forced removal and fails the run if it couldn't confirm cleanup in time.
 
 ## Host networking
 
@@ -57,7 +65,7 @@ export default tinfra.use(docker()).bind(
     capDrop: ['ALL'],
     capAdd: ['NET_BIND_SERVICE', 'CHOWN', 'SETGID', 'SETUID'],
     volumes: ['/var/cache/nginx'],
-    stopTimeout: 30,
+    stopTimeoutMs: 30_000,
   }),
 );
 ```

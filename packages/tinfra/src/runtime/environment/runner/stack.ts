@@ -32,6 +32,7 @@ async function open<B extends Bindings>(
   interrupted.catch(noop); // nobody may be racing it when the interrupt arrives
   const interrupt = (reason: unknown, signal?: NodeJS.Signals) => {
     reject(reason);
+    resources.cancel(reason);
     onInterrupt(signal);
   };
   for (const name of interrupts) {

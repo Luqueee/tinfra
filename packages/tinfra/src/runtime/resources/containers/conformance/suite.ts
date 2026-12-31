@@ -10,6 +10,7 @@ import type {
   ContainerSpec,
   RunningContainer,
 } from '../model';
+import { stopCheck } from './stop';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
@@ -102,17 +103,18 @@ function removeAgain(runtime: ContainerRuntime, id: string) {
   });
 }
 
+/** As the first process of its container, the server ignores the stop signal: no grace. */
+function serving(image: string, labels: Record<string, string>): ContainerSpec {
+  const command = ['httpd', '-f', '-p', '8080'];
+  return { image, labels, ports: [8080], command, stopTimeoutMs: 0 };
+}
+
 function lifecycleCheck(runtime: ContainerRuntime, image: string): ContainerConformanceCheck {
   return {
     name: 'ports, labels, exec and idempotent removal',
     async run() {
       const label = { key: 'tinfra.conformance', value: randomUUID() };
-      const spec: ContainerSpec = {
-        image,
-        labels: { [label.key]: label.value },
-        ports: [8080],
-        command: ['httpd', '-f', '-p', '8080'],
-      };
+      const spec = serving(image, { [label.key]: label.value });
       const program = Effect.gen(function* () {
         const id = yield* withContainer(
           runtime,
@@ -202,6 +204,7 @@ function pinnedCheck(runtime: ContainerRuntime, image: string): ContainerConform
             ports: [8080],
             hostPorts: { 8080: port },
             command: ['sleep', '60'],
+            stopTimeoutMs: 0,
           },
           (container) =>
             Effect.try({
@@ -220,7 +223,7 @@ function pinnedCheck(runtime: ContainerRuntime, image: string): ContainerConform
 /**
  * The checks every {@link ContainerRuntime} must pass: labels, random and pinned ports, exec,
  * idempotent removal, leaving nothing behind when a run is aborted, binds, anonymous volumes,
- * capabilities and the host network. `stopTimeout` is not checked: removal kills at once.
+ * capabilities, the host network and a graceful stop that an aborted signal cuts short.
  *
  * @param runtime - The runtime under test.
  * @param options - The image to run.
@@ -244,5 +247,6 @@ export function runContainerConformance(
     buildCheck(runtime, image),
     hostOptionsCheck(runtime, image),
     hostNetworkCheck(runtime, image),
+    stopCheck(runtime, image),
   ];
 }

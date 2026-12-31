@@ -110,6 +110,7 @@ export async function runSession<T>(
     ),
     outputs: {},
     cleanup: [],
+    split: new Set(),
     prepared: [],
     held: new Map(),
     failures: [],

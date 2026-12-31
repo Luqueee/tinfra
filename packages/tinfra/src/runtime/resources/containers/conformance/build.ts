@@ -21,7 +21,7 @@ async function writeContext(dir: string, dockerfile: string): Promise<void> {
 async function listed(runtime: ContainerRuntime, image: string): Promise<readonly string[]> {
   const signal = new AbortController().signal;
   const container = await runtime.run(
-    { image, pull: 'never', labels: {}, ports: [], command: ['sleep', '60'] },
+    { image, pull: 'never', labels: {}, ports: [], command: ['sleep', '60'], stopTimeoutMs: 0 },
     { signal },
   );
   try {

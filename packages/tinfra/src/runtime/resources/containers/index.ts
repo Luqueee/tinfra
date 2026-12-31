@@ -5,6 +5,16 @@ export { currentOwner, formatOwner, ownerLabel } from './owner';
 export { createStateDirectory, reapOrphans, removeStateDirectory } from './sweep';
 export { reapStateDirectories } from './sweep';
 export { validateHostPorts } from './model';
+export {
+  defaultStopTimeoutMs,
+  failStart,
+  maxTimerMs,
+  stopAndRemove,
+  stopSeconds,
+  stopTimeoutOf,
+  untilGone,
+} from './stop';
+export type { ContainerStop } from './stop';
 export type {
   ContainerConformanceCheck,
   ContainerConformanceOptions,

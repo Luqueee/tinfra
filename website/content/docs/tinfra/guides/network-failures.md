@@ -117,6 +117,8 @@ Both tests pass, the second because it expects the rejection. Its printed report
     The client saw 502, tried again and got 201
 ```
 
+To record how long the scenario took, read `report.durationMs` on the report that `survives` returns, or `error.report.durationMs` if it throws `Fragile`. The value is rounded to the nearest millisecond. The printed report shows seconds.
+
 ## Point it at a running service
 
 To test a real service, pass its address instead of a function, as in `network({ services: { billing: 'http://localhost:4001' } })`. The service must run on this machine, and you start and stop it yourself. Give `net.url.billing` to your application so that its calls pass through `network()`. If the application is already configured with fixed addresses, make `network()` listen on those ports with `ports: { billing: 4101 }`.

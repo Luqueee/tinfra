@@ -23,8 +23,9 @@ export async function settle<A>(
   return outcome.success;
 }
 
-async function release(child: OwnedChild): Promise<void> {
-  await settle(stopService(child), new AbortController().signal);
+/** `signal` is the cleanup deadline: it cuts the grace short and never stops the kill. */
+async function release(child: OwnedChild, signal: AbortSignal): Promise<void> {
+  await settle(stopService(child, signal), new AbortController().signal);
 }
 
 /** Input key under which a service receives the port of a `port()` resource; never reaches the environment. */
@@ -92,8 +93,8 @@ export function lease<O extends { readonly log: string }>(
       throw error;
     }),
     ready: ({ signal }) => ready(signal),
-    release: async () => {
-      await release(child);
+    release: async ({ signal }) => {
+      await release(child, signal);
       removeLog(outputs.log);
     },
   };
@@ -166,8 +167,8 @@ export const jobProvider: Provider<JobConfig, { log: string }> = {
           .join('\n');
         throw new Error(`Job "${context.id}" ${describeExit(status)}. End of its output:\n${tail}`);
       },
-      async release() {
-        await release(child);
+      async release({ signal }) {
+        await release(child, signal);
         removeLog(log);
       },
     };

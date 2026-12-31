@@ -235,28 +235,45 @@ it('rejects an up stack that failed to open, with nothing left acquired', async 
 
 const noop = (): void => undefined;
 
+/**
+ * Records the signals sent instead of delivering them. A probe (signal 0) is not one and still
+ * reaches the process: the sweep of a concurrent session asks whether other owners are alive.
+ */
+function killSpy(sent: (pid: number, signal: string | number | undefined) => void) {
+  const probe = process.kill.bind(process);
+  return vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+    if (signal === 0) return probe(pid, 0);
+    sent(pid, signal);
+    return true;
+  });
+}
+
 /** A `slow` value that stays unbuilt until `release()`, to interrupt a stack while it is still opening. */
 function slowStack() {
   const { stack, events } = stackProject();
   let release: () => void = noop;
   const gate = new Promise<void>((resolve) => (release = resolve));
+  let entered: () => void = noop;
+  const building = new Promise<void>((resolve) => (entered = resolve));
   const slow = stack.value(
     'slow',
     async () => {
       events.push('building slow');
+      entered();
       await gate;
       return { name: 'slow' };
     },
     { scope: 'test', needs: ['dep'], dispose: () => void events.push('release slow') },
   );
-  return { slow, events, release };
+  return { slow, events, building, release };
 }
 
 it('tears down an up stack aborted while it is still acquiring, and rejects with the reason', async () => {
-  const { slow, events, release } = slowStack();
+  const { slow, events, building, release } = slowStack();
   const controller = new AbortController();
   const opening = slow.up({ needs: ['slow'], signal: controller.signal });
   const outcome = expect(opening).rejects.toThrow('too slow');
+  await building;
   controller.abort(new Error('too slow'));
   release();
   await outcome;
@@ -264,15 +281,15 @@ it('tears down an up stack aborted while it is still acquiring, and rejects with
 });
 
 it('raises a signal that arrives while up is acquiring only after the teardown', async () => {
-  const { slow, events, release } = slowStack();
+  const { slow, events, building, release } = slowStack();
   const raised: unknown[] = [];
-  const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+  const kill = killSpy((pid, signal) => {
     raised.push([pid === process.pid, signal, [...events]]);
-    return true;
   });
   try {
     const opening = slow.up({ needs: ['slow'] });
     const outcome = expect(opening).rejects.toThrow('Interrupted by SIGTERM');
+    await building;
     process.emit('SIGTERM');
     release();
     await outcome;
@@ -287,9 +304,8 @@ it('raises a signal that arrives while up is acquiring only after the teardown',
 it('stops an open up stack on a signal and then raises it', async () => {
   const { stack, events } = stackProject();
   const raised: unknown[] = [];
-  const kill = vi.spyOn(process, 'kill').mockImplementation((_, signal) => {
-    raised.push([signal, [...events]]);
-    return true;
+  const kill = killSpy((pid, signal) => {
+    raised.push([pid === process.pid, signal, [...events]]);
   });
   try {
     const lab = await stack.up({ needs: ['dep'] });
@@ -299,7 +315,7 @@ it('stops an open up stack on a signal and then raises it', async () => {
   } finally {
     kill.mockRestore();
   }
-  expect(raised).toEqual([['SIGTERM', ['build dep', 'release dep']]]);
+  expect(raised).toEqual([[true, 'SIGTERM', ['build dep', 'release dep']]]);
 });
 
 /** `leak` fails to release; `slow` needs it and interrupts the stack that is opening it. */

@@ -27,6 +27,11 @@ export function combineFailures(
   return new CombinedFailure(listed, message);
 }
 
+/** The failures `combineFailures` listed in `error`, or `error` alone. */
+export function listedFailures(error: unknown): readonly unknown[] {
+  return CombinedFailure.listedIn(error) ?? [error];
+}
+
 /**
  * What `error` adds to `primary`, for a caller that knows `error` passed `primary` on: nothing when
  * it is `primary` itself, the rest when `primary` leads it.

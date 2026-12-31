@@ -102,6 +102,18 @@ A declared `migrate` command SHALL run once per newly created, owned effective d
 - **WHEN** each `fresh` scope demonstrably creates a new disposable database
 - **THEN** each new target is prepared once; a newly started process attached to a reused data volume is not evidence of a new target
 
+#### Scenario: The author of a resource can establish where its data comes from
+
+- **WHEN** a component or adapter owns a database whose storage Tinfra cannot inspect
+- **THEN** its author may declare `data: 'new'` to promise a new disposable database on every acquisition, or `data: 'retained'` for data that can outlive it; omission leaves the data uncertain
+- **AND** neither declaration can turn borrowed data into owned data or make known persistent storage disposable
+
+#### Scenario: The storage is known to Tinfra
+
+- **WHEN** a built-in database stores its data on a new anonymous volume or uses a writable host bind for it
+- **THEN** Tinfra derives the storage policy without a caller option: the anonymous volume is disposable, but a writable host bind is not evidence that the data is new
+- **AND** a read-only fixture mounted beside a new database does not make the database persistent
+
 #### Scenario: An existing volume needs a migrator
 
 - **WHEN** the data destination is persistent, reused or of uncertain provenance

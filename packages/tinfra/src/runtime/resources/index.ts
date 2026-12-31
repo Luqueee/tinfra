@@ -4,9 +4,9 @@ export {
   cleanupTimeoutOf,
   defaultCleanupTimeoutMs,
   isDuration,
-  maxTimerMs,
 } from './duration';
 export type { Deadline } from './duration';
+export { defaultStopTimeoutMs, maxTimerMs } from './containers';
 export { combineFailures } from '../errors';
 export { blameCaller } from './diagnostic';
 export type { CheckFinding, Diagnostic } from './diagnostic';

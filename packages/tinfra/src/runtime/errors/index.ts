@@ -1,2 +1,2 @@
 export { tagError, TinfraError } from './family';
-export { combineFailures, failuresAfter } from './cleanup';
+export { combineFailures, failuresAfter, listedFailures } from './cleanup';

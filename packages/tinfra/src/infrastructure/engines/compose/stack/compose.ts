@@ -1,3 +1,4 @@
+import { combineFailures } from '../../../../runtime/resources';
 import type { AcquireContext, Lease, Resource } from '../../../../runtime/resources';
 import type { ServiceTopology, Topology } from '../../../../sources/compose/topology';
 import { outputs, start, stop } from './lifetime';
@@ -6,14 +7,11 @@ import { ready } from './readiness';
 
 type Sessions = Map<string, { count: number; running: Promise<Running> }>;
 
-async function releaseAfterFailure(release: () => Promise<void>, error: unknown, service: string) {
+async function releaseAfterFailure(release: () => Promise<void>, error: unknown) {
   try {
     await release();
   } catch (cleanupError) {
-    if (cleanupError !== error)
-      throw new AggregateError([error, cleanupError], `Compose service ${service} cleanup failed`, {
-        cause: cleanupError,
-      });
+    if (!Object.is(cleanupError, error)) throw combineFailures([error, cleanupError]);
   }
 }
 
@@ -31,21 +29,25 @@ async function acquire(
   state.count++;
   const shared = state;
   let released = false;
-  const release = async () => {
+  const release = async (signal?: AbortSignal) => {
     if (released) return;
     released = true;
     if (--shared.count === 0) {
       sessions.delete(context.session);
       const running = await shared.running;
-      await stop(running);
+      await stop(running, signal);
     }
   };
   try {
     const running = await shared.running;
     const values = await outputs(topology, running, service.name, context.signal);
-    return { outputs: values, ready: ({ signal }) => ready(service, values, signal), release };
+    return {
+      outputs: values,
+      ready: ({ signal }) => ready(service, values, signal),
+      release: ({ signal }) => release(signal),
+    };
   } catch (error) {
-    await releaseAfterFailure(release, error, service.name);
+    await releaseAfterFailure(release, error);
     throw error;
   }
 }

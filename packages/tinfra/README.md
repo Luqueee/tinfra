@@ -451,8 +451,11 @@ The command reports with levels (`Starting resources`, `Ready: db, api`, `Wrote 
 Services start once per session. The server prints `TINFRA_READY http://127.0.0.1:<port>` on
 stdout, or the command or `env` holds `{port}` and Tinfra hands over a free port, in any language
 (`service({ command: ['uvicorn', 'app:app', '--port', '{port}'], ready: ... })`). A worker with no
-port uses `ready: { type: 'started' }`. Each service runs in its own process group and release
-stops the whole group; Tinfra does not own processes that left it.
+port uses `ready: { type: 'started' }`. Each service runs in its own process group. On Unix, Tinfra
+sends `SIGTERM` and gives the group up to 10 seconds to exit. It doesn't own processes that left
+the group. Containers also get 10 seconds by default. Change that with
+[`stopTimeoutMs`](https://tinfra.dev/reference/container-options/#give-a-container-time-to-stop).
+Neither grace period extends the project's cleanup deadline.
 
 ### Custom sources and Go analysis
 

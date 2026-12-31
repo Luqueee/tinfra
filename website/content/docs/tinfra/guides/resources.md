@@ -77,7 +77,9 @@ npx tinfra test
 
 The assertion compares database names only, not hosts or ports, and `server.js` never connects. A pass shows that a database URL reached the service process, not that the service can query the database.
 
-`command` is an argument array, not a shell command. `cwd` and `env` configure the process. Tinfra owns that process and stops its process group at the end.
+`command` is an argument array, not a shell command. `cwd` and `env` configure the process.
+
+At the end of the run, Tinfra asks the service's process group to stop. On Unix, it sends `SIGTERM` and waits up to 10 seconds before forcing the remaining processes in that group to exit. If the [project's cleanup deadline](/guides/projects/#give-cleanup-more-time) comes first, Tinfra stops waiting. A process that leaves the group is no longer under Tinfra's control. For containers, set [`stopTimeoutMs`](/reference/container-options/#give-a-container-time-to-stop) instead.
 
 Using `{port}` is one way to publish an address. Alternatively, a service can print `TINFRA_READY http://127.0.0.1:<port>` or declare a fixed `port`. A worker that listens on nothing takes `ready: { type: 'started' }` and has no `url` output.
 

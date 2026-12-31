@@ -36,13 +36,19 @@ const failures = {
   ghost: () => createRequire(import.meta.url)(['gho', 'st'].join('')),
 };
 
+// Cooperative: it leaves as soon as it is told to, so stopping it takes no grace.
+const hang = (signal) => {
+  signal.addEventListener('abort', () => process.exit(0));
+  return new Promise(() => setInterval(() => {}, 1000));
+};
+
 export async function start({ directory, inputs, signal }) {
   const mode = inputs.mode;
   if (failures[mode]) {
     await failures[mode]();
-    return new Promise(() => setInterval(() => {}, 1000));
+    return hang(signal);
   }
-  if (mode === 'silent') return new Promise(() => setInterval(() => {}, 1000));
+  if (mode === 'silent') return hang(signal);
   if (mode === 'stubborn') {
     process.removeAllListeners('SIGTERM');
     process.on('SIGTERM', () => {});

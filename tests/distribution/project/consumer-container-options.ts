@@ -9,7 +9,7 @@ export const hostOptions: ContainerOptions = {
   volumes: ['/data'],
   capDrop: ['ALL'],
   capAdd: ['SYS_ADMIN'],
-  stopTimeout: 30,
+  stopTimeoutMs: 30_000,
 };
 
 export const hostSpec: ContainerSpec = {
@@ -21,5 +21,5 @@ export const hostSpec: ContainerSpec = {
   volumes: ['/data'],
   capAdd: ['SYS_CHROOT'],
   capDrop: ['ALL'],
-  stopTimeout: 30,
+  stopTimeoutMs: 30_000,
 };

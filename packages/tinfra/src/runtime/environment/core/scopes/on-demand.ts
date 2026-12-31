@@ -1,5 +1,5 @@
 import { Effect, Scope } from 'effect';
-import { combineFailures, TinfraError } from '../../../errors';
+import { combineFailures, failuresAfter, TinfraError } from '../../../errors';
 import { cleanupDeadline } from '../../../resources';
 import type { CloseOptions, Deadline, ScopeKind, SessionOutputs } from '../../types';
 import { acquire, scopedPlan, scopedResources } from '../hosting';
@@ -19,7 +19,51 @@ import { undoing } from './open';
 
 const kinds: readonly ScopeKind[] = ['session', 'suite', 'test'];
 
-function extend(state: State, current: Snapshot, names: readonly string[], lifetime: Lifetime) {
+/**
+ * The signal of one acquisition: it follows `cancelled`, reason included, only while its scope is
+ * open. The session keeps the signal it was acquired with for its whole life and what is up must
+ * stay up until `close`, so neither `AbortSignal.any` nor the reasonless signal of a fiber serves.
+ */
+function acquisitionSignal(cancelled: AbortSignal) {
+  return Effect.acquireRelease(
+    Effect.sync(() => {
+      const acquisition = new AbortController();
+      const cancel = () => acquisition.abort(cancelled.reason);
+      if (cancelled.aborted) cancel();
+      cancelled.addEventListener('abort', cancel, { once: true });
+      return { signal: acquisition.signal, cancel };
+    }),
+    ({ cancel }) => Effect.sync(() => cancelled.removeEventListener('abort', cancel)),
+  );
+}
+
+/** Acquires `pending`, cancellable only until it is up. */
+function acquireCancellable(
+  state: State,
+  available: Parameters<typeof acquire>[0],
+  pending: Parameters<typeof acquire>[1],
+  cancelled: AbortSignal,
+) {
+  return Effect.scoped(
+    Effect.flatMap(acquisitionSignal(cancelled), ({ signal }) =>
+      attempt(() =>
+        acquire(available, pending, {
+          capabilities: state.capabilities,
+          cleanupTimeoutMs: state.cleanupTimeoutMs,
+          signal,
+        }),
+      ),
+    ),
+  );
+}
+
+interface Increment {
+  readonly lifetime: Lifetime;
+  readonly cancelled: AbortSignal;
+}
+
+function extend(state: State, current: Snapshot, names: readonly string[], increment: Increment) {
+  const { lifetime, cancelled } = increment;
   return Effect.gen(function* () {
     const needed = closure(state, names);
     const plan = scopedPlan(environment(state), needed.resources);
@@ -28,12 +72,7 @@ function extend(state: State, current: Snapshot, names: readonly string[], lifet
     const available = borrow(plan.resources, current.outputs);
     const acquired = yield* own(
       lifetime,
-      attempt(() =>
-        acquire(available, pending, {
-          capabilities: state.capabilities,
-          cleanupTimeoutMs: state.cleanupTimeoutMs,
-        }),
-      ),
+      acquireCancellable(state, available, pending, cancelled),
       (owned, deadline) => owned.release(lifetime.failed, deadline),
     );
     const fresh = newOutputs(acquired.outputs, current.outputs);
@@ -107,6 +146,10 @@ const finished = () =>
 /** The lifetimes of the increments of one test, in the order they were opened. */
 interface Increments {
   readonly lifetimes: Lifetime[];
+  /** Cancels what is still being acquired. */
+  readonly cancelled: AbortController;
+  /** What a cancelled acquisition could not undo; its caller may no longer be listening. */
+  readonly left: unknown[];
   /** Set once `close` takes them: an increment that arrives later releases itself. */
   taken: boolean;
 }
@@ -124,7 +167,8 @@ function acquireMore(
         errors: [],
         deadline: cleanupDeadline(state.cleanupTimeoutMs),
       };
-      const snapshot = yield* undoing(lifetime, extend(state, current, names, lifetime));
+      const increment = { lifetime, cancelled: increments.cancelled.signal };
+      const snapshot = yield* undoing(lifetime, extend(state, current, names, increment));
       // `close` stopped waiting for this acquisition: nobody else will release it.
       if (increments.taken) {
         const errors = yield* closeLifetime(lifetime);
@@ -150,6 +194,7 @@ async function closeIncrements(
     attempt(() => Effect.runPromise(deadline.run('A binding still being acquired', () => pending))),
   ).catch((error: unknown) => failures.push(error));
   increments.taken = true;
+  failures.push(...increments.left);
   await closeAll(increments.lifetimes, options, deadline, failures);
 }
 
@@ -160,7 +205,12 @@ export function onDemand(state: State) {
     forked: new Set(),
     testClients: new Set(),
   };
-  const increments: Increments = { lifetimes: [], taken: false };
+  const increments: Increments = {
+    lifetimes: [],
+    cancelled: new AbortController(),
+    left: [],
+    taken: false,
+  };
   const requested = new Set<string>();
   let pending = Promise.resolve();
   let closed = false;
@@ -169,7 +219,11 @@ export function onDemand(state: State) {
       if (closed) throw finished();
       const result = pending.then(async () => {
         if (!names.every((name) => requested.has(name))) {
-          current = await acquireMore(state, current, names, increments);
+          const { signal } = increments.cancelled;
+          current = await acquireMore(state, current, names, increments).catch((error: unknown) => {
+            if (signal.aborted) increments.left.push(...failuresAfter(error, signal.reason));
+            throw error;
+          });
           for (const name of names) requested.add(name);
         }
         return names.map((name) => current.all.get(name));
@@ -180,6 +234,8 @@ export function onDemand(state: State) {
       );
       return result;
     },
+    /** Cancels what is still being acquired; what is up stays until `close`. */
+    cancel: (reason: unknown) => increments.cancelled.abort(reason),
     close(options: CloseOptions) {
       closed = true;
       const deadline = cleanupDeadline(state.cleanupTimeoutMs);

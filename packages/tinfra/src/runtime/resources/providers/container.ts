@@ -17,7 +17,7 @@ const reserved = ['host', 'port', 'address'];
  * @returns A resource with the outputs `host`, `port`, `address` and one per `expose` key.
  * @throws If an `expose` key is reserved, `hostPort` is set without `port` or with
  * `network: 'host'`, not exactly one of `image` and `build` is given, or `binds`, `volumes`,
- * `capAdd`, `capDrop` or `stopTimeout` hold an invalid value (a relative container path, an
+ * `capAdd`, `capDrop` or `stopTimeoutMs` hold an invalid value (a relative container path, an
  * unknown capability name, a negative timeout, the same path twice).
  * @remarks Pinned host ports collide across concurrent sessions; the default random port does not.
  * With `network: 'host'` the default readiness probe is TCP on 127.0.0.1 at `port`.

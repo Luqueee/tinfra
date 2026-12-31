@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { Effect } from 'effect';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { withSession } from '../../../../src/runtime/execution';
 import { service } from '../../../../src/runtime/resources/processes';
 import { spawnService, stopService } from '../../../../src/runtime/resources/processes/child';
@@ -73,21 +73,24 @@ describe('stopping a service', () => {
 
   it('stops the service group when its owner is killed', async () => {
     const pidFile = join(dir, 'orphan.pid');
-    const entry = pathToFileURL(
-      join(import.meta.dirname, '../../../../src/runtime/resources/processes/child.ts'),
-    ).href;
+    // The built package, as a user's process loads it: by its own name, from its folder.
     const script = `
-import(${JSON.stringify(entry)}).then(async ({ spawnService }) => {
-  const service = spawnService({
-    cwd: ${JSON.stringify(dir)},
-    command: [process.execPath, '-e', ${JSON.stringify(launcher(pidFile, ''))}],
-    ready: { type: 'tcp' },
-  });
-  await Promise.race([service.marker, service.stopped.then((error) => { throw error; })]);
-  process.stdout.write('ready');
-});
+Promise.all([import('tinfra'), import('tinfra/resources')]).then(
+  async ([{ withSession }, { service }]) => {
+    const api = service({
+      cwd: ${JSON.stringify(dir)},
+      command: [process.execPath, '-e', ${JSON.stringify(launcher(pidFile, ''))}],
+      ready: { type: 'tcp' },
+    });
+    await withSession({ api }, async () => {
+      process.stdout.write('ready');
+      await new Promise(() => setInterval(() => {}, 1000));
+    });
+  },
+);
 `;
     const owner = spawn(process.execPath, ['-e', script], {
+      cwd: join(import.meta.dirname, '../../../..'),
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     const exited = once(owner, 'exit');
@@ -104,5 +107,47 @@ import(${JSON.stringify(entry)}).then(async ({ spawnService }) => {
       if (owner.exitCode === null && owner.signalCode === null) owner.kill('SIGKILL');
       if (server !== undefined && alive(server)) process.kill(server, 'SIGKILL');
     }
+  });
+});
+
+/** Starts a process that answers `SIGTERM` with `onTerm`, and waits until it listens for it. */
+async function listening(name: string, onTerm: string) {
+  const file = join(dir, name);
+  const script = `
+const fs = require('node:fs');
+process.on('SIGTERM', () => { ${onTerm} });
+fs.writeFileSync(${JSON.stringify(file)}, String(process.pid));
+setInterval(() => {}, 1000);
+`;
+  const child = spawnService({
+    cwd: dir,
+    command: [process.execPath, '-e', script],
+    ready: { type: 'tcp' },
+  });
+  await vi.waitFor(() => expect(existsSync(file)).toBe(true), { timeout: 5000 });
+  return { child, file, pid: Number(await readFile(file, 'utf8')) };
+}
+
+describe('the grace of a process', () => {
+  it('lets a cooperative one write what it holds before it exits', async () => {
+    const flushed = join(dir, 'flushed');
+    const { child, pid } = await listening(
+      'cooperative',
+      `fs.writeFileSync(${JSON.stringify(flushed)}, 'done'); process.exit(0);`,
+    );
+    await Effect.runPromise(stopService(child));
+    expect(await readFile(flushed, 'utf8')).toBe('done');
+    expect(await gone(pid)).toBe(true);
+  });
+
+  it.each([
+    ['already passed', () => AbortSignal.abort()],
+    ['passes meanwhile', () => AbortSignal.timeout(100)],
+  ])('kills a stubborn one when the deadline has %s', async (name, deadline) => {
+    const { child, pid } = await listening(name, '');
+    const began = performance.now();
+    await Effect.runPromise(stopService(child, deadline()));
+    expect(performance.now() - began).toBeLessThan(5000);
+    expect(await gone(pid)).toBe(true);
   });
 });

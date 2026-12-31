@@ -1,5 +1,6 @@
 import { connect } from 'node:net';
 import type { Socket } from 'node:net';
+import { failStart } from '../../../../runtime/resources/containers';
 import type { ContainerRuntime } from '../../../../runtime/resources/containers';
 
 /** The container label the engine puts on everything it starts, and the reaper watches. */
@@ -114,7 +115,8 @@ export async function startReaper(
     if (port === undefined) throw new Error('The reaper did not publish its port');
     await acknowledge(reaper.host, port, `${processLabel}=${options.process}`, signal);
   } catch (error) {
-    await reaper.remove({ signal: AbortSignal.timeout(10_000) }).catch(() => {});
-    throw error;
+    await failStart(error, () =>
+      runtime.removeAll([reaper.id], { signal: AbortSignal.timeout(10_000) }),
+    );
   }
 }

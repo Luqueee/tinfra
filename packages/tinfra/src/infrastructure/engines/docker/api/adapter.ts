@@ -1,6 +1,7 @@
 import type Dockerode from 'dockerode';
 import type { ContainerSpec } from '../../../../runtime/resources/containers';
-import { buildWithClient } from '../../build';
+import { stopSeconds } from '../../../../runtime/resources/containers';
+import { buildWithClient, removeByApi, stopByApi } from '../../engine-api';
 import type { DockerClient } from './client';
 import { collect, demux } from './streams';
 
@@ -44,7 +45,7 @@ function options(spec: ContainerSpec, name: string) {
     ...(spec.volumes === undefined
       ? {}
       : { Volumes: Object.fromEntries(spec.volumes.map((path) => [path, {}])) }),
-    ...(spec.stopTimeout === undefined ? {} : { StopTimeout: spec.stopTimeout }),
+    StopTimeout: stopSeconds(spec.stopTimeoutMs),
     HostConfig: hostConfig(spec, bindings),
   };
 }
@@ -147,12 +148,7 @@ export function adapt(docker: Dockerode): DockerClient {
         await docker.getContainer(id).logs({ stdout: true, stderr: true, follow: false }),
       ).combined;
     },
-    async remove(id) {
-      try {
-        await docker.getContainer(id).remove({ force: true, v: true });
-      } catch (error) {
-        if (!status(error, 404) && !status(error, 409)) throw error;
-      }
-    },
+    stop: (id, seconds, signal) => stopByApi(docker.getContainer(id), seconds, signal),
+    remove: (id) => removeByApi(docker.getContainer(id)),
   };
 }

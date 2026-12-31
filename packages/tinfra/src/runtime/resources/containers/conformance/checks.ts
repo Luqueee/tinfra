@@ -74,7 +74,8 @@ async function withRunning(
 
 /** A cap-less, volume-less container that stays up; each option under test is added to it. */
 function sleeping(image: string, options: Partial<ContainerSpec>): ContainerSpec {
-  return { image, labels: {}, ports: [], command: ['sleep', '60'], ...options };
+  const stubborn = { command: ['sleep', '60'], stopTimeoutMs: 0 };
+  return { image, labels: {}, ports: [], ...stubborn, ...options };
 }
 
 function expectedCapabilities(effective: string): boolean {
@@ -84,8 +85,7 @@ function expectedCapabilities(effective: string): boolean {
 
 /**
  * Observes `binds`, `volumes`, `capDrop` and `capAdd` from inside the container, because a runtime
- * that ignores them still starts the container. `stopTimeout` is not observable here: removal
- * kills at once, so only an inspection of the platform can tell.
+ * that ignores them still starts the container.
  */
 export function hostOptionsCheck(runtime: ContainerRuntime, image: string) {
   return {
