@@ -23,6 +23,8 @@ npm install -D tinfra @tinfra/cli vitest@5 pg @types/pg
 
 `migrate` is your migration command. Tinfra runs it on the host with the database URL in `DATABASE_URL`, so a tool that reads that variable works unchanged, for example `migrate: ['npx', 'prisma', 'migrate', 'deploy']`.
 
+If you cancel a migration, Tinfra also stops the processes the command started. If it cannot confirm they stopped before the cleanup deadline, the error lists the cancellation first and the cleanup failure second. Check for a running migration before retrying.
+
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
 import { tinfra } from 'tinfra';

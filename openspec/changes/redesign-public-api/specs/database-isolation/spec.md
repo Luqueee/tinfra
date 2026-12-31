@@ -37,6 +37,12 @@ For an isolated binding, the host SHALL prepare one fresh private template per s
 - **WHEN** the template command exits unsuccessfully
 - **THEN** acquisition fails with `migration_failed`, the half-built template is cleaned up, no dependent or test uses it and cleanup errors remain visible alongside the cause
 
+#### Scenario: A migration process group refuses a probe and escalation after accepting termination
+
+- **WHEN** cancellation sends `SIGTERM` successfully but the process group then returns `EPERM` to both a status probe and `SIGKILL`
+- **THEN** confirmation that the group disappeared within the remaining cleanup budget leaves only the original cancellation
+- **AND** if the end cannot be confirmed, even when no time remains, the cancellation stays first and the cleanup failure retains the permission error without extending the deadline
+
 #### Scenario: A copy is kept for diagnosis
 
 - **WHEN** a failed test keeps a copy under `keep: 'on-failure'`

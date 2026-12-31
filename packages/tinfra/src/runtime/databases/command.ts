@@ -22,6 +22,13 @@ export function unstartable(error: unknown): TinfraError {
   return failure(`The migration command could not start (${cause.code})`, cause);
 }
 
+/** The `EPERM` in `error`; anything else is thrown on. */
+function refusalOf(error: unknown) {
+  const cause = coded(error);
+  if (cause.code !== 'EPERM') throw error;
+  return cause;
+}
+
 /** Signals the group of the command, and says whether anything was left in it. */
 function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
   try {
@@ -81,8 +88,9 @@ export function launch(
 /** Whether the whole group is gone by `until`; it looks at least once. */
 async function gone(left: () => boolean, until: number): Promise<boolean> {
   while (left()) {
-    if (performance.now() >= until) return false;
-    await sleep(20);
+    const rest = until - performance.now();
+    if (rest <= 0) return false;
+    await sleep(Math.min(20, rest));
   }
   return true;
 }
@@ -91,29 +99,37 @@ async function gone(left: () => boolean, until: number): Promise<boolean> {
 export async function stopGroup(pid: number, budgetMs: number): Promise<void> {
   const deadline = performance.now() + budgetMs;
   let refused: Error | undefined;
-  // A probe refused with `EPERM` proves nothing, as macOS is reported to answer while a group is
-  // exiting: the group counts as still there, and the refusal is told only if it lasts. A signal
-  // that is refused is a failure at once.
+  // A process group exiting on macOS can refuse both a probe and SIGKILL. Only its disappearance
+  // confirms cleanup.
   const probe = () => {
     refused = undefined;
     try {
       return signalGroup(pid, 0);
     } catch (error) {
-      const cause = coded(error);
-      if (cause.code !== 'EPERM') throw error;
-      refused = cause;
+      refused = refusalOf(error);
       return true;
     }
   };
   // A signal that finds no group leaves nothing to wait for, nor to kill.
   if (!signalGroup(pid, 'SIGTERM')) return;
   if (await gone(probe, deadline - Math.min(budgetMs / 2, 1000))) return;
-  if (!signalGroup(pid, 'SIGKILL')) return;
-  if (await gone(probe, deadline)) return;
+  let looking = true;
+  let denied: Error | undefined;
+  try {
+    if (!signalGroup(pid, 'SIGKILL')) return;
+  } catch (error) {
+    if (!refused) throw error;
+    denied = refusalOf(error);
+    // With no time left it stays unconfirmed: a later look is not part of the budget.
+    looking = performance.now() < deadline;
+  }
+  if (looking && (await gone(probe, deadline))) return;
+  // A later probe that was taken proves the group is there, not that the refused kill reached it.
+  const cause = refused ?? denied;
   throw new TinfraError(
     'timeout',
     `The migration command was not confirmed stopped within ${budgetMs} ms`,
-    refused && { cause: refused },
+    cause && { cause },
   );
 }
 
