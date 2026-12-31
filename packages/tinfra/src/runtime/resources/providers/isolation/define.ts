@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Effect, Result } from 'effect';
 import type { IsolatingSpec } from '../../../databases';
 import { TinfraError } from '../../../errors';
+import { cleanupTimeoutOf, combineFailures } from '../..';
 import type { Isolation } from '../..';
 import { migrate } from './migrate';
 
@@ -10,6 +11,14 @@ type Outputs = Readonly<Record<string, string>>;
 const tag = (id: string) => id.replaceAll('-', '').slice(0, 16);
 const call = <A>(operation: () => Promise<A>) =>
   Effect.tryPromise({ try: operation, catch: (cause) => cause });
+
+/**
+ * Removes copies. `signal` interrupts the removal at the deadline, but one that starts after it
+ * still runs: the databases must go anyway.
+ */
+function removal<A, E>(program: Effect.Effect<A, E>, signal: AbortSignal): Promise<A> {
+  return settle(program, signal.aborted ? undefined : signal);
+}
 
 /** Runs an Effect at the edge: its failure rejects as it is, and `signal` interrupts it. */
 async function settle<A, E>(program: Effect.Effect<A, E>, signal?: AbortSignal): Promise<A> {
@@ -71,8 +80,9 @@ function prepareTemplate<Conn>(
   spec: IsolatingSpec<Conn>,
   server: string,
   prefix: string,
-  command: readonly string[] | undefined,
+  options: { readonly command: readonly string[] | undefined; readonly cleanupTimeoutMs: number },
 ) {
+  const { command, cleanupTimeoutMs } = options;
   const template = `${prefix}template`;
   const build = Effect.gen(function* () {
     yield* withAdmin(spec, server, (admin) =>
@@ -83,11 +93,17 @@ function prepareTemplate<Conn>(
     );
     if (command) yield* migrate(command, spec.isolation.databaseUrl(server, template));
   });
-  // A half-built template is removed before the original failure is reported.
+  // A half-built template is removed before the original failure is reported, with what failed to go.
+  const discard = sweep(spec, server, prefix).pipe(Effect.timeout(cleanupTimeoutMs));
   return build.pipe(
-    Effect.onError(() =>
-      sweep(spec, server, prefix).pipe(Effect.timeout('30 seconds'), Effect.ignore),
+    Effect.catch((failure) =>
+      Effect.result(discard).pipe(
+        Effect.flatMap((gone) =>
+          Effect.fail(Result.isFailure(gone) ? combineFailures([failure, gone.failure]) : failure),
+        ),
+      ),
     ),
+    Effect.onInterrupt(() => Effect.ignore(discard)),
   );
 }
 
@@ -110,7 +126,7 @@ function forkOf<Conn>(spec: IsolatingSpec<Conn>): Isolation['fork'] {
       outputs: { ...Object.fromEntries(shared), url: spec.isolation.databaseUrl(server, name) },
       keep: () => spec.isolation.databaseUrl(server, name),
       release: async ({ signal: cleanup }) => {
-        await settle(
+        await removal(
           withAdmin(spec, server, (admin) => call(() => spec.isolation.drop(admin, name))),
           cleanup,
         );
@@ -137,13 +153,15 @@ export function relationalIsolation<Conn>(
 ): Isolation {
   return {
     keeps: true,
-    async prepare(outputs, { session, signal }) {
+    async prepare(outputs, context) {
+      const { session, signal } = context;
       const server = serverOf(spec, outputs);
       const prefix = `tinfra_${tag(session)}_`;
-      await settle(prepareTemplate(spec, server, prefix, command), signal);
+      const preparation = { command, cleanupTimeoutMs: cleanupTimeoutOf(context) };
+      await settle(prepareTemplate(spec, server, prefix, preparation), signal);
       return {
         outputs: { ...outputs, template: `${prefix}template` },
-        release: ({ signal: cleanup }) => settle(sweep(spec, server, prefix), cleanup),
+        release: ({ signal: cleanup }) => removal(sweep(spec, server, prefix), cleanup),
         kept: () => settle(remaining(spec, server, prefix)),
       };
     },

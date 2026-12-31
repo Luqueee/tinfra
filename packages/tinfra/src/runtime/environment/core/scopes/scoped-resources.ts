@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Scope } from 'effect';
 import { external } from '../../../resources/providers';
 import { TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
@@ -20,6 +20,8 @@ export function withClients(
 ) {
   return Effect.gen(function* () {
     const all: Values = new Map();
+    // Clients of different bindings do not depend on each other: they close at the same time.
+    const clients = yield* Scope.fork(lifetime.scope, 'parallel');
     for (const [name, ownOutputs] of Object.entries(outputs)) {
       const entry = state.entries.get(name);
       const resource = resources[name];
@@ -44,6 +46,7 @@ export function withClients(
           }),
         ),
         disposeOf,
+        { what: `The client of "${name}"`, scope: clients },
       );
       all.set(name, { ...ownOutputs, client });
     }
@@ -78,8 +81,13 @@ export function startScoped(parts: ForkParts, roots: readonly string[]) {
     const resources = borrow(parts.resources, parts.outputs);
     const owned = yield* own(
       parts.lifetime,
-      attempt(() => acquire(resources, roots, { capabilities: parts.state.capabilities })),
-      (started) => started.release(),
+      attempt(() =>
+        acquire(resources, roots, {
+          capabilities: parts.state.capabilities,
+          cleanupTimeoutMs: parts.state.cleanupTimeoutMs,
+        }),
+      ),
+      (started, deadline) => started.release(undefined, deadline),
     );
     const fresh = newOutputs(owned.outputs, parts.outputs);
     const values = yield* withClients(parts.state, parts.resources, fresh, parts.lifetime);
@@ -94,7 +102,7 @@ export function newOutputs(outputs: SessionOutputs, known: SessionOutputs): Sess
   );
 }
 
-function testClient(parts: ForkParts, name: string) {
+function testClient(parts: ForkParts, name: string, clients: Scope.Scope) {
   return Effect.gen(function* () {
     const entry = parts.state.entries.get(name);
     const resource = parts.resources[name];
@@ -121,7 +129,7 @@ function testClient(parts: ForkParts, name: string) {
         }),
       ),
       disposeOf,
-      true,
+      { what: `The client of "${name}"`, interruptible: true, scope: clients },
     );
     parts.all.set(name, { ...outputs, client });
     parts.testClients?.add(name);
@@ -131,7 +139,8 @@ function testClient(parts: ForkParts, name: string) {
 function testClients(parts: ForkParts, names: readonly string[]) {
   return Effect.gen(function* () {
     if (parts.kind !== 'test') return;
-    for (const name of names) yield* testClient(parts, name);
+    const clients = yield* Scope.fork(parts.lifetime.scope, 'parallel');
+    for (const name of names) yield* testClient(parts, name, clients);
   });
 }
 

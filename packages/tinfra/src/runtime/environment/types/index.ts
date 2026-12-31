@@ -21,6 +21,7 @@ export type {
   ValueOptions,
   Values,
 } from './bindings';
+export type { Deadline } from '../../resources';
 export type { Tinfra } from './model';
 export type {
   BindingOptions,
@@ -28,13 +29,11 @@ export type {
   SourceBinding,
   WebBindingMetadata,
 } from './options';
+export type { Runner, RunnerTest, TestContext } from './adapter';
 export type {
-  TestContext,
   TinfraRegister,
   TinfraTest,
   TinfraTestOptions,
-  Runner,
-  RunnerTest,
   Running,
   StackHandle,
   StackOptions,

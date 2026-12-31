@@ -1,4 +1,5 @@
 import { TinfraError } from '../../../errors';
+import { checkTimerMs, defaultCleanupTimeoutMs, maxTimerMs } from '../../../resources';
 import type { Entry, ResourceEntry, State } from './entries';
 
 export type Settings = Pick<
@@ -97,3 +98,18 @@ export function sessionState(state: State, project: object): State {
     ...(outputProject === undefined ? {} : { outputProject }),
   };
 }
+
+/** How much later than the cleanup deadline a runner may stop the hook that cleans up. */
+const runnerMarginMs = 5_000;
+
+/** `state` with the settings of `Tinfra.configure`, checked before anything is acquired. */
+export function configure(state: State, changes: { readonly cleanupTimeoutMs?: number }): State {
+  const { cleanupTimeoutMs } = changes;
+  if (cleanupTimeoutMs === undefined) return state;
+  checkTimerMs(cleanupTimeoutMs, 'cleanupTimeoutMs', maxTimerMs - runnerMarginMs);
+  return { ...state, cleanupTimeoutMs };
+}
+
+/** The timeout of the runner's `afterAll`, so that the failure of Tinfra arrives before it. */
+export const hookTimeoutMs = (state: State): number =>
+  (state.cleanupTimeoutMs ?? defaultCleanupTimeoutMs) + runnerMarginMs;

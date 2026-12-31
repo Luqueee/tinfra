@@ -30,6 +30,7 @@ export async function hostState(
   const plan = hostPlan(state, names);
   const acquired = await acquire(plan.resources, plan.shared, {
     capabilities: state.capabilities,
+    cleanupTimeoutMs: state.cleanupTimeoutMs,
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
   });

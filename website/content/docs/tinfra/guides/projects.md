@@ -1,6 +1,6 @@
 ---
 title: Share services between tests
-description: Declare services and values once in a project, then take the ones each test uses.
+description: Declare services and values once, request the ones each test uses and set cleanupTimeoutMs for the project.
 group: Guides
 order: 80
 ---
@@ -181,6 +181,26 @@ if (!url) throw new Error('Set DATABASE_URL to the database the tests use');
 
 export default tinfra.bind('db', external({ url }));
 ```
+
+## Give cleanup more time
+
+By default, Tinfra has 60 seconds to release everything a session owns. If your services need more time to shut down, set `cleanupTimeoutMs` on that project:
+
+```ts title="tinfra.config.ts"
+import { tinfra } from 'tinfra';
+import { docker } from 'tinfra/engines';
+import { postgres, redis } from 'tinfra/resources';
+
+export default tinfra
+  .configure({ cleanupTimeoutMs: 90_000 })
+  .use(docker())
+  .bind('db', postgres())
+  .bind('cache', redis());
+```
+
+The database and cache share those 90 seconds. If Tinfra cannot confirm cleanup in time, the run fails and names what it couldn't release. Projects built separately from `tinfra` keep the default.
+
+Use a whole number from 1 to 2,147,478,647 milliseconds. `project.test` gives the runner's `afterAll` hook an extra 5 seconds to report a cleanup failure. This doesn't extend a test's own timeout. If a test releases a private copy before it returns, allow time for that in the test itself.
 
 ## Optional: reuse a step with `pipe`
 

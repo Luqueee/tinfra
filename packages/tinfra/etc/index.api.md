@@ -227,6 +227,12 @@ export declare function generated<Client>(value: ManifestService): Generated<Cli
  */
 export declare const tinfra: Tinfra;
 
+/** What a test gets besides its bindings, as its second argument. */
+export interface TestContext {
+    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
+    readonly signal: AbortSignal;
+}
+
 /**
  * How long a binding lives.
  *
@@ -322,7 +328,7 @@ export type NoBindings = {
  * await using env = await t.start(['api']);
  * ```
  */
-export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>> {
+export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<B, Tinfra<B>> {
     /**
      * Registers a platform capability, such as where containers run.
      *
@@ -486,43 +492,12 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
     include<const P extends string, O extends Bindings>(prefix: P, project: Tinfra<O>): Tinfra<B & {
         readonly [K in keyof O & string as `${P}-${K}`]: O[K];
     }>;
-    /**
-     * A child that explicitly redefines bindings, and optionally capabilities, by name. The parent is
-     * unchanged, and every dependent follows the redefinition because references are by name.
-     *
-     * @param overrides - New definitions by name: a resource or factory for a resource, a factory for
-     * a value (its scope and `needs` are kept). The new resource is not required to have the same
-     * outputs in the types; a missing output is reported when it is planned, naming the binding.
-     * @param options - `plugins` replace capabilities in the child.
-     * @returns The child.
-     * @throws If a name is not bound, or the definition does not fit the kind of binding.
-     * @example
-     * ```ts
-     * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
-     * ```
-     */
-    with(overrides: Overrides<B>, options?: {
-        readonly plugins?: readonly Plugin[];
-    }): Tinfra<B>;
-    /**
-     * Passes this description to `fn` and returns its result, so helpers that each add bindings read in
-     * application order. Each step is checked against the previous result, like `step2(step1(t))`.
-     * `fn` runs once, synchronously, with this same instance; nothing is copied or changed. `R` is free.
-     * @example tinfra.use(docker()).pipe(withDb).pipe(withApi)
-     */
-    pipe<R>(fn: (self: this) => R): R;
 }
 
 export type SourceBinding = {
     readonly source: ServiceSource;
     readonly openapi?: string;
 };
-
-/** What a test gets besides its bindings, as its second argument. */
-export interface TestContext {
-    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
-    readonly signal: AbortSignal;
-}
 
 /** Options of a test declared through {@link TinfraTest}: the runner's own, plus the bindings it uses. */
 export type TinfraTestOptions<N extends readonly string[], O extends object> = O & {
@@ -621,16 +596,18 @@ export declare class CycleError extends TinfraError {
  * Starts an environment, runs `use` while it is ready, and releases everything afterwards.
  *
  * Resources start in dependency order, in parallel inside a level. Whatever happens to `use`
- * (it returns, throws, a resource dies, the signal aborts) resources are released in reverse
- * order, within the `cleanupTimeoutMs` deadline.
+ * (it returns, throws, a resource dies, the signal aborts) a resource is released after everything
+ * that depends on it, independent ones in parallel, and all of it within one `cleanupTimeoutMs`.
  *
  * @param environment - Resources by name.
  * @param use - Work to run against the ready environment.
  * @param options - Cancellation, concurrency, capabilities and the release deadline.
  * @returns What `use` returned.
- * @throws `ResourceError` when a resource fails to start, become ready or release, or dies
- * while `use` runs. Its `cause` is the provider's error, verbatim: providers must not put secrets in it.
+ * @throws `ResourceError` when a resource fails to start, become ready or release (also when its
+ * release has not ended at the deadline), or dies while `use` runs. Its `cause` is the provider's
+ * error, verbatim: providers must not put secrets in it.
  * @throws `CycleError` when the environment has a dependency loop.
+ * @throws `RangeError` when `concurrency` or `cleanupTimeoutMs` is not a positive integer in range.
  * @example
  * ```ts
  * const url = await withSession({ db: postgres() }, async (s) => s.outputs.db?.url, {
@@ -1626,6 +1603,34 @@ export interface IntrospectResult {
     readonly stale: boolean;
 }
 
+/** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
+export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: Partial<TestContext>) => unknown) => unknown;
+
+/**
+ * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;
+ * Tinfra never imports any of them.
+ *
+ * @typeParam O - The runner's own per-test options (timeouts, retries...), passed through untouched.
+ * @remarks `afterAll` must be per test file. Scopes are opened by the first test that runs, never in
+ * a hook, because a runner may run hooks before the file has declared its tests (`node:test` does).
+ * `outputs` returns what `tinfra test` handed to this process.
+ */
+export interface Runner<O extends object = object> {
+    /** Declares a test; `skip` and `only` declare a skipped or focused one. */
+    readonly test: RunnerTest<O> & {
+        readonly skip: RunnerTest<O>;
+        readonly only: RunnerTest<O>;
+    };
+    /**
+     * Runs `fn` once after the last test of the file. `timeoutMs` is how long the hook may take: the
+     * cleanup deadline of the project and a margin, so that the failure of Tinfra, which names what
+     * was not released, arrives before that of the runner. Pass it on as the timeout of the hook.
+     */
+    afterAll(fn: () => unknown, timeoutMs?: number): unknown;
+    /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
+    outputs(): SessionOutputs | undefined;
+}
+
 /** The bindings a {@link Tinfra} knows, by name. */
 export type Bindings = Readonly<Record<string, ResourceBinding<Record<string, string>> | ValueBinding<unknown, ScopeKind>>>;
 
@@ -1752,6 +1757,53 @@ export interface SuiteScope<B extends Bindings, N extends string> extends Scope<
     test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number]>>;
 }
 
+/** How a project is derived from another without adding a binding. */
+export interface TinfraDerivation<B extends Bindings, Description> {
+    /**
+     * The same project with other settings; this one is unchanged. Every project derived from the
+     * result keeps them, and `include` keeps those of the project that includes.
+     *
+     * @param settings - `cleanupTimeoutMs` is the one deadline for releasing everything a run, a test
+     * or a session started, counted from the start of the cleanup: 60 000 ms by default, a positive
+     * integer of at most 2 147 478 647. The `expect` checks do not count against it. `project.test`
+     * gives the runner's `afterAll` that time plus 5 000 ms, so that this failure arrives before the
+     * runner's own; the maximum leaves room for that margin in a timer.
+     * @throws `RangeError` if it is out of range.
+     * @example
+     * ```ts
+     * export default tinfra.configure({ cleanupTimeoutMs: 90_000 }).use(docker());
+     * ```
+     */
+    configure(settings: {
+        readonly cleanupTimeoutMs?: number;
+    }): Description;
+    /**
+     * A child that explicitly redefines bindings, and optionally capabilities, by name. The parent is
+     * unchanged, and every dependent follows the redefinition because references are by name.
+     *
+     * @param overrides - New definitions by name: a resource or factory for a resource, a factory for
+     * a value (its scope and `needs` are kept). The new resource is not required to have the same
+     * outputs in the types; a missing output is reported when it is planned, naming the binding.
+     * @param options - `plugins` replace capabilities in the child.
+     * @returns The child.
+     * @throws If a name is not bound, or the definition does not fit the kind of binding.
+     * @example
+     * ```ts
+     * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
+     * ```
+     */
+    with(overrides: Overrides<B>, options?: {
+        readonly plugins?: readonly Plugin[];
+    }): Description;
+    /**
+     * Passes this description to `fn` and returns its result, so helpers that each add bindings read in
+     * application order. Each step is checked against the previous result, like `step2(step1(t))`.
+     * `fn` runs once, synchronously, with this same instance; nothing is copied or changed. `R` is free.
+     * @example tinfra.use(docker()).pipe(withDb).pipe(withApi)
+     */
+    pipe<R>(fn: (self: this) => R): R;
+}
+
 type SourceOptions = {
     readonly source?: ServiceSource;
     readonly openapi?: never;
@@ -1825,30 +1877,6 @@ export type FactoryBindingOptions<Client> = BindingOptions & {
     readonly store?: never;
     readonly documents?: never;
 };
-
-/** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
-export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: Partial<TestContext>) => unknown) => unknown;
-
-/**
- * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;
- * Tinfra never imports any of them.
- *
- * @typeParam O - The runner's own per-test options (timeouts, retries...), passed through untouched.
- * @remarks `afterAll` must be per test file. Scopes are opened by the first test that runs, never in
- * a hook, because a runner may run hooks before the file has declared its tests (`node:test` does).
- * `outputs` returns what `tinfra test` handed to this process.
- */
-export interface Runner<O extends object = object> {
-    /** Declares a test; `skip` and `only` declare a skipped or focused one. */
-    readonly test: RunnerTest<O> & {
-        readonly skip: RunnerTest<O>;
-        readonly only: RunnerTest<O>;
-    };
-    /** Runs `fn` once after the last test of the file. */
-    afterAll(fn: () => unknown): unknown;
-    /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
-    outputs(): SessionOutputs | undefined;
-}
 
 export interface TinfraTesting<Description> {
     /** Reads the configuration of this project's managed test runner. */
@@ -2037,7 +2065,10 @@ export interface SessionOptions {
     readonly concurrency?: number;
     /** Platform services providers may use, such as the container runtime. */
     readonly capabilities?: Capabilities;
-    /** Deadline for releasing resources, independent of failure or cancellation; default 30 000. */
+    /**
+     * One deadline for releasing everything, independent of failure or cancellation; default 60 000.
+     * A positive integer, at most 2 147 483 647.
+     */
     readonly cleanupTimeoutMs?: number;
     /** Called while resources are acquired, for example with the lines of an image build. */
     readonly onProgress?: (event: ProgressEvent) => void;

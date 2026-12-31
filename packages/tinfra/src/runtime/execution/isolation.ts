@@ -4,15 +4,17 @@ import type { Fork, Resource } from '../resources';
 interface Context<E> {
   readonly session: string;
   readonly signal: AbortSignal;
-  readonly releaseSignal: () => AbortSignal;
-  readonly failure: (phase: 'ready' | 'release', cause: unknown) => E;
-  readonly collect: (error: E) => void;
+  /** For a preparation that fails half way and has to undo it. */
+  readonly cleanupTimeoutMs: number;
+  readonly failure: (cause: unknown) => E;
+  /** Records how to remove the preparation when the session releases the resource. */
+  readonly release: (step: (signal: AbortSignal) => unknown) => void;
   readonly register: (prepared: Fork) => void;
 }
 
 /**
- * Prepares a resource for isolation once per session and removes the preparation, and any copy
- * left, when the session scope closes. Resources that are not isolated keep their outputs.
+ * Prepares a resource for isolation once per session; the preparation, and any copy left, is removed
+ * before the resource is released. Resources that are not isolated keep their outputs.
  */
 export function prepareIsolated<E>(
   resource: Resource,
@@ -21,24 +23,21 @@ export function prepareIsolated<E>(
 ) {
   const { isolation } = resource;
   if (!isolation || resource.isolate === undefined) return Effect.succeed(outputs);
-  return Effect.acquireRelease(
+  const { session, signal, cleanupTimeoutMs } = context;
+  const preparing = { session, signal, cleanupTimeoutMs };
+  return Effect.uninterruptible(
     Effect.tryPromise({
-      try: () => isolation.prepare(outputs, { session: context.session, signal: context.signal }),
-      catch: (cause) => context.failure('ready', cause),
-    }),
-    (prepared) =>
-      Effect.tryPromise({
-        try: () => prepared.release({ signal: context.releaseSignal() }),
-        catch: (cause) => context.failure('release', cause),
-      }).pipe(Effect.catch((error) => Effect.sync(() => context.collect(error)))),
-  ).pipe(
-    Effect.tap((prepared) =>
-      Effect.sync(() => {
-        if (resource.keep === 'on-failure') context.register(prepared);
-      }),
+      try: () => isolation.prepare(outputs, preparing),
+      catch: context.failure,
+    }).pipe(
+      Effect.tap((prepared) =>
+        Effect.sync(() => {
+          context.release((releaseSignal) => prepared.release({ signal: releaseSignal }));
+          if (resource.keep === 'on-failure') context.register(prepared);
+        }),
+      ),
     ),
-    Effect.map((prepared) => prepared.outputs),
-  );
+  ).pipe(Effect.map((prepared) => prepared.outputs));
 }
 
 /** What the prepared resources say still exists: kept copies, and leftovers of dead workers. */

@@ -1,5 +1,6 @@
 export { acquire, openScopes, select, startScopes } from './hosting';
-export { hostState, missingFor, onDemand, openChild, openSession } from './scopes';
+export type { Attachable } from './hosting';
+export { closeFailed, hostState, missingFor, onDemand, openChild, openSession } from './scopes';
 export type { Open } from './scopes';
 export {
   check,
@@ -8,6 +9,8 @@ export {
   environment,
   fromDefinition,
   include,
+  configure,
+  hookTimeoutMs,
   inheritOutput,
   invoke,
   isResource,

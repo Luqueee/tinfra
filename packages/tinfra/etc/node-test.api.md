@@ -35,9 +35,6 @@ export declare const nodeTest: Runner<TestOptions>;
 ## Referenced, not exported
 
 ```text
-/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
-export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
-
 /** What a test gets besides its bindings, as its second argument. */
 export interface TestContext {
     /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
@@ -62,9 +59,16 @@ export interface Runner<O extends object = object> {
         readonly skip: RunnerTest<O>;
         readonly only: RunnerTest<O>;
     };
-    /** Runs `fn` once after the last test of the file. */
-    afterAll(fn: () => unknown): unknown;
+    /**
+     * Runs `fn` once after the last test of the file. `timeoutMs` is how long the hook may take: the
+     * cleanup deadline of the project and a margin, so that the failure of Tinfra, which names what
+     * was not released, arrives before that of the runner. Pass it on as the timeout of the hook.
+     */
+    afterAll(fn: () => unknown, timeoutMs?: number): unknown;
     /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
     outputs(): SessionOutputs | undefined;
 }
+
+/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
+export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
 ```

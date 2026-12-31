@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Scope } from 'effect';
 import type { Environment, Resource } from '../../../resources';
 import { attempt, disposeOf, own } from '../lifetime';
 import type { Lifetime } from '../lifetime';
@@ -27,8 +27,8 @@ function forksHere(
   return isolate === kind || (kind === 'test' && parent?.kind === 'session');
 }
 
-/** Gives one isolated binding its private copy, owned by the lifetime of `parts`. */
-function forkOne(parts: ForkParts, name: string, resource: Resource) {
+/** Gives one isolated binding its private copy, owned by `copies` in the lifetime of `parts`. */
+function forkOne(parts: ForkParts, name: string, resource: Resource, copies: Scope.Scope) {
   const { all, lifetime } = parts;
   return Effect.gen(function* () {
     const entry = parts.state.entries.get(name);
@@ -38,6 +38,8 @@ function forkOne(parts: ForkParts, name: string, resource: Resource) {
     if (!forksHere(isolate, parts.kind, parts.parent)) return;
     const shared = parts.outputs[name];
     if (!shared) throw new Error(`Missing shared outputs for isolated binding "${name}"`);
+    // A copy goes after its client, but independently of the other copies.
+    const scope = yield* Scope.fork(copies, 'sequential');
     const copy = yield* own(
       lifetime,
       attempt(() =>
@@ -46,7 +48,9 @@ function forkOne(parts: ForkParts, name: string, resource: Resource) {
           signal: AbortSignal.timeout(resource.timeoutMs ?? forkTimeoutMs),
         }),
       ),
-      (value) => settle(name, value, lifetime.failed, entry.keep !== undefined),
+      (value, deadline) =>
+        settle(value, deadline.signal, { name, failed: lifetime.failed, keep: entry.keep }),
+      { what: `The copy of "${name}"`, scope },
     );
     const client =
       clientFactory && entry.clientScope !== 'test'
@@ -62,6 +66,7 @@ function forkOne(parts: ForkParts, name: string, resource: Resource) {
               }),
             ),
             disposeOf,
+            { what: `The client of "${name}"`, scope },
           )
         : undefined;
     parts.outputs[name] = copy.outputs;
@@ -72,9 +77,11 @@ function forkOne(parts: ForkParts, name: string, resource: Resource) {
 /** Replaces the shared outputs of isolated bindings with private copies. */
 export function fork(parts: ForkParts, resources: readonly string[]) {
   return Effect.gen(function* () {
+    if (!resources.length) return;
+    const copies = yield* Scope.fork(parts.lifetime.scope, 'parallel');
     for (const name of resources) {
       const resource = parts.resources[name];
-      if (resource) yield* forkOne(parts, name, resource);
+      if (resource) yield* forkOne(parts, name, resource, copies);
     }
   });
 }

@@ -25,12 +25,12 @@ function acquireSocket(
     );
     const released: Lease<{ socket: string; log: string }> = {
       ...owned,
+      // Not interrupted by `signal`: the process must be stopped even after the deadline.
       release: (options) =>
         Effect.runPromise(
           Effect.promise(() => owned.release(options)).pipe(
             Effect.ensuring(removeDir(prepared.dir)),
           ),
-          { signal: options.signal },
         ),
     };
     return released;

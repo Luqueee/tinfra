@@ -1,4 +1,5 @@
 import { TinfraError } from '../../runtime/errors';
+import { defaultCleanupTimeoutMs, isDuration, maxTimerMs } from '../../runtime/resources';
 import type { Budget } from './context';
 
 /** What a project or a binding caps. `source` names where, as in `limits of binding "billing"`. */
@@ -20,17 +21,7 @@ export const DEFAULT_BUDGET: Required<Budget> = {
   timeoutMs: 120_000,
 };
 
-/** How long releasing may take in one check, in all. */
-export const DEFAULT_CLEANUP_MS = 60_000;
-
-/** The longest delay that a timer can hold. */
-export const MAX_DURATION_MS = 2_147_483_647;
-
 const OWN = '`budget`';
-
-/** A public duration is a whole number of milliseconds that a timer can hold. */
-export const isDuration = (value: number): boolean =>
-  Number.isInteger(value) && value > 0 && value <= MAX_DURATION_MS;
 
 function validate(budget: Budget, source: string): void {
   for (const key of ['maxScenarios', 'maxInjections', 'timeoutMs'] as const) {
@@ -38,7 +29,7 @@ function validate(budget: Budget, source: string): void {
     if (value === undefined) continue;
     const duration = key === 'timeoutMs';
     if (duration ? isDuration(value) : Number.isSafeInteger(value) && value > 0) continue;
-    const kind = duration ? `integer up to ${MAX_DURATION_MS}` : 'integer';
+    const kind = duration ? `integer up to ${maxTimerMs}` : 'integer';
     throw new TinfraError(
       'scenario_failed',
       `${source}: \`${key}\` must be a positive ${kind}, not ${value}.`,
@@ -46,11 +37,11 @@ function validate(budget: Budget, source: string): void {
   }
 }
 
-export function cleanupOf(timeoutMs = DEFAULT_CLEANUP_MS): number {
+export function cleanupOf(timeoutMs = defaultCleanupTimeoutMs): number {
   if (isDuration(timeoutMs)) return timeoutMs;
   throw new TinfraError(
     'scenario_failed',
-    `\`cleanupTimeoutMs\` must be a positive integer up to ${MAX_DURATION_MS}, not ${timeoutMs}.`,
+    `\`cleanupTimeoutMs\` must be a positive integer up to ${maxTimerMs}, not ${timeoutMs}.`,
   );
 }
 

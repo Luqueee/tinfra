@@ -89,6 +89,27 @@ function checkCycles(deps: Map<string, string[]>): void {
   for (const id of deps.keys()) visit(id);
 }
 
+/** The levels `plan` returns, and what every resource depends on. */
+export interface Graph {
+  readonly levels: readonly (readonly string[])[];
+  readonly dependencies: ReadonlyMap<string, readonly string[]>;
+}
+
+export function planGraph(environment: Environment): Graph {
+  const deps = dependencies(environment);
+  checkCycles(deps);
+  const complete = new Set<string>();
+  const levels: string[][] = [];
+  while (complete.size < deps.size) {
+    const level = [...deps]
+      .filter(([id, refs]) => !complete.has(id) && refs.every((ref) => complete.has(ref)))
+      .map(([id]) => id);
+    levels.push(level);
+    for (const id of level) complete.add(id);
+  }
+  return { levels, dependencies: deps };
+}
+
 /**
  * Orders an environment into levels that can start in parallel.
  *
@@ -106,16 +127,5 @@ function checkCycles(deps: Map<string, string[]>): void {
  * ```
  */
 export function plan(environment: Environment): readonly (readonly string[])[] {
-  const deps = dependencies(environment);
-  checkCycles(deps);
-  const complete = new Set<string>();
-  const levels: string[][] = [];
-  while (complete.size < deps.size) {
-    const level = [...deps]
-      .filter(([id, refs]) => !complete.has(id) && refs.every((ref) => complete.has(ref)))
-      .map(([id]) => id);
-    levels.push(level);
-    for (const id of level) complete.add(id);
-  }
-  return levels;
+  return planGraph(environment).levels;
 }

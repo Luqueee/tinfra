@@ -223,8 +223,12 @@ describe('isolated session leftovers', () => {
     );
     expect(events).not.toContain('kept:ordinary');
     expect(events).toContain('kept:opted-in');
-    expect(events).toContain('prepared-release:ordinary');
-    expect(events).toContain('prepared-release:opted-in');
+    // What was prepared on a server goes before the server itself.
+    for (const id of ['ordinary', 'opted-in']) {
+      const prepared = events.indexOf(`prepared-release:${id}`);
+      expect(prepared).toBeGreaterThan(-1);
+      expect(prepared).toBeLessThan(events.indexOf(`release:${id}`));
+    }
   });
 });
 

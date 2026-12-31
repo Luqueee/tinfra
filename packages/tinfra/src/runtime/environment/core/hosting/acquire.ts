@@ -1,18 +1,22 @@
 import { select } from '../../../execution/graph';
-import { withSession } from '../../../execution';
-import { missingBinaries, requireBinaries } from '../../../resources';
+import { combineFailures } from '../../../errors';
+import { ResourceError, runSession } from '../../../execution';
+import { cleanupDeadline, missingBinaries, requireBinaries } from '../../../resources';
 import type { Capabilities, Environment } from '../../../resources';
 import type { Session, SessionOptions } from '../../../execution';
 import { Effect, Exit, Scope } from 'effect';
 import { attempt, run } from '../lifetime';
-import type { CloseOptions, SessionOutputs } from '../../types';
+import type { CloseOptions, Deadline, SessionOutputs } from '../../types';
 import { closeChecked } from './expect';
 
 export interface Acquired {
   readonly outputs: SessionOutputs;
   readonly kept: () => Promise<readonly string[]>;
-  /** Checks `expect` (unless `failed`), releases everything, then throws what failed. */
-  release(options?: CloseOptions): Promise<void>;
+  /**
+   * Checks `expect` (unless `failed`), releases everything, then throws what failed. `deadline` is
+   * that of a cleanup already under way, which this release is part of.
+   */
+  release(options?: CloseOptions, deadline?: Deadline): Promise<void>;
 }
 
 export function deferred<T>() {
@@ -31,6 +35,8 @@ export function deferred<T>() {
 /** What acquiring needs besides the resources. */
 export interface AcquireOptions {
   readonly capabilities: Capabilities;
+  /** The deadline of the whole cleanup; default 60 000. */
+  readonly cleanupTimeoutMs?: number | undefined;
   readonly signal?: AbortSignal;
   readonly onProgress?: SessionOptions['onProgress'];
 }
@@ -53,25 +59,29 @@ export function missingIn(environment: Environment, roots: readonly string[]) {
   return missingBinaries(select(environment, roots));
 }
 
-export async function runAcquire(wanted: Environment, options: AcquireOptions): Promise<Acquired> {
+function sessionOptions(options: AcquireOptions): SessionOptions {
+  const { capabilities, cleanupTimeoutMs, signal, onProgress } = options;
+  return {
+    capabilities,
+    ...(cleanupTimeoutMs === undefined ? {} : { cleanupTimeoutMs }),
+    ...(signal ? { signal } : {}),
+    ...(onProgress ? { onProgress } : {}),
+  };
+}
+
+/** A session that stays open until `close`, which throws what its release failed with. */
+function holdSession(wanted: Environment, options: AcquireOptions, closing: () => Deadline) {
   const ready = deferred<Session>();
   const held = deferred<void>();
   let releaseError: unknown;
   let releaseFailed = false;
-  const program = Effect.gen(function* () {
+  return Effect.gen(function* () {
     const scope = yield* Scope.make();
-    const finished = withSession(
-      wanted,
-      async (session) => {
-        ready.resolve(session);
-        await held.promise;
-      },
-      {
-        capabilities: options.capabilities,
-        ...(options.signal ? { signal: options.signal } : {}),
-        ...(options.onProgress ? { onProgress: options.onProgress } : {}),
-      },
-    );
+    const use = async (session: Session) => {
+      ready.resolve(session);
+      await held.promise;
+    };
+    const finished = runSession(wanted, use, sessionOptions(options), closing);
     finished.catch(ready.reject);
     yield* Scope.addFinalizer(
       scope,
@@ -90,16 +100,43 @@ export async function runAcquire(wanted: Environment, options: AcquireOptions): 
     const session = yield* attempt(() => ready.promise).pipe(
       Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, Exit.void) : Effect.void)),
     );
-    let closed: Promise<void> | undefined;
-    return {
-      outputs: session.outputs,
-      kept: () => session.kept(),
-      release: (closing?: CloseOptions) =>
-        (closed ??= closeChecked(wanted, session.outputs, closing?.failed === true, async () => {
-          await Effect.runPromise(Scope.close(scope, Exit.void));
-          if (releaseFailed) throw releaseError;
-        })),
+    const close = async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+      if (releaseFailed) throw releaseError;
     };
+    return { session, close };
   });
-  return run(program, options.signal);
+}
+
+/** A resource that the abort stopped is the abort itself: only what it did not release is news. */
+function stopped(reason: unknown, error: unknown) {
+  // The reason itself is never inspected: it is the caller's value, maybe a `Proxy`.
+  if (Object.is(error, reason) || !(error instanceof ResourceError)) return error;
+  if (error.phase === 'release' || !Object.is(error.cause, reason)) return error;
+  return error.cleanup.length ? combineFailures([reason, ...error.cleanup]) : reason;
+}
+
+export async function runAcquire(wanted: Environment, options: AcquireOptions): Promise<Acquired> {
+  let closing: Deadline | undefined;
+  const { cleanupTimeoutMs } = options;
+  const program = Effect.map(
+    holdSession(wanted, options, () => (closing ??= cleanupDeadline(cleanupTimeoutMs))),
+    ({ session, close }) => {
+      let closed: Promise<void> | undefined;
+      return {
+        outputs: session.outputs,
+        kept: () => session.kept(),
+        release(how?: CloseOptions, deadline?: Deadline) {
+          closing ??= deadline ?? cleanupDeadline(cleanupTimeoutMs);
+          const checked = { failed: how?.failed === true, deadline: closing };
+          return (closed ??= closeChecked(wanted, session.outputs, checked, close));
+        },
+      };
+    },
+  );
+  // Not interrupted: the session watches the signal, and its rejection lists what was not released.
+  return run(program).catch((error: unknown) => {
+    const { signal } = options;
+    throw signal?.aborted ? stopped(signal.reason, error) : error;
+  });
 }

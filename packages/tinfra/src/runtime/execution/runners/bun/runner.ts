@@ -56,6 +56,6 @@ export const bunTest: Runner<BunTestOptions> = {
         test.only(name, timed(fn, options), options),
     },
   ),
-  afterAll: (fn) => afterAll(awaited(fn)),
+  afterAll: (fn, timeoutMs) => afterAll(awaited(fn), timeoutMs),
   outputs: readOutputs,
 };

@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { Effect, Result } from 'effect';
+import { cleanupDeadline, cleanupTimeoutOf, combineFailures } from '..';
 import { currentOwner, formatOwner, ownerLabel } from '../containers';
 import type { ContainerRuntime, ContainerSpec, RunningContainer } from '../containers';
 import type { AcquireContext, Lease, Provider } from '..';
@@ -44,7 +45,8 @@ function lease(
       await details.options.afterReady?.(outputs, { signal });
     },
     async release({ signal }) {
-      await running.remove({ signal });
+      // An engine does not start a removal with an aborted signal, and the container must go anyway.
+      await running.remove({ signal: signal.aborted ? new AbortController().signal : signal });
     },
   };
   return result;
@@ -82,8 +84,9 @@ function startContainer(
   runtime: ContainerRuntime,
   spec: ContainerSpec,
   options: ContainerOptions,
-  signal: AbortSignal,
+  context: AcquireContext,
 ) {
+  const { signal } = context;
   let cleanupFailure: { cause: unknown } | undefined;
   let transferred = false;
   const program = Effect.scoped(
@@ -93,9 +96,10 @@ function startContainer(
         (container) =>
           transferred
             ? Effect.void
-            : Effect.tryPromise({
-                try: () => container.remove({ signal: AbortSignal.timeout(30_000) }),
-                catch: (error) => error,
+            : Effect.suspend(() => {
+                const rollback = cleanupDeadline(cleanupTimeoutOf(context));
+                const removed = () => container.remove({ signal: rollback.signal });
+                return rollback.run(`The container of "${context.id}"`, removed);
               }).pipe(
                 Effect.catch((cause) =>
                   Effect.sync(() => {
@@ -118,9 +122,10 @@ function startContainer(
   );
   return Effect.gen(function* () {
     const outcome = yield* Effect.result(program);
-    if (cleanupFailure) return yield* Effect.fail(cleanupFailure.cause);
-    if (Result.isFailure(outcome)) return yield* Effect.fail(outcome.failure);
-    return outcome.success;
+    if (Result.isSuccess(outcome)) return outcome.success;
+    return yield* Effect.fail(
+      cleanupFailure ? combineFailures([outcome.failure, cleanupFailure.cause]) : outcome.failure,
+    );
   });
 }
 
@@ -208,7 +213,7 @@ export function provider(
         runtime,
         specOf(options, { ...built, env: inputs, labels, binds }),
         options,
-        context.signal,
+        context,
       );
       let completed: { outcome: Result.Result<Lease<Record<string, string>>, unknown> } | undefined;
       const run = Effect.uninterruptible(

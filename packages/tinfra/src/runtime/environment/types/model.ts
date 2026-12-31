@@ -10,7 +10,6 @@ import type {
   Handles,
   NoBindings,
   OutputsOf,
-  Overrides,
   ResourceBinding,
   ScopeKind,
   ValueBinding,
@@ -19,6 +18,7 @@ import type {
 } from './bindings';
 import type { BindingOptions, FactoryBindingOptions, TinfraInspection } from './options';
 import type { TinfraTesting, Running } from './runner';
+import type { TinfraDerivation } from './derivation';
 
 /**
  * An immutable project description: capabilities, resources and values, composed by name.
@@ -40,7 +40,7 @@ import type { TinfraTesting, Running } from './runner';
  * ```
  */
 export interface Tinfra<B extends Bindings = NoBindings>
-  extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>> {
+  extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<B, Tinfra<B>> {
   /**
    * Registers a platform capability, such as where containers run.
    *
@@ -225,27 +225,4 @@ export interface Tinfra<B extends Bindings = NoBindings>
     prefix: P,
     project: Tinfra<O>,
   ): Tinfra<B & { readonly [K in keyof O & string as `${P}-${K}`]: O[K] }>;
-  /**
-   * A child that explicitly redefines bindings, and optionally capabilities, by name. The parent is
-   * unchanged, and every dependent follows the redefinition because references are by name.
-   *
-   * @param overrides - New definitions by name: a resource or factory for a resource, a factory for
-   * a value (its scope and `needs` are kept). The new resource is not required to have the same
-   * outputs in the types; a missing output is reported when it is planned, naming the binding.
-   * @param options - `plugins` replace capabilities in the child.
-   * @returns The child.
-   * @throws If a name is not bound, or the definition does not fit the kind of binding.
-   * @example
-   * ```ts
-   * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
-   * ```
-   */
-  with(overrides: Overrides<B>, options?: { readonly plugins?: readonly Plugin[] }): Tinfra<B>;
-  /**
-   * Passes this description to `fn` and returns its result, so helpers that each add bindings read in
-   * application order. Each step is checked against the previous result, like `step2(step1(t))`.
-   * `fn` runs once, synchronously, with this same instance; nothing is copied or changed. `R` is free.
-   * @example tinfra.use(docker()).pipe(withDb).pipe(withApi)
-   */
-  pipe<R>(fn: (self: this) => R): R;
 }

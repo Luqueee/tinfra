@@ -338,18 +338,12 @@ function declared(project: Project, needs: boolean, body: () => unknown) {
   return async () => tests[0]?.fn();
 }
 
-type Path = [
-  name: string,
-  execute: (project: Project, body: () => unknown) => Promise<unknown>,
-  onlyCleanup: string,
-];
-
-const onDemandFailure = 'Failed closing standalone test bindings';
+type Path = [name: string, execute: (project: Project, body: () => unknown) => Promise<unknown>];
 
 const paths: Path[] = [
-  ['a test with needs', (project, body) => declared(project, true, body)(), 'release'],
-  ['a test without needs', (project, body) => declared(project, false, body)(), onDemandFailure],
-  ['run', (project, body) => project.run({ needs: ['leak'] }, body), onDemandFailure],
+  ['a test with needs', (project, body) => declared(project, true, body)()],
+  ['a test without needs', (project, body) => declared(project, false, body)()],
+  ['run', (project, body) => project.run({ needs: ['leak'] }, body)],
 ];
 
 const caught = (running: Promise<unknown>): Promise<unknown> =>
@@ -376,9 +370,9 @@ it.each(paths)('keeps the error of the body when %s also fails to clean up', asy
   }
 });
 
-it.each(paths)('throws the only error unchanged in %s', async (_, execute, onlyCleanup) => {
+it.each(paths)('throws the only error unchanged in %s', async (_, execute) => {
   const { project, failed } = leaky();
-  expect(await caught(execute(project, () => 1))).toHaveProperty('message', onlyCleanup);
+  expect(await caught(execute(project, () => 1))).toBe(failed.release);
   const body = () => {
     throw failed.body;
   };
@@ -392,5 +386,5 @@ it('keeps the interrupt of a stack that was opening when it also fails to clean 
   expect(error.message).toBe('Execution and cleanup failed');
   expect(error.errors).toHaveLength(2);
   expect(error.errors[0]).toBe(failed.body);
-  expect(error.errors[1]).toHaveProperty('message', onDemandFailure);
+  expect(error.errors[1]).toBe(failed.release);
 });

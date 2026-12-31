@@ -1,20 +1,54 @@
-import { TinfraError } from '../errors';
 import { Effect } from 'effect';
-import { openChild } from './core';
-import type { Open } from './core';
-import type { CloseOptions } from './types';
+import { TinfraError } from '../errors';
+import { cleanupDeadline } from '../resources';
+import { closeFailed, openChild, openSession } from './core';
+import type { Attachable, Open, State } from './core';
+import type {
+  Bindings,
+  CloseOptions,
+  Deadline,
+  Names,
+  SessionOutputs,
+  SessionScope,
+  SuiteScope,
+} from './types';
 
-export function nested(session: Open, names: readonly string[]) {
+/** The suite and test scopes of `start`; a failure here and the session share one `deadline`. */
+export function nested(
+  session: Open,
+  names: readonly string[],
+  options: { readonly signal?: AbortSignal | undefined; readonly deadline: Deadline },
+) {
   return Effect.gen(function* () {
     const suite = yield* Effect.tryPromise({
-      try: (signal) => openChild(session, 'suite', names, signal),
+      try: () => openChild(session, 'suite', names, options),
       catch: (error) => error,
     });
     return yield* Effect.tryPromise({
-      try: (signal) => openChild(suite, 'test', names, signal),
+      try: () => openChild(suite, 'test', names, options),
       catch: (error) => error,
     });
   });
+}
+
+function openTestFile<B extends Bindings>(
+  state: State,
+  names: readonly Names<B>[],
+  outputs: SessionOutputs,
+): Promise<{ session: SessionScope<B, Names<B>>; suite: SuiteScope<B, Names<B>> }>;
+/** The session and suite scopes of a test file. Undoing a failure to open them has one deadline. */
+async function openTestFile(state: State, names: readonly string[], outputs: SessionOutputs) {
+  const session = await openSession(state, names, { outputs });
+  const deadline = cleanupDeadline(state.cleanupTimeoutMs);
+  const suite = await openChild(session, 'suite', names, { deadline }).catch((error: unknown) =>
+    closeFailed(error, () => session.close(undefined, deadline)),
+  );
+  return { session: plain(session), suite: plain(suite) };
+}
+
+/** What a runner opens its test files with; `state` is read when a file opens. */
+export function testFiles<B extends Bindings>(state: () => State): Attachable<B> {
+  return { openFile: (names, outputs) => openTestFile<B>(state(), names, outputs) };
 }
 
 /** The untyped scope object; `Root` gives it its public type through overloads. */

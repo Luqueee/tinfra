@@ -25,7 +25,8 @@ export function build(name: string, entry: ValueEntry, all: Values, lifetime: Li
     const value = yield* own(
       lifetime,
       attempt(async () => entry.build(Object.freeze(needs))),
-      entry.dispose ?? disposeOf,
+      (owned) => (entry.dispose ?? disposeOf)(owned),
+      { what: `Value "${name}"` },
     );
     all.set(name, value);
     return undefined;

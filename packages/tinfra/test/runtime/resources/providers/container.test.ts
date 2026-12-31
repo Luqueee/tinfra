@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import type {
   ContainerRuntime,
   ContainerSpec,
@@ -17,6 +17,8 @@ async function failure(run: Promise<unknown>): Promise<ResourceError> {
   }
   throw new Error('Expected the session to fail');
 }
+
+const never = new Promise<never>(() => {});
 
 interface Fake {
   readonly runtime: ContainerRuntime;
@@ -154,5 +156,56 @@ describe('container', () => {
     expect(() => container({ image: 'x', port: 1, expose: { port: () => 'y' } })).toThrow(
       'reserved',
     );
+  });
+});
+
+describe('the removal of a container', () => {
+  it('bounds the removal of a container that did not start properly with the project deadline', async () => {
+    const { runtime } = fake({ published: {} });
+    const hanging: ContainerRuntime = {
+      ...runtime,
+      run: async (...args) => ({ ...(await runtime.run(...args)), remove: () => never }),
+    };
+    const error = await failure(
+      withSession({ db: db() }, async () => {}, {
+        capabilities: { containers: hanging },
+        cleanupTimeoutMs: 100,
+      }),
+    );
+    expect(error.phase).toBe('acquire');
+    const { cause } = error;
+    assert(cause instanceof AggregateError);
+    expect(cause.errors).toHaveLength(2);
+    expect(String(cause.errors[0])).toContain('did not publish port 5432');
+    expect(cause.cause).toBe(cause.errors[0]);
+    expect(cause.errors[1]).toMatchObject({
+      code: 'timeout',
+      message: 'The container of "db" was not released within 100 ms',
+    });
+  });
+
+  it('asks the engine to remove the container even when the deadline is already over', async () => {
+    const { runtime } = fake();
+    const aborted: boolean[] = [];
+    const recording: ContainerRuntime = {
+      ...runtime,
+      run: async (...args) => ({
+        ...(await runtime.run(...args)),
+        remove: async ({ signal }) => void aborted.push(signal.aborted),
+      }),
+    };
+    const lease = await db().provider.acquire(
+      undefined,
+      {},
+      {
+        id: 'db',
+        session: 's',
+        signal: new AbortController().signal,
+        capabilities: { containers: recording },
+        report: () => {},
+      },
+    );
+    await lease.release({ signal: AbortSignal.abort() });
+    expect(aborted).toEqual([false]);
   });
 });
