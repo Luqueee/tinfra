@@ -50,6 +50,8 @@ it('waits for TCP readiness, not for the init-phase socket server', async () => 
     'ping',
     '-h',
     '127.0.0.1',
+    '-P',
+    '3306',
     '-u',
     'root',
     '-ptinfra',
@@ -58,16 +60,14 @@ it('waits for TCP readiness, not for the init-phase socket server', async () => 
 });
 
 it('lets the user choose the image, the container port, the host port and the environment', async () => {
-  const { spec } = await start({
-    image: 'mysql:9',
-    port: 3307,
-    hostPort: 40_001,
-    env: { MYSQL_DATABASE: 'override', EXTRA: '1' },
+  const { spec, exec } = await start({
+    container: { image: 'mysql:9', port: 3307, hostPort: 40_001, env: { EXTRA: '1' } },
   });
   expect(spec).toMatchObject({
     image: 'mysql:9',
     ports: [3307],
     hostPorts: { 3307: 40_001 },
-    env: { MYSQL_DATABASE: 'override', EXTRA: '1', MYSQL_ROOT_PASSWORD: 'tinfra' },
+    env: { EXTRA: '1', MYSQL_DATABASE: 'app', MYSQL_ROOT_PASSWORD: 'tinfra' },
   });
+  expect(exec?.join(' ')).toContain('-P 3307');
 });

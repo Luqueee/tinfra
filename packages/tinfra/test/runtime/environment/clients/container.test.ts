@@ -51,9 +51,8 @@ describe('a container bound with a contract', () => {
       'api',
       container({
         build: { context: '.' },
-        port: 3000,
+        endpoints: { url: { protocol: 'http', port: 3000 } },
         ready: { type: 'http', path: '/hello', timeoutMs: 1000 },
-        expose: { url: ({ host, port: published }) => `http://${host}:${published}` },
       }),
       { contract },
     );

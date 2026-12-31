@@ -6,7 +6,7 @@ const t = tinfra.bind(
   'site',
   service({
     command: ['npm', 'run', 'dev'],
-    port: 3100,
+    listen: { port: 3100 },
     ready: { type: 'http', path: '/', timeoutMs: 60_000 },
   }),
   {

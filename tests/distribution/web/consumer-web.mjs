@@ -165,7 +165,7 @@ try {
     diagnostics: [],
   };
   const frontendService = await serviceFromStartPlan(frontendPlan, root);
-  assert.equal(frontendService.port, 3000);
+  assert.deepEqual(frontendService.listen, { port: 3000 });
   assert.deepEqual((await compareStartPlan(frontendPlan, frontendService, root)).differences, []);
   mkdirSync(join(root, 'node_modules', 'next'), { recursive: true });
   mkdirSync(join(root, 'node_modules', 'react-router'), { recursive: true });

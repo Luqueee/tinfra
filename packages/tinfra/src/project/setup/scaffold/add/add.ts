@@ -20,6 +20,8 @@ function refusal(decision: AddDecision, yes: boolean | undefined): string | unde
   if (decision.chosen === 'none') return `${decision.why}; no file changed`;
   if (yes === true && decision.confidence === 'low')
     return 'Low confidence: not written by --yes. Run tinfra add without --yes to decide.';
+  if (decision.chosen === 'container' && decision.port.kind === 'none')
+    return `${decision.why}: ${decision.port.why}. A container without a port needs an exec readiness check that only you can name; no file changed`;
   return undefined;
 }
 

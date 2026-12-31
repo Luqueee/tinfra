@@ -597,6 +597,7 @@
       "path": "packages/tinfra/src/runtime/resources/processes",
       "entryPoints": ["packages/tinfra/src/runtime/resources/processes/index.ts"],
       "allowedModules": [
+        "tinfra/runtime/errors",
         "tinfra/runtime/execution",
         "tinfra/runtime/resources/providers",
         "tinfra/runtime/resources"
@@ -1290,7 +1291,11 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime/resources/providers",
       "entryPoints": ["packages/tinfra/src/runtime/resources/providers/index.ts"],
-      "allowedModules": ["tinfra/runtime/resources/containers", "tinfra/runtime/resources"],
+      "allowedModules": [
+        "tinfra/runtime/errors",
+        "tinfra/runtime/resources/containers",
+        "tinfra/runtime/resources"
+      ],
       "effectExecution": true
     },
     {
@@ -1356,6 +1361,7 @@
         "tinfra/infrastructure/drivers/postgres",
         "tinfra/infrastructure/drivers/redis",
         "tinfra/runtime/databases",
+        "tinfra/runtime/errors",
         "tinfra/runtime/resources/providers",
         "tinfra/runtime/resources"
       ],

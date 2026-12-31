@@ -28,7 +28,7 @@ export interface ServiceObserver {
    * output is no longer shown on this process's own: the caller decides what to do with it.
    */
   readonly output?: (line: string) => void;
-  /** The free port chosen for `{port}`, before the process starts. */
+  /** The port chosen for `{port}` or given by `listen`, before the process starts. */
   readonly port?: (port: number) => void;
 }
 
@@ -41,14 +41,17 @@ export interface ProcessConfig {
   readonly env?: Readonly<Record<string, string>>;
   /** Files written into the private `{dir}` before the process starts; see `ServiceOptions.files`. */
   readonly files?: Readonly<Record<string, string>>;
-  /** Fixed loopback port (1–65535) for HTTP/TCP readiness; cannot be combined with `{port}`. */
-  readonly port?: number;
+  /**
+   * Variable that receives the port and fixed loopback port (1–65535), for HTTP/TCP readiness. A
+   * port given by reference is not here: it is known only when its resource is ready.
+   */
+  readonly listen?: { readonly env?: string; readonly port?: number };
   /** File that receives every line the process prints; set by the provider from the session. */
   readonly log?: string;
-  /** Probe after the process prints `TINFRA_READY <url>`, is given `{port}`, or uses `port`; 30 seconds by default. */
+  /** Probe after the process prints `TINFRA_READY <url>`, is given `{port}`, or uses `listen`; 30 seconds by default. */
   readonly ready: PortReady | StartedReady | SocketReady;
   readonly observe?: ServiceObserver;
 }
 
 /** How to run a command to completion. */
-export type JobConfig = Omit<ProcessConfig, 'ready' | 'port' | 'log'>;
+export type JobConfig = Omit<ProcessConfig, 'ready' | 'listen' | 'log'>;

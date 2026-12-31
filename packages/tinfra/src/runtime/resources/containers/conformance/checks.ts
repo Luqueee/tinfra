@@ -84,7 +84,7 @@ function expectedCapabilities(effective: string): boolean {
 }
 
 /**
- * Observes `binds`, `volumes`, `capDrop` and `capAdd` from inside the container, because a runtime
+ * Observes `mounts`, `capDrop` and `capAdd` from inside the container, because a runtime
  * that ignores them still starts the container.
  */
 export function hostOptionsCheck(runtime: ContainerRuntime, image: string) {
@@ -97,8 +97,11 @@ export function hostOptionsCheck(runtime: ContainerRuntime, image: string) {
         const seed = join(dir, 'seed');
         await writeFile(seed, content);
         const spec = sleeping(image, {
-          binds: { [seed]: '/mnt/seed:ro' },
-          volumes: ['/vol'],
+          mounts: [
+            { type: 'bind', source: seed, target: '/mnt/seed', readOnly: true },
+            { type: 'bind', source: seed, target: '/mnt/again' },
+            { type: 'volume', target: '/vol' },
+          ],
           capDrop: ['ALL'],
           capAdd: ['NET_BIND_SERVICE'],
         });
@@ -106,10 +109,12 @@ export function hostOptionsCheck(runtime: ContainerRuntime, image: string) {
           const run = (command: string[]) => container.exec(command, { signal });
           if ((await run(['cat', '/mnt/seed'])).stdout !== content)
             throw new Error('A bind did not show the host file');
+          if ((await run(['cat', '/mnt/again'])).stdout !== content)
+            throw new Error('A second bind of the same source did not show the host file');
           if ((await run(['sh', '-c', 'echo changed > /mnt/seed'])).exitCode === 0)
-            throw new Error('A bind ending in :ro was writable');
+            throw new Error('A read-only bind was writable');
           if ((await run(['cat', '/mnt/seed'])).stdout !== content)
-            throw new Error('A bind ending in :ro was changed');
+            throw new Error('A read-only bind was changed');
           if ((await run(['grep', ' /vol ', '/proc/mounts'])).exitCode !== 0)
             throw new Error('An anonymous volume was not mounted');
           const effective = (await run(['grep', 'CapEff', '/proc/self/status'])).stdout;

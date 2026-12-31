@@ -1,4 +1,5 @@
 import { postgresDriver, postgresIsolation } from '../../drivers/postgres';
+import type { Address } from '../../../runtime/resources/providers';
 import { defineContainerResource } from '../define';
 
 /** Options specific to PostgreSQL. */
@@ -26,12 +27,14 @@ export interface PostgresOptions {
  * run during explicit introspection and on the template of an isolated binding; with
  * `migrateOn: 'start'` they also run on the server once it is ready.
  *
- * @param options - Database credentials, migration command and common container overrides.
+ * @param options - Database credentials, migration command and `container`, how it runs.
  * @returns A resource with the outputs `url` (credentials are URL-encoded), `host`, `port` and `address`.
- * @throws If container options are invalid.
+ * @throws If `container` is invalid or its `env` contradicts the credentials or the port.
  * @example
  * ```ts
- * const t = tinfra.use(docker()).bind('db', postgres({ image: 'postgres:16', database: 'shop' }));
+ * const t = tinfra
+ *   .use(docker())
+ *   .bind('db', postgres({ database: 'shop', container: { image: 'postgres:16' } }));
  * await using lab = await t.start({ needs: ['db'] });
  * lab.values.db.url; // postgres://postgres:tinfra@127.0.0.1:49153/shop
  * ```
@@ -40,10 +43,11 @@ export const postgres = defineContainerResource({
   name: 'postgres',
   defaultImage: 'postgres:17',
   defaultPort: 5432,
-  outputs: ['url'],
+  protocol: 'postgres',
+  protectedEnv: ['PGPORT', 'POSTGRES_USER_FILE', 'POSTGRES_PASSWORD_FILE', 'POSTGRES_DB_FILE'],
   relationalDriver: postgresDriver,
   isolation: postgresIsolation,
-  build: (options: PostgresOptions = {}) => {
+  build: (options: PostgresOptions = {}, serverPort: number) => {
     if (options.migrateOn === 'start' && options.migrate === undefined)
       throw new Error("migrateOn: 'start' needs a migrate command");
     const { database = 'app', user = 'postgres', password = 'tinfra' } = options;
@@ -55,10 +59,20 @@ export const postgres = defineContainerResource({
       // -h forces TCP: the temporary server of the image's init phase only listens on a socket.
       ready: {
         type: 'exec',
-        command: ['pg_isready', '-h', '127.0.0.1', '-U', user, '-d', database],
+        command: [
+          'pg_isready',
+          '-h',
+          '127.0.0.1',
+          '-p',
+          String(serverPort),
+          '-U',
+          user,
+          '-d',
+          database,
+        ],
         timeoutMs: 60_000,
       },
-      expose: { url: ({ host, port }) => `postgres://${u}:${p}@${host}:${port}/${d}` },
+      expose: { url: ({ host, port }: Address) => `postgres://${u}:${p}@${host}:${port}/${d}` },
     };
   },
 });

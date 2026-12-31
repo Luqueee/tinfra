@@ -86,11 +86,11 @@ The lines below this message name the binding and the program. Install the progr
 
 `"api" was not ready within 2000 ms (…)` means the process is running but the readiness check never passed. The end of the line shows the last result of the check:
 
-| Text                              | Check                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------ |
-| `(last: tcp ECONNREFUSED)`        | Does it listen on the port Tinfra gave it, such as `PORT: '{port}'`?     |
-| `(last: http /nope returned 404)` | Is the health path right, and does it answer without login?              |
-| `(http: no ready marker)`         | The service has no `port` setting and never printed `TINFRA_READY <url>` |
+| Text                              | Check                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------- |
+| `(last: tcp ECONNREFUSED)`        | Does it read the variable named in `listen`, such as `listen: { env: 'PORT' }`? |
+| `(last: http /nope returned 404)` | Is the health path right, and does it answer without login?                     |
+| `(http: no ready marker)`         | The service has no `port` setting and never printed `TINFRA_READY <url>`        |
 
 Raise `ready.timeoutMs` only if the service is slow to start; a longer timeout does not fix a wrong port or path.
 

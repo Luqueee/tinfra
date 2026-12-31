@@ -64,7 +64,7 @@ describe('tinfra add on the terminal', () => {
       'Port\n  Yes — Pick a free port (PORT)\n  No  — Keep app settings\nChoice: [y/N] ',
       'Write these files?\n  Yes — Write files\n  No  — Cancel\nChoice: [Y/n] ',
     ]);
-    expect(await readFile(project.config, 'utf8')).toContain("PORT: '{port}'");
+    expect(await readFile(project.config, 'utf8')).toContain("listen: { env: 'PORT' }");
   });
 
   it('takes text that names no choice as skipping', async () => {

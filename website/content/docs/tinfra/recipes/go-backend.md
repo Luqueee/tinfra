@@ -62,7 +62,7 @@ export default tinfra.bind(
   service({
     cwd: fileURLToPath(new URL('./api/', import.meta.url)),
     command: ['go', 'run', '.'],
-    env: { PORT: '{port}' },
+    listen: { env: 'PORT' },
     ready: { type: 'http', path: '/health', timeoutMs: 120_000 },
   }),
 );

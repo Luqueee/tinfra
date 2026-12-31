@@ -30,7 +30,7 @@ async function run(fail: boolean): Promise<void> {
     }), { client: createClient({ security: { kind: 'insecure' } }) })
     .bind('http', service({
       command: ['node', '-e', nodeService],
-      env: { PORT: '{port}' },
+      listen: { env: 'PORT' },
       ready: { type: 'http', path: '/health', timeoutMs: 5000 },
       observe,
     }));

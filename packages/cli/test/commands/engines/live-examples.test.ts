@@ -132,10 +132,10 @@ function createConsumer(fixture: Example, port: number): string {
   const config = join(cwd, 'tinfra.config.ts');
   const contents = readFileSync(config, 'utf8')
     .replace(
-      `port: ${fixture.port},`,
+      `listen: { port: ${fixture.port} },`,
       fixture.directory === 'next-ssr'
-        ? `port: ${port}, cwd: ${JSON.stringify(cwd)},`
-        : `port: ${port},`,
+        ? `listen: { port: ${port} }, cwd: ${JSON.stringify(cwd)},`
+        : `listen: { port: ${port} },`,
     )
     .replace(
       "source: { kind: 'web', path: 'web-contract.json' }",

@@ -65,7 +65,7 @@ export default tinfra.bind(
   'api',
   service({
     command: ['node', 'server.js'],
-    env: { PORT: '{port}' },
+    listen: { env: 'PORT' },
     ready: { type: 'tcp' },
   }),
 );
@@ -459,7 +459,7 @@ Throw `GrpcStatusError(code, message)` from a handler to fail the call with that
 
 The command reports with levels (`Starting resources`, `Ready: db, api`, `Wrote ...`), as plain text without a terminal or with `NO_COLOR`; an error prints its message only, and `tinfra --verbose <command>` adds the stack and causes.
 Services start once per session. The server prints `TINFRA_READY http://127.0.0.1:<port>` on
-stdout, or the command or `env` holds `{port}` and Tinfra hands over a free port, in any language
+stdout, or Tinfra supplies a free port through `listen: { env: 'PORT' }` or an argument in the command
 (`service({ command: ['uvicorn', 'app:app', '--port', '{port}'], ready: ... })`). A worker with no
 port uses `ready: { type: 'started' }`. Each service runs in its own process group. On Unix, Tinfra
 sends `SIGTERM` and gives the group up to 10 seconds to exit. It doesn't own processes that left

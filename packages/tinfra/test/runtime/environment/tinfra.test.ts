@@ -289,7 +289,11 @@ describe('composition', () => {
       .use(fakePlatform(runs))
       .bind(
         'box',
-        container({ image: 'busybox', port: 5432, ready: { type: 'exec', command: ['true'] } }),
+        container({
+          image: 'busybox',
+          endpoints: { address: { protocol: 'tcp', port: 5432 } },
+          ready: { type: 'exec', command: ['true'] },
+        }),
       );
     {
       await using env = await t.start({ needs: ['box'] });
@@ -307,7 +311,11 @@ describe('composition', () => {
   it('leaves the receiver without the capability that `use` registered on its result', async () => {
     const base = tinfra.bind(
       'box',
-      container({ image: 'busybox', port: 5432, ready: { type: 'exec', command: ['true'] } }),
+      container({
+        image: 'busybox',
+        endpoints: { address: { protocol: 'tcp', port: 5432 } },
+        ready: { type: 'exec', command: ['true'] },
+      }),
     );
     const runs: string[] = [];
     const withPlatform = base.use(fakePlatform(runs));
@@ -318,7 +326,10 @@ describe('composition', () => {
   });
 
   it('says what is missing when a resource needs a platform nobody registered', async () => {
-    const t = tinfra.bind('box', container({ image: 'busybox' }));
+    const t = tinfra.bind(
+      'box',
+      container({ image: 'busybox', ready: { type: 'exec', command: ['true'] } }),
+    );
     const error = await t.start({ needs: ['box'] }).then(
       () => undefined,
       (reason: unknown) => reason,

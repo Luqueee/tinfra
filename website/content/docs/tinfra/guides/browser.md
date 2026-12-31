@@ -66,7 +66,7 @@ export default tinfra.bind(
   service({
     command: ['node', 'server.ts'],
     cwd: fileURLToPath(root),
-    port: 3100,
+    listen: { port: 3100 },
     ready: { type: 'http', path: '/', timeoutMs: 60_000 },
   }),
   {

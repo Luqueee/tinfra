@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { external, service } from '../../../../src/infrastructure';
+import { external, port, service } from '../../../../src/infrastructure';
+import { ref } from '../../../../src/runtime/resources';
 import { generated, tinfra } from '../../../../src';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { ServiceSource } from '../../../../src/runtime/environment/config';
@@ -98,7 +99,7 @@ it('exposes only explicit direct web service execution metadata', () => {
     service({
       command: ['bun', 'run', 'dev', 'not exposed'],
       cwd: '/project/site',
-      port: 3000,
+      listen: { port: 3000 },
       env: { PRIVATE: 'not exposed' },
       ready: { type: 'http', path: '/' },
     }),
@@ -107,7 +108,7 @@ it('exposes only explicit direct web service execution metadata', () => {
   expect(project.webBinding('site')).toMatchObject({
     command: ['bun', 'run', 'dev', '[protected]'],
     cwd: '/project/site',
-    port: 3000,
+    listen: { port: 3000 },
     driver: 'playwright',
   });
   expect(project.webBinding('site')).not.toHaveProperty('env');
@@ -122,7 +123,7 @@ it('exposes only explicit direct web service execution metadata', () => {
     service({
       command: ['bun', 'run', 'dev'],
       cwd: '/project/site',
-      port: 3001,
+      listen: { port: 3001 },
       ready: { type: 'http', path: '/' },
     }),
     { source: { kind: 'web', driver: 'puppeteer' } },
@@ -135,7 +136,7 @@ it('exposes only explicit direct web service execution metadata', () => {
       factoryCalls += 1;
       return service({
         command: ['bun', 'run', 'dev'],
-        port: 3000,
+        listen: { port: 3000 },
         ready: { type: 'http', path: '/' },
       });
     },
@@ -145,12 +146,26 @@ it('exposes only explicit direct web service execution metadata', () => {
   expect(factoryCalls).toBe(0);
 });
 
+it('publishes no web port unless the service declares a number', () => {
+  const reserved = port();
+  const web = { source: { kind: 'web', driver: 'playwright' } } as const;
+  const ready = { type: 'http', path: '/' } as const;
+  const command = ['node', 'server.js'];
+  const referenced = service({ command, ready, listen: { port: ref(reserved, 'port') } });
+  const project = tinfra
+    .bind('announced', service({ command, ready }), web)
+    .bind('allocated', service({ command, ready, listen: { env: 'PORT' } }), web)
+    .bind('referenced', referenced, web);
+  for (const name of ['announced', 'allocated', 'referenced'])
+    expect(project.webBinding(name)).toBeUndefined();
+});
+
 it('treats short configured values as protected without treating an empty value as a secret', () => {
   const project = tinfra.bind(
     'site',
     service({
       command: ['node', 'example'],
-      port: 3000,
+      listen: { port: 3000 },
       env: { SHORT: 'x', EMPTY: '' },
       ready: { type: 'http', path: '/' },
     }),

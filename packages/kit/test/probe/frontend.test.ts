@@ -153,7 +153,7 @@ it('detects an installed supported frontend and prepares only its selected confi
     );
     const text = await readFile(join(dir, 'tinfra.config.ts'), 'utf8');
     expect(text).toContain("['npm', 'run', 'dev']");
-    expect(text).toContain('port: 3100');
+    expect(text).toContain('listen: { port: 3100 }');
     expect(text).toContain('driver: playwright()');
     expect((await readdir(dir)).toSorted()).toEqual([...before, 'tinfra.config.ts'].toSorted());
   }
@@ -245,7 +245,7 @@ describe('fixed start plans', () => {
       cwd: 'app',
       command: data.command,
       env: data.env,
-      port: 4173,
+      listen: { port: 4173 },
       ready: { type: 'http', path: '/health' },
     });
     expect(await compareStartPlan(data, spec, dir)).toEqual({
@@ -258,7 +258,7 @@ describe('fixed start plans', () => {
         {
           ...spec,
           command: ['other'],
-          port: 4000,
+          listen: { port: 4000 },
           env: { PORT: manifest.secret('PORT'), EXTRA: 'x' },
         },
         dir,
@@ -268,16 +268,21 @@ describe('fixed start plans', () => {
       unverifiable: ['tinfra.config.ts', 'env.PORT'],
     });
     expect(await readFile(file, 'utf8')).toBe(config);
+    // A variable that `listen` sets counts as part of the environment the service gets.
+    const listening = { ...spec, env: { MODE: 'dev' }, listen: { env: 'PORT', port: 4173 } };
+    expect((await compareStartPlan(data, listening, dir)).differences).toEqual([]);
     const declared = manifest.plan().service('web', spec);
     expect(validate(declared)).toEqual([]);
     const output = join(dir, 'new.config.ts');
     await write(declared, output);
-    expect(await readFile(output, 'utf8')).toContain('port: 4173');
+    expect(await readFile(output, 'utf8')).toContain('listen: { port: 4173 }');
     expect(
       (await compareStartPlan(data, { ...spec, ready: { type: 'tcp' } }, dir)).differences,
     ).toContain('readiness');
     expect(
-      validate(manifest.plan().service('web', { ...spec, port: 65536 })).map((p) => p.code),
+      validate(manifest.plan().service('web', { ...spec, listen: { port: 65_536 } })).map(
+        (p) => p.code,
+      ),
     ).toContain('bad-port');
   });
 
@@ -320,8 +325,8 @@ describe('fixed start plan probes', () => {
       `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`,
     ];
     for (const spec of [
-      { command, port: 4173, env: { PORT: '{port}' }, ready: { type: 'tcp' } as const },
-      { command, port: 4173, ready: { type: 'started' } as const },
+      { command, listen: { port: 4173 }, env: { PORT: '{port}' }, ready: { type: 'tcp' } as const },
+      { command, listen: { port: 4173 }, ready: { type: 'started' } as const },
     ]) {
       const declared = manifest.plan().service('web', spec);
       const output = join(dir, 'invalid.config.ts');

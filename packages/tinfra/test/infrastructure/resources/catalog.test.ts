@@ -41,13 +41,14 @@ describe('the catalog', () => {
 });
 
 describe('checkResourceSpec', () => {
-  const ready = { type: 'exec' as const, command: ['ping'] };
+  const probe = (port: number) => ({ type: 'exec' as const, command: ['ping', String(port)] });
+  const expose = { url: () => 'probe://x' };
   const base = {
     name: 'probe',
     defaultImage: 'probe:1',
     defaultPort: 1000,
-    outputs: ['url'] as const,
-    build: () => ({ ready, expose: { url: () => 'probe://x' } }),
+    protocol: 'probe',
+    build: (_options: unknown, port: number) => ({ ready: probe(port), expose }),
   };
 
   it('accepts a conforming spec', () => {
@@ -61,23 +62,34 @@ describe('checkResourceSpec', () => {
       ['untagged', { ...base, defaultImage: 'probe' }, /pinned tag/],
       ['name', { ...base, name: 'Probe_X' }, /lowercase/],
       ['port', { ...base, defaultPort: 70_000 }, /between 1 and 65535/],
-      ['outputs', { ...base, outputs: ['dsn'] }, /must match expose/],
+      ['protocol', { ...base, protocol: 'Probe://' }, /protocol/],
       [
         'empty ready',
-        {
-          ...base,
-          build: () => ({ ready: { type: 'exec', command: [] }, expose: base.build().expose }),
-        },
+        { ...base, build: () => ({ ready: { type: 'exec', command: [] }, expose }) },
+        /ready\.command/,
+      ],
+      [
+        'blank command',
+        { ...base, build: () => ({ ready: { type: 'exec', command: [''] }, expose }) },
         /ready\.command/,
       ],
       [
         'impure',
-        { ...base, build: () => ({ ready, expose: { url: () => `probe://${++calls}` } }) },
+        {
+          ...base,
+          build: (_options, port) => ({
+            ready: probe(port),
+            expose: { url: () => `probe://${++calls}` },
+          }),
+        },
         /pure/,
       ],
       [
         'reserved',
-        { ...base, outputs: ['port'], build: () => ({ ready, expose: { port: () => '1' } }) },
+        {
+          ...base,
+          build: (_options, port) => ({ ready: probe(port), expose: { port: () => '1' } }),
+        },
         /reserved/,
       ],
     ];

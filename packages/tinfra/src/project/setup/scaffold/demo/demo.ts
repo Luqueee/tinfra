@@ -29,7 +29,7 @@ import { service } from 'tinfra/resources';
 export default tinfra.bind('service', service({
   command: ['node', 'server.js'],
   cwd: fileURLToPath(new URL('./service', import.meta.url)),
-  env: { PORT: '{port}' },
+  listen: { env: 'PORT' },
   ready: { type: 'tcp' },
 }));
 `;

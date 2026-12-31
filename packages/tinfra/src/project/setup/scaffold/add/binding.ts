@@ -12,12 +12,17 @@ export function manifestOf(name: string, directory: string, decision: AddDecisio
         context: directory,
         ...(start.file === 'Dockerfile' ? {} : { dockerfile: start.file }),
       },
-      ...(port.kind === 'container' ? { port: port.port, ready: { type: 'tcp' } } : {}),
+      ...(port.kind === 'container'
+        ? {
+            endpoints: { address: { protocol: 'tcp', port: port.port } },
+            ready: { type: 'tcp' },
+          }
+        : {}),
     });
   return plan().service(name, {
     ...(directory === '.' ? {} : { cwd: directory }),
     command: start.via.split(' '),
-    ...(port.kind === 'env' ? { env: { [port.name]: '{port}' } } : {}),
+    ...(port.kind === 'env' ? { listen: { env: port.name } } : {}),
     ready: port.kind === 'env' ? { type: 'tcp' } : { type: 'started' },
   });
 }

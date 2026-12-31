@@ -13,12 +13,15 @@ function missing(binding: Binding, byName: ReadonlyMap<string, Binding>): Proble
           hint: `Declare "${item.binding}" in the manifest or use a literal value`,
         },
       ];
-    if (outputsOf(target).includes(item.output)) return [];
+    const outputs = outputsOf(target);
+    if (outputs.includes(item.output)) return [];
     return [
       {
         code: 'unknown-output',
         message: `${binding.name}: "${item.binding}" has no output "${item.output}"`,
-        hint: `Its outputs are ${outputsOf(target).join(', ')}`,
+        hint: outputs.length
+          ? `Its outputs are ${outputs.join(', ')}`
+          : `It has no outputs: declare endpoints in "${item.binding}"`,
       },
     ];
   });

@@ -301,7 +301,7 @@ it('rejects missing, stale and failed generation before starting services or tes
       `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)};
        export default tinfra.bind('site', service({
          command: [process.execPath, ${JSON.stringify(join(root, 'server.mjs'))}],
-         port: 43219, ready: { type: 'tcp' }
+         listen: { port: 43219 }, ready: { type: 'tcp' }
        }), { source: { kind: 'web', path: 'web.json' } });`,
     );
     const run = (generate = false) =>

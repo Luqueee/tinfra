@@ -64,7 +64,7 @@ export async function serviceFromStartPlan(
     cwd,
     command: start.command,
     env: start.env,
-    port: start.port.value,
+    listen: { port: start.port.value },
     ready:
       start.readiness.type === 'http'
         ? { type: 'http', path: start.readiness.path ?? '/' }

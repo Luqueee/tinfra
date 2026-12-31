@@ -14,9 +14,9 @@ const base = {
   name: 'probe',
   defaultImage: 'probe:1',
   defaultPort: 1234,
-  outputs: ['url'] as const,
-  build: () => ({
-    ready: { type: 'exec' as const, command: ['ping'] },
+  protocol: 'probe',
+  build: (_options: unknown, port: number) => ({
+    ready: { type: 'exec' as const, command: ['ping', String(port)] },
     expose: { url: () => 'probe://x' },
   }),
 };
@@ -37,7 +37,7 @@ it('checks migration commands for introspectable specs', () => {
     checkResourceSpec({
       ...base,
       relationalDriver: driver,
-      build: () => ({ ...base.build(), migrate: [] }),
+      build: (options: unknown, port: number) => ({ ...base.build(options, port), migrate: [] }),
     }),
   ).toContain('build().migrate must be a non-empty array of strings');
 });

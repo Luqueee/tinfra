@@ -8,7 +8,7 @@ const t = tinfra.bind(
   service({
     command: ['npm', 'run', 'dev'],
     cwd: fileURLToPath(new URL('.', import.meta.url)),
-    port: 3101,
+    listen: { port: 3101 },
     ready: { type: 'http', path: '/', timeoutMs: 60_000 },
   }),
   {

@@ -1,5 +1,6 @@
 import { connect } from 'node:net';
 import { Data, Effect, Schedule } from 'effect';
+import { TinfraError } from '../../errors';
 
 /** A readiness check; HTTP accepts any 2xx unless a status is specified. */
 export type Ready =
@@ -12,16 +13,79 @@ export type Ready =
       readonly timeoutMs?: number;
     };
 
+/** Refuses a declaration, before any engine is asked for anything. */
+export function invalid(why: string): never {
+  throw new TinfraError('invalid_options', why);
+}
+
+/** `path` on `base`; refuses one that would leave it, such as `//other` or a full URL. */
+function localUrl(path: string, base = 'http://localhost'): URL {
+  const local = typeof path === 'string' && path.startsWith('/') && !path.startsWith('//');
+  const url = local ? new URL(path, base) : undefined;
+  if (url?.origin !== new URL(base).origin) invalid('Readiness path must be a local absolute path');
+  return url;
+}
+
+/** What a TCP or HTTP probe connects to. */
+type Probed = Readonly<Record<string, { readonly protocol: string; readonly port: number }>>;
+
+/**
+ * The endpoint a TCP or HTTP probe connects to: the one `ready.endpoint` names, or the only port
+ * that can answer. Never the first one declared.
+ *
+ * @throws If there is none, or there are several and none is named.
+ */
+export function probeEndpoint(
+  { type, endpoint }: { readonly type: 'tcp' | 'http'; readonly endpoint?: string },
+  endpoints: Probed = {},
+): Probed[string] {
+  const answers = ({ protocol }: Probed[string]) =>
+    type === 'tcp' || protocol === 'http' || protocol === 'https';
+  if (endpoint !== undefined) {
+    const named = Object.hasOwn(endpoints, endpoint) ? endpoints[endpoint] : undefined;
+    if (!named) invalid(`ready.endpoint "${endpoint}" is not a declared endpoint`);
+    if (!answers(named)) invalid(`ready.endpoint "${endpoint}" does not speak HTTP`);
+    return named;
+  }
+  const [only, ...others] = Object.values(endpoints).filter(answers);
+  const what = type === 'http' ? 'HTTP' : 'TCP';
+  if (!only)
+    invalid(`The ${what} readiness probe needs an endpoint: declare one, or use an exec probe`);
+  const differs = (other: Probed[string]) =>
+    other.port !== only.port || (type === 'http' && other.protocol !== only.protocol);
+  if (others.some(differs))
+    invalid(`The ${what} readiness probe has several endpoints: name one in ready.endpoint`);
+  return only;
+}
+
+/** Rejects a probe that could not run: an unknown type, no command, or no endpoint to connect to. */
+export function checkReady(
+  ready: Ready & { readonly endpoint?: string },
+  endpoints: Probed | undefined,
+): void {
+  if (ready.type === 'exec') {
+    const { command } = ready;
+    if (
+      !Array.isArray(command) ||
+      !command[0] ||
+      !command.every((part) => typeof part === 'string')
+    )
+      invalid('ready.command needs a program and its arguments, as text');
+    return;
+  }
+  if (ready.type !== 'tcp' && ready.type !== 'http')
+    invalid('ready.type is "exec", "tcp" or "http"');
+  if (ready.type === 'http') localUrl(ready.path);
+  probeEndpoint(ready, endpoints);
+}
+
 /** Checks a local HTTP endpoint once. */
 export async function httpReady(
   base: string,
   probe: Extract<Ready, { type: 'http' }>,
   signal: AbortSignal,
 ): Promise<true | string> {
-  if (!probe.path.startsWith('/') || probe.path.startsWith('//'))
-    throw new Error('Readiness path must be a local absolute path');
-  const url = new URL(probe.path, base);
-  if (url.origin !== new URL(base).origin) throw new Error('Readiness path must be local');
+  const url = localUrl(probe.path, base);
   try {
     const response = await fetch(url, { signal, redirect: 'manual' });
     await response.body?.cancel();

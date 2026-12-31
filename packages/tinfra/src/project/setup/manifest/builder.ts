@@ -17,7 +17,7 @@ export interface ManifestBuilder extends Manifest {
 
 function from(bindings: readonly Binding[]): ManifestBuilder {
   return {
-    version: 1,
+    version: 2,
     bindings,
     service: (name, spec) => from([...bindings, { name, kind: 'service', ...spec }]),
     container: (name, spec) => from([...bindings, { name, kind: 'container', ...spec }]),

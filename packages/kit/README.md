@@ -48,7 +48,7 @@ import { manifest } from '@tinfra/kit';
 
 manifest.plan().service('site', {
   command: ['npm', 'run', 'dev'],
-  port: 3100,
+  listen: { port: 3100 },
   ready: { type: 'http', path: '/' },
   webClient: { driver: 'playwright' },
 });
@@ -296,7 +296,7 @@ You decide how a project starts. `@tinfra/kit` reads the facts, validates what y
 
 1. **`inspect(dir)`**: facts, no project code is run. Read `classification` (with its evidence), `starts` (every way found; none is chosen), `portSettings`, `requiredEnv` (names only), `configured` (names in `.env` files), `needs` (`mongo`, `postgres`…), `notes` and `skipped`.
 2. **Decide.** Which start is the real one, which port setting is the server's, which variables are configuration and which are credentials, what it depends on. A fact can be wrong or missing: when it matters, read the code.
-3. **`manifest.plan()`** builds a manifest: `.service()`, `.container()`, `.database()`. Use `manifest.ref('mongo', 'host')` for a value that comes from another binding, `manifest.secret('NAME')` for a credential, and `{port}` where the program takes its port.
+3. **`manifest.plan()`** builds a version 2 manifest: `.service()`, `.container()`, `.database()`. Use `manifest.ref('db', 'url')` for an output and `manifest.secret('NAME')` for a credential. For saved version 1 projects, replace `env: { PORT: '{port}' }` with `listen: { env: 'PORT' }`, and a service's fixed `port` with `listen.port`. Move each container listener to a named endpoint such as `endpoints: { url: { protocol: 'http', port: 8080 } }`, and a database's image to `container.image`. Rebuild with `manifest.plan()` before writing or probing. Only command arguments substitute `{port}`.
 4. **`validate(config)`** returns problems, each with a `code`, what is wrong and a `hint`. Fix them all before going on.
 5. **`write(config, 'tinfra.config.ts')`** creates the file. An existing file is extended, never regenerated; if its shape cannot be extended you get the lines to add by hand in `text`.
 6. **`probe(config, { allow: [...] })`** starts it for real. Read the problems: `missing-env` names the variables, `exited` has the status, `no-listener` and `other-address` say why nothing answered. Change the manifest and write again; the new `write` adds only what is missing, so edit the generated file when a binding already there is wrong.

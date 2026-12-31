@@ -41,7 +41,8 @@ console.log('required:', facts.requiredEnv.join(', ') || '(none)');
 // 2. Your judgment: the command, the port variable and the plain settings.
 const config = manifest.plan().service('greeter', {
   command: ['node', 'server.js'],
-  env: { PORT: '{port}', GREETING: 'hello' },
+  listen: { env: 'PORT' },
+  env: { GREETING: 'hello' },
   ready: { type: 'http', path: '/', timeoutMs: 10_000 },
 });
 
@@ -81,12 +82,20 @@ ready: greeter
 
 If you run it again, the fourth line says `unchanged` instead of `created`. A validation problem stops the script before anything is written. A failed probe happens after the write, so `tinfra.config.ts` is already on disk; the script prints a hint and, if there is one, the end of the service log. Correct the plan and run the script again.
 
+## Migrate a saved manifest
+
+`manifest.plan()` creates a version 2 manifest. If you saved a version 1 manifest, `validate`, `write` and `probe` reject it before anything runs. Rebuild it with `manifest.plan()` rather than changing just the version number.
+
+- Move a service's port variable out of `env` and into `listen.env`. Use `listen.port` for a fixed number.
+- Give each container listener a name such as `endpoints: { url: { protocol: 'http', port: 8080 } }`. Update `manifest.ref` to use the declared name.
+- Move the image of a database into `container`, for example `.database('db', { engine: 'postgres', container: { image: 'postgres:17' } })`.
+
 ## Review before you trust it
 
 | Step            | Check                                                                                                                                                                                                                |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `inspect`       | It reads files and runs no project code. Compare the classification, candidate starts, port settings and required variable names with the project's README. A lockfile is not permission to install or run anything. |
-| `manifest.plan` | Use `{port}` for a free port. For a fixed port, check the working directory and that the port is free, and don't combine it with `{port}`.                                                                           |
+| `manifest.plan` | Check the working directory and the port the server actually uses. Choose `listen` or an argument containing `{port}`, not both.                                                                                     |
 | `validate`      | Fix every problem before `write`, then read the written file. Keep credentials out of the manifest and the configuration.                                                                                            |
 | `probe`         | It runs the allowed commands. Allow only commands you reviewed, set a deadline and use a disposable environment.                                                                                                     |
 

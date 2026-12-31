@@ -46,7 +46,7 @@ it('uses a Kit-prepared binding to generate the model loaded by its web client',
       manifest.plan().service('kit-fixture', {
         cwd: '.',
         command: ['node', 'server.js'],
-        port: 43991,
+        listen: { port: 43991 },
         ready: { type: 'http', path: '/' },
         webClient: { driver: 'playwright' },
       }),
@@ -135,7 +135,7 @@ it('plans separate web roots together and checks shared-root bindings independen
     const config = (
       other: string,
     ) => `import { tinfra } from ${JSON.stringify(entry)}; import { service, external } from ${JSON.stringify(resources)};
-      const site = (cwd, port) => service({ cwd, command: ['node', '-e', 'process.exit(1)'], port, ready: { type: 'http', path: '/' } });
+      const site = (cwd, port) => service({ cwd, command: ['node', '-e', 'process.exit(1)'], listen: { port }, ready: { type: 'http', path: '/' } });
       export default tinfra.bind('first', site(${JSON.stringify(first)}, 43991), { source: { kind: 'web', driver: 'playwright' } })
         .bind('second', site(${JSON.stringify(other)}, 43992), { source: { kind: 'web', driver: 'playwright' } })
         .bind('noop', external({ url: 'http://127.0.0.1:1' }));`;

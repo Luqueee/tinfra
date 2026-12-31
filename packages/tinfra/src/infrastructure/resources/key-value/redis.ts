@@ -10,10 +10,10 @@ export type { RedisOptions };
  *
  * Needs the `containers` capability. Nothing is persisted beyond the session.
  *
- * @param options - `password`, plus the common overrides (`image`, `port`, `hostPort`, `env`,
- * `command`, `ready`); all optional.
+ * @param options - `password`, `args` and `container` (image, port and the rest of how it runs);
+ * all optional.
  * @returns A resource with the outputs `url` (the password, if any, is URL-encoded), `host`, `port` and `address`.
- * @remarks A `command` override replaces the one that sets the password. Bind it with
+ * @remarks With a password, `container.command` is refused: it would drop it. Bind it with
  * `{ store: true }` for a typed `client` of its keys.
  * @example
  * ```ts
@@ -24,7 +24,8 @@ export const redis = defineContainerResource({
   name: 'redis',
   defaultImage: 'redis:7',
   defaultPort: 6379,
-  outputs: ['url'],
+  protocol: 'redis',
   keyValueDriver: redisDriver,
-  build: (options: RedisOptions = {}) => respBuild('redis-server', 'redis-cli', options),
+  build: (options: RedisOptions = {}, port: number) =>
+    respBuild('redis-server', 'redis-cli', port, options),
 });

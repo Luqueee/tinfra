@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Effect } from 'effect';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { validate } from '../check';
+import { validate, versionProblem } from '../check';
 import { ProjectError } from '../errors';
 import type { Manifest } from '../manifest';
 import { boundNames, extend, snippet } from './existing';
@@ -74,12 +74,8 @@ export const replace = (file: string, text: string, expected: string | undefined
   );
 
 function invalid(manifest: Manifest): ProjectError | undefined {
-  if (manifest.version !== 1)
-    return new ProjectError(
-      'unsupported_version',
-      `Manifest version ${String(manifest.version)} is not supported`,
-      'Build the manifest with plan() from the installed @tinfra/kit',
-    );
+  const version = versionProblem(manifest);
+  if (version) return new ProjectError('unsupported_version', version.message, version.hint);
   const problems = validate(manifest);
   return problems.length
     ? new ProjectError(

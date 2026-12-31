@@ -43,11 +43,12 @@ import { docker } from 'tinfra/engines';
 
 export default tinfra
   .use(docker())
-  .bind('db', postgres({ image: 'postgres:17' }))
+  .bind('db', postgres({ container: { image: 'postgres:17' } }))
   .bind('api', ({ db }) =>
     service({
       command: ['node', 'server.js'],
-      env: { DATABASE_URL: ref(db, 'url'), PORT: '{port}' },
+      listen: { env: 'PORT' },
+      env: { DATABASE_URL: ref(db, 'url') },
       ready: { type: 'http', path: '/health' },
     }),
   );
@@ -96,7 +97,20 @@ The assertion compares database names only, not hosts or ports, and `server.js` 
 
 At the end of the run, Tinfra asks the service's process group to stop. On Unix, it sends `SIGTERM` and waits up to 10 seconds before forcing the remaining processes in that group to exit. If the [project's cleanup deadline](/guides/projects/#give-cleanup-more-time) comes first, Tinfra stops waiting. A process that leaves the group is no longer under Tinfra's control. For containers, set [`stopTimeoutMs`](/reference/container-options/#give-a-container-time-to-stop) instead.
 
-Using `{port}` is one way to publish an address. Alternatively, a service can print `TINFRA_READY http://127.0.0.1:<port>` or declare a fixed `port`. A worker that listens on nothing takes `ready: { type: 'started' }` and has no `url` output.
+## Give a service a port
+
+Choose one way for the service and its callers to agree on a port:
+
+| How the server starts    | What to declare                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------- |
+| Reads `PORT`             | `listen: { env: 'PORT' }` for a free port, or `listen: { env: 'PORT', port: 8080 }` for a fixed one |
+| Always listens on 8080   | `listen: { port: 8080 }`. Tinfra checks the port but doesn't set a variable.                        |
+| Takes a command argument | `command: ['uvicorn', 'app:app', '--port', '{port}']` without `listen`                              |
+| Chooses its own port     | Omit `listen`. Print `TINFRA_READY http://127.0.0.1:<port>` with the actual port.                   |
+
+Only command arguments substitute `{port}`. Environment values stay literal. A worker that listens on nothing takes `ready: { type: 'started' }` and has no `url` output.
+
+If an earlier service needs the port before the listener starts, bind `port()` from `tinfra/resources` as `gatewayPort`. Pass `ref(gatewayPort, 'port')` to that service and use `listen: { env: 'PORT', port: ref(gatewayPort, 'port') }` on the listener. Choosing a number doesn't reserve a socket. If another process takes that port, startup fails instead of silently picking a different one.
 
 By default, a service has 30 seconds to become ready. When the check fails, the run names the resource and the last response:
 
@@ -110,7 +124,7 @@ This run had `path: '/nope'` and `timeoutMs: 3000`. When you see this error, che
 
 ## Run any image
 
-For an image without a built-in resource, use `container`. PostgreSQL, MySQL, MongoDB, Redis, Valkey and Dragonfly have their own resources, with typed clients. With `container`, you describe the outputs yourself: `expose` builds them from the published address.
+For an image without a built-in resource, use `container`. Give each listener a name in `endpoints`. That name becomes the output a test reads or another binding uses with `ref`.
 
 ```ts title="tinfra.config.ts"
 import { tinfra } from 'tinfra';
@@ -121,14 +135,13 @@ export default tinfra.use(docker()).bind(
   'web',
   container({
     image: 'nginx:alpine',
-    port: 80,
+    endpoints: { url: { protocol: 'http', port: 80 } },
     ready: { type: 'http', path: '/' },
-    expose: { url: ({ host, port }) => `http://${host}:${port}` },
   }),
 );
 ```
 
-A test that destructures `web` reads `web.url`, `web.host`, `web.port` and `web.address`. The host port is random, so sessions can run side by side. For a program that runs once and exits, use `job()` rather than `container`.
+The only output here is `web.url`, for example `http://127.0.0.1:49153`. Tinfra chooses a free host port so sessions can run side by side. For a program that runs once and exits, use `job()` rather than `container`.
 
 [Container options](/reference/container-options) covers Dockerfile builds, host networking, mounts, capabilities and the Docker connection. The [containers example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/containers) shares one Postgres between a service and its tests.
 

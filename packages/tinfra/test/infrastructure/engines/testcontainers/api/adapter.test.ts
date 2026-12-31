@@ -37,7 +37,7 @@ it('puts anonymous volumes and the stop timeout in the create request', async ()
   const library = await import('testcontainers');
   await loopbackContainer(library, {
     image: 'image',
-    volumes: ['/data'],
+    mounts: [{ type: 'volume', target: '/data' }],
     stopTimeoutMs: 30_000,
   }).start();
   expect(state.createOpts).toEqual({ Volumes: { '/data': {} }, StopTimeout: 30 });

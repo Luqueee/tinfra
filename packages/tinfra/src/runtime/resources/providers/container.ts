@@ -1,9 +1,7 @@
 import type { Resource } from '..';
 import { provider } from './container-provider';
-import type { ContainerOptions, ContainerOutputs } from './container-options';
-import { checkHostOptions } from './container-host-options';
-
-const reserved = ['host', 'port', 'address'];
+import type { ContainerOptions, ContainerOutputs, Endpoints } from './container-options';
+import { checkDeclaration } from './container-host-options';
 
 /**
  * A container that Tinfra starts for the session and removes afterwards.
@@ -12,51 +10,57 @@ const reserved = ['host', 'port', 'address'];
  * `withSession`); without it the session fails with a message that says so. The container is
  * labelled with `tinfra.session` and `tinfra.resource`, and removed even when the session fails.
  *
- * @typeParam Extra - Names of the extra outputs declared in `expose`.
- * @param options - Image or Dockerfile build, published port, environment, readiness and derived outputs.
- * @returns A resource with the outputs `host`, `port`, `address` and one per `expose` key.
- * @throws If an `expose` key is reserved, `hostPort` is set without `port` or with
- * `network: 'host'`, not exactly one of `image` and `build` is given, or `binds`, `volumes`,
- * `capAdd`, `capDrop` or `stopTimeoutMs` hold an invalid value (a relative container path, an
- * unknown capability name, a negative timeout, the same path twice).
+ * @typeParam Extra - Names of the outputs declared in `expose`.
+ * @typeParam E - The declared endpoints, with their protocols.
+ * @param options - Image or Dockerfile build, endpoints, mounts, environment, readiness and derived
+ * outputs.
+ * @returns A resource with one output per endpoint and per `expose` key, and no other.
+ * @throws If an option is unknown, not exactly one of `image` and `build` is given, an endpoint,
+ * mount, capability or `stopTimeoutMs` holds an invalid value, an output is called `client` or
+ * `clients`, or a probe or `expose` key could mean more than one port.
  * @remarks Pinned host ports collide across concurrent sessions; the default random port does not.
- * With `network: 'host'` the default readiness probe is TCP on 127.0.0.1 at `port`.
+ * With `network: 'host'` nothing is published: endpoints are reached on 127.0.0.1 at their own port.
  * @example
  * ```ts
  * const redis = container({
  *   image: 'redis:7',
- *   port: 6379,
+ *   endpoints: { url: { protocol: 'redis', port: 6379 } },
  *   ready: { type: 'exec', command: ['redis-cli', 'ping'] },
  *   expose: { url: ({ host, port }) => `redis://${host}:${port}` },
  * });
- * // The project's own application, built from its Dockerfile:
- * container({ build: { context: '.' }, port: 3000, ready: { type: 'http', path: '/health' } });
+ * // The project's own application, built from its Dockerfile; `url` is `http://127.0.0.1:<port>`:
+ * container({
+ *   build: { context: '.' },
+ *   endpoints: { url: { protocol: 'http', port: 3000 } },
+ *   ready: { type: 'http', path: '/health' },
+ * });
  * // A proxy that must reach a listener on the host, on a fixed host port:
  * container({
  *   image: 'nginx:stable-alpine',
  *   network: 'host',
- *   port: 80,
- *   binds: { './proxy.conf': '/etc/nginx/templates/default.conf.template:ro' },
+ *   endpoints: { url: { protocol: 'http', port: 80 } },
+ *   mounts: [
+ *     {
+ *       type: 'bind',
+ *       source: './proxy.conf',
+ *       target: '/etc/nginx/templates/default.conf.template',
+ *       readOnly: true,
+ *     },
+ *   ],
  * });
  * ```
  */
-export function container<const Extra extends string = never>(
-  options: ContainerOptions<Extra>,
-): Resource<ContainerOutputs<Extra>>;
+export function container<
+  const Extra extends string = never,
+  const E extends Endpoints = Record<never, never>,
+>(
+  options: ContainerOptions<Extra, E>,
+): Resource<ContainerOutputs<Extra, E>, ContainerOptions<Extra, E>>;
 export function container(options: ContainerOptions): Resource {
-  if ((options.image === undefined) === (options.build === undefined))
-    throw new Error('A container needs exactly one of image and build');
-  if (options.build !== undefined && options.pull !== undefined)
-    throw new Error('pull applies to an image, not to build');
-  if (options.hostPort !== undefined && options.port === undefined)
-    throw new Error('hostPort requires port');
-  checkHostOptions(options);
-  const extra = Object.keys(options.expose ?? {});
-  const clash = extra.find((name) => reserved.includes(name));
-  if (clash) throw new Error(`Container output "${clash}" is reserved`);
+  checkDeclaration(options);
   return {
     kind: 'container',
-    provider: provider([...reserved, ...extra], options),
+    provider: provider(options),
     config: options,
     inputs: options.env ?? {},
   };

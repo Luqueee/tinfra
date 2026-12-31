@@ -124,7 +124,10 @@ it('maps read-only binds, the host network and capabilities', async () => {
       labels: {},
       ports: [],
       network: 'host',
-      binds: { '/etc/a.conf': '/etc/b.conf:ro', '/srv': '/data' },
+      mounts: [
+        { type: 'bind', source: '/etc/a.conf', target: '/etc/b.conf', readOnly: true },
+        { type: 'bind', source: '/srv', target: '/data' },
+      ],
       capDrop: ['ALL'],
       capAdd: ['SYS_ADMIN'],
     },

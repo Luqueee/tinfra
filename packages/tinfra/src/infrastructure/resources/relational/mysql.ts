@@ -1,4 +1,5 @@
 import { mysqlDriver, mysqlIsolation } from '../../drivers/mysql';
+import type { Address } from '../../../runtime/resources/providers';
 import { defineContainerResource } from '../define';
 
 /** Options specific to MySQL. */
@@ -25,9 +26,9 @@ export interface MysqlOptions {
  * during explicit introspection and on the template of an isolated binding, and with
  * `migrateOn: 'start'` on the server itself once it is ready.
  *
- * @param options - Database, root password, migration command and common container overrides.
+ * @param options - Database, root password, migration command and `container`, how it runs.
  * @returns A resource with the outputs `url` (credentials are URL-encoded), `host`, `port` and `address`.
- * @throws If container options are invalid.
+ * @throws If `container` is invalid or its `env` contradicts the credentials or the port.
  * @example
  * ```ts
  * const t = tinfra.use(docker()).bind('db', mysql({ database: 'shop' }), { isolate: 'test' });
@@ -37,10 +38,17 @@ export const mysql = defineContainerResource({
   name: 'mysql',
   defaultImage: 'mysql:8.4',
   defaultPort: 3306,
-  outputs: ['url'],
+  protocol: 'mysql',
+  protectedEnv: [
+    'MYSQL_TCP_PORT',
+    'MYSQL_ROOT_PASSWORD_FILE',
+    'MYSQL_DATABASE_FILE',
+    'MYSQL_RANDOM_ROOT_PASSWORD',
+    'MYSQL_ONETIME_PASSWORD',
+  ],
   relationalDriver: mysqlDriver,
   isolation: mysqlIsolation,
-  build: (options: MysqlOptions = {}) => {
+  build: (options: MysqlOptions = {}, serverPort: number) => {
     if (options.migrateOn === 'start' && options.migrate === undefined)
       throw new Error("migrateOn: 'start' needs a migrate command");
     const { database = 'app', password = 'tinfra' } = options;
@@ -57,6 +65,8 @@ export const mysql = defineContainerResource({
           'ping',
           '-h',
           '127.0.0.1',
+          '-P',
+          String(serverPort),
           '-u',
           'root',
           `-p${password}`,
@@ -64,7 +74,7 @@ export const mysql = defineContainerResource({
         ],
         timeoutMs: 120_000,
       },
-      expose: { url: ({ host, port }) => `mysql://root:${p}@${host}:${port}/${d}` },
+      expose: { url: ({ host, port }: Address) => `mysql://root:${p}@${host}:${port}/${d}` },
     };
   },
 });

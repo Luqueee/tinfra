@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { runContainerConformance } from '../../../../src/runtime/resources/containers';
+import { runContainerConformance, splitMounts } from '../../../../src/runtime/resources/containers';
 import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/resources/containers';
 
 /** Which of the host options the fake runtime pretends not to know. */
@@ -19,8 +19,10 @@ type Ignored =
 const defaultCapabilities = 'a80425fb';
 
 type Ignores = readonly Ignored[];
-const seedBind = (spec: ContainerSpec) =>
-  Object.entries(spec.binds ?? {}).find(([, to]) => to.startsWith('/mnt/seed'));
+const bindAt = (spec: ContainerSpec, target: string) =>
+  splitMounts(spec).binds.find((mount) => mount.target === target);
+const volumeAt = (spec: ContainerSpec, target: string) =>
+  splitMounts(spec).volumes.includes(target);
 const honours = (ignored: Ignores, option: Ignored) => !ignored.includes(option);
 
 async function capabilities(spec: ContainerSpec, ignored: Ignores) {
@@ -32,18 +34,20 @@ async function capabilities(spec: ContainerSpec, ignored: Ignores) {
 
 /** Answers the commands of the host option checks the way a container with `spec` would. */
 async function execOf(spec: ContainerSpec, ignored: Ignores, command: readonly string[]) {
-  const bind = seedBind(spec);
+  const seed = async (target: string) => {
+    const bind = bindAt(spec, target);
+    const shown = bind && honours(ignored, 'binds') ? await readFile(bind.source, 'utf8') : '';
+    return { exitCode: 0, stdout: shown };
+  };
   const answers: Record<string, () => Promise<{ exitCode: number; stdout: string }>> = {
-    'cat /mnt/seed': async () => ({
-      exitCode: 0,
-      stdout: bind && honours(ignored, 'binds') ? await readFile(bind[0], 'utf8') : '',
-    }),
+    'cat /mnt/seed': () => seed('/mnt/seed'),
+    'cat /mnt/again': () => seed('/mnt/again'),
     'write seed': async () => ({
-      exitCode: bind?.[1].endsWith(':ro') && honours(ignored, 'readOnly') ? 1 : 0,
+      exitCode: bindAt(spec, '/mnt/seed')?.readOnly && honours(ignored, 'readOnly') ? 1 : 0,
       stdout: '',
     }),
     'grep  /vol ': async () => ({
-      exitCode: spec.volumes?.includes('/vol') && honours(ignored, 'volumes') ? 0 : 1,
+      exitCode: volumeAt(spec, '/vol') && honours(ignored, 'volumes') ? 0 : 1,
       stdout: '',
     }),
     'grep CapEff': () => capabilities(spec, ignored),
@@ -54,8 +58,8 @@ async function execOf(spec: ContainerSpec, ignored: Ignores, command: readonly s
 
 /** A cooperative process behind the writable bind of the graceful stop check. */
 async function writeOut(spec: ContainerSpec, name: string, text: string): Promise<void> {
-  const out = Object.entries(spec.binds ?? {}).find(([, to]) => to === '/mnt/out');
-  if (out) await writeFile(join(out[0], name), text);
+  const out = bindAt(spec, '/mnt/out');
+  if (out) await writeFile(join(out.source, name), text);
 }
 
 /** What a platform refuses before it creates a container. */
@@ -210,7 +214,7 @@ describe('container conformance', () => {
 
   it.each([
     ['binds', 'did not show the host file'],
-    ['readOnly', ':ro was writable'],
+    ['readOnly', 'read-only bind was writable'],
     ['volumes', 'volume was not mounted'],
     ['capabilities', 'Expected only NET_BIND_SERVICE'],
     ['network', 'not on the host network'],

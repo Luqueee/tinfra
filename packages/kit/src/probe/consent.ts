@@ -23,7 +23,7 @@ function runOf(binding: Binding): Run {
     };
   }
   if (binding.kind === 'database') {
-    const image = binding.image ?? defaults[binding.engine] ?? binding.engine;
+    const image = binding.container?.image ?? defaults[binding.engine] ?? binding.engine;
     return { id: image, text: `database "${name}": ${binding.engine}, image ${image}` };
   }
   if (binding.build !== undefined)

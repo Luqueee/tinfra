@@ -1,6 +1,6 @@
 import type { Binding, Ref, Value } from '../manifest';
 
-const reservedOutputs = ['host', 'port', 'address'];
+const databaseOutputs = ['host', 'port', 'address', 'url'];
 
 /** The engines Tinfra has a resource for. */
 export const supportedEngines = ['postgres', 'redis'];
@@ -20,12 +20,10 @@ export function refsOf(binding: Binding): Ref[] {
 /** The outputs a binding offers to the ones that depend on it. */
 export function outputsOf(binding: Binding): string[] {
   if (binding.kind === 'service') return ['url'];
-  if (binding.kind === 'database') return [...reservedOutputs, 'url'];
-  return [...reservedOutputs, ...Object.keys(binding.expose ?? {})];
-}
-
-export function reservedOutput(name: string): boolean {
-  return reservedOutputs.includes(name);
+  if (binding.kind === 'database') return databaseOutputs;
+  return [
+    ...new Set([...Object.keys(binding.endpoints ?? {}), ...Object.keys(binding.expose ?? {})]),
+  ];
 }
 
 /** The names a binding depends on, sorted and without repeats. */

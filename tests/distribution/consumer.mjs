@@ -94,10 +94,14 @@ assert.deepEqual(
   validate(
     manifest
       .plan()
-      .container('db', { image: 'redis:7' })
+      .container('db', {
+        image: 'redis:7',
+        endpoints: { cache: { protocol: 'redis', port: 6379 } },
+      })
       .service('api', {
         command: ['x'],
-        env: { D: manifest.ref('db', 'host'), T: manifest.secret('T') },
+        listen: { env: 'PORT' },
+        env: { D: manifest.ref('db', 'cache'), T: manifest.secret('T') },
         ready: { type: 'tcp' },
       }),
   ),
