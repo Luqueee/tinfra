@@ -32,7 +32,7 @@ export function combineFailures(
  * it is `primary` itself, the rest when `primary` leads it.
  */
 export function failuresAfter(error: unknown, primary: unknown): readonly unknown[] {
-  if (error === primary) return [];
+  if (Object.is(error, primary)) return [];
   const listed = CombinedFailure.listedIn(error);
-  return listed && listed[0] === primary ? listed.slice(1) : [error];
+  return listed && Object.is(listed[0], primary) ? listed.slice(1) : [error];
 }

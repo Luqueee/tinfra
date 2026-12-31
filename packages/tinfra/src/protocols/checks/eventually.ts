@@ -1,6 +1,6 @@
 import { Clock, Effect, Option } from 'effect';
 import { TinfraError } from '../../runtime/errors';
-import { isDuration, MAX_DURATION_MS } from './budget';
+import { isDuration, maxTimerMs } from '../../runtime/resources';
 import { atEdge, brief } from './errors';
 
 export type AssertionResult = boolean | void | Promise<boolean | void>;
@@ -64,7 +64,7 @@ const sample = (
 
 function misconfigured({ timeoutMs, stableForMs = 0 }: EventuallyOptions): string | undefined {
   if (!isDuration(timeoutMs)) {
-    return `\`timeoutMs\` must be a positive integer up to ${MAX_DURATION_MS}, not ${timeoutMs}.`;
+    return `\`timeoutMs\` must be a positive integer up to ${maxTimerMs}, not ${timeoutMs}.`;
   }
   if (Number.isInteger(stableForMs) && stableForMs >= 0 && stableForMs <= timeoutMs)
     return undefined;

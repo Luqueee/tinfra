@@ -111,8 +111,8 @@ function holdSession(wanted: Environment, options: AcquireOptions, closing: () =
 /** A resource that the abort stopped is the abort itself: only what it did not release is news. */
 function stopped(reason: unknown, error: unknown) {
   // The reason itself is never inspected: it is the caller's value, maybe a `Proxy`.
-  if (error === reason || !(error instanceof ResourceError)) return error;
-  if (error.phase === 'release' || error.cause !== reason) return error;
+  if (Object.is(error, reason) || !(error instanceof ResourceError)) return error;
+  if (error.phase === 'release' || !Object.is(error.cause, reason)) return error;
   return error.cleanup.length ? combineFailures([reason, ...error.cleanup]) : reason;
 }
 

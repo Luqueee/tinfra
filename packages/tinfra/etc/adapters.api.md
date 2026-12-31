@@ -1058,8 +1058,12 @@ export interface Runner<O extends object = object> {
         readonly skip: RunnerTest<O>;
         readonly only: RunnerTest<O>;
     };
-    /** Runs `fn` once after the last test of the file. */
-    afterAll(fn: () => unknown): unknown;
+    /**
+     * Runs `fn` once after the last test of the file. `timeoutMs` is how long the hook may take: the
+     * cleanup deadline of the project and a margin, so that the failure of Tinfra, which names what
+     * was not released, arrives before that of the runner. Pass it on as the timeout of the hook.
+     */
+    afterAll(fn: () => unknown, timeoutMs?: number): unknown;
     /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
     outputs(): SessionOutputs | undefined;
 }
@@ -2400,14 +2404,14 @@ export type Where<T extends TableSchema> = {
 /** The primary key of a table: the value of a single-column key, or an object of its columns. */
 export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
 
-/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
-export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
-
 /** What a test gets besides its bindings, as its second argument. */
 export interface TestContext {
     /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
     readonly signal: AbortSignal;
 }
+
+/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
+export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 /** How a build runs. */
 export interface BuildOptions {

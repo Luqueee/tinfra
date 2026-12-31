@@ -841,7 +841,10 @@ export interface SessionOptions {
     readonly concurrency?: number;
     /** Platform services providers may use, such as the container runtime. */
     readonly capabilities?: Capabilities;
-    /** Deadline for releasing resources, independent of failure or cancellation; default 30 000. */
+    /**
+     * One deadline for releasing everything, independent of failure or cancellation; default 60 000.
+     * A positive integer, at most 2 147 483 647.
+     */
     readonly cleanupTimeoutMs?: number;
     /** Called while resources are acquired, for example with the lines of an image build. */
     readonly onProgress?: (event: ProgressEvent) => void;

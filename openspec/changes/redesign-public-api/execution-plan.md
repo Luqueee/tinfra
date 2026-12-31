@@ -258,8 +258,8 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 8K rows, SQL and documents                | merged      | [#299](https://github.com/tinfra-dev/tinfra/pull/299) | `e5a8e852`; no public entry change       |
 | 2    | 1E shared errors                          | merged      | [#301](https://github.com/tinfra-dev/tinfra/pull/301) | `f899a02b`; seven API reports approved   |
 | 2    | 6K checks                                 | merged      | [#304](https://github.com/tinfra-dev/tinfra/pull/304) | `8192a54e`; no public entry change       |
-| 2    | 9K stores                                 | in review   |                                                       | Five API reports approved                |
-| 2    | 2 environment                             | in progress |                                                       | Starts with the shared cleanup deadline  |
+| 2    | 9K stores                                 | merged      | [#305](https://github.com/tinfra-dev/tinfra/pull/305) | `d92d5fb4`; five API reports approved    |
+| 2    | 2 environment                             | in progress |                                                       | 2A: one deadline, including rollback     |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -285,6 +285,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **6K, checks.** `atOnce` and `net.survives` now agree on a thrown HTTP response and a transport error from a typed client. They keep their rule for a bare `TypeError`. The new engine needs evidence from the adapter before it treats a failure as a transport failure. A fault that takes too long to release leaves a cleanup failure, even if it blocked the event loop long enough to answer before the timer fired. Tests use controlled faults. The installed entry, real protocol adapters and fault campaigns still require integration.
 
 **9K, key-value clients.** Redis, Valkey and Dragonfly use the same driver. `ttlMs` and `ttl()` use milliseconds. A message that arrived late stays queued. Cancelling during asynchronous validation leaves the same message for the next reader, even if the cancellation reason was a validation error from another subscription. A lost connection fails after any messages already received. The installed consumer exports the inferred delivery without naming an internal type. Block 9I connects the store's capabilities and the lifetime signal to the binding, including private scopes and borrowed replacements.
+
+**2A, cleanup.** `tinfra.configure({ cleanupTimeoutMs })` derives a project. Its deadline covers the whole cleanup, including rollback, not each release. Checks and resources use the same duration rules and default. `project.test` gives the runner's file hook an extra five seconds to report failures; the timeout of a test body is independent. A failed operation stays first when releasing what it opened fails too. Equal thrown values from different operations do not cancel each other out.
 
 ### Measurements
 
@@ -318,6 +320,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **1E, 2026-12-31.** #301 merged at `f899a02b` after 498 focused tests, `verify:fast`, `test:distribution`, `verify:docs` and the full CI. The environment can now use the shared error family. At the next scheduled sync from `main`, keep `redesign/0.12` in the CI push triggers and check the new paths against the planner from #300 and the reuse rules from #302.
 
 **6K and 9K, 2026-12-31.** #304 merged after 349 focused tests in Bun and 152 in Node, `verify:fast`, `test:distribution`, `verify:docs` and CI. The maintainer approved the five 9K reports and the signal and disposal bridge for subscribers. The sync at the end of this wave includes #300, #302 and #303 from `main`. It does not merge the redesign into `main` or authorize wave 3.
+
+**9K, 2026-12-31.** #305 merged after 345 focused tests, `verify:fast`, `test:distribution`, the cache and Compose examples, `verify:docs` and CI. Redis, Valkey and Dragonfly reported 59,999, 60,000 and 60,000 ms on the first read of a 60,000 ms key. The shared CI and package preview passed on `d92d5fb4`.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

@@ -130,11 +130,15 @@ const stopped: [string, (project: Stoppable, signal: AbortSignal) => Promise<unk
   ['run', (project, signal) => project.run({ needs: ['starting'], signal }, noop)],
 ];
 
+// Reasons compared by value: neither may be listed again by each step that passes it on.
+const reasons = ['stop', Number.NaN].flatMap((reason) =>
+  [false, true].map((fails) => ({ reason, fails })),
+);
+
 describe.each(stopped)('`%s` stopped while a resource starts', (_name, open) => {
-  it.each([false, true])('rejects with the reason once, a release failing: %s', async (fails) => {
+  it.each(reasons)('rejects with $reason once, a release failing: $fails', async (row) => {
+    const { reason, fails } = row;
     const interrupt = new AbortController();
-    // A reason compared by value: it must not be listed again by each step that passes it on.
-    const reason = 'stop';
     const refused = new Error('refused');
     const project = stoppedWhileStarting(
       () => interrupt.abort(reason),
