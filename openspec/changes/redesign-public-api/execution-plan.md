@@ -255,9 +255,10 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 1    | 1C                                        | merged      | [#295](https://github.com/tinfra-dev/tinfra/pull/295) | No public change                         |
 | 2    | 4K HTTP client and TypeSpec               | merged      | [#297](https://github.com/tinfra-dev/tinfra/pull/297) | `1bd112e8`; transport tracked separately |
 | 2    | 4K transport                              | merged      | [#298](https://github.com/tinfra-dev/tinfra/pull/298) | `51174315`; status survives a lost body  |
-| 2    | 8K rows, SQL and documents                | in review   |                                                       | No public entry change                   |
-| 2    | 1E errors, 6K checks                      | in progress |                                                       |                                          |
-| 2    | 2 environment, 9K stores                  | pending     |                                                       |                                          |
+| 2    | 8K rows, SQL and documents                | merged      | [#299](https://github.com/tinfra-dev/tinfra/pull/299) | `e5a8e852`; no public entry change       |
+| 2    | 1E shared errors                          | in review   |                                                       | Seven API reports approved               |
+| 2    | 6K checks, 9K stores                      | in progress |                                                       |                                          |
+| 2    | 2 environment                             | pending     |                                                       | Starts after 1E                          |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -306,6 +307,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 | 2026-12-31 | #295 merged. On `79ae9ea3`, the full CI, `test:distribution` and `test:preview` pass, and every installed file equals its build. Wave 1 finished                                                                                                 |
 | 2026-12-31 | Wave 2 authorized. #297 merged with the approved TypeSpec reports. The maintainer approved the measured limits, the shared error family and module layout, its seven API reports, and `tinfra.configure` for project settings.                   |
 | 2026-12-31 | #298 merged at `51174315`. The HTTP client distinguishes transport failure before a response from an interrupted body after a status was received.                                                                                               |
+
+**8K, 2026-12-31.** #299 merged after 292 focused tests, `verify:fast`, `test:distribution` and the full CI. Lane D can start 9K. Block 8I still has to verify the generated consumers and private copies.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
