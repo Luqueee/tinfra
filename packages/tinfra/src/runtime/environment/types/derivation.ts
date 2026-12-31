@@ -4,6 +4,7 @@ import type {
   Bindings,
   BoundResource,
   ClientBinding,
+  NoBindings,
   NoLocalClient,
   OutputsOf,
   ResourceBinding,
@@ -86,9 +87,12 @@ type Rebound<Old, R> = undefined extends R
       : Old
     : Old;
 
-/** The bindings of the child `with` returns. */
+/**
+ * The bindings of the child `with` returns. Only the names are mapped: the key of `NoBindings` is
+ * not exported, so a project that spelled it out could not emit its declarations.
+ */
 export type Replaced<B extends Bindings, V> = [keyof V] extends [never]
   ? B
-  : {
-      readonly [K in keyof B]: K extends keyof V ? Rebound<B[K], Replacement<V[K]>> : B[K];
+  : NoBindings & {
+      readonly [K in keyof B & string]: K extends keyof V ? Rebound<B[K], Replacement<V[K]>> : B[K];
     };

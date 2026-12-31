@@ -85,3 +85,7 @@ tinfra.bind('acme', custom, { isolate: 'test' });
 tinfra.bind('cache', redis(), { client: sql });
 // @ts-expect-error nor does another technology
 tinfra.bind('acme', custom, { client: sql });
+
+// A generic helper infers from the factory of factories: its signature must not collapse to `never`.
+declare function returned<F>(call: F): F extends (...args: never) => infer R ? R : never;
+expectTypeOf(returned(defineContainerResource).spec.name).toEqualTypeOf<string>();

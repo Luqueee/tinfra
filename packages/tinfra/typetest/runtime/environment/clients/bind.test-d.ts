@@ -1,4 +1,5 @@
 import { expectTypeOf } from 'vitest';
+
 import { container, external, postgres, service } from '../../../../src/infrastructure';
 import { tinfra } from '../../../../src/runtime/environment';
 import type { BindingOptions } from '../../../../src/runtime/environment/types';
@@ -84,6 +85,20 @@ const legacy = await tinfra
   .start({ needs: ['api'] });
 expectTypeOf(legacy.values.api.client).toEqualTypeOf<Orders>();
 expectTypeOf(legacy.values.api.clients.admin).toEqualTypeOf<Stats>();
+
+// A factory that is itself generic, like `webClient`, next to other binding options.
+declare function web<Model extends string>(options: {
+  readonly model: Model;
+}): ClientFactory<{ open(): Model }>;
+const sourced = await tinfra
+  .bind('api', shop, {
+    source: { kind: 'web', path: 'web-contract.json' },
+    clientScope: 'test',
+    client: web({ model: 'site' }),
+  })
+  .runtime.session(['api']);
+const sourcedTest = await sourced.test(['api']);
+expectTypeOf(sourcedTest.values.api.client).toEqualTypeOf<{ open(): 'site' }>();
 
 // `clientScope` covers the primary and the aliases as one group.
 const perTest = tinfra.bind('api', shop, {

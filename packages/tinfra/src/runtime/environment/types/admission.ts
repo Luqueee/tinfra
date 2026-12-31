@@ -185,11 +185,15 @@ type Selector<R> = { readonly endpoint?: Selectable<Offered<R>> };
 
 /**
  * Refuses nothing: the contextual type of the callbacks written in the options, which also lets the
- * editor suggest the endpoints of `R` that speak the protocol written next to the name. It must not
- * be a union: a variable of a union type would then be inferred as only one of its members.
+ * editor suggest the endpoints of `R` that speak the protocol written next to the name.
+ *
+ * It names every option: next to a generic call that returns a function, such as `webClient(...)`,
+ * TypeScript first checks the options before it has inferred `O`, and a key missing here fails that
+ * check. It must not be a union, as `BindingOptions` is: a variable of a union type would then be
+ * inferred as only one of its members.
  */
 export type Suggested<R> = ClientOptions &
-  Pick<Resource, 'expect'> & {
+  Pick<BindingOptions, keyof BindingOptions> & {
     readonly client?: Selector<R>;
     readonly clients?: Readonly<Record<string, Selector<R>>>;
   };
@@ -233,12 +237,22 @@ type Mark<Set extends boolean, Key extends string> = [Set] extends [true]
 type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> &
   Mark<Has<O, 'fresh'>, 'freshens'> &
   Mark<Has<O, 'contract'>, 'needsUrl'> &
-  ([Requires<O>] extends [never] ? unknown : { readonly requires: Requires<O> });
+  ([Requires<O>] extends [never]
+    ? unknown
+    : {
+        // Distributed so the union is not printed as `Requires`, which no consumer can name.
+        readonly requires: Requires<O> extends infer Q ? (Q extends unknown ? Q : never) : never;
+      });
 
-/** The record `bind` adds for `R` with the options `O`. */
-export type Bound<R, O> = (PrimaryOf<O> extends { readonly client: infer C }
-  ? ClientBinding<OutputsOf<R>, C>
-  : BoundResource<R>) &
-  NamedOf<O> &
-  ScopeOf<O> &
-  Demands<O>;
+/**
+ * The record `bind` adds for `R` with the options `O`. The condition always holds; it keeps the
+ * name `Bound`, which is not exported, out of the declarations a project emits.
+ */
+export type Bound<R, O> = [O] extends [unknown]
+  ? (PrimaryOf<O> extends { readonly client: infer C }
+      ? ClientBinding<OutputsOf<R>, C>
+      : BoundResource<R>) &
+      NamedOf<O> &
+      ScopeOf<O> &
+      Demands<O>
+  : never;
