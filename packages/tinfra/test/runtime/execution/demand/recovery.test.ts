@@ -63,9 +63,9 @@ it('never runs a job again, even when releasing what it started worked', async (
   const events: string[] = [];
   const boom = new Error('failed after writing');
   const job = resource('job', events, { kind: 'job', ready: once(boom) });
-  await using lab = await tinfra.bind('job', job).up({ needs: [] });
-  await expect(lab.use('job')).rejects.toMatchObject({ id: 'job', cause: boom });
-  await expect(lab.use('job')).rejects.toMatchObject({ id: 'job', cause: boom });
+  await using lab = await tinfra.bind('job', job).start({ needs: [] });
+  await expect(lab.get('job')).rejects.toMatchObject({ id: 'job', cause: boom });
+  await expect(lab.get('job')).rejects.toMatchObject({ id: 'job', cause: boom });
   expect(events).toEqual(['acquire:job', 'release:job']);
 });
 
@@ -73,10 +73,10 @@ it('starts nothing that needs what failed, and both again when asked after the r
   const events: string[] = [];
   const db = resource('db', events, { ready: once(new Error('not ready')) });
   const api = resource('api', events, { needs: db });
-  await using lab = await tinfra.bind('db', db).bind('api', api).up({ needs: [] });
-  await expect(lab.use('api')).rejects.toMatchObject({ id: 'db' });
+  await using lab = await tinfra.bind('db', db).bind('api', api).start({ needs: [] });
+  await expect(lab.get('api')).rejects.toMatchObject({ id: 'db' });
   expect(events).toEqual(['acquire:db', 'release:db']);
-  await expect(lab.use('api')).resolves.toMatchObject({ url: 'api' });
+  await expect(lab.get('api')).resolves.toMatchObject({ url: 'api' });
   expect(events.slice(2)).toEqual(['acquire:db', 'acquire:api']);
 });
 
@@ -85,10 +85,10 @@ it('fails only the request whose resource times out', async () => {
   await using lab = await tinfra
     .bind('slow', resource('slow', events, { timeoutMs: 20, acquire: aborted }))
     .bind('other', resource('other', events))
-    .up({ needs: [] });
-  await lab.use('other');
-  await expect(lab.use('slow')).rejects.toMatchObject({ id: 'slow', phase: 'acquire' });
-  await expect(lab.use('other')).resolves.toMatchObject({ url: 'other' });
+    .start({ needs: [] });
+  await lab.get('other');
+  await expect(lab.get('slow')).rejects.toMatchObject({ id: 'slow', phase: 'acquire' });
+  await expect(lab.get('other')).resolves.toMatchObject({ url: 'other' });
   expect(events).not.toContain('release:other');
 });
 
@@ -107,13 +107,13 @@ it('keeps the session when a resource dies before it is ready', async () => {
   await using lab = await tinfra
     .bind('dying', dying)
     .bind('other', resource('other', events))
-    .up({ needs: [] });
-  await expect(lab.use('dying')).rejects.toMatchObject({
+    .start({ needs: [] });
+  await expect(lab.get('dying')).rejects.toMatchObject({
     id: 'dying',
     phase: 'ready',
     cause: exit,
   });
-  await expect(lab.use('other')).resolves.toMatchObject({ url: 'other' });
+  await expect(lab.get('other')).resolves.toMatchObject({ url: 'other' });
   expect(events).toContain('release:dying');
 });
 
@@ -124,16 +124,16 @@ it('ignores the death of a lease that a later start has replaced', async () => {
     failed: () => new Promise<never>((_, reject) => deaths.push(reject)),
     ready: once(new Error('not ready')),
   });
-  const lab = await tinfra.bind('db', db).up({ needs: [] });
+  const lab = await tinfra.bind('db', db).start({ needs: [] });
   try {
-    await expect(lab.use('db')).rejects.toMatchObject({ id: 'db' });
-    await expect(lab.use('db')).resolves.toMatchObject({ url: 'db' });
+    await expect(lab.get('db')).rejects.toMatchObject({ id: 'db' });
+    await expect(lab.get('db')).resolves.toMatchObject({ url: 'db' });
     deaths[0]?.(new Error('the first one exits'));
     await new Promise<void>((done) => setImmediate(done));
-    await expect(lab.use('db')).resolves.toMatchObject({ url: 'db' });
+    await expect(lab.get('db')).resolves.toMatchObject({ url: 'db' });
     expect(deaths).toHaveLength(2);
   } finally {
-    await lab.stop();
+    await lab.close();
   }
   expect(events).toEqual(['acquire:db', 'release:db', 'acquire:db', 'release:db']);
 });
@@ -156,8 +156,8 @@ it('takes a `ready` that throws instead of rejecting as one that did not get rea
       }),
     },
   };
-  await using lab = await tinfra.bind('db', throwing).up({ needs: [] });
-  await expect(lab.use('db')).rejects.toMatchObject({ id: 'db', phase: 'ready', cause: boom });
-  await expect(lab.use('db')).resolves.toMatchObject({ url: 'db' });
+  await using lab = await tinfra.bind('db', throwing).start({ needs: [] });
+  await expect(lab.get('db')).rejects.toMatchObject({ id: 'db', phase: 'ready', cause: boom });
+  await expect(lab.get('db')).resolves.toMatchObject({ url: 'db' });
   expect(events).toEqual(['acquire:db', 'release:db', 'acquire:db']);
 });

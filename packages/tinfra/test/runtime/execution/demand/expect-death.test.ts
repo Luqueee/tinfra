@@ -78,9 +78,9 @@ it.each([
       .bind('api', resource('api', events, { needs: db }));
 
     const ended = project
-      .run({ needs: [] }, async ({ use }) => {
-        await use('api');
-        await use('api');
+      .run({ needs: [] }, async (_, { get }) => {
+        await get('api');
+        await get('api');
         events.push('callback done');
       })
       .then(

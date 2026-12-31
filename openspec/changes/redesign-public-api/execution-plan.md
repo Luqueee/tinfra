@@ -263,7 +263,8 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 9K stores                                 | merged      | [#305](https://github.com/tinfra-dev/tinfra/pull/305) | `d92d5fb4`; five API reports approved    |
 | 2    | 2A cleanup                                | merged      | [#306](https://github.com/tinfra-dev/tinfra/pull/306) | `68d37260`; six API reports approved     |
 | 2    | 2B graceful stop                          | merged      | [#307](https://github.com/tinfra-dev/tinfra/pull/307) | `469e21bd`; five API reports approved    |
-| 2    | 2 environment                             | in progress |                                                       | 2C: incremental session and script API   |
+| 2    | 2C1 incremental acquisition               | merged      | [#308](https://github.com/tinfra-dev/tinfra/pull/308) | `f2fd4d67`; shared request and rollback  |
+| 2    | 2 environment                             | in progress |                                                       | 2C2: scripts, manual scopes, local views |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -332,6 +333,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **2A, 2026-12-31.** #306 merged after 857 focused tests, `verify:fast`, `test:distribution`, the Bun and Node examples, `verify:docs` and CI. A Node process with nothing else keeping it alive reported a stalled release after 121 ms for a 120 ms deadline. Node, Bun and Vitest each named the stalled value rather than cutting off the file hook.
 
 **2B, 2026-12-31.** #307 merged after 843 focused tests, `verify:fast`, `test:distribution`, the containers and Compose examples, `verify:docs` and CI. The Docker CLI, Engine API and Testcontainers all removed a container that ignored termination and its anonymous volume, including with a 650 ms cleanup deadline and a 20,000 ms grace. A local process that ignored termination stopped after 10,033 ms with defaults and 451 ms with a 450 ms deadline.
+
+**2C1, 2026-12-31.** #308 merged after 283 focused tests in Bun and 276 in Node, `verify:fast`, `test:distribution` and CI. Nine simultaneous requests started no more than four HTTP services at a time. Both SIGINT and SIGTERM released the dependent before its dependency. Two requests for a failed one-shot job ran the command only once. The maintainer approved a local lease view for any provider, with only declared strings crossing the process boundary.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

@@ -1,7 +1,7 @@
 import { TinfraError } from '../errors';
-import { cleanupDeadline } from '../resources';
+import { cleanupDeadline, refsOf } from '../resources';
 import type { Plugin, Resource } from '../resources';
-import { closeFailed, openChild, openSession } from './core';
+import { closeFailed, openChild, openSession, standaloneFailure } from './core';
 import type { Attachable, Open, State } from './core';
 import type {
   Bindings,
@@ -14,37 +14,38 @@ import type {
   ViewOf,
 } from './types';
 
-interface OpenOptions {
+export interface OpenOptions {
   readonly plugins?: readonly Plugin[];
   readonly signal?: AbortSignal;
 }
 
-/** A lone provider has no binding name to diagnose. Keep its own error unless cleanup failed too. */
-function standaloneFailure(error: unknown): never {
-  if (
-    TinfraError.is(error) &&
-    error.code === 'resource_failed' &&
-    'cleanup' in error &&
-    Array.isArray(error.cleanup) &&
-    error.cleanup.length === 0 &&
-    TinfraError.is(error.cause)
-  )
-    throw error.cause;
-  throw error;
-}
-
 /** Keep methods on their original receiver, even on a frozen controller with private fields. */
 function disposableView(view: object, close: () => Promise<void>) {
-  const dispose: unknown = Reflect.get(view, Symbol.asyncDispose);
-  return new Proxy({ ...view, [Symbol.asyncDispose]: close }, {
+  const dispose = Symbol.asyncDispose;
+  const wrapper =
+    typeof view === 'function'
+      ? (...args: unknown[]): unknown => Reflect.apply(view, undefined, args)
+      : {};
+  return new Proxy(Object.assign(wrapper, { [Symbol.asyncDispose]: close }), {
     get(_target, key) {
-      if (key === Symbol.asyncDispose) return close;
+      if (key === dispose) return close;
       const member: unknown = Reflect.get(view, key);
-      if (key === 'close' && typeof dispose === 'function' && member === dispose) return close;
-      return typeof member === 'function' ? member.bind(view) : member;
+      if (typeof member !== 'function' || key === 'constructor') return member;
+      // A manual alias of the disposer must close the whole owner too.
+      if (key === 'close' && member === Reflect.get(view, dispose)) return close;
+      const bound: unknown = member.bind(view);
+      return bound;
     },
-    has: (_target, key) => key === Symbol.asyncDispose || key in view,
+    set: (_target, key, value: unknown) => key !== dispose && Reflect.set(view, key, value),
+    deleteProperty: (_target, key) => key !== dispose && Reflect.deleteProperty(view, key),
+    has: (_target, key) => key === dispose || key in view,
     getPrototypeOf: () => Reflect.getPrototypeOf(view),
+    ownKeys: () => [...Reflect.ownKeys(view).filter((key) => key !== dispose), dispose],
+    getOwnPropertyDescriptor(target, key) {
+      if (key === dispose) return Reflect.getOwnPropertyDescriptor(target, key);
+      const property = Reflect.getOwnPropertyDescriptor(view, key);
+      return property && { ...property, configurable: true };
+    },
   });
 }
 
@@ -55,15 +56,34 @@ export function standalone(root: Tinfra) {
     options?: OpenOptions,
   ): Promise<ViewOf<R> & AsyncDisposable>;
   async function open(resource: Resource, { plugins = [], signal }: OpenOptions = {}) {
+    signal?.throwIfAborted();
+    if (
+      resource.dependsOn?.length ||
+      Object.values(resource.inputs).some(
+        (input) => typeof input !== 'string' && refsOf(input).length > 0,
+      )
+    )
+      throw new TinfraError(
+        'unknown_binding',
+        'open() needs a self-contained resource. Bind it and its dependencies to a project instead.',
+      );
     let project = root;
     for (const plugin of plugins) project = project.use(plugin);
-    const handle = await project.bind('resource', resource)
+    const handle = await project
+      .bind('resource', resource)
       .start({ needs: ['resource'], ...(signal ? { signal } : {}) })
-      .catch(standaloneFailure);
-    const value = handle.values.resource;
-    return resource.provider.local
-      ? disposableView(value, handle.close)
-      : { ...value, [Symbol.asyncDispose]: handle.close };
+      .catch((error: unknown) => {
+        if (signal?.aborted && Object.is(signal.reason, error)) throw error;
+        return standaloneFailure(error);
+      });
+    try {
+      const value = handle.values.resource;
+      return resource.provider.local
+        ? disposableView(value, handle.close)
+        : { ...value, [Symbol.asyncDispose]: handle.close };
+    } catch (error) {
+      return closeFailed(error, handle.close);
+    }
   }
   return open;
 }

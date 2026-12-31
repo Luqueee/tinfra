@@ -38,6 +38,12 @@ An environment SHALL compose unique bindings immutably. Plugins, groups, typed s
 - **THEN** the process running the test owns one view for that test, repeated requests return the same view and another test receives its own
 - **AND** symbolic references and interprocess outputs carry only the declared string values, never the controller
 
+#### Scenario: Do not treat an untrusted controller as a promise
+
+- **WHEN** a provider declares a local resource but its lease has no view, a primitive view or a view with a callable `then`
+- **THEN** readiness fails before publication and the owner releases the lease without calling `then` or starting dependents
+- **AND** a string output or an ordinary data property named `then` remains valid
+
 #### Scenario: An override keeps the options of its binding
 
 - **WHEN** `with` redefines a resource bound with `client`, `clients`, `isolate`, `fresh` or `keep`

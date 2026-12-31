@@ -1,4 +1,4 @@
-import { TinfraError, ref } from '../../../src';
+import { open, ResourceError, TinfraError, ref } from '../../../src';
 import { container } from '../../../src/infrastructure';
 import type { ContainerPlugin } from '../../../src/runtime';
 import type { Ref, Resource } from '../../../src';
@@ -74,6 +74,124 @@ function project(log: string[]) {
     .bind('cache', probe(log, 'cache'))
     .bind('api', ({ db }) => probe(log, 'api', { DB: ref(db, 'url') }));
 }
+
+class Counter {
+  readonly label = 'requests';
+  #count = 0;
+  next() {
+    this.#count += 1;
+    return this.#count;
+  }
+}
+
+describe('open', () => {
+  it('disposes once without mutating outputs, even with an output named close', async () => {
+    const outputs = Object.freeze({ close: 'http://localhost:14000', url: 'http://localhost' });
+    const released: string[] = [];
+    const source = probe([], 'api');
+    const resource = {
+      ...source,
+      provider: {
+        ...source.provider,
+        outputs: ['close', 'url'],
+        acquire: async () => ({
+          outputs,
+          ready: async () => {},
+          release: async () => {
+            released.push('api');
+          },
+        }),
+      },
+    };
+    {
+      await using instance = await open(resource);
+      expect(instance.close).toBe(outputs.close);
+      await instance[Symbol.asyncDispose]();
+    }
+    expect(released).toEqual(['api']);
+    expect(Symbol.asyncDispose in outputs).toBe(false);
+  });
+
+  it('refuses references and ordering dependencies before acquiring either end', async () => {
+    const log: string[] = [];
+    const db = probe(log, 'db');
+    await expect(open(probe(log, 'api', { DB: ref(db, 'url') }))).rejects.toMatchObject({
+      code: 'unknown_binding',
+    });
+    await expect(open({ ...probe(log, 'api'), dependsOn: [db] })).rejects.toMatchObject({
+      code: 'unknown_binding',
+    });
+    expect(log).toEqual([]);
+  });
+
+  it('keeps the original receiver of a frozen local controller and releases its lease', async () => {
+    const released: string[] = [];
+    const source = probe(released, 'counter');
+    const local: Resource<Outputs, unknown, Counter> = {
+      ...source,
+      provider: {
+        ...source.provider,
+        local: true,
+        async acquire(...args) {
+          const view = new Counter();
+          Object.freeze(view);
+          return { ...(await source.provider.acquire(...args)), view };
+        },
+      },
+    };
+    {
+      await using counter = await open(local);
+      expect(counter).toBeInstanceOf(Counter);
+      expect(Object.keys(counter)).toEqual(['label']);
+      expect(counter.next()).toBe(1);
+      expect(counter.next()).toBe(2);
+    }
+    expect(released).toEqual(['acquire counter', 'release counter']);
+  });
+
+  it('keeps a callable local view callable and forwards writes to its owner', async () => {
+    const source = probe([], 'counter');
+    const view = Object.assign((n: number): number => n * view.factor, { factor: 2 });
+    const local: Resource<Outputs, unknown, typeof view> = {
+      ...source,
+      provider: {
+        ...source.provider,
+        local: true,
+        async acquire(...args) {
+          return { ...(await source.provider.acquire(...args)), view };
+        },
+      },
+    };
+    await using counter = await open(local);
+    expect(counter(3)).toBe(6);
+    counter.factor = 3;
+    expect(counter(3)).toBe(9);
+    expect(view.factor).toBe(3);
+  });
+  it('keeps provider and release errors together when opening fails', async () => {
+    const cause = new TinfraError('unavailable', 'not ready');
+    const stuck = new Error('not released');
+    const base = probe([], 'api');
+    const instance = open({
+      ...base,
+      provider: {
+        ...base.provider,
+        acquire: async () => ({
+          outputs: { url: 'url:api', seen: '' },
+          ready: async () => {
+            throw cause;
+          },
+          release: async () => {
+            throw stuck;
+          },
+        }),
+      },
+    });
+    const failure: unknown = await instance.catch((error: unknown) => error);
+    expect(ResourceError.is(failure)).toBe(true);
+    expect(failure).toMatchObject({ cause, cleanup: [{ phase: 'release', cause: stuck }] });
+  });
+});
 
 describe('start', () => {
   it('acquires what was asked and what it references, and releases in reverse order', async () => {

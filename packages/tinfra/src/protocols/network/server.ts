@@ -49,8 +49,9 @@ function validate(targets: readonly Target[], { ports = {} }: NetworkOptions): v
     const problem = typeof service === 'string' ? addressProblem(service) : undefined;
     if (problem) throw invalid(`Service "${name}" ${problem}`);
   }
+  const names = new Set(targets.map(([name]) => name));
   for (const name of Object.keys(ports)) {
-    if (!targets.some(([service]) => service === name)) {
+    if (!names.has(name)) {
       throw invalid(`"ports" names "${name}", which is not in "services"`);
     }
   }
@@ -193,6 +194,7 @@ export function network(
         return [name, address];
       });
       const { addresses, view, close } = await start(targets, config, signal);
+      // Not the object of `view.url`: changing the view must not change what references read.
       const outputs = Object.fromEntries(addresses);
       return { outputs, view, ready: async () => {}, release: close };
     },

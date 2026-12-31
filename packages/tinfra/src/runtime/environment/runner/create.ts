@@ -6,7 +6,7 @@ import type {
   TinfraRegister,
   TinfraTest,
   TinfraTestOptions,
-  UseBindings,
+  Get,
   Names,
   Runner,
   RunnerTest,
@@ -53,7 +53,7 @@ export async function runScoped<B extends Bindings, N extends Names<B>>(
 }
 
 /** The `use` of a test without `needs` and of a stack: acquires the binding, and what it needs, on first ask. */
-export function useOf<B extends Bindings>(resources: ReturnType<typeof onDemand>): UseBindings<B> {
+export function useOf<B extends Bindings>(resources: ReturnType<typeof onDemand>): Get<B> {
   function use<N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
   function use<const N extends readonly Names<B>[]>(
     names: N,

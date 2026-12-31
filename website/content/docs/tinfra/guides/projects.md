@@ -248,12 +248,12 @@ With a test that never reaches the simulator, the test passes and the run exits 
 
 Tinfra passes the resource's outputs to `used` and calls it once, after the tests and before it releases the resource. A passing check means the simulator recorded at least one request, not that the requests were correct. The rules:
 
-| Case                                                                                  | Result                                                                           |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| The binding was not started in this run                                               | No check                                                                         |
-| A test already failed                                                                 | No check; only the test failure is reported                                      |
-| `used` returns `false` or throws                                                      | The run fails; a thrown error is shown as the cause                              |
-| `used` has not settled within `expect.timeoutMs` (positive integer, 30000 by default) | Counts as not verified                                                           |
+| Case                                                                                  | Result                                                                                    |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| The binding was not started in this run                                               | No check                                                                                  |
+| A test already failed                                                                 | No check; only the test failure is reported                                               |
+| `used` returns `false` or throws                                                      | The run fails; a thrown error is shown as the cause                                       |
+| `used` has not settled within `expect.timeoutMs` (positive integer, 30000 by default) | Counts as not verified                                                                    |
 | `start()` or `runtime.session()` instead of `tinfra test`                             | The check runs at close. On a manual session, `session.close({ failed: true })` skips it. |
 
 Outputs are never printed. `expect` cannot be combined with `isolate`, `fresh` or a dependency on one of them.

@@ -145,7 +145,9 @@ export interface Running<B extends Bindings> {
      * It is what a test-runner integration uses: one session per run, a suite scope per file, a
      * test scope per test.
      *
-     * @param names - The bindings to open. Include everything any scope inside will ask for.
+     * @param names - The bindings to open now, with what they need. A scope inside may ask for more:
+     * what the session shares is then opened by the session and released with it. A session attached
+     * through `outputs` opens nothing beyond them.
      * @param options - Cancellation, progress, and `outputs` to attach to resources a
      * `runtime.host` already acquired instead of acquiring them.
      * @returns The session scope. Close it (or `await using`) to release everything.

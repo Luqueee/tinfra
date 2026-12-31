@@ -1,6 +1,6 @@
 import { TinfraError } from '../../../errors';
 import type { Plugin } from '../../../resources';
-import { fromDefinition, invoke } from './declare';
+import { capabilityOf, fromDefinition, invoke } from './declare';
 import { isResource } from './environment';
 import type { ResourceEntry, State } from './entries';
 import { keepClient } from './settings';
@@ -62,6 +62,6 @@ export function override(
     }
   }
   const capabilities = { ...state.capabilities };
-  for (const plugin of plugins) Object.assign(capabilities, { [plugin.capability]: plugin });
+  for (const plugin of plugins) Object.assign(capabilities, { [capabilityOf(plugin)]: plugin });
   return { ...state, entries, capabilities };
 }

@@ -1,7 +1,8 @@
 // A local resource hands the test its view; references and handles only see its string outputs.
 import { expectTypeOf } from 'vitest';
 import { ref } from '../../../src';
-import { external, service } from '../../../src/infrastructure';
+import { compose, external, service } from '../../../src/infrastructure';
+import type { Importer } from '../../../src/runtime';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Resource } from '../../../src/runtime/resources';
 import type { ViewOf } from '../../../src/runtime/environment/types';
@@ -55,11 +56,63 @@ tinfra.bind('net', net, { client: () => 1 });
 // @ts-expect-error -- nor a schema
 tinfra.bind('net', net, { schema: { tables: {} } });
 
+// A third-party importer keeps the view through references, factories and `get`.
+declare const thirdParty: {
+  readonly resources: { readonly edge: typeof net; readonly db: typeof plain };
+};
+const included = tinfra
+  .include(thirdParty)
+  .include({ resources: { literal: net } } satisfies Importer)
+  .bind('api', ({ edge }) =>
+    service({
+      command: ['api'],
+      env: { BILLING: ref(edge, 'billing') },
+      ready: { type: 'http', path: '/' },
+    }),
+  )
+  .value(
+    'seen',
+    ({ edge, literal, db }) => {
+      expectTypeOf(edge).toEqualTypeOf<Net>();
+      expectTypeOf(literal).toEqualTypeOf<Net>();
+      expectTypeOf(db).toEqualTypeOf<{ readonly url: string }>();
+      return 0;
+    },
+    { scope: 'test', needs: ['edge', 'literal', 'db'] },
+  );
+
+export async function asked() {
+  await using lab = await included.start({ needs: ['edge'] });
+  expectTypeOf(lab.values.edge).toEqualTypeOf<Net>();
+  expectTypeOf(await lab.get('literal')).toEqualTypeOf<Net>();
+}
+
+type Infra = { db: { host: string; port: string } };
+tinfra
+  .include(compose<Infra>('./compose.yaml'))
+  .bind('api', ({ db }) => {
+    // @ts-expect-error -- an output the Compose service does not have
+    ref(db, 'url');
+    return service({
+      command: ['api'],
+      env: { PORT: ref(db, 'port') },
+      ready: { type: 'http', path: '/' },
+    });
+  })
+  .value(
+    'address',
+    ({ db }) => {
+      expectTypeOf(db).toEqualTypeOf<Readonly<Infra['db']>>();
+      return 0;
+    },
+    { scope: 'test', needs: ['db'] },
+  );
+
 declare const view: Net;
 const lease = {
   outputs: { billing: '' },
-  ready: async () => { },
-  release: async () => { },
+  ready: async () => {},
+  release: async () => {},
 };
 const base = { kind: 'net', ownership: 'owned', outputs: ['billing'] } as const;
 type Local = Resource<{ billing: string }, undefined, Net>['provider'];

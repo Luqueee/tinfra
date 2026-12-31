@@ -46,9 +46,22 @@ it('rejects an imported name that is already bound', () => {
   );
 });
 
-it('refuses an importer passed as a capability, as plain JavaScript can', () => {
+it('refuses anything but a plugin as a capability, as plain JavaScript can pass', () => {
   // @ts-expect-error -- an importer is not a plugin
   expect(() => tinfra.use(importer)).toThrow('include()');
+  // @ts-expect-error -- nor is nothing
+  expect(() => tinfra.use(null)).toThrow('include()');
+  // @ts-expect-error -- and `with` asks for the same
+  expect(() => tinfra.with({}, { plugins: [importer] })).toThrow('include()');
+  // @ts-expect-error -- nothing included
+  expect(() => tinfra.with({}, { plugins: [null] })).toThrow('include()');
+});
+
+it('refuses an importer without resources', () => {
+  // @ts-expect-error -- resources are missing
+  expect(() => tinfra.include({})).toThrow('include() takes an importer');
+  // @ts-expect-error -- resources are null
+  expect(() => tinfra.include({ resources: null })).toThrow('include() takes an importer');
 });
 
 /** A declaration of a local resource; planning it acquires nothing. */
@@ -63,9 +76,9 @@ const port: Resource<{ url: string }, undefined, { close(): void }> = {
     outputs: ['url'],
     acquire: async () => ({
       outputs: { url: 'x' },
-      view: { close: () => { } },
-      ready: async () => { },
-      release: async () => { },
+      view: { close: () => {} },
+      ready: async () => {},
+      release: async () => {},
     }),
   },
 };

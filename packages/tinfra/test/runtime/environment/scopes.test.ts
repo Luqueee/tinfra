@@ -168,7 +168,72 @@ describe('scopes', () => {
     await (await fake.runtime.session([]).then((session) => session.test(['dir']))).close();
     expect(log).toEqual(['dispose /tmp/x']);
   });
+
+  it('releases a child that is still opening before what it uses', async () => {
+    const { t, log, started, finish } = blocked();
+    const session = await t.runtime.session(['base']);
+    const rejected = expect(session.test(['slow'])).rejects.toMatchObject({
+      code: 'scope_violation',
+    });
+    await started;
+    const closed = session.close();
+    finish();
+    await Promise.all([rejected, closed]);
+    expect(log).toEqual(['dispose slow', 'dispose base']);
+  });
+
+  it('waits for a child that does not finish opening no longer than the cleanup may take', async () => {
+    const { t, log, started, finish } = blocked();
+    const session = await t.configure({ cleanupTimeoutMs: 20 }).runtime.session(['base']);
+    const rejected = expect(session.test(['slow'])).rejects.toThrow();
+    await started;
+    await expect(session.close()).rejects.toThrow();
+    expect(log).toEqual(['dispose base']);
+    // What arrives late is still released.
+    finish();
+    await rejected;
+    expect(log).toEqual(['dispose base', 'dispose slow']);
+  });
+
+  it('opens nothing inside a scope that is closing or closed', async () => {
+    let built = 0;
+    const t = tinfra.value('x', () => ++built, { scope: 'test' });
+    const session = await t.runtime.session([]);
+    const suite = await session.suite([]);
+    await suite.close();
+    await expect(suite.test(['x'])).rejects.toMatchObject({ code: 'scope_violation' });
+    const closed = session.close();
+    await expect(session.test(['x'])).rejects.toMatchObject({ code: 'scope_violation' });
+    await closed;
+    expect(built).toBe(0);
+  });
 });
+
+/** A session value and a test value that needs it and is built only once `finish` is called. */
+function blocked() {
+  const log: string[] = [];
+  const disposable = (label: string): AsyncDisposable => ({
+    async [Symbol.asyncDispose]() {
+      log.push(`dispose ${label}`);
+    },
+  });
+  let start: () => void = () => {};
+  const started = new Promise<void>((resolve) => (start = resolve));
+  let finish: () => void = () => {};
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const t = tinfra
+    .value('base', () => disposable('base'), { scope: 'session' })
+    .value(
+      'slow',
+      async () => {
+        start();
+        await finished;
+        return disposable('slow');
+      },
+      { scope: 'test', needs: ['base'] },
+    );
+  return { t, log, started, finish };
+}
 
 /** A resource whose start waits to be cancelled and then cannot undo what it did. */
 function unremovable(left: Error, starting: () => void): Resource {

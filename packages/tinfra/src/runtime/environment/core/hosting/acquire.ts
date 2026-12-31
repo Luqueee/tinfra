@@ -1,5 +1,5 @@
 import { select } from '../../../execution/graph';
-import { combineFailures } from '../../../errors';
+import { combineFailures, TinfraError } from '../../../errors';
 import { openSession, ResourceError, runSession } from '../../../execution';
 import { cleanupDeadline, missingBinaries, requireBinaries } from '../../../resources';
 import type { Capabilities, Environment, Resource } from '../../../resources';
@@ -11,6 +11,8 @@ import { closeChecked } from './expect';
 
 export interface Acquired {
   readonly outputs: SessionOutputs;
+  /** The views of its local resources; absent when nothing was started here. */
+  readonly views?: ReadonlyMap<string, object>;
   readonly kept: () => Promise<readonly string[]>;
   /**
    * Checks `expect` (unless `failed`), releases everything, then throws what failed. `deadline` is
@@ -71,14 +73,14 @@ function sessionOptions(options: AcquireOptions): SessionOptions {
 
 /** A session that stays open until `close`, which throws what its release failed with. */
 function holdSession(wanted: Environment, options: AcquireOptions, closing: () => Deadline) {
-  const ready = deferred<Session>();
+  const ready = deferred<{ session: Session; views: ReadonlyMap<string, object> }>();
   const held = deferred<void>();
   let releaseError: unknown;
   let releaseFailed = false;
   return Effect.gen(function* () {
     const scope = yield* Scope.make();
-    const use = async (session: Session) => {
-      ready.resolve(session);
+    const use = async (session: Session, views: ReadonlyMap<string, object>) => {
+      ready.resolve({ session, views });
       await held.promise;
     };
     const finished = runSession(wanted, use, sessionOptions(options), closing);
@@ -97,14 +99,14 @@ function holdSession(wanted: Environment, options: AcquireOptions, closing: () =
         ),
       ),
     );
-    const session = yield* attempt(() => ready.promise).pipe(
+    const opened = yield* attempt(() => ready.promise).pipe(
       Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, Exit.void) : Effect.void)),
     );
     const close = async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void));
       if (releaseFailed) throw releaseError;
     };
-    return { session, close };
+    return { ...opened, close };
   });
 }
 
@@ -132,6 +134,16 @@ export function retryable({ provider }: Resource, failed?: Error) {
   return !failed || (failed instanceof ResourceError && failed.phase === 'ready');
 }
 
+/**
+ * Throws what opening one resource on its own failed with: the Tinfra error that stopped its start,
+ * when releasing what the attempt made left nothing else to report, and `error` itself otherwise.
+ */
+export function standaloneFailure(error: unknown): never {
+  if (ResourceError.is(error) && error.phase !== 'release' && error.cleanup.length === 0)
+    throw TinfraError.is(error.cause) ? error.cause : error;
+  throw error;
+}
+
 /** A resource that the abort stopped is the abort itself: only what it did not release is news. */
 export function stopped(reason: unknown, error: unknown) {
   // The reason itself is never inspected: it is the caller's value, maybe a `Proxy`.
@@ -145,10 +157,11 @@ export async function runAcquire(wanted: Environment, options: AcquireOptions): 
   const { cleanupTimeoutMs } = options;
   const program = Effect.map(
     holdSession(wanted, options, () => (closing ??= cleanupDeadline(cleanupTimeoutMs))),
-    ({ session, close }) => {
+    ({ session, views, close }) => {
       let closed: Promise<void> | undefined;
       return {
         outputs: session.outputs,
+        views,
         kept: () => session.kept(),
         release(how?: CloseOptions, deadline?: Deadline) {
           closing ??= deadline ?? cleanupDeadline(cleanupTimeoutMs);

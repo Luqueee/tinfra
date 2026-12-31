@@ -62,7 +62,7 @@ export interface AcquireContext {
 export interface Lease<Outputs extends Record<string, string>, View = unknown> {
   /** Values dependents can read through `ref`. They may be filled in until `Lease.ready` resolves. */
   readonly outputs: Outputs;
-  /** The live object of a local resource: the test receives it instead of `outputs`. */
+  /** The live object of a local resource: the test receives it instead of `outputs`. Never a thenable: returning it from `get` must not call a provider's `then`. */
   readonly view?: View;
   /** Rejects if the resource dies after `acquire`; the session then aborts and releases everything. */
   readonly failed?: Promise<never>;
@@ -211,7 +211,7 @@ export interface Resource<
   readonly kind: string;
   /** A declared `View`, an object, needs a provider marked `local`, whose leases carry it. */
   readonly provider: Provider<Config, Outputs, View> &
-  ([View] extends [object] ? { readonly local: true } : unknown);
+    ([View] extends [object] ? { readonly local: true } : unknown);
   readonly config: Config;
   /** Values handed to the provider; a {@link Ref} (alone or inside a {@link Template}) makes this resource depend on another one. */
   readonly inputs: Readonly<Record<string, Input>>;
@@ -254,7 +254,7 @@ export interface Resource<
  * A set of named resources that one source describes, such as the services of a Compose file.
  *
  * @typeParam Outputs - The outputs of each resource, by name.
- * @remarks `Tinfra.include` binds every resource under its name, as if each had been written with `bind`.
+ * @remarks `Tinfra.include` binds every resource under its name, as if each had been written with `bind`. Annotating a value as `Importer` keeps only outputs: `satisfies` keeps the view of a local resource.
  */
 export interface Importer<
   Outputs extends Record<string, Record<string, string>> = Record<string, Record<string, string>>,

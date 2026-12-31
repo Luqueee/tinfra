@@ -12,7 +12,6 @@ import type {
   NoBindings,
   NoLocalClient,
   OutputsOf,
-  ResourceBinding,
   ScopeKind,
   ValueBinding,
   ValueOptions,
@@ -25,10 +24,11 @@ import type { TinfraDerivation } from './derivation';
 /**
  * An immutable project description: capabilities, resources and values, composed by name.
  *
- * Methods return new descriptions; importing starts nothing. Resources start through `start` or `session`.
+ * Methods return new descriptions; importing starts nothing. Resources start through `start`, `run`
+ * or `runtime`.
  *
  * @typeParam B - The bindings declared so far. It grows with every `bind`, which is what types
- * `start(['api'])` and the handles of the next factory.
+ * `start({ needs: ['api'] })` and the handles of the next factory.
  * @example
  * ```ts
  * const t = tinfra
@@ -38,7 +38,7 @@ import type { TinfraDerivation } from './derivation';
  *     service({ command: ['./api'], env: { DATABASE_URL: ref(db, 'url') }, ready: { type: 'http', path: '/health' } }),
  *   );
  *
- * await using env = await t.start(['api']);
+ * await using lab = await t.start({ needs: ['api'] });
  * ```
  */
 export interface Tinfra<B extends Bindings = NoBindings>
@@ -200,18 +200,20 @@ export interface Tinfra<B extends Bindings = NoBindings>
   /**
    * Binds every resource an importer describes, each under its own name.
    *
-   * @typeParam O - The outputs of each imported resource, by name.
+   * @typeParam I - The importer: each resource keeps its outputs and, for a local one, its view.
    * @param importer - What describes the resources, for example `compose('./compose.yaml')` from `tinfra`.
-   * @returns A new `Tinfra` that knows every imported name and its outputs.
+   * @returns A new `Tinfra` that knows every imported name.
    * @throws If an imported name is already bound.
    * @example
    * ```ts
    * tinfra.include(compose<Infra>('./compose.yaml')).bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'port') } }));
    * ```
    */
-  include<const O extends Record<string, Record<string, string>>>(
-    importer: Importer<O>,
-  ): Tinfra<B & { readonly [K in keyof O & string]: ResourceBinding<O[K]> }>;
+  include<const I extends Importer>(
+    importer: I,
+  ): Tinfra<
+    B & { readonly [K in keyof I['resources'] & string]: BoundResource<I['resources'][K]> }
+  >;
   /**
    * Adds every binding of another project under `prefix-`, so two projects can each have an `api`.
    * References between the included bindings follow the new names; the project itself is

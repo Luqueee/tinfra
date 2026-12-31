@@ -1,27 +1,43 @@
 import { Effect, Exit, Result } from 'effect';
-import { combineFailures } from '../../../errors';
-import { attempt, closeLifetime, run, SessionError } from '../lifetime';
+import { combineFailures, TinfraError } from '../../../errors';
+import { attempt, closeLifetime, disposeOf, own, run, SessionError } from '../lifetime';
 import type { Lifetime } from '../lifetime';
-import type { State } from '../state';
+import { rank } from '../state';
+import type { State, ValueEntry } from '../state';
 import type { CloseOptions, Deadline, ScopeKind } from '../../types';
 import type { ScopedPlan } from '../hosting';
 import type { SessionOutputs } from '../../types';
 
 export type Values = Map<string, unknown>;
 
+/** The owner of what a session shares, which its children ask for more through. */
+export interface Owner {
+  readonly all: ReadonlyMap<string, unknown>;
+  readonly outputs: SessionOutputs;
+  /** Opens what of `names` lives as long as the session, if it is not open yet. */
+  get(names: readonly string[]): Promise<unknown>;
+}
+
+/** What a scope holds of each child, from before it is open until it is released. */
+export interface Child {
+  readonly closing: boolean;
+  /** `deadline` is that of a cleanup already under way, which this child is part of. */
+  close(options?: CloseOptions, deadline?: Deadline): Promise<void>;
+}
+
 /** The untyped half of a scope; `tinfra.ts` gives it its public type. */
-export interface Open {
+export interface Open extends Child {
   readonly kind: ScopeKind;
   readonly state: State;
   readonly all: Values;
   readonly plan: ScopedPlan;
   readonly outputs: SessionOutputs;
   readonly names: readonly string[];
-  readonly children: Set<Open>;
-  readonly closing: boolean;
+  readonly owner: Owner;
+  readonly children: Set<Child>;
+  /** Whether it or an enclosing scope is closing: nothing more opens inside it. */
+  readonly ending: boolean;
   fail(options: CloseOptions): void;
-  /** `deadline` is that of a cleanup already under way, which this scope is part of. */
-  close(options?: CloseOptions, deadline?: Deadline): Promise<void>;
 }
 
 export interface Parts {
@@ -32,6 +48,7 @@ export interface Parts {
   readonly outputs: SessionOutputs;
   readonly names: readonly string[];
   readonly lifetime: Lifetime;
+  readonly owner: Owner;
   readonly parent?: Open;
 }
 
@@ -87,7 +104,7 @@ export function runOpening<A>(
 }
 
 /** Closes the children, which are independent of each other, then the scope itself. */
-function release(children: ReadonlySet<Open>, lifetime: Lifetime) {
+function release(children: ReadonlySet<Child>, lifetime: Lifetime) {
   return Effect.gen(function* () {
     yield* Effect.forEach(
       [...children],
@@ -110,7 +127,7 @@ function release(children: ReadonlySet<Open>, lifetime: Lifetime) {
 }
 
 export function assemble(parts: Parts): Open {
-  const children = new Set<Open>();
+  const children = new Set<Child>();
   let closed: Promise<void> | undefined;
   const open: Open = {
     kind: parts.kind,
@@ -119,9 +136,13 @@ export function assemble(parts: Parts): Open {
     plan: parts.plan,
     outputs: parts.outputs,
     names: parts.names,
+    owner: parts.owner,
     children,
     get closing() {
       return closed !== undefined;
+    },
+    get ending() {
+      return closed !== undefined || parts.parent?.ending === true;
     },
     fail(options) {
       parts.lifetime.failed = options;
@@ -141,4 +162,41 @@ export function assemble(parts: Parts): Open {
   };
   parts.parent?.children.add(open);
   return open;
+}
+
+export function build(name: string, entry: ValueEntry, all: Values, lifetime: Lifetime) {
+  return Effect.gen(function* () {
+    const needs: Record<string, unknown> = {};
+    for (const need of entry.needs) {
+      if (!all.has(need))
+        return yield* Effect.fail(
+          new SessionError({
+            cause: new TinfraError(
+              'scope_violation',
+              `Binding "${name}" needs "${need}", which is not open in this scope or an enclosing one`,
+            ),
+          }),
+        );
+      needs[need] = all.get(need);
+    }
+    const value = yield* own(
+      lifetime,
+      attempt(async () => entry.build(Object.freeze(needs))),
+      (owned) => (entry.dispose ?? disposeOf)(owned),
+      { what: `Value "${name}"` },
+    );
+    all.set(name, value);
+    return undefined;
+  });
+}
+
+export function fill(parts: Parts, values: readonly string[]) {
+  return Effect.gen(function* () {
+    for (const name of values) {
+      const entry = parts.state.entries.get(name);
+      if (entry?.kind === 'value' && rank[entry.scope] === rank[parts.kind])
+        yield* build(name, entry, parts.all, parts.lifetime);
+    }
+    return assemble(parts);
+  });
 }

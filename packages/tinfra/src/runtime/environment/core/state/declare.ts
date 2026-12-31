@@ -96,26 +96,32 @@ export function check(
   }
 }
 
-/** Registers a capability plugin; a capability that is already registered is an error. */
-export function withPlugin(state: State, plugin: Plugin): State {
-  // Plain JavaScript can still pass an importer, which has no capability name.
-  if (typeof plugin.capability !== 'string')
+/** The capability `plugin` registers. Plain JavaScript can pass anything, such as an importer. */
+export function capabilityOf(plugin: Partial<Plugin> | null | undefined): Plugin['capability'] {
+  const capability = plugin?.capability;
+  if (typeof capability !== 'string')
     throw new TinfraError(
       'invalid_binding',
-      'use() registers a capability; add what an importer describes with include()',
+      'A plugin names its capability; add what an importer describes with include()',
     );
+  return capability;
+}
+
+/** Registers a capability plugin; a capability that is already registered is an error. */
+export function withPlugin(state: State, plugin: Plugin): State {
+  const capability = capabilityOf(plugin);
   const { capabilities } = state;
-  if (Object.hasOwn(capabilities, plugin.capability))
+  if (Object.hasOwn(capabilities, capability))
     throw new TinfraError(
       'capability_registered',
-      `Capability "${plugin.capability}" is already registered in this scope`,
+      `Capability "${capability}" is already registered in this scope`,
     );
-  return { ...state, capabilities: { ...capabilities, [plugin.capability]: plugin } };
+  return { ...state, capabilities: { ...capabilities, [capability]: plugin } };
 }
 
 /** Binds every resource of an importer under its own name; a name already bound is an error. */
 export function withImporter(state: State, importer: Importer): State {
-  if (typeof importer.resources !== 'object')
+  if (typeof importer.resources !== 'object' || !importer.resources)
     throw new TinfraError(
       'invalid_binding',
       'include() takes an importer, or a prefix and a project',

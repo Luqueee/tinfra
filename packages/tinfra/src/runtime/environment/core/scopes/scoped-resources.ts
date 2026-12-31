@@ -92,7 +92,7 @@ function startScoped(parts: ForkParts, roots: readonly string[]) {
     const fresh = newOutputs(owned.outputs, parts.outputs);
     const values = yield* withClients(parts.state, parts.resources, fresh, parts.lifetime);
     Object.assign(parts.outputs, fresh);
-    for (const [name, value] of values) parts.all.set(name, value);
+    for (const [name, value] of values) parts.all.set(name, owned.views?.get(name) ?? value);
   });
 }
 

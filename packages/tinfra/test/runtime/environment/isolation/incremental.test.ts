@@ -86,22 +86,22 @@ it('keeps one copy and client across the steps and branches of a script, apart f
     .bind('db', postgres({ database: serverDatabase, migrate }), { isolate: 'test', client })
     .bind('scratch', postgres(), { fresh: 'test', client })
     .value('ledger', ({ db }) => ({ client: db.client }), { scope: 'test', needs: ['db'] });
-  await using lab = await project.up({ needs: [] });
+  await using lab = await project.start({ needs: [] });
   // Two branches ask for the database first, at once, one of them through what depends on it.
-  const [ledger, db] = await Promise.all([lab.use('ledger'), lab.use('db')]);
+  const [ledger, db] = await Promise.all([lab.get('ledger'), lab.get('db')]);
   expect(ledger.client).toBe(db.client);
   await db.client.rows('CREATE TABLE notes (note text)');
   await db.client.rows("INSERT INTO notes VALUES ('kept')");
-  const [scratch, both] = await Promise.all([lab.use('scratch'), lab.use(['db', 'scratch'])]);
+  const [scratch, both] = await Promise.all([lab.get('scratch'), lab.get(['db', 'scratch'])]);
   expect(both[0]).toBe(db);
   expect(both[1]).toBe(scratch);
-  expect(await lab.use('ledger')).toBe(ledger);
+  expect(await lab.get('ledger')).toBe(ledger);
   expect(connected).toBe(2);
   const first = [await identity(db.client), await identity(scratch.client)] as const;
   await expectOneCopy(db.client, db.url, first[0].database);
 
-  const second = await project.run({ needs: [] }, async ({ use }) => {
-    const [other, otherScratch] = await use(['db', 'scratch']);
+  const second = await project.run({ needs: [] }, async (_, { get }) => {
+    const [other, otherScratch] = await get(['db', 'scratch']);
     expect(other.client).not.toBe(db.client);
     expect(await other.client.rows("SELECT to_regclass('notes') AS found")).toEqual([
       { found: null },
@@ -114,6 +114,6 @@ it('keeps one copy and client across the steps and branches of a script, apart f
   // The second session took nothing of the first with it.
   expect(await db.client.rows('SELECT note FROM notes')).toEqual([{ note: 'kept' }]);
   expect(first.map(({ container }) => listed(container))).not.toContain('');
-  await lab.stop();
+  await lab.close();
   expect(first.map(({ container }) => listed(container))).toEqual(['', '']);
 }, 120_000);

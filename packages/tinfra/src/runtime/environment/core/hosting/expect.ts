@@ -42,16 +42,17 @@ async function verify(name: string, resource: Environment[string], outputs: Sess
 
 /**
  * Runs the `expect.used` checks of the started resources, in declaration order, and fails with
- * every binding that was not used. Nothing is printed except the binding name and its own reason.
+ * every binding that was not used; `listed` does it with a list also for one. Nothing is printed
+ * except the binding name and its own reason.
  */
-async function verifyUsed(environment: Environment, outputs: SessionOutputs) {
+async function verifyUsed(environment: Environment, outputs: SessionOutputs, listed: boolean) {
   const failures: TinfraError[] = [];
   for (const [name, resource] of Object.entries(environment)) {
     const failure = await verify(name, resource, outputs);
     if (failure) failures.push(failure);
   }
   const [only] = failures;
-  if (failures.length > 1)
+  if (failures.length > 1 || (listed && only))
     throw new AggregateError(
       failures,
       `Bindings expected to be used were not: ${failures.length} failed`,
@@ -68,13 +69,17 @@ async function verifyUsed(environment: Environment, outputs: SessionOutputs) {
 export async function closeChecked(
   environment: Environment,
   outputs: SessionOutputs,
-  { failed, deadline }: { readonly failed: boolean; readonly deadline: Deadline },
+  {
+    failed,
+    deadline,
+    listed = false,
+  }: { readonly failed: boolean; readonly deadline: Deadline; readonly listed?: boolean },
   close: () => Promise<void>,
 ) {
   const unused = failed
     ? undefined
     : await deadline
-        .outside(() => verifyUsed(environment, outputs))
+        .outside(() => verifyUsed(environment, outputs, listed))
         .then(
           () => undefined,
           (error: unknown) => ({ error }),

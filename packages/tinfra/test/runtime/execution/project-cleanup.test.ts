@@ -8,7 +8,7 @@ import { tinfra } from '../../../src/runtime/environment';
 import type { Runner } from '../../../src/runtime/environment';
 import type { Resource } from '../../../src/runtime/resources';
 
-const never = () => new Promise<never>(() => { });
+const never = () => new Promise<never>(() => {});
 const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 function owned(release: () => unknown, expectUsed?: Resource['expect']): Resource {
@@ -23,7 +23,7 @@ function owned(release: () => unknown, expectUsed?: Resource['expect']): Resourc
       outputs: ['url'],
       acquire: async () => ({
         outputs: { url: 'url' },
-        ready: async () => { },
+        ready: async () => {},
         release: async () => {
           await release();
         },
@@ -32,7 +32,7 @@ function owned(release: () => unknown, expectUsed?: Resource['expect']): Resourc
   };
 }
 
-const noop = () => { };
+const noop = () => {};
 
 /** `passed` resolves once the test, or what it holds, calls `pass`. */
 function barrier() {
@@ -125,12 +125,12 @@ describe('the cleanup deadline of a project', () => {
       .configure({ cleanupTimeoutMs: 500 })
       .bind(
         'a',
-        owned(() => { }),
+        owned(() => {}),
         { client },
       )
       .bind(
         'b',
-        owned(() => { }),
+        owned(() => {}),
         { client },
       );
     const session = await project.runtime.session(['a', 'b']);
@@ -169,13 +169,13 @@ describe('what the cleanup deadline covers', () => {
       return never();
     };
     const stuck: Resource = {
-      ...owned(() => { }),
+      ...owned(() => {}),
       provider: { kind: 'test', ownership: 'owned', outputs: ['url'], acquire },
     };
     const project = tinfra.configure({ cleanupTimeoutMs: 100 }).bind('db', stuck);
     const failed = await failure(
       project.run({ needs: [] }, async (_, { get }) => {
-        void get('db').catch(() => { });
+        void get('db').catch(() => {});
         await entered.passed;
       }),
     );
@@ -203,7 +203,7 @@ describe('what the cleanup deadline covers', () => {
     const project = tinfra.configure({ cleanupTimeoutMs: 50 }).bind('db', slow);
     const failed = await failure(
       project.run({ needs: [] }, async (_, { get }) => {
-        void get('db').catch(() => { });
+        void get('db').catch(() => {});
         await entered.passed;
       }),
     );

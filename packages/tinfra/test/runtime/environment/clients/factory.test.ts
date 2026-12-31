@@ -33,11 +33,11 @@ it('disposes the factory client before its owned resource, including on failure'
       },
       { scope: 'test', needs: ['api'] },
     );
-  await expect(t.start(['failure'])).rejects.toThrow('failure');
+  await expect(t.start({ needs: ['failure'] })).rejects.toThrow('failure');
   expect(events).toEqual(['client', 'release']);
-  const first = await t.start(['api']);
-  const second = await t.start(['api']);
-  expect(first.api.client).not.toBe(second.api.client);
+  const first = await t.start({ needs: ['api'] });
+  const second = await t.start({ needs: ['api'] });
+  expect(first.values.api.client).not.toBe(second.values.api.client);
   await first[Symbol.asyncDispose]();
   await second[Symbol.asyncDispose]();
   expect(events).toEqual(['client', 'release', 'client', 'release', 'client', 'release']);
@@ -72,7 +72,7 @@ it('creates a separate test client without changing the shared resource lifetime
       return { id, [Symbol.asyncDispose]: async () => void events.push(`close:${id}`) };
     },
   });
-  const session = await project.session(['site']);
+  const session = await project.runtime.session(['site']);
   const suite = await session.suite(['site']);
   expect(session.values.site).toEqual({ url: 'shared' });
   expect(suite.values.site).toEqual({ url: 'shared' });
@@ -111,7 +111,7 @@ it('cleans up a test client if another test value fails and keeps its option on 
     },
     { scope: 'test', needs: ['web-site'] },
   );
-  await expect(included.start(['failure'])).rejects.toThrow('test failure');
+  await expect(included.start({ needs: ['failure'] })).rejects.toThrow('test failure');
   expect(events).toEqual(['closed:replacement']);
 });
 
@@ -121,8 +121,8 @@ it('creates clients in attached workers rather than in the host or session', asy
     clientScope: 'test',
     client: async () => ({ id: ++created }),
   });
-  const host = await project.host(['site']);
-  const session = await project.session(['site'], { outputs: host.outputs });
+  const host = await project.runtime.host(['site']);
+  const session = await project.runtime.session(['site'], { outputs: host.outputs });
   expect(created).toBe(0);
   const test = await session.test(['site']);
   expect(test.values.site.client.id).toBe(1);
@@ -153,7 +153,7 @@ it('aborts a pending test client factory when start is cancelled', async () => {
       });
     },
   });
-  const pending = project.start(['site'], { signal: controller.signal });
+  const pending = project.start({ needs: ['site'], signal: controller.signal });
   await ready;
   controller.abort();
   await expect(pending).rejects.toBeDefined();
@@ -175,7 +175,7 @@ it('passes the configured output root to session and test-scoped clients', async
   const derived = project
     .with({ shared: external({ url: 'http://localhost' }) })
     .testing({ inferNeeds: false });
-  const session = await derived.session(['shared', 'perTest']);
+  const session = await derived.runtime.session(['shared', 'perTest']);
   const suite = await session.suite(['shared', 'perTest']);
   const test = await suite.test(['shared', 'perTest']);
   expect(session.values.shared.client).toBe('generated');
@@ -240,11 +240,11 @@ it('gives the test-scoped client of a script, made once, to its test values only
       needs: ['site'],
       dispose: closed('test'),
     });
-  await project.run({ needs: [] }, async ({ use }) => {
+  await project.run({ needs: [] }, async (_values, { get }) => {
     // The session value first: it is what starts the resource.
-    const session = await use('perSession');
-    const [suite, client, site] = await use(['perSuite', 'perTest', 'site']);
-    const [siteAgain, clientAgain, sessionAgain] = await use(['site', 'perTest', 'perSession']);
+    const session = await get('perSession');
+    const [suite, client, site] = await get(['perSuite', 'perTest', 'site']);
+    const [siteAgain, clientAgain, sessionAgain] = await get(['site', 'perTest', 'perSession']);
     expect(session).toEqual({ url: 'shared' });
     expect(suite).toEqual({ url: 'shared' });
     expect(client).toBe(site.client);
@@ -289,10 +289,13 @@ it.each<{ scope: string; options: { readonly clientScope?: 'test' } }>([
           started();
         }),
     });
-    const running = project.run({ needs: [], signal: controller.signal }, async ({ use }) => {
-      await use('site');
-      events.push('used');
-    });
+    const running = project.run(
+      { needs: [], signal: controller.signal },
+      async (_values, { get }) => {
+        await get('site');
+        events.push('used');
+      },
+    );
     await waiting;
     controller.abort(new Error('stop it'));
     await expect(running).rejects.toThrow('stop it');
