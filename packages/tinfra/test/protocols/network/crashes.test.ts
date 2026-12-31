@@ -164,3 +164,20 @@ it('passes an application that answers 503 while its service is unreachable', as
   ]);
   expect(report.broken).toEqual([]);
 });
+
+/** A 500 whose `response` is no longer there once its body is consumed. */
+function unreadableOnceDrained() {
+  const answer = new Response('down', { status: 500 });
+  return {
+    get response() {
+      return answer.bodyUsed ? undefined : answer;
+    },
+  };
+}
+
+it('reads a `response` getter before the body is consumed', async () => {
+  await using net = await open(network());
+  await expect(
+    net.survives({ run: unreadableOnceDrained, check: () => {}, patience }),
+  ).rejects.toThrow('fails on its own, before breaking anything: the client saw 500');
+});

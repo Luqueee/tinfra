@@ -100,3 +100,23 @@ describe.concurrent('atOnce', () => {
     ).resolves.toBeUndefined();
   });
 });
+
+/** A 500 whose `response` is no longer there once its body is consumed. */
+function unreadableOnceDrained() {
+  const answer = new Response('down', { status: 500 });
+  return {
+    get response() {
+      return answer.bodyUsed ? undefined : answer;
+    },
+  };
+}
+
+it('reads a `response` getter before the body is consumed', async () => {
+  const scenario = {
+    run: { first: unreadableOnceDrained, second: () => {} },
+    read: () => 0,
+    tries: 1,
+  };
+  const error = await failure(atOnce(scenario));
+  expect(error.message).toContain('500');
+});
