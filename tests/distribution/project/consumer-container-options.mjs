@@ -16,9 +16,11 @@ assert.throws(() => container({ image: 'x', capAdd: ['--privileged'] }), /capabi
 assert.throws(() => container({ image: 'x', port: 80 }), /does not take "port"/);
 
 // A borrowed endpoint need not be reachable for the client to see its actual address.
-const address = Object.assign(async (values) => new URL(values.url).hostname, {
-  endpoint: { protocol: 'http' },
-});
+const address = Object.assign(
+  /** @param {Readonly<Record<string, string>>} values */
+  async (values) => new URL(values.url).hostname,
+  { endpoint: { protocol: 'http' } },
+);
 const service = tinfra.bind('app', container({ image: 'unused', endpoints: { url } }), {
   clients: { web: address },
 });

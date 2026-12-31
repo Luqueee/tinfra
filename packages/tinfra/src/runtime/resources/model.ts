@@ -1,8 +1,8 @@
 import type { ContainerRuntime } from './containers';
 import type { DocumentSource, KeyValueSource, SchemaSource } from '../databases';
-import type { Handle, Input } from './input';
+import type { Handle, Input } from './outputs/input';
 
-export type { BindingRef, Handle, Input, Ref, ResourceRef, Template } from './input';
+export type { BindingRef, Handle, Input, Ref, ResourceRef, Template } from './outputs/input';
 
 /** What a resource can wait for without reading its outputs; see {@link Resource.dependsOn}. */
 export type Dependency = Handle | Resource;

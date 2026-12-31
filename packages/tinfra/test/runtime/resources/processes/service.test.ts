@@ -22,9 +22,9 @@ describe('service', () => {
     expect(serviceWith({})({ command, ready, endpoints }).endpoints).toBe(endpoints);
     expect(service({ command, ready }).endpoints).toEqual({});
     const started = { command, ready: { type: 'started' }, endpoints };
-    expect(() => Reflect.apply(service, undefined, [started])).toThrow(
-      expect.objectContaining({ code: 'invalid_options' }),
-    );
+    expect(() => {
+      Reflect.apply(service, undefined, [started]);
+    }).toThrow(expect.objectContaining({ code: 'invalid_options' }));
   });
 
   it('starts after the resource it references and receives its output', async () => {

@@ -34,12 +34,10 @@ const original = await parent.start({ needs: ['api'] });
 expectTypeOf(original.values.api.log).toEqualTypeOf<string>();
 
 // The handles of later factories see the outputs of the replacement.
-void parent
-  .with({ api: borrowed })
+void parent.with({ api: borrowed }).bind('next', ({ api: replaced }) =>
   // @ts-expect-error -- the replacement has no `log`
-  .bind('next', ({ api: replaced }) =>
-    service({ command: ['n'], env: { L: ref(replaced, 'log') }, ready: { type: 'tcp' } }),
-  );
+  service({ command: ['n'], env: { L: ref(replaced, 'log') }, ready: { type: 'tcp' } }),
+);
 
 // A factory is checked like a resource, and a widened one is left to planning.
 void parent.with({

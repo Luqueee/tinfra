@@ -45,7 +45,7 @@ import type {
   BindingOptions,
   BindOptions,
   Bound,
-  Rechecked,
+  Checked,
   Replaced,
   Reserved,
   Suggested,
@@ -144,7 +144,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
   }
 
   with<const V extends Overrides<B>>(
-    overrides: V & Rechecked<B, V>,
+    overrides: Checked<B, V>,
     options?: { readonly plugins?: readonly Plugin[] },
   ): Root<Replaced<B, V>>;
   with(

@@ -48,10 +48,9 @@ function assertStopped(pids) {
   for (const pid of pids) assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 }
 
-async function run(fail) {
-  /** @type {number[]} */
-  const pids = [];
-  const project = tinfra
+/** @param {number[]} pids */
+function services(pids) {
+  return tinfra
     .bind(
       'grpc',
       service({
@@ -74,6 +73,12 @@ async function run(fail) {
       }),
       { clients: { health: healthClient } },
     );
+}
+
+async function run(fail) {
+  /** @type {number[]} */
+  const pids = [];
+  const project = services(pids);
   /** @type {{ result: (request: { value: bigint }, options: { timeoutMs: number }) => Promise<unknown> } | undefined} */
   let check;
   /** @type {typeof check} */

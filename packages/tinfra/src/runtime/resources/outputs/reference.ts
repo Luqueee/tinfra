@@ -1,4 +1,4 @@
-import type { Dependency, Environment, Handle, Input, Ref, Resource, Template } from './model';
+import type { Dependency, Environment, Handle, Input, Ref, Resource, Template } from '../model';
 
 /**
  * Creates a typed stand-in for the resource that is, or will be, bound under `binding`.

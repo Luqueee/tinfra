@@ -1,3 +1,14 @@
+import type { Resource } from '../../resources';
+import type { Borrowed, Lacks, LacksUrl, Reach, Refuse, Reserved } from './admission';
+import type {
+  Bindings,
+  BoundResource,
+  ClientBinding,
+  NoLocalClient,
+  OutputsOf,
+  ResourceBinding,
+} from './bindings';
+
 /** How a project is derived from another without changing a binding. */
 export interface TinfraDerivation<Description> {
   /**
@@ -24,3 +35,60 @@ export interface TinfraDerivation<Description> {
    */
   pipe<R>(fn: (self: this) => R): R;
 }
+
+type Replacement<X> = X extends (...args: never[]) => infer R ? R : X;
+
+type Recheck<Old, R> = R extends Resource
+  ? Reserved<R> &
+      (Old extends { readonly requires: infer Q } ? Reach<R, Q> : unknown) &
+      (Old extends { readonly needsUrl: true } ? Refuse<LacksUrl<R>, 'missingUrl'> : unknown) &
+      (Old extends { readonly isolates: true }
+        ? Refuse<Lacks<R, 'isolation'>, 'cannotIsolate'> & Refuse<Borrowed<R>, 'cannotIsolate'>
+        : unknown) &
+      (Old extends { readonly freshens: true }
+        ? Refuse<Borrowed<R>, 'cannotStartFresh'>
+        : unknown) &
+      (Old extends { readonly client: unknown } | { readonly clients: unknown }
+        ? NoLocalClient<R>
+        : unknown)
+  : unknown;
+
+/**
+ * The overrides of `with`. Its name is what TypeScript infers `V` through when it compares two
+ * declarations of `with`; written inline it would infer the whole intersection.
+ */
+export type Checked<B extends Bindings, V> = V & Rechecked<B, V>;
+
+/** Asks each replacement of `V` for what its binding already needs, and refuses unbound names. */
+export type Rechecked<B extends Bindings, V> = {
+  readonly [K in keyof V]: K extends keyof B
+    ? B[K] extends ResourceBinding<Record<string, string>>
+      ? Recheck<B[K], Exclude<Replacement<V[K]>, undefined>>
+      : unknown
+    : never;
+};
+
+type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'needsUrl' | 'requires';
+
+type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never]
+  ? unknown
+  : Pick<Old, Extract<keyof Old, OptionKey>>;
+
+/** The outputs and view of the replacement, with the clients and options of the binding. */
+type Rebound<Old, R> = undefined extends R
+  ? Old
+  : Old extends ResourceBinding<Record<string, string>>
+    ? R extends Resource
+      ? (Old extends { readonly client: infer C }
+          ? ClientBinding<OutputsOf<R>, C>
+          : BoundResource<R>) &
+          Kept<Old>
+      : Old
+    : Old;
+
+/** The bindings of the child `with` returns. */
+export type Replaced<B extends Bindings, V> = [keyof V] extends [never]
+  ? B
+  : {
+      readonly [K in keyof B]: K extends keyof V ? Rebound<B[K], Replacement<V[K]>> : B[K];
+    };

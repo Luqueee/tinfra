@@ -100,16 +100,20 @@ function listening(options: ServiceOptions) {
   return { config, referenced: typeof port === 'object' ? port : undefined };
 }
 
-function build(options: ServiceOptions) {
-  const listen = listening(options);
-  const config: ProcessConfig = {
+function configOf(options: ServiceOptions, listen: ProcessConfig['listen']): ProcessConfig {
+  return {
     cwd: options.cwd ?? process.cwd(),
     command: options.command,
     ready: options.ready,
     ...(options.files ? { files: options.files } : {}),
-    ...(listen ? { listen: listen.config } : {}),
+    ...(listen ? { listen } : {}),
     ...(options.observe ? { observe: options.observe } : {}),
   };
+}
+
+function build(options: ServiceOptions) {
+  const listen = listening(options);
+  const config = configOf(options, listen?.config);
   const provider = providerFor(options);
   // Only a service with a port has an address to describe.
   const addresses = provider === processProvider ? ['url'] : [];

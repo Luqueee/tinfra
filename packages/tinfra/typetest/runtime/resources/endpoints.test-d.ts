@@ -14,7 +14,7 @@ ref(api, 'url');
 serviceWith({})({ command, ready, endpoints: { url: { protocol: 'grpc' } } }).endpoints.url
   .protocol satisfies 'grpc';
 // @ts-expect-error -- `listen` alone says nothing about the protocol
-service({ command, ready }).endpoints.url;
+service({ command, ready }).endpoints.url satisfies unknown;
 // @ts-expect-error -- only `url` has an address
 service({ command, ready, endpoints: { url: http, admin: http } });
 // @ts-expect-error -- a process without a port has no address
@@ -27,7 +27,7 @@ borrowed.endpoints.url.protocol satisfies 'http';
 borrowed.provider.ownership satisfies 'borrowed';
 borrowed.config.url satisfies 'https://x';
 // @ts-expect-error -- `admin` declared no protocol
-borrowed.endpoints.admin;
+borrowed.endpoints.admin satisfies unknown;
 // @ts-expect-error -- not one of the outputs
 external({ url: 'x' }, { endpoints: { admin: http } });
 
@@ -37,6 +37,6 @@ box.endpoints.url.port satisfies 80;
 box.provider.ownership satisfies 'owned';
 const bare = container({ image: 'x', ready: { type: 'exec', command: ['true'] } });
 // @ts-expect-error -- it declares no endpoint
-bare.endpoints.url;
+bare.endpoints.url satisfies unknown;
 // @ts-expect-error -- a plain container cannot give a test its own copy
 box.isolation satisfies Isolation;

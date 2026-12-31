@@ -1,4 +1,4 @@
-import { TinfraError } from '../errors';
+import { TinfraError } from '../../errors';
 
 const protocol = /^[a-z][a-z0-9+.-]*$/;
 

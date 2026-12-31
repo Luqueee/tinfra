@@ -1,13 +1,5 @@
 import type { Importer, Plugin, Resource } from '../../resources';
-import type {
-  Admitted,
-  BindOptions,
-  Bound,
-  Rechecked,
-  Replaced,
-  Reserved,
-  Suggested,
-} from './admission';
+import type { Admitted, BindOptions, Bound, Reserved, Suggested } from './admission';
 import type {
   Bindings,
   BoundResource,
@@ -21,7 +13,7 @@ import type {
 } from './bindings';
 import type { TinfraInspection } from './options';
 import type { TinfraTesting, Running } from './runner';
-import type { TinfraDerivation } from './derivation';
+import type { Checked, Replaced, TinfraDerivation } from './derivation';
 
 /**
  * An immutable project description: capabilities, resources and values, composed by name.
@@ -113,7 +105,7 @@ export interface Tinfra<B extends Bindings = NoBindings>
    * ```
    */
   with<const V extends Overrides<B>>(
-    overrides: V & Rechecked<B, V>,
+    overrides: Checked<B, V>,
     options?: { readonly plugins?: readonly Plugin[] },
   ): Tinfra<Replaced<B, V>>;
   /**

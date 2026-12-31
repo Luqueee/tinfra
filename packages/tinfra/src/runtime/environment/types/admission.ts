@@ -1,16 +1,15 @@
-import type { HttpClient } from '../../../protocols/clients/http';
+import type { HttpClient, HttpCredentials } from '../../../protocols/clients/http';
 import type { HttpContract } from '../../../protocols/contracts/http';
 import type { DatabaseSchema, RelationalClient } from '../../databases';
 import type { Resource } from '../../resources';
-import type { ClientOptions, Generated, KeyedClient, KeyedClientOf } from '../clients';
 import type {
-  Bindings,
-  BoundResource,
-  ClientBinding,
-  NoLocalClient,
-  OutputsOf,
-  ResourceBinding,
-} from './bindings';
+  ClientOptions,
+  DocumentOptions,
+  Generated,
+  KeyedClient,
+  KeyedClientOf,
+} from '../clients';
+import type { BoundResource, ClientBinding, NoLocalClient, OutputsOf } from './bindings';
 import type { BindingOptions } from './options';
 
 /*
@@ -23,14 +22,15 @@ export type BindOptions = ClientOptions & BindingOptions;
 
 type ClientKey = 'client' | 'contract' | 'schema' | 'store' | 'documents';
 
-type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true]
+export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true]
   ? { readonly [K in Key]: never }
   : unknown;
 
 type Both<A extends boolean, B extends boolean> = [A, B] extends [true, true] ? true : false;
 
 /** `K` is written in `O` with a value; the optional property of a widened variable is not. */
-type Has<O, K extends string> = O extends Readonly<Record<K, NonNullable<unknown>>> ? true : false;
+type Has<O, K extends string> =
+  O extends Readonly<Record<K, unknown>> ? (undefined extends O[K] ? false : true) : false;
 
 type Written<O, K> = K extends string ? ([Has<O, K>] extends [true] ? K : never) : never;
 
@@ -40,7 +40,7 @@ type OnePrimary<K> = [Rivals<K>] extends [never]
   ? unknown
   : { readonly [P in Rivals<K> & string]: never };
 
-type Lacks<R, K extends keyof Resource> = R extends unknown
+export type Lacks<R, K extends keyof Resource> = R extends unknown
   ? K extends keyof R
     ? [Exclude<R[K], undefined>] extends [never]
       ? true
@@ -48,18 +48,25 @@ type Lacks<R, K extends keyof Resource> = R extends unknown
     : false
   : false;
 
-type Borrowed<R> = R extends { readonly provider: { readonly ownership: infer P } }
+export type Borrowed<R> = R extends { readonly provider: { readonly ownership: infer P } }
   ? [P] extends ['borrowed']
     ? true
     : false
   : false;
 
-type LacksUrl<R> = OutputsOf<R> extends { readonly url: string } ? false : true;
+// A widened resource names no outputs, so nothing is certain about its `url`. TypeScript also checks
+// the options against that widened `R` before it has read a factory, and a refusal there is final.
+export type LacksUrl<R> = string extends keyof OutputsOf<R>
+  ? false
+  : OutputsOf<R> extends { readonly url: string }
+    ? false
+    : true;
 
 /** The endpoints `R` certainly offers; `unknown` leaves the question to planning. */
 type Offered<R> = 'endpoints' extends keyof R
   ? [Exclude<R['endpoints'], undefined>] extends [never]
-    ? Record<never, never>
+    ? // No endpoint names: `keyof object` is `never`.
+      object
     : R extends { readonly endpoints: infer E }
       ? E
       : unknown
@@ -100,7 +107,7 @@ type Offers<R, Q> = R extends unknown
 
 type Unmet<R, Q> = Q extends unknown ? ([Offers<R, Q>] extends [false] ? Q : never) : never;
 
-type Reach<R, Q> = [Unmet<R, Q>] extends [never]
+export type Reach<R, Q> = [Unmet<R, Q>] extends [never]
   ? unknown
   : { readonly incompatibleEndpoint: never };
 
@@ -128,10 +135,28 @@ type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fre
   Refuse<Both<Has<O, 'isolate'>, Borrowed<R>>, 'isolate'> &
   Refuse<Both<Has<O, 'fresh'>, Borrowed<R>>, 'fresh'>;
 
+/** The options that are objects, whose own keys a captured `O` would not check. */
+interface Nested {
+  readonly credentials: HttpCredentials;
+  readonly documents: DocumentOptions;
+  readonly expect: NonNullable<Resource['expect']>;
+}
+
+type KeysOf<S> = S extends unknown ? keyof S : never;
+
+type Excess<V, K extends keyof Nested> = Exclude<KeysOf<NonNullable<V>>, KeysOf<Nested[K]>>;
+
+type ExactNested<O> = {
+  readonly [K in keyof O & keyof Nested]?: [Excess<O[K], K>] extends [never]
+    ? unknown
+    : { readonly [X in Excess<O[K], K>]: never };
+};
+
 /** What the options `O` must also satisfy next to `R`; a refused option has the type `never`. */
 export type Admitted<R, O> = {
   readonly [K in Exclude<keyof O, keyof ClientOptions | keyof BindingOptions>]: never;
-} & OnePrimary<Written<O, ClientKey>> &
+} & ExactNested<O> &
+  OnePrimary<Written<O, ClientKey>> &
   Reachable<R, O> &
   ClientRules<R, O> &
   LifetimeRules<R, O>;
@@ -217,57 +242,3 @@ export type Bound<R, O> = (PrimaryOf<O> extends { readonly client: infer C }
   NamedOf<O> &
   ScopeOf<O> &
   Demands<O>;
-
-type Replacement<X> = X extends (...args: never[]) => infer R ? R : X;
-
-type Recheck<Old, R> = R extends Resource
-  ? Reserved<R> &
-      (Old extends { readonly requires: infer Q } ? Reach<R, Q> : unknown) &
-      (Old extends { readonly needsUrl: true }
-        ? // A widened resource names no outputs, so nothing is certain about its `url`.
-          Refuse<string extends keyof OutputsOf<R> ? false : LacksUrl<R>, 'missingUrl'>
-        : unknown) &
-      (Old extends { readonly isolates: true }
-        ? Refuse<Lacks<R, 'isolation'>, 'cannotIsolate'> & Refuse<Borrowed<R>, 'cannotIsolate'>
-        : unknown) &
-      (Old extends { readonly freshens: true }
-        ? Refuse<Borrowed<R>, 'cannotStartFresh'>
-        : unknown) &
-      (Old extends { readonly client: unknown } | { readonly clients: unknown }
-        ? NoLocalClient<R>
-        : unknown)
-  : unknown;
-
-/** Asks each replacement of `V` for what its binding already needs, and refuses unbound names. */
-export type Rechecked<B extends Bindings, V> = {
-  readonly [K in keyof V]: K extends keyof B
-    ? B[K] extends ResourceBinding<Record<string, string>>
-      ? Recheck<B[K], Exclude<Replacement<V[K]>, undefined>>
-      : unknown
-    : never;
-};
-
-type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'needsUrl' | 'requires';
-
-type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never]
-  ? unknown
-  : Pick<Old, Extract<keyof Old, OptionKey>>;
-
-/** The outputs and view of the replacement, with the clients and options of the binding. */
-type Rebound<Old, R> = undefined extends R
-  ? Old
-  : Old extends ResourceBinding<Record<string, string>>
-    ? R extends Resource
-      ? (Old extends { readonly client: infer C }
-          ? ClientBinding<OutputsOf<R>, C>
-          : BoundResource<R>) &
-          Kept<Old>
-      : Old
-    : Old;
-
-/** The bindings of the child `with` returns. */
-export type Replaced<B extends Bindings, V> = [keyof V] extends [never]
-  ? B
-  : {
-      readonly [K in keyof B]: K extends keyof V ? Rebound<B[K], Replacement<V[K]>> : B[K];
-    };

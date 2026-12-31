@@ -24,15 +24,8 @@ export type {
   Values,
   ViewOf,
 } from './bindings';
-export type {
-  Admitted,
-  BindOptions,
-  Bound,
-  Rechecked,
-  Replaced,
-  Reserved,
-  Suggested,
-} from './admission';
+export type { Admitted, BindOptions, Bound, Reserved, Suggested } from './admission';
+export type { Checked, Rechecked, Replaced } from './derivation';
 export type { Deadline } from '../../resources';
 export type { Tinfra } from './model';
 export type { BindingOptions, SourceBinding, WebBindingMetadata } from './options';

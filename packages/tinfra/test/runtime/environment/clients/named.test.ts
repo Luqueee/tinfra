@@ -56,17 +56,17 @@ it('gives the primary client and each alias, and closes them all before the reso
   expect(env.values.api.url).toBe('http://api');
   await env[Symbol.asyncDispose]();
   expect(events.slice(0, 4)).toEqual(['acquire', 'open:main', 'open:url', 'open:audit']);
-  expect(events.slice(4, 7).sort()).toEqual(['close:audit', 'close:main', 'close:url']);
+  expect(events.slice(4, 7).toSorted()).toEqual(['close:audit', 'close:main', 'close:url']);
   expect(events.slice(7)).toEqual(['release']);
 });
 
 it('adds no client or clients that the binding did not ask for', async () => {
   const named = tinfra.bind('api', api([]), { clients: { admin: recorded([], 'admin') } });
   await using first = await named.start({ needs: ['api'] });
-  expect(Object.keys(first.values.api).sort()).toEqual(['clients', 'inventory', 'url']);
+  expect(Object.keys(first.values.api).toSorted()).toEqual(['clients', 'inventory', 'url']);
   const plain = tinfra.bind('api', api([]), { clients: {} });
   await using second = await plain.start({ needs: ['api'] });
-  expect(Object.keys(second.values.api).sort()).toEqual(['inventory', 'url']);
+  expect(Object.keys(second.values.api).toSorted()).toEqual(['inventory', 'url']);
 });
 
 it('closes the clients already made when a later factory fails, then releases', async () => {
@@ -112,12 +112,12 @@ it('makes every client of a test-scoped binding once per test', async () => {
     clients: { admin: recorded(events, 'admin') },
   });
   const session = await project.runtime.session(['api']);
-  expect(Object.keys(session.values.api).sort()).toEqual(['inventory', 'url']);
+  expect(Object.keys(session.values.api).toSorted()).toEqual(['inventory', 'url']);
   const first = await session.test(['api']);
   const second = await session.test(['api']);
   expect(first.values.api.clients.admin).not.toBe(second.values.api.clients.admin);
   await first.close();
-  expect(events.filter((event) => event.startsWith('close')).sort()).toEqual([
+  expect(events.filter((event) => event.startsWith('close')).toSorted()).toEqual([
     'close:admin',
     'close:main',
   ]);
@@ -202,7 +202,7 @@ it.each([
   const resource = api(events);
   Reflect.set(resource, 'endpoints', endpoints);
   const project = tinfra.bind('api', resource);
-  const error: unknown = await project.start({ needs: ['api'] }).catch((thrown) => thrown);
+  const error: unknown = await project.start({ needs: ['api'] }).catch((thrown: unknown) => thrown);
   expect(error).toMatchObject({ code: 'invalid_binding' });
   expect(String(error)).toContain(message);
   expect(String(error)).not.toContain('secret');
@@ -212,7 +212,7 @@ it.each([
 /** What binding with `options` throws, as plain JavaScript can write them. */
 function refusalOf(options: unknown): unknown {
   try {
-    Reflect.apply(tinfra.bind, tinfra, ['api', api([]), options]);
+    Reflect.apply(tinfra.bind.bind(tinfra), undefined, ['api', api([]), options]);
   } catch (error) {
     return error;
   }
@@ -243,9 +243,10 @@ it('keeps the aliases of an included project', async () => {
   expect(env.values['shop-api'].clients.admin.url).toBe('http://api');
 });
 
+const bound = (alias: string) =>
+  tinfra.bind('api', api([]), { clients: { [alias]: recorded([], alias) } });
+
 it('refuses two compositions that end in one name, and keeps the aliases of the first', async () => {
-  const bound = (alias: string) =>
-    tinfra.bind('api', api([]), { clients: { [alias]: recorded([], alias) } });
   const project = tinfra.include('shop', tinfra.include('admin', bound('first')));
   expect(() => project.include('shop-admin', bound('second'))).toThrow('"shop-admin-api"');
   await using env = await project.start({ needs: ['shop-admin-api'] });
