@@ -1,6 +1,6 @@
 import type { BuildSpec, ContainerSpec } from '../containers';
 import type { Input } from '..';
-import type { ReadyLeaf, ReadyTree } from './readiness';
+import type { Ready, ReadyLeaf } from './readiness/condition';
 
 /** Where a published container port is reachable from the test process. */
 export interface Address {
@@ -47,7 +47,7 @@ type HttpEndpoint<E> = E extends Endpoints
   : never;
 
 /** Readiness whose TCP and HTTP conditions, also inside groups, can name their endpoint. */
-type ContainerReady<E> = ReadyTree<
+type ContainerReady<E> = Ready<
   | Exclude<ReadyLeaf, { readonly type: 'tcp' | 'http' }>
   | (Extract<ReadyLeaf, { type: 'tcp' }> & { readonly endpoint?: EndpointName<E> })
   | (Extract<ReadyLeaf, { type: 'http' }> & { readonly endpoint?: HttpEndpoint<E> })

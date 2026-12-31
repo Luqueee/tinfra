@@ -1,9 +1,8 @@
 import { Effect } from 'effect';
 import { TinfraError } from '../errors';
 import { releaseLate, runMigration, unlessExpired } from '../resources';
-import type { Fork, Resource } from '../resources';
+import type { Fork, Resource, Startup } from '../resources';
 import { commandOf } from './graph';
-import type { Startup } from './race';
 
 type Outputs = Readonly<Record<string, string>>;
 

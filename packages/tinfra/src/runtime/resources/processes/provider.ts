@@ -118,7 +118,9 @@ async function begin(
   const ready = conditionsOf(config);
   const log = logPath(context.session, context.id);
   const lines = watchLines(ready);
-  const { child, port } = await launch({ ...config, log }, inputs, context.signal, lines.line);
+  const { child, port } = await launch({ ...config, log }, inputs, context.signal, (line) =>
+    lines.line(line),
+  );
   const spawnedAt = performance.now();
   return {
     child,

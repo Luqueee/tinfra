@@ -1,4 +1,4 @@
-import type { ReadyGroup, ReadyLeaf } from '../providers';
+import type { Ready, ReadyLeaf } from '../providers';
 import type { Dependency, Input, Ref, Requirement } from '..';
 
 /**
@@ -6,11 +6,10 @@ import type { Dependency, Input, Ref, Requirement } from '..';
  * yours, staying alive (`started`), or nested `all`/`any` groups of them. A command or an image
  * health check needs a container.
  */
-export type PortReady =
-  | Extract<ReadyLeaf, { readonly type: 'tcp' | 'http' | 'log' | 'probe' }>
-  | ReadyGroup<
-      Extract<ReadyLeaf, { readonly type: 'tcp' | 'http' | 'log' | 'probe' }> | StartedReady
-    >;
+export type PortReady = Exclude<
+  Ready<Extract<ReadyLeaf, { readonly type: 'tcp' | 'http' | 'log' | 'probe' }> | StartedReady>,
+  StartedReady
+>;
 
 /** Readiness for a service that never listens, such as a background worker. */
 export interface StartedReady {

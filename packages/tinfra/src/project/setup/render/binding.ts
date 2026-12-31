@@ -49,8 +49,8 @@ function inline(parts: readonly (string | undefined)[]): string {
   return `{ ${parts.filter((part) => part !== undefined).join(', ')} }`;
 }
 
-function time(name: 'timeoutMs' | 'settleMs', value: number | undefined): string | undefined {
-  return value === undefined ? undefined : `${name}: ${value}`;
+function time(name: 'timeoutMs' | 'settleMs', ms: number | undefined): string | undefined {
+  return ms === undefined ? undefined : `${name}: ${ms}`;
 }
 
 function condition(item: Extract<Ready, { readonly type: string }>): string {

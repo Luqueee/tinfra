@@ -147,7 +147,7 @@ export async function awaitComponent(
       report(starting, outputs).pipe(Effect.andThen(Effect.raceFirst(conditions, lost(starting)))),
   });
   const explained = Effect.mapError(wait, (error) => {
-    const late = error instanceof TinfraError && error.code === 'timeout';
+    const late = TinfraError.is(error) && error.code === 'timeout';
     return late && !starting.replies.received() ? silent(timeoutMs) : error;
   });
   await settle(explained, signal);

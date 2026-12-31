@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 import { TinfraError } from '../../../errors';
-import { childrenOf, isGroup } from './condition';
-import type { LeafShape, ReadyTree } from './condition';
+import { childrenOf, isLeaf } from './condition';
+import type { LeafShape, Ready } from './condition';
 import type { Attempt } from './probes';
 
 /** How one condition is observed on one start of a resource. */
@@ -146,12 +146,12 @@ function within(condition: Condition, timeoutMs: number | undefined, run: Evalua
 }
 
 function compile<Leaf extends LeafShape>(
-  node: ReadyTree<Leaf>,
+  node: Ready<Leaf>,
   observe: (leaf: Leaf) => Observation,
   run: Evaluation,
 ): Condition {
-  if (!isGroup(node)) return within(single(observe(node), run), node.timeoutMs, run);
-  const children = childrenOf(node).map((child) => compile(child, observe, run));
+  if (isLeaf(node)) return within(single(observe(node), run), node.timeoutMs, run);
+  const children = childrenOf<Leaf>(node).map((child) => compile(child, observe, run));
   return within(node.all ? every(children, run) : some(children, run), node.timeoutMs, run);
 }
 
@@ -163,12 +163,12 @@ function compile<Leaf extends LeafShape>(
  * @returns An effect that fails with `timeout` at the deadline, or with what an attempt threw.
  */
 export function awaitReady<Leaf extends LeafShape>(
-  ready: ReadyTree<Leaf>,
+  ready: Ready<Leaf>,
   observe: (leaf: Leaf) => Observation,
   options: ReadinessOptions,
 ): Effect.Effect<void, unknown> {
   const { what, intervalMs = 250, timeoutMs = 30_000, around } = options;
-  const last = isGroup(ready) ? 'no attempt finished' : ready.type;
+  const last = isLeaf(ready) ? ready.type : 'no attempt finished';
   const run: Evaluation = { what, intervalMs, startedAt: 0, last };
   const deadline = ready.timeoutMs ?? timeoutMs;
   const { wait } = compile(ready, observe, run);

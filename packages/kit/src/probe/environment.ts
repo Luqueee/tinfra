@@ -83,13 +83,13 @@ function serviceResource(
   const base = {
     command: binding.command,
     cwd: resolve(context.root, binding.cwd ?? '.'),
-    ...(binding.listen === undefined ? {} : { listen: binding.listen }),
     env: values(binding.env, context),
     observe: context.observe(binding.name),
   };
-  return 'type' in ready && ready.type === 'started'
-    ? service({ ...base, ready })
-    : service({ ...base, ready });
+  // A worker that only has to stay alive takes no `listen`: validation refuses the pair.
+  if ('type' in ready && ready.type === 'started') return service({ ...base, ready });
+  const { listen } = binding;
+  return service({ ...base, ...(listen === undefined ? {} : { listen }), ready });
 }
 
 function containerResource(

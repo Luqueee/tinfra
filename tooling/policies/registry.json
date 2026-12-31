@@ -1344,6 +1344,7 @@
       "allowedModules": [
         "tinfra/infrastructure/components",
         "tinfra/infrastructure/resources",
+        "tinfra/runtime/errors",
         "tinfra/runtime/resources/containers",
         "tinfra/runtime/resources/providers",
         "tinfra/runtime/resources/processes",
@@ -1660,6 +1661,7 @@
       "entryPoints": ["packages/workspaces/src/core/session/index.ts"],
       "allowedModules": [
         "@tinfra/workspaces/core/port",
+        "tinfra/runtime/errors",
         "tinfra/runtime/resources",
         "tinfra/runtime"
       ],

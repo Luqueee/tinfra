@@ -161,18 +161,19 @@ describe('validate binding fields', () => {
   });
 });
 
+const serviceReady = (ready: object) =>
+  unchecked({ kind: 'service', name: 'a', command: ['x'], ready });
+const containerReady = (ready: object) =>
+  unchecked({ kind: 'container', name: 'c', image: 'x', ready });
+
 describe('validate readiness groups', () => {
-  const service = (ready: object) =>
-    unchecked({ kind: 'service', name: 'a', command: ['x'], ready });
-  const container = (ready: object) =>
-    unchecked({ kind: 'container', name: 'c', image: 'x', ready });
   const exec = { type: 'exec', command: ['ok'] };
   const refused = [expect.objectContaining({ code: 'bad-ready' })];
 
   it('accepts nested groups of what each kind of binding can check', () => {
     const nested = { any: [{ all: [health, { type: 'tcp' }] }, { type: 'started' }] };
-    expect(service({ ...nested, timeoutMs: 1000 })).toEqual([]);
-    expect(container({ all: [{ type: 'imageHealth' }, { any: [exec] }] })).toEqual([]);
+    expect(serviceReady({ ...nested, timeoutMs: 1000 })).toEqual([]);
+    expect(containerReady({ all: [{ type: 'imageHealth' }, { any: [exec] }] })).toEqual([]);
   });
 
   it.each([
@@ -186,7 +187,7 @@ describe('validate readiness groups', () => {
     ['a path that leaves the host', { any: [{ type: 'http', path: '//elsewhere' }, health] }],
     ['a status that is no number', { ...health, status: 'ok' }],
   ])('refuses %s', (_, ready) => {
-    expect(service(ready)).toMatchObject(refused);
+    expect(serviceReady(ready)).toMatchObject(refused);
   });
 
   it.each([
@@ -199,14 +200,14 @@ describe('validate readiness groups', () => {
     ['a time no timer can hold', { type: 'tcp', timeoutMs: 2_147_483_648 }],
     ['such a time to settle', { any: [health, { type: 'started', settleMs: 2_147_483_648 }] }],
   ])('refuses %s', (_, ready) => {
-    expect(service(ready)).toMatchObject(refused);
+    expect(serviceReady(ready)).toMatchObject(refused);
   });
 
   it('accepts the limits of a status and of a time, and a query', () => {
     const path = '/health?token=x';
     const timeoutMs = 2_147_483_647;
-    expect(service({ type: 'http', path, status: 100, timeoutMs })).toEqual([]);
-    expect(service({ ...health, status: 599 })).toEqual([]);
+    expect(serviceReady({ type: 'http', path, status: 100, timeoutMs })).toEqual([]);
+    expect(serviceReady({ ...health, status: 599 })).toEqual([]);
   });
 
   it.each([
@@ -215,15 +216,15 @@ describe('validate readiness groups', () => {
     ['a NUL in the program', ['o\0k']],
     ['a NUL in an argument', ['ok', 'a\0b']],
   ])('refuses a command with %s, in any branch', (_, command) => {
-    expect(container({ any: [exec, { type: 'exec', command }] })).toMatchObject(refused);
+    expect(containerReady({ any: [exec, { type: 'exec', command }] })).toMatchObject(refused);
   });
 
   it('does not repeat what it was given, which may hold a secret', () => {
     const given = [
-      service({ type: 'http', path: '//elsewhere/?token=s3cret' }),
-      service({ type: 's3cret' }),
-      service({ type: 'tcp', endpoint: 's3cret' }),
-      container({ type: 'exec', command: ['s3cret\0'] }),
+      serviceReady({ type: 'http', path: '//elsewhere/?token=s3cret' }),
+      serviceReady({ type: 's3cret' }),
+      serviceReady({ type: 'tcp', endpoint: 's3cret' }),
+      containerReady({ type: 'exec', command: ['s3cret\0'] }),
       unchecked({
         kind: 'container',
         name: 'c',
@@ -237,8 +238,8 @@ describe('validate readiness groups', () => {
 
   it('checks the endpoint of every condition of a container', () => {
     // Without endpoints a TCP check has nowhere to go, also when another condition would do.
-    expect(container({ any: [exec, { type: 'tcp' }] })).toMatchObject(refused);
-    expect(container({ any: [exec, { type: 'started' }] })).toMatchObject(refused);
+    expect(containerReady({ any: [exec, { type: 'tcp' }] })).toMatchObject(refused);
+    expect(containerReady({ any: [exec, { type: 'started' }] })).toMatchObject(refused);
   });
 });
 

@@ -1,7 +1,7 @@
 import { checkEndpointMetadata } from '..';
 import { lacking } from '../providers';
-import type { ReadyTree } from '../providers';
-import type { Dependency, Input, Resource } from '..';
+import type { Ready } from '../providers';
+import type { Resource } from '..';
 import type {
   JobConfig,
   JobOptions,
@@ -50,9 +50,7 @@ import { socketProvider } from './socket';
  */
 export function service(
   options: ServiceOptions & {
-    readonly ready: ReadyTree<
-      Extract<PortReady, { readonly type: 'log' | 'probe' }> | StartedReady
-    >;
+    readonly ready: Ready<Extract<PortReady, { readonly type: 'log' | 'probe' }> | StartedReady>;
     readonly listen?: never;
     readonly endpoints?: never;
   },
@@ -151,6 +149,21 @@ function providerFor({ ready, files, listen, command }: ServiceOptions) {
     : portlessProvider;
 }
 
+/** `options` over the shared settings: its own `env` wins and `dependsOn` adds up. */
+function withDefaults(defaults: ServiceDefaults, options: ServiceOptions): ServiceOptions {
+  return {
+    ...options,
+    ...(defaults.cwd !== undefined && options.cwd === undefined ? { cwd: defaults.cwd } : {}),
+    ...(defaults.observe !== undefined && options.observe === undefined
+      ? { observe: defaults.observe }
+      : {}),
+    env: { ...defaults.env, ...options.env },
+    ...(defaults.dependsOn || options.dependsOn
+      ? { dependsOn: [...(defaults.dependsOn ?? []), ...(options.dependsOn ?? [])] }
+      : {}),
+  };
+}
+
 /**
  * A `service` with shared settings, for a project whose services have the same environment or
  * working directory.
@@ -166,9 +179,7 @@ function providerFor({ ready, files, listen, command }: ServiceOptions) {
 export function serviceWith(defaults: ServiceDefaults) {
   function configured(
     options: ServiceOptions & {
-      readonly ready: ReadyTree<
-        Extract<PortReady, { readonly type: 'log' | 'probe' }> | StartedReady
-      >;
+      readonly ready: Ready<Extract<PortReady, { readonly type: 'log' | 'probe' }> | StartedReady>;
       readonly listen?: never;
       readonly endpoints?: never;
     },
@@ -197,18 +208,7 @@ export function serviceWith(defaults: ServiceDefaults) {
     readonly isolation?: never;
   };
   function configured(options: ServiceOptions) {
-    const merged = {
-      ...options,
-      ...(defaults.cwd !== undefined && options.cwd === undefined ? { cwd: defaults.cwd } : {}),
-      ...(defaults.observe !== undefined && options.observe === undefined
-        ? { observe: defaults.observe }
-        : {}),
-      env: { ...defaults.env, ...options.env },
-      ...(defaults.dependsOn || options.dependsOn
-        ? { dependsOn: [...(defaults.dependsOn ?? []), ...(options.dependsOn ?? [])] }
-        : {}),
-    };
-    return build(merged);
+    return build(withDefaults(defaults, options));
   }
   return configured;
 }

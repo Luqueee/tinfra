@@ -266,7 +266,8 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 2C1 incremental acquisition               | merged      | [#308](https://github.com/tinfra-dev/tinfra/pull/308) | `f2fd4d67`; shared request and rollback  |
 | 2    | 2C2 scripts, manual scopes, local views   | merged      | [#309](https://github.com/tinfra-dev/tinfra/pull/309) | `bca91724`; start, run and open          |
 | 2    | 2C3a listeners, mounts and Kit v2         | merged      | [#310](https://github.com/tinfra-dev/tinfra/pull/310) | `08efe2ea`; five API reports approved    |
-| 2    | 2 environment                             | in progress |                                                       | 2C3b: typed clients and overrides        |
+| 2    | 2C3b typed clients and overrides          | merged      | [#311](https://github.com/tinfra-dev/tinfra/pull/311) | `b405095f`; four API reports approved    |
+| 2    | 2 environment                             | in progress |                                                       | 2D: preparation and readiness            |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -349,6 +350,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **2C3b, 2026-12-31.** The maintainer approved the four generated reports for `tinfra`, `tinfra/adapters`, `tinfra/project` and `tinfra/resources` (fingerprint `c59960c5c98375b5`). No new importable names. The installed package emitted portable project declarations in both resolution modes. In the editor, HTTP completed `admin` and `url`, gRPC only `inventory`, for a primary or named client as applicable. A client asking for a specific protocol requires explicit metadata, including on an external replacement. CI and Preview packages passed on `08efe2ea`.
 
 **2D1, 2026-12-31.** The maintainer approved the four reports for `tinfra`, `tinfra/resources`, `tinfra/adapters` and `tinfra/project`, including the portable revision (`061af78010fd82d6`) that writes the migration union directly instead of requiring a private type. The command belongs to preparation, never to introspection or a second job. A writable host mount removes the assumption that a new container means new data. The maintainer approved forwarding interrupts to the migration's process group, with Effect retaining ownership of its lifetime. The separate startup deadline signal for promise-based providers was also approved for 2D2.
+
+**2D2, 2026-12-31.** The maintainer approved the six reports for `tinfra`, `tinfra/adapters`, `tinfra/engines`, `tinfra/project`, `tinfra/resources` and `@tinfra/workspaces` (`e4d5aa2066e476c9`). No new importable names. NATS met its log and HTTP checks on the CLI, API and Testcontainers. All three engines released a container on cancellation and rejected an unavailable health check inside `any`. Kit v2 wrote and rechecked the same TCP and HTTP group without rewriting the configuration. The workspace and service resource boundaries use the shared errors under C7.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

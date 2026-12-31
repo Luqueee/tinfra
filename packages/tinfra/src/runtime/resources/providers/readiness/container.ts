@@ -3,7 +3,7 @@ import { TinfraError } from '../../../errors';
 import type { RunningContainer } from '../../containers';
 import type { Address, Endpoints } from '../container-options';
 import { checkLeaf, checkTree, invalid, probeEndpoint } from './condition';
-import type { ReadyLeaf, ReadyTree } from './condition';
+import type { Ready, ReadyLeaf } from './condition';
 import { awaitReady } from './evaluate';
 import type { Observation } from './evaluate';
 import { httpReady, probeAttempt, tcpOpen } from './probes';
@@ -22,7 +22,7 @@ interface Target {
 
 /** Rejects, before the container exists, a declaration that no start of it could satisfy. */
 export function checkContainerReady(
-  ready: ReadyTree<AtEndpoint>,
+  ready: Ready<AtEndpoint>,
   endpoints: Endpoints | undefined,
 ): void {
   checkTree(ready, (leaf) => {
@@ -81,8 +81,7 @@ function observationOf(leaf: AtEndpoint, target: Target): Observation {
       return { attempt: healthy(target.running) };
     case 'probe':
       return { attempt: probeAttempt(leaf, target.outputs) };
-    case 'tcp':
-    case 'http':
+    default:
       return { attempt: connects(leaf, target) };
   }
 }
@@ -90,7 +89,7 @@ function observationOf(leaf: AtEndpoint, target: Target): Observation {
 /** `imageHealth` is refused before waiting, also where another condition would be enough. */
 async function requireHealth(
   running: RunningContainer,
-  ready: ReadyTree<AtEndpoint>,
+  ready: Ready<AtEndpoint>,
   signal: AbortSignal,
 ): Promise<void> {
   let wanted = false;
@@ -135,7 +134,7 @@ function whileRunning(running: RunningContainer, what: string, wait: Effect.Effe
 }
 
 /** Waits for the declared readiness of a started container; fails as soon as it stops running. */
-export function containerReady(target: Target, ready: ReadyTree<AtEndpoint>, what: string) {
+export function containerReady(target: Target, ready: Ready<AtEndpoint>, what: string) {
   const { running } = target;
   const health = Effect.tryPromise({
     try: (signal) => requireHealth(running, ready, signal),

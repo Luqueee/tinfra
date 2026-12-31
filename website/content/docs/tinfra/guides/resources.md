@@ -1,7 +1,7 @@
 ---
 title: Manage resources
 seoTitle: 'Start services and containers for integration tests | Tinfra'
-description: Open one resource from a script, start services and containers with Compose or borrow ones that already run.
+description: Start services and containers, use Compose or borrow a running resource. Limit the whole startup with startupTimeoutMs.
 group: Guides
 order: 70
 ---

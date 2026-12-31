@@ -91,27 +91,6 @@ describe('write: a new file', () => {
     expect(text).not.toContain('web-contract.json');
   });
 
-  it('renders readiness groups with their conditions and shared time limit', async () => {
-    const { file } = await config();
-    const ready = {
-      all: [
-        { type: 'imageHealth' },
-        {
-          any: [
-            { type: 'exec', command: ['ok'] },
-            { type: 'http', path: '/', status: 204 },
-          ],
-        },
-      ],
-      timeoutMs: 5000,
-    } as const;
-    const endpoints = { api: { protocol: 'http', port: 80 } };
-    await write(plan().container('c', { image: 'x', endpoints, ready }), file);
-    expect((await readFile(file, 'utf8')).replace(/\s+/g, ' ')).toContain(
-      "ready: { all: [{ type: 'imageHealth' }, { any: [{ type: 'exec', command: ['ok'] }, { type: 'http', path: '/', status: 204 }] }], timeoutMs: 5000 }",
-    );
-  });
-
   it('does not infer a browser driver when the manifest does not select one', async () => {
     const { file } = await config();
     await write(
@@ -156,6 +135,29 @@ describe('write: a new file', () => {
         message: `Manifest version ${version} is not supported`,
       });
     }
+  });
+});
+
+describe('write: readiness', () => {
+  it('renders readiness groups with their conditions and shared time limit', async () => {
+    const { file } = await config();
+    const ready = {
+      all: [
+        { type: 'imageHealth' },
+        {
+          any: [
+            { type: 'exec', command: ['ok'] },
+            { type: 'http', path: '/', status: 204 },
+          ],
+        },
+      ],
+      timeoutMs: 5000,
+    } as const;
+    const endpoints = { api: { protocol: 'http', port: 80 } };
+    await write(plan().container('c', { image: 'x', endpoints, ready }), file);
+    expect((await readFile(file, 'utf8')).replace(/\s+/g, ' ')).toContain(
+      "ready: { all: [{ type: 'imageHealth' }, { any: [{ type: 'exec', command: ['ok'] }, { type: 'http', path: '/', status: 204 }] }], timeoutMs: 5000 }",
+    );
   });
 });
 

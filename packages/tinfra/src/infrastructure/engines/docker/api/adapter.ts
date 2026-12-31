@@ -148,9 +148,9 @@ export function adapt(docker: Dockerode): DockerClient {
       if (info.ExitCode === null) throw new Error('Docker exec has no exit code');
       return { exitCode: info.ExitCode, stdout: output.stdout };
     },
-    async logs(id, options) {
+    async logs(id, read) {
       const container = docker.getContainer(id);
-      const since = options?.sinceStart ? { since: await startedSince(container) } : {};
+      const since = read?.sinceStart ? { since: await startedSince(container) } : {};
       return demux(await container.logs({ stdout: true, stderr: true, follow: false, ...since }))
         .combined;
     },

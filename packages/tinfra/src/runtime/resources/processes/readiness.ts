@@ -47,7 +47,7 @@ export function watchLines(ready: Conditions) {
     leaves(ready).flatMap((leaf) => (leaf.type === 'log' ? [leaf.matches] : [])),
   );
   return {
-    line(text: string): void {
+    line: (text: string): void => {
       for (const pattern of pending) if (matches(pattern, text)) pending.delete(pattern);
     },
     printed: (pattern: RegExp) => !pending.has(pattern),

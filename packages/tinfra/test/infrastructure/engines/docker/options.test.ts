@@ -21,6 +21,10 @@ const image = 'busybox:1.36';
 const minute = 60_000;
 const run = promisify(execFile);
 
+async function restart(id: string): Promise<void> {
+  await run('docker', ['restart', '-t', '0', id]);
+}
+
 /** A runtime that remembers the ids it started, to inspect them from outside. */
 function recording(runtime: ContainerRuntime): { runtime: ContainerRuntime; ids: string[] } {
   const ids: string[] = [];
@@ -158,7 +162,6 @@ describe.each(engines)('container host options on the %s engine', (_name, create
 
 describe.each(engines)('container conformance on the %s engine', (_name, create) => {
   const runtime = create();
-  const restart = async (id: string) => void (await run('docker', ['restart', '-t', '0', id]));
   for (const check of runContainerConformance(runtime, { image, restart }))
     it(check.name, () => check.run(), minute);
 });

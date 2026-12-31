@@ -43,12 +43,17 @@ function platform({ port = 1, exec, logs, inspect }: Observed = {}) {
   return { runtime, calls };
 }
 
-const start = (runtime: ContainerRuntime, ready: ContainerOptions['ready']) =>
+const endpoints = { url: { protocol: 'http', port: 80 } } as const;
+
+const start = (
+  runtime: ContainerRuntime,
+  ready: ContainerOptions<string, typeof endpoints>['ready'],
+) =>
   withSession(
     {
       app: container({
         image: 'x',
-        endpoints: { url: { protocol: 'http', port: 80 } },
+        endpoints,
         ...(ready ? { ready } : {}),
       }),
     },
@@ -85,15 +90,16 @@ const failing = (program: string) => async (command: readonly string[]) => ({
   stdout: '',
 });
 
+const bootLogs = () => 'boot\nServer ready\n';
+
 describe('grouped readiness', () => {
   it('counts a log line written before the wait, and only together with the rest', async () => {
-    const logs = () => 'boot\nServer ready\n';
     const ready = {
       all: [{ type: 'log', matches: /server ready/gi }, exec('up')],
       timeoutMs: 300,
     } as const;
-    await expect(start(platform({ logs }).runtime, ready)).resolves.toBe('ready');
-    const { runtime } = platform({ logs, exec: failing('up') });
+    await expect(start(platform({ logs: bootLogs }).runtime, ready)).resolves.toBe('ready');
+    const { runtime } = platform({ logs: bootLogs, exec: failing('up') });
     expect(await failure(start(runtime, ready))).toContain('exec exited 1');
   });
 
@@ -303,8 +309,11 @@ describe('alternatives, deadlines and probes', () => {
 
   it('does not take what is not a boolean for a probe that succeeded', async () => {
     const { runtime } = platform();
-    const probe = async () => Reflect.get({ answer: 'no' }, 'answer');
-    const error = await failure(start(runtime, { type: 'probe', probe }));
+    // What a caller without types can pass.
+    const answersText = Object.assign({ type: 'probe', probe: async () => false } as const, {
+      probe: async () => 'no',
+    });
+    const error = await failure(start(runtime, answersText));
     expect(error).toContain('ready.probe must resolve true or false');
   });
 
@@ -372,10 +381,11 @@ describe('a condition that could never work', () => {
     ['a path with a control character', { type: 'http', path: '/\t/other?token=hunter2' }],
     ['a path to another host', { type: 'http', path: '//[?token=hunter2' }],
   ])('is refused at declaration: %s', (_, ready) => {
-    const declare = () =>
+    const declare = (): void => {
       Reflect.apply(container, undefined, [
         { image: 'x', endpoints: { url: { protocol: 'http', port: 80 } }, ready },
       ]);
+    };
     expect(declare).toThrow(expect.objectContaining({ code: 'invalid_options' }));
     expect(declare).not.toThrow('hunter2');
   });

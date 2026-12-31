@@ -1,6 +1,6 @@
 import type { Binding, Problem } from '../../manifest';
 import { isEnvName, isRecord, portProblems, problem, unknownFields } from '../fields';
-import { conditionsOf } from '../ready';
+import { conditionsOf } from '../readiness';
 
 type Service = Extract<Binding, { kind: 'service' }>;
 type Listen = NonNullable<Service['listen']>;

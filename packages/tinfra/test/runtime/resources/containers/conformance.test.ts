@@ -175,6 +175,30 @@ function fake(
   };
 }
 
+/** The restart check against a runtime that does or does not honour `sinceStart`. */
+const restarting = (honoured: boolean) => {
+  let starts = 1;
+  const base = fake(1);
+  const runtime: ContainerRuntime = {
+    ...base,
+    run: async (...args) => {
+      // Each new container has had one start; only the restarted one counts more.
+      starts = 1;
+      return {
+        ...(await base.run(...args)),
+        logs: async (options) =>
+          honoured && options?.sinceStart
+            ? `tinfra-run-${starts}\n`
+            : Array.from({ length: starts }, (_, n) => `tinfra-run-${n + 1}\n`).join(''),
+      };
+    },
+  };
+  const restart = async () => void (starts += 1);
+  const check = runContainerConformance(runtime, { restart }).at(-1);
+  if (!check) throw new Error('Missing check');
+  return check.run();
+};
+
 describe('container conformance', () => {
   it('passes a conforming runtime and catches ignored labels', async () => {
     const server = createServer((_, response) => response.end());
@@ -194,24 +218,6 @@ describe('container conformance', () => {
   });
 
   it('asks a restarted container only for what its last start wrote', async () => {
-    const restarting = (honoured: boolean) => {
-      let starts = 1;
-      const base = fake(1);
-      const runtime: ContainerRuntime = {
-        ...base,
-        run: async (...args) => ({
-          ...(await base.run(...args)),
-          logs: async (options) =>
-            honoured && options?.sinceStart
-              ? `tinfra-run-${starts}\n`
-              : Array.from({ length: starts }, (_, n) => `tinfra-run-${n + 1}\n`).join(''),
-        }),
-      };
-      const restart = async () => void (starts += 1);
-      const check = runContainerConformance(runtime, { restart }).at(-1);
-      if (!check) throw new Error('Missing check');
-      return check.run();
-    };
     await restarting(true);
     await expect(restarting(false)).rejects.toThrow('held an earlier run');
   });

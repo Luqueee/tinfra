@@ -7,7 +7,7 @@ export interface EngineApiContainer {
   inspect(): Promise<unknown>;
 }
 
-function statusOf(error: unknown): unknown {
+export function statusOf(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'statusCode' in error
     ? error.statusCode
     : undefined;

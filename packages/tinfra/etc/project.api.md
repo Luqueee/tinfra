@@ -396,10 +396,15 @@ export interface Secret {
 /** A literal string, an output of another binding, or a secret. */
 export type Value = string | ProjectRef | Secret;
 
-/** When a binding counts as ready; the same shapes `tinfra` accepts. */
+/**
+ * When a binding counts as ready: the conditions of `tinfra` that JSON can say, or `all` or `any`
+ * of several under a shared `timeoutMs`.
+ */
 export type ProjectReady = {
     readonly type: 'http';
     readonly path: string;
+    /** Any 2xx when absent. */
+    readonly status?: number;
     readonly timeoutMs?: number;
     /** A container endpoint; needed when several ports can answer. */
     readonly endpoint?: string;
@@ -411,9 +416,26 @@ export type ProjectReady = {
     readonly type: 'exec';
     readonly command: readonly string[];
     readonly timeoutMs?: number;
+}
+/** The health check of the image of a container reports healthy. */
+ | {
+    readonly type: 'imageHealth';
+    readonly timeoutMs?: number;
 } | {
     readonly type: 'started';
     readonly settleMs?: number;
+}
+/** Every condition, waited for at once. */
+ | {
+    readonly all: readonly [ProjectReady, ...ProjectReady[]];
+    readonly timeoutMs?: number;
+    readonly any?: never;
+}
+/** The first condition that is met. */
+ | {
+    readonly any: readonly [ProjectReady, ...ProjectReady[]];
+    readonly timeoutMs?: number;
+    readonly all?: never;
 };
 
 /** A generated typed web client; the browser driver is always an explicit choice. */
@@ -1797,7 +1819,11 @@ export interface ContainerSpec {
     readonly labels: Readonly<Record<string, string>>;
 }
 
-/** A started container. */
+/**
+ * One start of a container. A runtime whose containers can start again must report `startedAt`
+ * from `inspect`, so that readiness fails instead of trusting what an earlier run showed; without
+ * it, one `RunningContainer` stands for one start and what was seen of it counts until the end.
+ */
 export interface RunningContainer {
     readonly id: string;
     /** Where published ports are reachable from the test process. */
@@ -1811,8 +1837,29 @@ export interface RunningContainer {
         exitCode: number;
         stdout: string;
     }>;
-    /** Everything the container wrote to stdout and stderr so far. */
-    logs(): Promise<string>;
+    /**
+     * What the container wrote to stdout and stderr so far.
+     *
+     * With `sinceStart`, a runtime must give all that was written since the last start of the
+     * container, also what came before this call, and nothing written before that start: readiness
+     * relies on it, so that a line of an earlier run cannot pass. The engine decides where that
+     * start is, never the clock of the caller.
+     */
+    logs(options?: {
+        readonly sinceStart?: boolean;
+    }): Promise<string>;
+    /**
+     * Whether the container still runs and, when its image has a health check, what that says. A
+     * platform without it refuses `imageHealth` readiness and notices an exit only as failing probes.
+     */
+    inspect?(options: {
+        readonly signal: AbortSignal;
+    }): Promise<{
+        readonly running: boolean;
+        readonly health?: 'starting' | 'healthy' | 'unhealthy';
+        /** When it last started, in the engine's words; another value means it started again. */
+        readonly startedAt?: string;
+    }>;
     /**
      * Stops the container, giving it `stopTimeoutMs` to exit, then removes it and its anonymous
      * volumes. An aborted `signal` skips what is left of the grace and removes it at once. Removing a
@@ -2060,8 +2107,8 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
     readonly dependsOn?: readonly Dependency[];
     /** A local generator capability; planning it must not acquire this resource. */
     readonly generator?: GeneratorCapability;
-    /** Maximum time in milliseconds for acquisition and readiness; unbounded when omitted. */
-    readonly timeoutMs?: number;
+    /** Bounds acquisition, readiness and preparation, and each private copy (else 60 000 ms). */
+    readonly startupTimeoutMs?: number;
     /** The host executables it needs that are missing; checked before any resource of a session starts. */
     readonly missing?: () => readonly Requirement[];
     /** Present on resources that hold structured data; read by `Tinfra.introspect`. */

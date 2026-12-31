@@ -1,12 +1,19 @@
 import { Effect } from 'effect';
-import { mapRefs, refTarget, releaseLate, startupTimeout, unlessExpired } from '../resources';
-import type { AcquireContext, Capabilities, Fork, Lease, Resource } from '../resources';
+import {
+  bounded,
+  mapRefs,
+  refTarget,
+  releaseLate,
+  startupTimeout,
+  unbounded,
+  unlessExpired,
+} from '../resources';
+import type { AcquireContext, Capabilities, Fork, Lease, Resource, Startup } from '../resources';
 import { reapOrphans, reapStateDirectories } from '../resources/containers';
 import { asFailure, ResourceError, ResourceFailure, startFailure } from './errors';
 import { prepareTarget } from './isolation';
 import type { SessionOptions } from './model';
-import { bounded, race, unbounded } from './race';
-import type { Startup } from './race';
+import { race } from './race';
 import type { Releases } from './release';
 
 type Outputs = Record<string, string>;

@@ -1,4 +1,5 @@
 export {
+  bounded,
   checkTimerMs,
   cleanupDeadline,
   cleanupTimeoutOf,
@@ -6,9 +7,10 @@ export {
   isDuration,
   releaseLate,
   startupTimeout,
+  unbounded,
   unlessExpired,
 } from './duration';
-export type { Deadline } from './duration';
+export type { Deadline, Startup } from './duration';
 export { defaultStopTimeoutMs, maxTimerMs } from './containers';
 export { combineFailures } from '../errors';
 export { checkEndpointMetadata, isProtocol } from './outputs/endpoint';

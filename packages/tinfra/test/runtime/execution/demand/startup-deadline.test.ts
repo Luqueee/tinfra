@@ -81,9 +81,9 @@ describe('a startup bound that cannot be used', () => {
 
   it('refuses the former binding option', () => {
     const bind = tinfra.bind.bind(tinfra);
-    expect(() =>
-      Reflect.apply(bind, undefined, ['db', resource('db', []), { timeoutMs: 10 }]),
-    ).toThrow('startupTimeoutMs');
+    expect(() => {
+      Reflect.apply(bind, undefined, ['db', resource('db', []), { timeoutMs: 10 }]);
+    }).toThrow('startupTimeoutMs');
   });
 });
 

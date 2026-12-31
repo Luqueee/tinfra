@@ -1,9 +1,6 @@
 import { Effect, Scope } from 'effect';
-import type { TinfraError } from '../../../errors';
-import { bounded } from '../../../execution';
-import type { Startup } from '../../../execution';
-import { releaseLate, startupTimeout, unlessExpired } from '../../../resources';
-import type { Environment, Isolation, IsolationScope, Resource } from '../../../resources';
+import { bounded, releaseLate, startupTimeout, unlessExpired } from '../../../resources';
+import type { Environment, Isolation, IsolationScope, Resource, Startup } from '../../../resources';
 import { own, ownClients, SessionError } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import type { State } from '../state';
@@ -43,7 +40,7 @@ interface Binding {
 
 /** A private copy, owned by its scope from before it arrives: one given up is still removed, once. */
 function copyOf(lifetime: Lifetime, { name, isolate, isolation, shared, ms, ...owned }: Binding) {
-  const copy = ({ expired, inTime }: Required<Startup<TinfraError>>) =>
+  const copy = ({ expired, inTime }: Required<Startup<ReturnType<typeof startupTimeout>>>) =>
     Effect.gen(function* () {
       const forking = yield* own(
         lifetime,

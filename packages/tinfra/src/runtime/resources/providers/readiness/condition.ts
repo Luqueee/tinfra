@@ -4,67 +4,58 @@ import { isDuration } from '../..';
 /**
  * One condition, or a group of them, that says when a resource is usable; HTTP accepts any 2xx
  * unless a status is specified. The conditions of a group are waited for at once, and the group's
- * `timeoutMs` bounds all of them.
+ * `timeoutMs` bounds all of them. `Leaf` is what one kind of resource can observe.
  */
-export type Ready =
-  | { readonly type: 'tcp'; readonly timeoutMs?: number }
-  | { readonly type: 'exec'; readonly command: readonly string[]; readonly timeoutMs?: number }
-  | {
-      readonly type: 'http';
-      readonly path: string;
-      readonly status?: number;
-      readonly timeoutMs?: number;
-    }
-  /** Matches a line that this start wrote so far, also before the wait began. */
-  | { readonly type: 'log'; readonly matches: RegExp; readonly timeoutMs?: number }
-  /** The health check of the image reports healthy; refused when the image has none. */
-  | { readonly type: 'imageHealth'; readonly timeoutMs?: number }
-  | {
-      readonly type: 'probe';
-      /** Retried while it resolves `false`; `signal` aborts at the deadline or on cancellation. */
-      probe(
-        outputs: Readonly<Record<string, string>>,
-        options: { readonly signal: AbortSignal },
-      ): Promise<boolean>;
-      readonly timeoutMs?: number;
-    }
+// The defaults and the groups are written out: a declaration that a consumer emits can inline them,
+// and it could not name a recursive alias of their own.
+export type Ready<
+  Leaf =
+    | { readonly type: 'tcp'; readonly timeoutMs?: number }
+    | { readonly type: 'exec'; readonly command: readonly string[]; readonly timeoutMs?: number }
+    | {
+        readonly type: 'http';
+        readonly path: string;
+        readonly status?: number;
+        readonly timeoutMs?: number;
+      }
+    /** Matches a line that this start wrote so far, also before the wait began. */
+    | { readonly type: 'log'; readonly matches: RegExp; readonly timeoutMs?: number }
+    /** The health check of the image reports healthy; refused when the image has none. */
+    | { readonly type: 'imageHealth'; readonly timeoutMs?: number }
+    | {
+        readonly type: 'probe';
+        /** Retried while it resolves `false`; `signal` aborts at the deadline or on cancellation. */
+        probe(
+          outputs: Readonly<Record<string, string>>,
+          options: { readonly signal: AbortSignal },
+        ): Promise<boolean>;
+        readonly timeoutMs?: number;
+      },
+> =
+  | Leaf
   /** Every condition; what can stop being true is still true when the last one is met. */
   | {
-      readonly all: readonly [Ready, ...Ready[]];
+      readonly all: readonly [Ready<Leaf>, ...Ready<Leaf>[]];
       readonly timeoutMs?: number;
       readonly any?: never;
     }
   /** The first condition that is met. */
   | {
-      readonly any: readonly [Ready, ...Ready[]];
+      readonly any: readonly [Ready<Leaf>, ...Ready<Leaf>[]];
       readonly timeoutMs?: number;
       readonly all?: never;
     };
 
 export type ReadyLeaf = Extract<Ready, { readonly type: string }>;
 
-export type ReadyGroup<Leaf> =
-  | {
-      readonly all: readonly [ReadyTree<Leaf>, ...ReadyTree<Leaf>[]];
-      readonly timeoutMs?: number;
-      readonly any?: never;
-    }
-  | {
-      readonly any: readonly [ReadyTree<Leaf>, ...ReadyTree<Leaf>[]];
-      readonly timeoutMs?: number;
-      readonly all?: never;
-    };
-
-/** `Ready` over the conditions one kind of resource can observe. */
-export type ReadyTree<Leaf> = Leaf | ReadyGroup<Leaf>;
-
 export interface LeafShape {
   readonly type: string;
   readonly timeoutMs?: number;
 }
 
-export function isGroup<Leaf extends LeafShape>(node: ReadyTree<Leaf>): node is ReadyGroup<Leaf> {
-  return 'all' in node || 'any' in node;
+/** A group is whatever declares `all` or `any`; the rest is one condition. */
+export function isLeaf<Leaf extends LeafShape>(node: Ready<Leaf>): node is Leaf {
+  return !('all' in node || 'any' in node);
 }
 
 /** Refuses a declaration, before any engine is asked for anything. */
@@ -77,7 +68,10 @@ function checkNonEmpty(children: unknown): void {
     invalid('ready.all and ready.any need at least one condition');
 }
 
-export function childrenOf<Leaf>(group: ReadyGroup<Leaf>): readonly ReadyTree<Leaf>[] {
+export function childrenOf<Leaf>(group: {
+  readonly all?: readonly Ready<Leaf>[];
+  readonly any?: readonly Ready<Leaf>[];
+}): readonly Ready<Leaf>[] {
   if ('type' in group || ('all' in group && 'any' in group))
     invalid('ready takes one of "type", "all" and "any"');
   const children = group.all ?? group.any ?? [];
@@ -92,15 +86,15 @@ export function childrenOf<Leaf>(group: ReadyGroup<Leaf>): readonly ReadyTree<Le
  * @throws If a node is neither one condition nor one nonempty group, or has an invalid duration.
  */
 export function checkTree<Leaf extends LeafShape>(
-  ready: ReadyTree<Leaf>,
+  ready: Ready<Leaf>,
   leaf: (leaf: Leaf) => void,
 ): void {
   if (typeof ready !== 'object' || ready === null) invalid('ready needs a condition');
   const { timeoutMs } = ready;
   if (timeoutMs !== undefined && !isDuration(timeoutMs))
     invalid('ready.timeoutMs must be a whole number of milliseconds from 1');
-  if (!isGroup(ready)) return leaf(ready);
-  for (const child of childrenOf(ready)) checkTree(child, leaf);
+  if (isLeaf(ready)) return leaf(ready);
+  for (const child of childrenOf<Leaf>(ready)) checkTree(child, leaf);
 }
 
 /**

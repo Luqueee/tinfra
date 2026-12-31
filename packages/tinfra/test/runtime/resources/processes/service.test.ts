@@ -16,25 +16,32 @@ server.listen(0, '127.0.0.1', () => console.log('TINFRA_READY http://127.0.0.1:'
 
 const node = (body: string) => [process.execPath, '-e', body];
 
+/** A promise and what resolves it. */
+function deferred() {
+  const settle: (() => void)[] = [];
+  const promise = new Promise<void>((resolve) => {
+    settle.push(resolve);
+  });
+  return { promise, resolve: () => settle[0]?.() };
+}
+
 /** A probe that answers only when it is aborted, and says when it was asked and aborted. */
 function pendingProbe() {
-  let ask = () => {};
-  let abort = () => {};
-  const asked = new Promise<void>((resolve) => {
-    ask = resolve;
-  });
-  const aborted = new Promise<void>((resolve) => {
-    abort = resolve;
-  });
+  const asked = deferred();
+  const aborted = deferred();
   const probe = (_: unknown, { signal }: { readonly signal: AbortSignal }) =>
     new Promise<boolean>((resolve) => {
       signal.addEventListener('abort', () => {
-        abort();
+        aborted.resolve();
         resolve(false);
       });
-      ask();
+      asked.resolve();
     });
-  return { condition: { type: 'probe', probe } as const, asked, aborted };
+  return {
+    condition: { type: 'probe', probe } as const,
+    asked: asked.promise,
+    aborted: aborted.promise,
+  };
 }
 
 const starting = (session: string, signal: AbortSignal) => ({

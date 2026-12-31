@@ -1,5 +1,5 @@
 import type { Component } from '../components';
-import type { ReadyLeaf, ReadyTree } from '../../runtime/resources/providers';
+import type { Ready, ReadyLeaf } from '../../runtime/resources/providers';
 import type { DatabasePreparation, Input, Resource } from '../../runtime/resources';
 import type { ContainerResourceSpec } from '../resources';
 
@@ -7,9 +7,7 @@ import type { ContainerResourceSpec } from '../resources';
  * When a component resource counts as ready: `tcp` (the default) or `http` on its `url` output, a
  * `probe` of the outputs, or nested `all`/`any` groups of them.
  */
-export type ComponentReady = ReadyTree<
-  Extract<ReadyLeaf, { readonly type: 'tcp' | 'http' | 'probe' }>
->;
+export type ComponentReady = Ready<Extract<ReadyLeaf, { readonly type: 'tcp' | 'http' | 'probe' }>>;
 
 /** What `start` of a component entry receives. */
 export interface ComponentEntryContext {

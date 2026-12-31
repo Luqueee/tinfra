@@ -1,7 +1,7 @@
 import type { Binding, Problem } from '../../manifest';
 import { isRecord, portProblems, problem, unknownFields } from '../fields';
-import { conditionsOf } from '../ready';
-import type { Condition } from '../ready';
+import { conditionsOf } from '../readiness';
+import type { Condition } from '../readiness';
 
 type Endpoints = NonNullable<Extract<Binding, { kind: 'container' }>['endpoints']>;
 type Expose = Readonly<Record<string, string>>;

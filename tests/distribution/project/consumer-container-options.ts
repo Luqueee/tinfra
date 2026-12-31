@@ -14,6 +14,7 @@ export const hostOptions: ContainerOptions = {
           {
             type: 'probe',
             probe: async (outputs, { signal }) => {
+              if (!outputs.url) return false;
               const response = await fetch(outputs.url, { signal });
               return response.ok;
             },

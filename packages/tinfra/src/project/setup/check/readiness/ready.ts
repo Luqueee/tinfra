@@ -1,5 +1,5 @@
-import type { Problem, Ready } from '../manifest';
-import { isRecord, positive, problem } from './fields';
+import type { Problem, Ready } from '../../manifest';
+import { isRecord, positive, problem } from '../fields';
 
 /** One condition of a readiness declaration. */
 export type Condition = Extract<Ready, { readonly type: string }>;

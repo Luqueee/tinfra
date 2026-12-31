@@ -48,7 +48,8 @@ function owner() {
   return { owned, events };
 }
 
-const unused = { code: 'expectation_failed', message: expect.stringContaining('"sim"') };
+const naming: unknown = expect.stringContaining('"sim"');
+const unused = { code: 'expectation_failed', message: naming };
 
 describe('preload', () => {
   it('does not check what nothing asked for', async () => {

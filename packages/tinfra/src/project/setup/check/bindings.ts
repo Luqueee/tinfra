@@ -2,8 +2,8 @@ import type { Binding, Problem } from '../manifest';
 import { commandProblems, envProblems, isRecord, problem, unknownFields } from './fields';
 import { pathProblem } from './naming';
 import { containerPortProblems, listenProblems } from './ports';
-import { readyProblems } from './ready';
-import type { Condition } from './ready';
+import { readyProblems } from './readiness';
+import type { Condition } from './readiness';
 import { supportedEngines } from './references';
 
 const fields: Readonly<Record<Binding['kind'], readonly string[]>> = {

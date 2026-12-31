@@ -1,5 +1,5 @@
 export { checkLeaf, checkTree, invalid, probeEndpoint } from './condition';
-export type { LeafShape, Ready, ReadyGroup, ReadyLeaf, ReadyTree } from './condition';
+export type { LeafShape, Ready, ReadyLeaf } from './condition';
 export { checkContainerReady, containerReady } from './container';
 export { awaitReady } from './evaluate';
 export type { Observation, ReadinessOptions } from './evaluate';
