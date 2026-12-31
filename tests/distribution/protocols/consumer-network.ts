@@ -1,3 +1,4 @@
+import { open } from 'tinfra';
 import type { Fragile, SurvivalReport, SurvivalScenario, SurvivalTry, TinfraError } from 'tinfra';
 import { network } from 'tinfra/resources';
 import type { Network, NetworkOptions } from 'tinfra/resources';
@@ -13,7 +14,7 @@ const scenario: SurvivalScenario<{ total: number }> = {
 };
 
 export async function check(): Promise<readonly SurvivalTry[]> {
-  await using net: Network<'bank'> = await network(options);
+  await using net: Network<'bank'> = await open(network(options));
   const report: SurvivalReport = await net.survives({
     ...scenario,
     given: () => ({ total: 2 }),

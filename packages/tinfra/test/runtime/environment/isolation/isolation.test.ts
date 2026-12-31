@@ -99,7 +99,7 @@ describe('isolation', () => {
         [Symbol.asyncDispose]: async () => void log.push(`client ${outputs['url']}`),
       }),
     });
-    const session = await t.session(['db']);
+    const session = await t.runtime.session(['db']);
     const first = await session.test(['db']);
     const second = await session.test(['db']);
     expect(first.values.db.client.url).toBe('db/copy1');
@@ -112,7 +112,7 @@ describe('isolation', () => {
   it('gives each test its own copy, removed when the test closes', async () => {
     const log: string[] = [];
     const t = tinfra.bind('db', database(log), { isolate: 'test' });
-    await using session = await t.session(['db']);
+    await using session = await t.runtime.session(['db']);
     const first = await session.test(['db']);
     const second = await session.test(['db']);
     expect(first.values.db.url).toBe('db/copy1');
@@ -130,7 +130,7 @@ describe('isolation', () => {
   it('prepares once per session and removes everything, copies first, when it closes', async () => {
     const log: string[] = [];
     const t = tinfra.bind('db', database(log), { isolate: 'test' });
-    const session = await t.session(['db']);
+    const session = await t.runtime.session(['db']);
     await session.test(['db']);
     await session.close();
     expect(log).toEqual([
@@ -146,7 +146,7 @@ describe('isolation', () => {
   it('gives each suite one copy that its tests share', async () => {
     const log: string[] = [];
     const t = tinfra.bind('db', database(log), { isolate: 'suite' });
-    await using session = await t.session(['db']);
+    await using session = await t.runtime.session(['db']);
     const suite = await session.suite(['db']);
     const test = await suite.test(['db']);
     const other = await session.suite(['db']);
@@ -161,10 +161,10 @@ describe('isolation', () => {
   it('prepares in the host and forks in a worker that only attaches to the outputs', async () => {
     const hostLog: string[] = [];
     const workerLog: string[] = [];
-    const host = await tinfra.bind('db', database(hostLog), { isolate: 'test' }).host();
+    const host = await tinfra.bind('db', database(hostLog), { isolate: 'test' }).runtime.host();
     const worker = tinfra.bind('db', database(workerLog), { isolate: 'test' });
     {
-      await using session = await worker.session(['db'], { outputs: host.outputs });
+      await using session = await worker.runtime.session(['db'], { outputs: host.outputs });
       await using test = await session.test(['db']);
       expect(test.values.db.url).toBe('db/copy1');
     }
@@ -176,14 +176,14 @@ describe('isolation', () => {
   it('keeps isolation when the resource is redefined with with()', async () => {
     const log: string[] = [];
     const t = tinfra.bind('db', database([]), { isolate: 'test' }).with({ db: database(log) });
-    await using session = await t.session(['db']);
+    await using session = await t.runtime.session(['db']);
     await using test = await session.test(['db']);
     expect(test.values.db.url).toBe('db/copy1');
   });
 
   it('does nothing without isolate', async () => {
     const log: string[] = [];
-    await using session = await tinfra.bind('db', database(log)).session(['db']);
+    await using session = await tinfra.bind('db', database(log)).runtime.session(['db']);
     await using test = await session.test(['db']);
     expect(test.values.db.url).toBe('db');
     expect(log).toEqual(['acquire']);
@@ -204,7 +204,7 @@ it('uses the included project output for an isolated client', async () => {
     { output: 'child-generated' },
   );
   const parent = Object.assign(tinfra.include('child', child), { output: 'parent-generated' });
-  await using session = await parent.session(['child-db']);
+  await using session = await parent.runtime.session(['child-db']);
   await using test = await session.test(['child-db']);
   expect(test.values['child-db'].client).toEqual({
     outputRoot: 'child-generated',
@@ -219,9 +219,9 @@ describe('owned dependents of an isolated database', () => {
       .bind('db', database(log), { isolate: 'test' })
       .bind('billing', ({ db }) => dependent(log, ref(db, 'url')))
       .bind('checkout', ({ billing }) => dependent(log, ref(billing, 'url')));
-    await using host = await t.host(['checkout']);
+    await using host = await t.runtime.host(['checkout']);
     expect(log).toEqual(['acquire', 'prepare']);
-    await using session = await t.session(['checkout'], { outputs: host.outputs });
+    await using session = await t.runtime.session(['checkout'], { outputs: host.outputs });
     expect(() => session.values.checkout).toThrow('starts per test');
     const test = await session.test(['checkout']);
     expect(test.values.checkout.url).toBe('db/copy1/billing/checkout');
@@ -241,8 +241,8 @@ describe('owned dependents of an isolated database', () => {
     const t = tinfra
       .bind('db', database(log), { isolate: 'test' })
       .bind('api', ({ db }) => dependent(log, ref(db, 'url')));
-    await using host = await t.host(['db']);
-    await expect(t.session(['api'], { outputs: host.outputs })).rejects.toMatchObject({
+    await using host = await t.runtime.host(['db']);
+    await expect(t.runtime.session(['api'], { outputs: host.outputs })).rejects.toMatchObject({
       code: 'missing_resource',
     });
     expect(log).toEqual(['acquire', 'prepare']);
@@ -253,7 +253,7 @@ describe('owned dependents of an isolated database', () => {
     const t = tinfra
       .bind('db', database(log), { isolate: 'suite' })
       .bind('api', ({ db }) => dependent(log, ref(db, 'url')));
-    await using session = await t.session(['api']);
+    await using session = await t.runtime.session(['api']);
     const suite = await session.suite(['api']);
     const first = await suite.test(['api']);
     const second = await suite.test(['api']);
@@ -275,7 +275,7 @@ describe('owned dependents of an isolated database', () => {
         ...dependent(log, ref(billing, 'url')),
         inputs: { upstream: ref(billing, 'url'), db: ref(perTest, 'url') },
       }));
-    await using session = await t.session(['billing', 'checkout', 'perTest']);
+    await using session = await t.runtime.session(['billing', 'checkout', 'perTest']);
     const suite = await session.suite(['billing', 'checkout', 'perTest']);
     const first = await suite.test(['checkout', 'perTest']);
     const second = await suite.test(['checkout', 'perTest']);
@@ -293,7 +293,7 @@ describe('owned dependents of an isolated database', () => {
     const t = tinfra
       .bind('db', database(log), { isolate: 'test' })
       .bind('api', ({ db }) => dependent(log, ref(db, 'url'), true));
-    await using session = await t.session(['api']);
+    await using session = await t.runtime.session(['api']);
     await expect(session.test(['api'])).rejects.toMatchObject({ code: 'resource_failed' });
     expect(log.slice(2)).toEqual([
       'fork test 1 from true',
@@ -327,7 +327,7 @@ describe('isolation of a resource with a client', () => {
     };
     try {
       const t = tinfra.bind('api', resource, { contract, isolate: 'test' });
-      await using session = await t.session(['api']);
+      await using session = await t.runtime.session(['api']);
       await using test = await session.test(['api']);
       expect(await test.values.api.client.call('hello')).toBe('private');
     } finally {
@@ -344,7 +344,7 @@ const noop: Isolation = {
 describe('isolation that cannot work', () => {
   it('refuses a resource that cannot isolate itself', async () => {
     const t = tinfra.bind('db', database([], { port: false }), { isolate: 'test' });
-    const error = await t.session(['db']).catch((cause: unknown) => cause);
+    const error = await t.runtime.session(['db']).catch((cause: unknown) => cause);
     expect(error).toMatchObject({ code: 'isolation_unsupported' });
     expect(String(error)).toContain('cannot isolate itself');
   });
@@ -352,7 +352,9 @@ describe('isolation that cannot work', () => {
   it('refuses a borrowed resource before anything is created', async () => {
     const log: string[] = [];
     const t = tinfra.bind('db', database(log, { ownership: 'borrowed' }), { isolate: 'test' });
-    await expect(t.session(['db'])).rejects.toMatchObject({ code: 'isolation_unsupported' });
+    await expect(t.runtime.session(['db'])).rejects.toMatchObject({
+      code: 'isolation_unsupported',
+    });
     expect(log).toEqual([]);
   });
 
@@ -360,7 +362,9 @@ describe('isolation that cannot work', () => {
     const t = tinfra
       .bind('db', database([]), { isolate: 'test' })
       .with({ db: { ...external({ url: 'db' }), isolation: noop } });
-    await expect(t.session(['db'])).rejects.toMatchObject({ code: 'isolation_unsupported' });
+    await expect(t.runtime.session(['db'])).rejects.toMatchObject({
+      code: 'isolation_unsupported',
+    });
   });
 
   it('refuses a borrowed dependent before anything starts', async () => {
@@ -368,7 +372,7 @@ describe('isolation that cannot work', () => {
     const t = tinfra
       .bind('db', database(log), { isolate: 'test' })
       .bind('api', ({ db }) => ({ ...external({ url: '' }), inputs: { DB: ref(db, 'url') } }));
-    const error = await t.session(['api']).catch((cause: unknown) => cause);
+    const error = await t.runtime.session(['api']).catch((cause: unknown) => cause);
     expect(error).toMatchObject({ code: 'isolation_unsupported' });
     expect(String(error)).toContain('"api"');
     expect(log).toEqual([]);
@@ -387,26 +391,26 @@ describe('isolation that cannot work', () => {
       .bind('db', database(log), { isolate: 'test' })
       .bind('api', ({ db }) => dependent(log, ref(db, 'url')))
       .value('seed', ({ api }) => api.url, { scope: 'suite', needs: ['api'] });
-    await expect(t.session(['seed'])).rejects.toMatchObject({ code: 'scope_violation' });
+    await expect(t.runtime.session(['seed'])).rejects.toMatchObject({ code: 'scope_violation' });
     expect(log).toEqual([]);
   });
 
-  it('gives run and up one environment: the client and the service that depends on it use the same copy', async () => {
+  it('gives run and start one environment: the client and the service that depends on it use the same copy', async () => {
     const log: string[] = [];
     const t = tinfra
       .bind('db', database(log), { isolate: 'test' })
       .bind('api', ({ db }) => dependent(log, ref(db, 'url')));
-    const seen = await t.run({ needs: ['api', 'db'] }, async ({ use }) => {
-      const [api, db] = await use(['api', 'db']);
-      const [again] = await use(['db']);
+    const seen = await t.run({ needs: ['api', 'db'] }, async (_, { get }) => {
+      const [api, db] = await get(['api', 'db']);
+      const [again] = await get(['db']);
       return { api: api.url, db: db.url, again: again.url };
     });
     expect(seen).toEqual({ api: 'db/copy1/api', db: 'db/copy1', again: 'db/copy1' });
     expect(log.filter((line) => line.startsWith('fork'))).toEqual(['fork test 1 from true']);
 
-    await using stack = await t.up({ needs: ['api'] });
-    const [api] = await stack.use(['api']);
-    const db = await stack.use('db');
+    await using stack = await t.start({ needs: ['api'] });
+    const [api] = await stack.get(['api']);
+    const db = await stack.get('db');
     expect(api.url).toBe(`${db.url}/api`);
   });
 });

@@ -40,7 +40,7 @@ function probe(
 
 /** The same object seen without its binding names, as JavaScript callers see it. */
 function untyped(t: Tinfra<Bindings>): {
-  start(names: readonly string[]): Promise<unknown>;
+  start(options: { readonly needs: readonly string[] }): Promise<unknown>;
   with(overrides: Record<string, unknown>): unknown;
   bind(name: string, factory: () => unknown, options: Readonly<Record<string, unknown>>): unknown;
 } {
@@ -79,8 +79,8 @@ describe('start', () => {
   it('acquires what was asked and what it references, and releases in reverse order', async () => {
     const log: string[] = [];
     {
-      await using env = await project(log).start(['api']);
-      expect(env.api.seen).toBe('url:db');
+      await using env = await project(log).start({ needs: ['api'] });
+      expect(env.values.api.seen).toBe('url:db');
       expect(log).toEqual(['acquire db', 'acquire api']);
     }
     expect(log).toEqual(['acquire db', 'acquire api', 'release api', 'release db']);
@@ -88,7 +88,7 @@ describe('start', () => {
 
   it('rejects unknown names before acquiring anything', async () => {
     const log: string[] = [];
-    await expect(untyped(project(log)).start(['missing'])).rejects.toThrow(
+    await expect(untyped(project(log)).start({ needs: ['missing'] })).rejects.toThrow(
       'Unknown binding "missing"',
     );
     expect(log).toEqual([]);
@@ -99,7 +99,10 @@ describe('start', () => {
     const t = tinfra
       .bind('db', probe(log, 'db'))
       .bind('api', ({ db }) => probe(log, 'api', { DB: ref(db, 'url') }, true));
-    await expect(t.start(['api'])).rejects.toMatchObject({ id: 'api', phase: 'acquire' });
+    await expect(t.start({ needs: ['api'] })).rejects.toMatchObject({
+      id: 'api',
+      phase: 'acquire',
+    });
     expect(log).toEqual(['acquire db', 'release db']);
   });
   it('keeps the timeout on a redefined binding and releases all acquired resources', async () => {
@@ -120,7 +123,7 @@ describe('start', () => {
       .bind('db', base, { timeoutMs: 500 })
       .bind('api', slow, { timeoutMs: 20 })
       .with({ api: replacement });
-    await expect(t.start(['api'])).rejects.toMatchObject({
+    await expect(t.start({ needs: ['api'] })).rejects.toMatchObject({
       code: 'resource_failed',
       id: 'api',
       phase: 'ready',
@@ -131,7 +134,7 @@ describe('start', () => {
 
   it('reports binding failures with stable codes', async () => {
     const t = project([]);
-    await expect(untyped(t).start(['missing'])).rejects.toMatchObject({
+    await expect(untyped(t).start({ needs: ['missing'] })).rejects.toMatchObject({
       code: 'unknown_binding',
     });
     try {
@@ -149,12 +152,12 @@ describe('with', () => {
     const parent = project(log);
     const child = parent.with({ db: probe(log, 'other-db') });
     {
-      await using env = await child.start(['api']);
-      expect(env.api.seen).toBe('url:other-db');
+      await using env = await child.start({ needs: ['api'] });
+      expect(env.values.api.seen).toBe('url:other-db');
     }
     {
-      await using env = await parent.start(['api']);
-      expect(env.api.seen).toBe('url:db');
+      await using env = await parent.start({ needs: ['api'] });
+      expect(env.values.api.seen).toBe('url:db');
     }
   });
 
@@ -179,15 +182,15 @@ describe('composition', () => {
         container({ image: 'busybox', port: 5432, ready: { type: 'exec', command: ['true'] } }),
       );
     {
-      await using env = await t.start(['box']);
-      expect(env.box.address).toBe('127.0.0.1:40000');
+      await using env = await t.start({ needs: ['box'] });
+      expect(env.values.box.address).toBe('127.0.0.1:40000');
     }
     expect(runs).toEqual(['busybox']);
     expect(() => t.use(fakePlatform(runs))).toThrow(
       expect.objectContaining({ code: 'capability_registered' }),
     );
     const other: string[] = [];
-    await using _ = await t.with({}, { plugins: [fakePlatform(other)] }).start(['box']);
+    await using _ = await t.with({}, { plugins: [fakePlatform(other)] }).start({ needs: ['box'] });
     expect(other).toEqual(['busybox']);
   });
 
@@ -199,14 +202,14 @@ describe('composition', () => {
     const runs: string[] = [];
     const withPlatform = base.use(fakePlatform(runs));
     expect(withPlatform).not.toBe(base);
-    await expect(base.start(['box'])).rejects.toThrow();
-    await using _ = await withPlatform.start(['box']);
+    await expect(base.start({ needs: ['box'] })).rejects.toThrow();
+    await using _ = await withPlatform.start({ needs: ['box'] });
     expect(runs).toEqual(['busybox']);
   });
 
   it('says what is missing when a resource needs a platform nobody registered', async () => {
     const t = tinfra.bind('box', container({ image: 'busybox' }));
-    const error = await t.start(['box']).then(
+    const error = await t.start({ needs: ['box'] }).then(
       () => undefined,
       (reason: unknown) => reason,
     );

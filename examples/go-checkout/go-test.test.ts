@@ -9,11 +9,11 @@ const run = promisify(execFile);
 const cwd = fileURLToPath(new URL('./go/', import.meta.url));
 
 await test('runs concurrent Go billing tests against separate PostgreSQL servers', async (context) => {
-  await using first = await t.start(['db']);
-  await using second = await t.start(['db']);
+  await using first = await t.start({ needs: ['db'] });
+  await using second = await t.start({ needs: ['db'] });
   const databases = [
-    { url: first.db.url, total: 2500 },
-    { url: second.db.url, total: 4200 },
+    { url: first.values.db.url, total: 2500 },
+    { url: second.values.db.url, total: 4200 },
   ];
   const ports = databases.map(({ url }) => new URL(url).port);
   assert.notEqual(ports[0], ports[1], 'PostgreSQL ports must differ');

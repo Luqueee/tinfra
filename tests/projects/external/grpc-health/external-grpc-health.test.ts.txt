@@ -39,10 +39,10 @@ async function run(fail: boolean): Promise<void> {
   } = {};
   const test = Effect.gen(function* () {
     const env = yield* Effect.acquireRelease(
-      Effect.promise(() => project.start(['grpc', 'http'])),
+      Effect.promise(() => project.start({ needs: ['grpc', 'http'] })),
       (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
     );
-    const check = env.grpc.client['grpc.health.v1.Health'].check;
+    const check = env.values.grpc.client['grpc.health.v1.Health'].check;
     state.check = check;
     const healthy = yield* Effect.promise(() => check.result({ service: '' }, { timeoutMs: 5000 }));
     assert.equal(healthy.status.code, 0);
@@ -50,7 +50,7 @@ async function run(fail: boolean): Promise<void> {
     const missing = yield* Effect.promise(() => check.result({ service: 'missing' }, { timeoutMs: 5000 }));
     assert.equal(missing.status.code, 5);
     assert.ok('error' in missing);
-    const response = yield* Effect.promise(() => http.client({ baseUrl: env.http.url }).get('/health'));
+    const response = yield* Effect.promise(() => http.client({ baseUrl: env.values.http.url }).get('/health'));
     assert.equal(response.status, 200);
     assert.deepEqual(yield* Effect.promise(() => response.json()), { service: 'node-http', healthy: true });
     if (fail) return yield* Effect.fail(new Error('intentional failure'));

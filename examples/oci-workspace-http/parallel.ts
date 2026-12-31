@@ -10,12 +10,12 @@ async function greeting(url: string) {
   assert.equal(await response.json(), 'hello from Tinfra');
 }
 
-await using first = await t.start(['api']);
-await using second = await t.start(['api']);
-assert.notEqual(new URL(first.api.url).port, new URL(second.api.url).port);
-await greeting(first.api.url);
-await greeting(second.api.url);
-await first[Symbol.asyncDispose]();
-await assert.rejects(fetch(first.api.url));
-await greeting(second.api.url);
+await using first = await t.start({ needs: ['api'] });
+await using second = await t.start({ needs: ['api'] });
+assert.notEqual(new URL(first.values.api.url).port, new URL(second.values.api.url).port);
+await greeting(first.values.api.url);
+await greeting(second.values.api.url);
+await first.close();
+await assert.rejects(fetch(first.values.api.url));
+await greeting(second.values.api.url);
 console.log('Parallel KVM sessions used distinct HTTP endpoints and released both.');

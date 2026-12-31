@@ -39,8 +39,8 @@ it('the setup script of the guide configures and starts a sample project', () =>
   writeFileSync(
     join(root, 'run.ts'),
     `import t from './tinfra.config';
-await using env = await t.start(['greeter']);
-console.log(await (await fetch(env.greeter.url)).text());
+await using env = await t.start({ needs: ['greeter'] });
+console.log(await (await fetch(env.values.greeter.url)).text());
 `,
   );
   const run = spawnSync('bun', ['run.ts'], { cwd: root, encoding: 'utf8', timeout: 60_000 });

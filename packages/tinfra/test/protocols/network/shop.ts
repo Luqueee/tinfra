@@ -1,3 +1,4 @@
+import { open } from '../../../src/runtime/environment';
 import { Fragile, network } from '../../../src/protocols/network';
 import type { SurvivalReport } from '../../../src/protocols/network';
 
@@ -53,7 +54,7 @@ export const patience = 60;
 /** A bank, a shop that charges through the network, and a scenario without small changes. */
 export async function openShop(options?: ShopOptions) {
   const bank = createBank();
-  const net = await network({ services: { bank: bank.answer } });
+  const net = await open(network({ services: { bank: bank.answer } }));
   const buy = createShop(net.url.bank, options);
   const scenario = {
     example: 4200,

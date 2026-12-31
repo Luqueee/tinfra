@@ -74,8 +74,8 @@ const [pulled] = await cache.pull({ components: selected });
 assert.equal(pulled.version, version);
 assert.equal(String(pulled.cached), cached);
 {
-  await using env = await project.start(['greeter']);
-  assert.equal(await (await fetch(env.greeter.url)).text(), 'hello from ' + version);
+  await using env = await project.start({ needs: ['greeter'] });
+  assert.equal(await (await fetch(env.values.greeter.url)).text(), 'hello from ' + version);
 }
 if (suite)
   for (const check of conformance.componentResource({ resource: service })) await check.run();

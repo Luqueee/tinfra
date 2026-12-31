@@ -5,7 +5,7 @@ import { clientOf } from '../../clients';
 import type { ClientOptions } from '../../clients';
 import type { ScopeKind, ValueOptions } from '../../types';
 import { rank } from './entries';
-import type { Entry, State } from './entries';
+import type { Entry, ResourceEntry, State } from './entries';
 import { checkSource, settings } from './settings';
 import type { Settings } from './settings';
 
@@ -15,7 +15,10 @@ export function invoke(fn: unknown, argument: unknown): unknown {
   return result;
 }
 
-export function fromDefinition(definition: unknown, options?: ClientOptions & Settings): Entry {
+export function fromDefinition(
+  definition: unknown,
+  options?: ClientOptions & Settings,
+): ResourceEntry {
   checkSource(options);
   const client = clientOf(options);
   const build =
@@ -56,7 +59,9 @@ export function declareValue(
 /** A binding cannot need a resource that changes per scope for something that lives longer. */
 function checkPerScope(name: string, scope: ScopeKind, need: string, entry: Entry): void {
   if (entry.kind !== 'resource') return;
-  const per = entry.isolate ?? entry.fresh;
+  // A factory's resource is only known at planning, which checks the same.
+  const local = entry.directResource?.provider.local ? 'test' : undefined;
+  const per = entry.isolate ?? entry.fresh ?? local;
   if (per && rank[per] > rank[scope])
     throw new TinfraError(
       'scope_violation',
@@ -91,21 +96,30 @@ export function check(
   }
 }
 
-/**
- * Registers a container plugin, or binds every resource of an importer under its own name; a
- * capability or a name that is already registered is an error.
- */
-export function withSource(state: State, source: Plugin | Importer): State {
-  if (!('resources' in source)) {
-    const { capabilities } = state;
-    if (Object.hasOwn(capabilities, source.capability))
-      throw new TinfraError(
-        'capability_registered',
-        `Capability "${source.capability}" is already registered in this scope`,
-      );
-    return { ...state, capabilities: { ...capabilities, [source.capability]: source } };
-  }
-  const importer = source;
+/** Registers a capability plugin; a capability that is already registered is an error. */
+export function withPlugin(state: State, plugin: Plugin): State {
+  // Plain JavaScript can still pass an importer, which has no capability name.
+  if (typeof plugin.capability !== 'string')
+    throw new TinfraError(
+      'invalid_binding',
+      'use() registers a capability; add what an importer describes with include()',
+    );
+  const { capabilities } = state;
+  if (Object.hasOwn(capabilities, plugin.capability))
+    throw new TinfraError(
+      'capability_registered',
+      `Capability "${plugin.capability}" is already registered in this scope`,
+    );
+  return { ...state, capabilities: { ...capabilities, [plugin.capability]: plugin } };
+}
+
+/** Binds every resource of an importer under its own name; a name already bound is an error. */
+export function withImporter(state: State, importer: Importer): State {
+  if (typeof importer.resources !== 'object')
+    throw new TinfraError(
+      'invalid_binding',
+      'include() takes an importer, or a prefix and a project',
+    );
   const entries = new Map(state.entries);
   for (const [name, resource] of Object.entries(importer.resources)) {
     if (entries.has(name))

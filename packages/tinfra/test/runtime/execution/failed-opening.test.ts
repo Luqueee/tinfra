@@ -51,7 +51,7 @@ async function inRunner(project: Project): Promise<void> {
 }
 
 const paths: [string, (project: Project) => Promise<unknown>][] = [
-  ['start', (project) => project.start(['bad'])],
+  ['start', (project) => project.start({ needs: ['bad'] })],
   ['a test of a runner', inRunner],
   ['run', (project) => project.run({ needs: ['bad'] }, noop)],
 ];
@@ -93,7 +93,7 @@ describe('an opening that fails, and then fails to release', () => {
     const interrupt = new AbortController();
     const reason = new Error('stop');
     const { project, refused } = broken(() => interrupt.abort(reason));
-    const error = await caught(project.start(['bad'], { signal: interrupt.signal }));
+    const error = await caught(project.start({ needs: ['bad'], signal: interrupt.signal }));
     assert(error instanceof AggregateError);
     expect(error.errors[0]).toBe(reason);
     expect(error.errors).toContain(refused);
@@ -127,8 +127,8 @@ function stoppedWhileStarting(stop: () => void, release: () => void) {
 type Stoppable = ReturnType<typeof stoppedWhileStarting>;
 
 const stopped: [string, (project: Stoppable, signal: AbortSignal) => Promise<unknown>][] = [
-  ['start', (project, signal) => project.start(['starting'], { signal })],
-  ['session', (project, signal) => project.session(['starting'], { signal })],
+  ['start', (project, signal) => project.start({ needs: ['starting'], signal })],
+  ['session', (project, signal) => project.runtime.session(['starting'], { signal })],
   ['run', (project, signal) => project.run({ needs: ['starting'], signal }, noop)],
 ];
 

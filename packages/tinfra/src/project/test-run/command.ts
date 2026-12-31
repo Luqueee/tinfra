@@ -38,7 +38,7 @@ async function acquireHost(
   const abort = () => controller.abort(signal.reason);
   signal.addEventListener('abort', abort, { once: true });
   try {
-    return await tinfra.host(names, {
+    return await tinfra.runtime.host(names, {
       signal: controller.signal,
       ...(onProgress ? { onProgress } : {}),
     });

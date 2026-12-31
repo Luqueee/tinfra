@@ -1,5 +1,10 @@
-/** A service your application calls: the local address of a running one, or a function that plays its part. */
-export type NetworkService = string | ((request: Request) => Response | Promise<Response>);
+import type { Input } from '../../runtime/resources';
+
+/**
+ * A service your application calls: the local address of a running one (as text, or read from
+ * another resource with `ref` or `template`), or a function that plays its part.
+ */
+export type NetworkService = Input | ((request: Request) => Response | Promise<Response>);
 
 /** Options of `network`. */
 export interface NetworkOptions<Name extends string = string> {

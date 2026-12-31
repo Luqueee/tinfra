@@ -1,6 +1,6 @@
 export { answerSelection, closure, selectedResources } from './closure';
 export type { Closure } from './closure';
-export { check, declareValue, fromDefinition, invoke, withSource } from './declare';
+export { check, declareValue, fromDefinition, invoke, withImporter, withPlugin } from './declare';
 export { environment, isResource, repoint, sourceBindings, webBinding } from './environment';
 export { generationCapabilities } from './environment';
 export { rank } from './entries';

@@ -4,7 +4,7 @@ import { declared, resource } from './fixture';
 
 const [cwd = ''] = process.argv.slice(2);
 const app = tinfra.bind('engine', resource(declared(), { cwd }));
-const scope = await app.start(['engine']);
-process.stdout.write(`${scope.engine.url}\n`);
+const scope = await app.start({ needs: ['engine'] });
+process.stdout.write(`${scope.values.engine.url}\n`);
 // Keeps the component busy in a loop that never lets it see a signal.
-await fetch(`${scope.engine.url}/busy`);
+await fetch(`${scope.values.engine.url}/busy`);

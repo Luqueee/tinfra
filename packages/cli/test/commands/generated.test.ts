@@ -232,8 +232,8 @@ it('orders generator capabilities by explicit dependencies and checks them befor
        export default ${generators};`;
     await writeFile(
       join(root, 'tinfra.config.ts'),
-      config(`tinfra.use({ resources: {}, generator: make('b', ['a'], 'b.txt') })
-        .use({ resources: {}, generator: make('a', [], 'a.txt') })`),
+      config(`tinfra.include({ resources: {}, generator: make('b', ['a'], 'b.txt') })
+        .include({ resources: {}, generator: make('a', [], 'a.txt') })`),
     );
     await expect(
       testProjects({ cwd: root, runner: 'node:test', files: ['probe.test.mjs'] }),
@@ -254,7 +254,7 @@ it('orders generator capabilities by explicit dependencies and checks them befor
     await writeFile(
       join(root, 'tinfra.config.ts'),
       config(
-        `tinfra.use({ resources: {}, generator: make('needs-missing', ['missing'], 'missing.txt') })`,
+        `tinfra.include({ resources: {}, generator: make('needs-missing', ['missing'], 'missing.txt') })`,
       ),
     );
     await rm(probe);
@@ -271,8 +271,8 @@ it('orders generator capabilities by explicit dependencies and checks them befor
 
     await writeFile(
       join(root, 'tinfra.config.ts'),
-      config(`tinfra.use({ resources: {}, generator: make('a', ['b'], 'cycle-a.txt') })
-        .use({ resources: {}, generator: make('b', ['a'], 'cycle-b.txt') })`),
+      config(`tinfra.include({ resources: {}, generator: make('a', ['b'], 'cycle-a.txt') })
+        .include({ resources: {}, generator: make('b', ['a'], 'cycle-b.txt') })`),
     );
     await expect(generateProjects({ cwd: root })).rejects.toThrow('Generator dependency cycle');
     for (const file of ['cycle-a.txt', 'cycle-b.txt'])

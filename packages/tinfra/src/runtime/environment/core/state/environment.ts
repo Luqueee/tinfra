@@ -10,8 +10,9 @@ import type {
   Resource,
 } from '../../../resources';
 import type { SourceBinding, WebBindingMetadata } from '../../types';
-import type { State } from './entries';
+import type { ResourceEntry, State } from './entries';
 import { ownSettings } from './settings';
+import type { OwnSettings } from './settings';
 
 export function repoint(
   inputs: Resource['inputs'],
@@ -146,6 +147,24 @@ export function generationCapabilities(state: State): readonly GeneratorCapabili
   ];
 }
 
+/** Why `entry` cannot bind the local resource `built`: each of these would change what it yields. */
+function localRefusal(built: Resource, entry: ResourceEntry): string | undefined {
+  if (built.provider.ownership === 'borrowed')
+    return 'its view is made by this process, so it cannot be borrowed';
+  if (entry.client) return 'the test receives its view, so it takes no client options';
+  if (entry.isolate) return 'a view cannot be copied: use `fresh`, not `isolate`';
+  return undefined;
+}
+
+/** A local resource is made where it is used: one per test unless the binding says otherwise. */
+function bindingSettings(name: string, built: Resource, entry: ResourceEntry): OwnSettings {
+  const own = ownSettings(entry);
+  if (!built.provider.local) return own;
+  const refusal = localRefusal(built, entry);
+  if (refusal) throw new TinfraError('invalid_binding', `Binding "${name}" is local: ${refusal}`);
+  return { ...own, fresh: own.fresh ?? built.fresh ?? 'test' };
+}
+
 /** Evaluates every resource definition, giving each the handles of the resources declared before it. */
 export function environment(state: State): Environment {
   const handles: Record<string, Handle> = {};
@@ -161,7 +180,7 @@ export function environment(state: State): Environment {
         `Binding "${name}" is a resource but its factory returned something else; pass { scope } to bind a value`,
       );
     replaced.set(built, name);
-    const own = ownSettings(entry);
+    const own = bindingSettings(name, built, entry);
     const carries = Object.keys(own).length > 0;
     copied ||= carries;
     result[name] = carries ? { ...built, ...own } : built;

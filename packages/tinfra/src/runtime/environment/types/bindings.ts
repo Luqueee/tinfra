@@ -48,11 +48,31 @@ export type Names<B extends Bindings> = keyof B & string;
 type Visible<S extends ScopeKind> = S extends 'session'
   ? 'session'
   : S extends 'suite'
-    ? 'session' | 'suite'
-    : ScopeKind;
+  ? 'session' | 'suite'
+  : ScopeKind;
 
 /** The outputs a resource exposes. */
 export type OutputsOf<R> = R extends Resource<infer O> ? O : never;
+
+/** What binding a local resource records: the view its leases carry. Nothing for any other. */
+type LocalPart<R> = R extends {
+  readonly provider: {
+    readonly local: true;
+    acquire(...args: never[]): Promise<{ readonly view: infer V extends object }>;
+  };
+}
+  ? { readonly view: V }
+  : unknown;
+
+/** What a test receives from `R`: the view of a local resource, the outputs of any other. */
+export type ViewOf<R> = LocalPart<R> extends { readonly view: infer V } ? V : OutputsOf<R>;
+
+/** The record `bind` adds for a resource. */
+export type BoundResource<R> = ResourceBinding<OutputsOf<R>> & LocalPart<R>;
+
+/** Refuses client options on a local resource: the test receives its view, not `{ url, client }`. */
+export type NoLocalClient<R> =
+  unknown extends LocalPart<R> ? unknown : { readonly localResourceTakesNoClient: never };
 
 /**
  * Typed stand-ins for the resources bound so far.
@@ -62,33 +82,38 @@ export type OutputsOf<R> = R extends Resource<infer O> ? O : never;
  */
 export type Handles<B extends Bindings> = {
   readonly [
-    K in keyof B as B[K] extends ResourceBinding<Record<string, string>> ? K : never
+  K in keyof B as B[K] extends ResourceBinding<Record<string, string>> ? K : never
   ]: B[K] extends ResourceBinding<infer O> ? Handle<O> : never;
 };
 
-/** What a binding yields to the test: the outputs of a resource, or the value its factory built. */
+/**
+ * What a binding yields to the test: the outputs of a resource (the view, for a local one), or the
+ * value its factory built.
+ */
 export type ValueOf<Binding, S extends ScopeKind = 'test'> =
   Binding extends ResourceBinding<infer O>
-    ? Readonly<O> &
-        (Binding extends { readonly client: infer C }
-          ? Binding extends { readonly clientScope: 'test' }
-            ? S extends 'test'
-              ? { readonly client: C }
-              : unknown
-            : { readonly client: C }
-          : unknown)
-    : Binding extends ValueBinding<infer V, ScopeKind>
-      ? V
-      : never;
+  ? Binding extends { readonly view: infer View }
+  ? View
+  : Readonly<O> &
+  (Binding extends { readonly client: infer C }
+    ? Binding extends { readonly clientScope: 'test' }
+    ? S extends 'test'
+    ? { readonly client: C }
+    : unknown
+    : { readonly client: C }
+    : unknown)
+  : Binding extends ValueBinding<infer V, ScopeKind>
+  ? V
+  : never;
 
 /** The values a factory of scope `S` may be given: resources, and values that live at least as long. */
 export type Values<B extends Bindings, S extends ScopeKind = 'test'> = {
   readonly [
-    K in keyof B as B[K] extends ValueBinding<unknown, infer T>
-      ? T extends Visible<S>
-        ? K
-        : never
-      : K
+  K in keyof B as B[K] extends ValueBinding<unknown, infer T>
+  ? T extends Visible<S>
+  ? K
+  : never
+  : K
   ]: ValueOf<B[K], S>;
 };
 
@@ -155,11 +180,16 @@ export type Selected<B extends Bindings, N extends string, S extends ScopeKind =
   readonly [K in N & keyof B]: ValueOf<B[K], S>;
 };
 
+/** What replaces a local resource has to hand out the same view. */
+type LocalResource<View> = Resource<Record<string, string>, unknown, View>;
+
 /** What `Tinfra.with` accepts: a new definition for any name already bound. */
 export type Overrides<B extends Bindings> = {
-  readonly [K in Names<B>]?: B[K] extends ResourceBinding<Record<string, string>>
-    ? Resource | ((handles: Handles<B>) => Resource)
-    : (values: Values<B>) => unknown;
+  readonly [K in Names<B>]?: B[K] extends { readonly view: infer View }
+  ? LocalResource<View> | ((handles: Handles<B>) => LocalResource<View>)
+  : B[K] extends ResourceBinding<Record<string, string>>
+  ? Resource | ((handles: Handles<B>) => Resource)
+  : (values: Values<B>) => unknown;
 };
 
 declare const none: unique symbol;

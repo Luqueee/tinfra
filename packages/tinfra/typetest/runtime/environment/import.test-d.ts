@@ -6,9 +6,9 @@ import { tinfra } from '../../../src/runtime/environment';
 declare const importer: Importer<{ db: { host: string; port: string } }>;
 
 async function checks() {
-  const t = tinfra.use(importer).bind('api', () => external({ url: 'x' }));
-  await using env = await t.start(['db', 'api']);
-  expectTypeOf(env.db.port).toEqualTypeOf<string>();
-  expectTypeOf(env.db).not.toHaveProperty('url');
+  const t = tinfra.include(importer).bind('api', () => external({ url: 'x' }));
+  await using lab = await t.start({ needs: ['db', 'api'] });
+  expectTypeOf(lab.values.db.port).toEqualTypeOf<string>();
+  expectTypeOf(lab.values.db).not.toHaveProperty('url');
 }
 export type Checks = typeof checks;

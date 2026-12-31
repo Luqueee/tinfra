@@ -9,7 +9,7 @@ export const stack = tinfra.bind('sim', external({ url: 'http://sim' }), {
     timeoutMs: 5000,
   },
 });
-export const started: Promise<AsyncDisposable> = stack.start(['sim']);
+export const started: Promise<AsyncDisposable> = stack.start({ needs: ['sim'] });
 // @ts-expect-error -- `used` must answer with a boolean
 tinfra.bind('bad', external({ url: 'u' }), { expect: { used: () => 'yes' } });
 // @ts-expect-error -- `timeoutMs` must be a number

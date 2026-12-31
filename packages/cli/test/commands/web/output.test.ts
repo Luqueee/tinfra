@@ -25,8 +25,8 @@ function probe(runner: string) {
     import { test } from '${runner}';
     import project from './project.mjs';
     test('opens the generated page', async () => {
-      const session = await project.start(['site']);
-      await session.site.client.open('home');
+      const session = await project.start({ needs: ['site'] });
+      await session.values.site.client.open('home');
       await session[Symbol.asyncDispose]();
     });
   `;

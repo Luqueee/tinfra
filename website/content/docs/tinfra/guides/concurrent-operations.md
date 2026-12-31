@@ -166,7 +166,7 @@ Some clients, such as axios, have their own kind of response. Tinfra does not se
 
 ## When to use `survives()` instead
 
-Use `atOnce` for two different operations that can arrive together. To test the same operation sent twice, or a call that is lost between two services, use [`network().survives()`](/guides/network-failures). It breaks calls and checks a rule that you write.
+Use `atOnce` for two different operations that can arrive together. To test the same operation sent twice, or a call that is lost between two services, [open a network and call `net.survives()`](/guides/network-failures). It breaks calls and checks a rule that you write.
 
 ## Limits
 

@@ -157,7 +157,7 @@ export default tinfra.bind(
 );
 ```
 
-`used` receives the outputs of the resource and returns whether it was used. Tinfra calls it once, after the tests and before releasing the resource, and only if that binding was started in the run. If it returns `false` or throws, `tinfra test` exits with a non-zero code and prints `Binding "discord" was expected to be used during the session, but it was not: the application never reached the simulator`; a thrown error is shown as its cause. When a test already failed, only that failure is reported and the check is skipped. Outputs are never printed. `expect` cannot be combined with `isolate`, `fresh` or a dependency on one of them. With `start()` or `session()` the check runs when the scope closes; `session.close({ failed: true })` skips it. A check that has not settled within `expect.timeoutMs` (a positive integer in milliseconds, 30 000 by default) counts as not verified, so a hung probe cannot block the release.
+`used` receives the outputs of the resource and returns whether it was used. Tinfra calls it once, after the tests and before releasing the resource, and only if that binding was started in the run. If it returns `false` or throws, `tinfra test` exits with a non-zero code and prints `Binding "discord" was expected to be used during the session, but it was not: the application never reached the simulator`; a thrown error is shown as its cause. When a test already failed, only that failure is reported and the check is skipped. Outputs are never printed. `expect` cannot be combined with `isolate`, `fresh` or a dependency on one of them. With `start()` or `runtime.session()` the check runs when the scope closes; `session.close({ failed: true })` skips it on a manual session. A check that has not settled within `expect.timeoutMs` (a positive integer in milliseconds, 30 000 by default) counts as not verified, so a hung probe cannot block the release.
 
 </details>
 
@@ -167,7 +167,7 @@ Each domain has its own entry of the same package, and importing one loads only 
 
 | Import                                                 | What it holds                                                                |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `tinfra`                                               | The `tinfra` object, `ref`, `template` and the base errors                   |
+| `tinfra`                                               | The `tinfra` object, `open`, `ref`, `template` and the base errors           |
 | `tinfra/resources`                                     | Databases, containers, services, jobs, Compose and `network`                 |
 | `tinfra/engines`                                       | `docker`, `testcontainers`, `playwright` and `puppeteer`                     |
 | `tinfra/protocols`                                     | HTTP, gRPC and web clients and their errors                                  |
@@ -286,7 +286,9 @@ When one expensive scenario serves many independent checks, `sweep()` from `tinf
 
 ### Simulate HTTP failures
 
-`network()` (preview: its API may change in a minor version) checks that an application survives a bad network. It gives each service that your application calls a local address, and `survives` repeats what the client does with two clients at once and breaking one call at a time: the service is not reached, its reply is lost, or it answers 503. Then, with nothing broken, it tries small changes to the example. When the client of a broken attempt sees an error it tries again once. After each attempt `check` must hold. The [runnable HTTP retry example](https://tinfra.dev/guides/network-failures/) uses `node:test` and requires no Tinfra project. For a payment service, point the application at the address in `net.url`, reuse the attempt ID as the idempotency key and check that the stored charges contain exactly one entry for the requested amount. The report distinguishes duplicate charges after a lost response from concurrent writes and input changes.
+`network()` declares a local proxy without opening a port. Use `await using net = await open(network({ services }))` to start it without a project. With a project, bind the declaration and each test gets its own controller by default. `ref(net, 'billing')` gives a service the proxy address; the test reads the same address as `net.url.billing`.
+
+`net.survives` repeats what the client does with two clients at once and breaking one call at a time: the service is not reached, its reply is lost, or it answers 503. Then, with nothing broken, it tries small changes to the example. When the client of a broken attempt sees an error it tries again once. After each attempt `check` must hold. The [runnable HTTP retry example](https://tinfra.dev/guides/network-failures/) uses `node:test` and requires no Tinfra project. For a payment service, reuse the attempt ID as the idempotency key and check that the stored charges contain exactly one entry for the requested amount. The report distinguishes duplicate charges after a lost response from concurrent writes and input changes. The network API is a preview and may change in a minor version.
 
 - Raise the timeout of the test: every attempt waits until the application is quiet, which can exceed a five-second timeout. `signal` stops the attempts when the test times out; `bun:test` does not have one, so leave it out there.
 - `id` is new in every attempt, and the same when its client tries again. Send it to your application to find later what belongs to the attempt. Attempts leave their data behind.
@@ -329,6 +331,12 @@ test('a team keeps one member', async ({ signal }) => {
 
 <details>
 <summary>Binding inference, resource lifetimes and service startup</summary>
+
+### Use a project from a script
+
+With a project `t` that declares `api` and `db`, `await using env = await t.start({ needs: ['api'] })` gives you `env.values.api`. Get another binding with `await env.get('db')` or an ordered tuple with `await env.get(['api', 'db'])`. Starting with `needs: []` leaves everything idle until the first request. Leaving the scope closes it; `await env.close()` is the manual alternative.
+
+Use `t.run({ needs: ['api'] }, ({ api }, { get, signal }) => ...)` when one callback owns the work. Finish requests inside the callback: the resources close before `run` returns its result. For manual runner integration, `t.runtime.host()` and `t.runtime.session(names)` control the wider scopes. Use `t.include(compose(...))` to import a stack; `t.use(docker())` installs a capability.
 
 ### Binding inference and client scope
 

@@ -36,11 +36,11 @@ describe.each<ComponentRuntime>(['node', 'bun'])('a component resource on %s', (
       );
     let url = '';
     {
-      await using scope = await app.start(['second', 'first']);
-      url = scope.second.url;
-      expect(scope.first.name).toBe('engine');
+      await using scope = await app.start({ needs: ['second', 'first'] });
+      url = scope.values.second.url;
+      expect(scope.values.first.name).toBe('engine');
       const seen = await json(`${url}/`);
-      expect(seen).toMatchObject({ inputs: { upstream: scope.first.url } });
+      expect(seen).toMatchObject({ inputs: { upstream: scope.values.first.url } });
       expect(seen).not.toHaveProperty('env.PATH');
     }
     await refused(url);
@@ -50,7 +50,7 @@ describe.each<ComponentRuntime>(['node', 'bun'])('a component resource on %s', (
   it('gives each fresh test its own instance and leaves the cached files alone', async () => {
     const component = await prepare([runtime]);
     const app = tinfra.bind('engine', resource(component), { fresh: 'test' });
-    await using session = await app.session(['engine']);
+    await using session = await app.runtime.session(['engine']);
     const [one, two] = await Promise.all([session.test(['engine']), session.test(['engine'])]);
     const before = await cached();
     const [a, b] = [one.values.engine.url, two.values.engine.url];
@@ -66,15 +66,17 @@ describe.each<ComponentRuntime>(['node', 'bun'])('a component resource on %s', (
 
   it('answers a synchronous command while the test blocks its event loop', async () => {
     const component = await prepare([runtime]);
-    await using scope = await tinfra.bind('engine', resource(component)).start(['engine']);
-    const script = `const r = await fetch(${JSON.stringify(scope.engine.url)}); process.exit(r.ok ? 0 : 1);`;
+    await using scope = await tinfra
+      .bind('engine', resource(component))
+      .start({ needs: ['engine'] });
+    const script = `const r = await fetch(${JSON.stringify(scope.values.engine.url)}); process.exit(r.ok ? 0 : 1);`;
     expect(spawnSync(process.execPath, ['-e', script], { timeout: 10_000 }).status).toBe(0);
   }, 30_000);
 
   it('does not run a package the component lacks, even with a copy above the cache', async () => {
     const component = await prepare([runtime]);
     const app = tinfra.bind('engine', resource(component, { inputs: { mode: 'ghost' } }));
-    await expect(app.start(['engine'])).rejects.toThrow('failed during ready');
+    await expect(app.start({ needs: ['engine'] })).rejects.toThrow('failed during ready');
     expect(existsSync(join(root, 'ran'))).toBe(false);
   }, 30_000);
 });

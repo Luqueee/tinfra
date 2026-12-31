@@ -16,13 +16,13 @@ const t = tinfra.bind('sim', external({ url: 'http://sim' }), {
 // A binding that was not started is not checked.
 await tinfra
   .bind('other', external({ url: 'o' }))
-  .start(['other'])
-  .then((env) => env[Symbol.asyncDispose]());
-await t.host(['sim']).then((host) => host.close({ failed: true }));
+  .start({ needs: ['other'] })
+  .then((env) => env.close());
+await t.runtime.host(['sim']).then((host) => host.close({ failed: true }));
 assert.deepEqual(calls, []);
 
 // When the session ends, an unused binding fails it by name, with the reason.
-const host = await t.host(['sim']);
+const host = await t.runtime.host(['sim']);
 await assert.rejects(
   () => host.close(),
   (error) =>
@@ -32,12 +32,22 @@ await assert.rejects(
 );
 assert.deepEqual(calls, ['http://sim']);
 
+// `start` wraps even a single unused binding in an `AggregateError`.
+const lab = await t.start({ needs: ['sim'] });
+await assert.rejects(
+  () => lab.close(),
+  (error) =>
+    error instanceof AggregateError &&
+    error.errors.length === 1 &&
+    error.errors[0].code === 'expectation_failed',
+);
+
 // The deadline of the check is configurable and its value is validated before anything starts.
 const slow = tinfra.bind('slow', external({ url: 'http://slow' }), {
   expect: { used: () => new Promise(() => {}), timeoutMs: 50 },
 });
 await assert.rejects(
-  () => slow.host(['slow']).then((started) => started.close()),
+  () => slow.runtime.host(['slow']).then((started) => started.close()),
   (error) =>
     error.code === 'expectation_failed' &&
     error.cause.message === 'The check did not settle within 50 ms',
@@ -46,7 +56,7 @@ await assert.rejects(
   () =>
     tinfra
       .bind('bad', external({ url: 'u' }), { expect: { used: () => true, timeoutMs: 0 } })
-      .host(['bad']),
+      .runtime.host(['bad']),
   (error) =>
     error.code === 'invalid_binding' &&
     error.message ===

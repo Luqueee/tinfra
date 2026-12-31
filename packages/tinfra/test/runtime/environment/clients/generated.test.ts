@@ -74,17 +74,23 @@ it('binds a generated client and validates requests and statuses', async () => {
   const child = project.with({ api: external({ url }) });
   expect(project.sources()).toEqual({ api: { source } });
   expect(child.sources()).toEqual({ api: { source } });
-  await using env = await child.start(['api']);
-  await env.api.client.get({ path: { id: 'a/b' }, query: { tag: 'x y' } });
+  await using env = await child.start({ needs: ['api'] });
+  await env.values.api.client.get({ path: { id: 'a/b' }, query: { tag: 'x y' } });
   expect(requests[0]).toBe('GET /users/a%2Fb?tag=x%20y');
-  expect(await env.api.client.get({ path: { id: 'missing' }, query: { tag: 'x' } })).toMatchObject({
+  expect(
+    await env.values.api.client.get({ path: { id: 'missing' }, query: { tag: 'x' } }),
+  ).toMatchObject({
     status: 404,
   });
-  await env.api.client.post({ body: 'ok' });
-  await expect(env.api.client.get({ path: { id: 1 }, query: { tag: 'x' } })).rejects.toThrow();
-  await expect(env.api.client.get({ path: { id: 'x' }, query: { tag: 1 } })).rejects.toThrow();
-  await expect(env.api.client.post({ body: 1 })).rejects.toThrow();
-  await expect(env.api.client.unexpected()).rejects.toThrow();
+  await env.values.api.client.post({ body: 'ok' });
+  await expect(
+    env.values.api.client.get({ path: { id: 1 }, query: { tag: 'x' } }),
+  ).rejects.toThrow();
+  await expect(
+    env.values.api.client.get({ path: { id: 'x' }, query: { tag: 1 } }),
+  ).rejects.toThrow();
+  await expect(env.values.api.client.post({ body: 1 })).rejects.toThrow();
+  await expect(env.values.api.client.unexpected()).rejects.toThrow();
 });
 it('exposes only explicit direct web service execution metadata', () => {
   const project = tinfra.bind(

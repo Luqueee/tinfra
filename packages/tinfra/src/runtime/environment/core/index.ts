@@ -23,6 +23,7 @@ export {
   generationCapabilities,
   webBinding,
   withoutIsolation,
-  withSource,
+  withImporter,
+  withPlugin,
 } from './state';
 export type { State } from './state';

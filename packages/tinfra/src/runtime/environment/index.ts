@@ -1,4 +1,4 @@
-export { tinfra } from './tinfra';
+export { open, tinfra } from './tinfra';
 export { selectedResources } from './core';
 export type { MissingBinary } from '../resources';
 export type {
@@ -19,9 +19,6 @@ export type {
   TestContext,
   Scope,
   SessionScope,
-  StackHandle,
-  StackOptions,
-  StackUse,
   SuiteScope,
   ScopeKind,
   SessionOutputs,
@@ -30,7 +27,6 @@ export type {
   ValueBinding,
   ValueOf,
   ValueOptions,
-  UseBindings,
   WebBindingMetadata,
   Values,
 } from './types';

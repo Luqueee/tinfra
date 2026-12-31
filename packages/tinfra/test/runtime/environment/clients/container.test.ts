@@ -57,8 +57,8 @@ describe('a container bound with a contract', () => {
       }),
       { contract },
     );
-    await using env = await t.start(['api']);
-    expect(env.api.url).toBe(`http://127.0.0.1:${port}`);
-    expect(await env.api.client.call('hello')).toBe('from a container');
+    await using env = await t.start({ needs: ['api'] });
+    expect(env.values.api.url).toBe(`http://127.0.0.1:${port}`);
+    expect(await env.values.api.client.call('hello')).toBe('from a container');
   });
 });

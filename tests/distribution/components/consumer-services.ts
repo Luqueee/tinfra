@@ -34,8 +34,8 @@ export async function serve(context: ComponentEntryContext): Promise<ComponentEn
 
 export async function preload(selection: ProjectComponentsOptions): Promise<void> {
   await cache.pull({ components: await components.project(selection) });
-  await using env = await tinfra.bind('service', service).start(['service']);
-  const url: string = env.service.url;
+  await using env = await tinfra.bind('service', service).start({ needs: ['service'] });
+  const url: string = env.values.service.url;
   await fetch(url);
 }
 

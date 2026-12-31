@@ -15,8 +15,8 @@ export type TinfraTestOptions<N extends readonly string[], O extends object> = O
   readonly needs: N;
 };
 
-/** `use` of a test without `needs` and of a stack: the binding, or a tuple of bindings, typed per name. */
-export interface UseBindings<B extends Bindings> {
+/** One binding, or a tuple of bindings in the order and with the repeats asked, typed per name. */
+export interface Get<B extends Bindings> {
   <N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
   <const N extends readonly Names<B>[]>(
     names: N,
@@ -24,27 +24,15 @@ export interface UseBindings<B extends Bindings> {
 }
 
 type TestBindings<B extends Bindings> = Omit<Selected<B, Names<B>>, 'use'> & {
-  readonly use: UseBindings<B>;
+  readonly use: Get<B>;
 };
 
-/** What `Tinfra.run` and `Tinfra.up` need: the bindings to acquire up front and a way to cancel. */
-export interface StackOptions<N extends readonly string[] = readonly string[]> {
-  /** Bindings acquired before anything runs, with what they need. Others are acquired when `use` asks for them. */
+/** What `Tinfra.start` and `Tinfra.run` need. */
+interface Selection<N extends readonly string[]> {
+  /** Bindings acquired up front, with what they need; `[]` acquires nothing yet. */
   readonly needs: N;
-  /** Aborting tears everything down; `run` then rejects with the abort reason. SIGINT and SIGTERM do the same. */
+  /** Aborting releases everything; also while it is being acquired. */
   readonly signal?: AbortSignal;
-}
-
-/** What the callback of `Tinfra.run` and the handle of `Tinfra.up` give: the same `use` a test gets outside `needs`. */
-export interface StackUse<B extends Bindings> {
-  /** Returns the binding (or the tuple of bindings) once acquired, typed per name. */
-  readonly use: UseBindings<B>;
-}
-
-/** A running stack: `use` its bindings, then `stop` it (or `await using`). */
-export interface StackHandle<B extends Bindings> extends StackUse<B>, AsyncDisposable {
-  /** Releases everything in reverse order and throws what failed to release. Calling it again returns the same result. */
-  stop(): Promise<void>;
 }
 
 /** Declares one test with inferred or explicitly selected bindings. */
@@ -72,74 +60,109 @@ export interface TinfraTest<B extends Bindings, O extends object> extends Tinfra
  */
 export interface Running<B extends Bindings> {
   /**
-   * Acquires the named bindings and everything they need, opens the session, suite and test scopes
-   * at once, and returns the values.
+   * Acquires `needs` and what they need, and hands their owner to the caller.
    *
-   * It is the shortest way to use a project from any runner. Release happens when the result is
-   * disposed (`await using`), in reverse order of acquisition, even if the test failed.
+   * It is the way to use a project from a script or from any test runner. Bindings outside `needs`
+   * are acquired when `get` asks for them. Release happens when the handle is disposed
+   * (`await using`) or on `close()`, dependents first.
    *
-   * @param names - What to start. Only these, and what they need, are acquired.
-   * @param options - Cancellation.
-   * @returns The requested values by name, plus `[Symbol.asyncDispose]`.
+   * @param options - `needs` to acquire first, and `signal` to cancel.
+   * @returns `values` with exactly the bindings in `needs`, `get` for any binding of the project,
+   * and an idempotent `close()`, which throws what failed to release only once.
    * @throws If a name is not bound, or a resource fails to start (a `ResourceError` whose `id` and
-   * `phase` say which and when; what had started is released first). A failure of a service after
-   * `start` returned is reported when the result is disposed.
+   * `phase` say which and when; what had started is released first). `close()` or the disposal
+   * rejects with an `AggregateError` for failed `expect` checks, even for a single one.
    * @example
    * ```ts
-   * test('creates a user', async () => {
-   *   await using env = await t.start(['api', 'db']);
-   *   await fetch(`${env.api.url}/users`, { method: 'POST' });
-   * });
+   * await using lab = await t.start({ needs: ['api'] });
+   * await fetch(`${lab.values.api.url}/users`, { method: 'POST' });
+   * const db = await lab.get('db');
    * ```
    */
   start<const N extends readonly Names<B>[]>(
-    names: N,
-    options?: StartOptions,
-  ): Promise<Selected<B, N[number]> & AsyncDisposable>;
+    options: Selection<N>,
+  ): Promise<
+    AsyncDisposable & {
+      /** The bindings named in `needs`; what they need is not included. */
+      readonly values: Selected<B, N[number]>;
+      /** Acquires, on first ask, any binding of the project. */
+      readonly get: Get<B>;
+      /** Releases everything. Calling it again, or disposing, does not report the failure twice. */
+      close(): Promise<void>;
+    }
+  >;
   /**
-   * Acquires shared resources for a process that runs tests elsewhere.
+   * Acquires `needs`, calls `fn`, and always releases everything afterwards: after a return, a
+   * throw, an abort, SIGINT or SIGTERM.
    *
-   * Pass the `outputs` to the workers, which attach with `session(names, { outputs })`. Each worker
-   * starts its own dependents of isolated bindings in the corresponding suite or test scope.
-   *
-   * @param names - Bindings to acquire, with what they need; every resource when omitted.
-   * @param options - Cancellation.
-   * @returns The outputs to hand over, and `close()` (or `await using`) to release.
-   * @throws Like `Tinfra.start`.
+   * @param options - `needs` to acquire first, and `signal` to cancel.
+   * @param fn - Receives the bindings named in `needs`, and a context with `get`, for any binding of
+   * the project, and the `signal` that aborts when the run is cancelled.
+   * @returns What `fn` returned.
+   * @throws What `fn` or the acquisition threw, or the reason of the abort, after the release; if
+   * only the release fails, that error, an `AggregateError` for failed `expect` checks.
    * @example
    * ```ts
-   * await using host = await t.host();
-   * await runTests({ provide: { outputs: host.outputs } });
+   * const status = await t.run({ needs: ['api'] }, async ({ api }, { signal }) => {
+   *   return (await fetch(`${api.url}/health`, { signal })).status;
+   * });
    * ```
    */
-  host(
-    names?: readonly Names<B>[],
-    options?: Pick<StartOptions, 'signal' | 'onProgress'>,
-  ): Promise<Host>;
-  /**
-   * Opens the longest-lived scope: acquires the resources `names` need and builds their session
-   * values. Open shorter-lived scopes inside it with `SessionScope.suite` and `.test`.
-   *
-   * It is what a test-runner integration uses: one session per run, a suite scope per file, a test
-   * scope per test.
-   *
-   * @param names - The bindings to open. Include everything any test inside will ask for.
-   * @param options - Cancellation, and `outputs` to attach to resources a `Tinfra.host` already
-   * acquired instead of acquiring them.
-   * @returns The session scope. Close it (or `await using`) to release everything.
-   * @throws Like `Tinfra.start`.
-   * @example
-   * ```ts
-   * await using session = await t.session(['db', 'users']);
-   * const suite = await session.suite(['db', 'users']);
-   * const test = await suite.test(['users']);
-   * await test.close();
-   * ```
-   */
-  session<const N extends readonly Names<B>[]>(
-    names: N,
-    options?: StartOptions,
-  ): Promise<SessionScope<B, N[number]>>;
+  run<const N extends readonly Names<B>[], R>(
+    options: Selection<N>,
+    fn: (
+      values: Selected<B, N[number]>,
+      context: { readonly get: Get<B>; readonly signal: AbortSignal },
+    ) => R,
+  ): Promise<Awaited<R>>;
+  /** Manual ownership for integrations: every scope is opened and closed by hand. */
+  readonly runtime: {
+    /**
+     * Acquires shared resources for a process that runs tests elsewhere.
+     *
+     * Pass the `outputs` to the workers, which attach with `runtime.session(names, { outputs })`.
+     * Each worker starts its own dependents of isolated bindings in the corresponding suite or test
+     * scope.
+     *
+     * @param names - Bindings to acquire, with what they need; every resource when omitted.
+     * @param options - Cancellation and progress.
+     * @returns The outputs to hand over, and `close()` (or `await using`) to release.
+     * @throws Like `Tinfra.start`.
+     * @example
+     * ```ts
+     * await using host = await t.runtime.host();
+     * await runTests({ provide: { outputs: host.outputs } });
+     * ```
+     */
+    host(
+      names?: readonly Names<B>[],
+      options?: Pick<StartOptions, 'signal' | 'onProgress'>,
+    ): Promise<Host>;
+    /**
+     * Opens the longest-lived scope: acquires the resources `names` need and builds their session
+     * values. Open shorter-lived scopes inside it with `SessionScope.suite` and `.test`.
+     *
+     * It is what a test-runner integration uses: one session per run, a suite scope per file, a
+     * test scope per test.
+     *
+     * @param names - The bindings to open. Include everything any scope inside will ask for.
+     * @param options - Cancellation, progress, and `outputs` to attach to resources a
+     * `runtime.host` already acquired instead of acquiring them.
+     * @returns The session scope. Close it (or `await using`) to release everything.
+     * @throws Like `Tinfra.start`.
+     * @example
+     * ```ts
+     * await using session = await t.runtime.session(['db', 'users']);
+     * const suite = await session.suite(['db', 'users']);
+     * const test = await suite.test(['users']);
+     * await test.close();
+     * ```
+     */
+    session<const N extends readonly Names<B>[]>(
+      names: N,
+      options?: StartOptions,
+    ): Promise<SessionScope<B, N[number]>>;
+  };
   /**
    * Connects the project to a test runner and returns its `test` function.
    *
@@ -184,42 +207,4 @@ export interface Running<B extends Bindings> {
    * @throws If no container platform is registered with `use`.
    */
   clean(options?: Pick<StartOptions, 'signal'>): Promise<readonly string[]>;
-  /**
-   * Acquires `needs`, runs `fn`, and always releases everything afterwards: after a return, a throw,
-   * an abort, SIGINT or SIGTERM. It is the way to use a project from a script that is not a test.
-   *
-   * Acquisition is the one of a test without `needs`: `needs` and what they need are acquired up
-   * front; `use` acquires anything else on first ask.
-   *
-   * @param options - `needs` to acquire first, and `signal` to cancel.
-   * @param fn - Receives `use`, typed like the one tests get.
-   * @returns What `fn` returned.
-   * @throws What `fn` or the acquisition threw, or the reason of the abort, after the release; if the
-   * release itself fails, that error.
-   * @example
-   * ```ts
-   * const answered = await t.run({ needs: ['api', 'db'] }, async ({ use }) => {
-   *   const [api] = await use(['api', 'db']);
-   *   return (await fetch(`${api.url}/health`)).status;
-   * });
-   * ```
-   */
-  run<const N extends readonly Names<B>[], R>(
-    options: StackOptions<N>,
-    fn: (stack: StackUse<B>) => R | Promise<R>,
-  ): Promise<Awaited<R>>;
-  /**
-   * Acquires `needs` and keeps them until `stop()` or `await using`, for interactive sessions.
-   *
-   * @param options - Like {@link Running.run}. Aborting, SIGINT or SIGTERM stop it; the signals are
-   * then raised again so the process ends as it would have.
-   * @returns `use`, an idempotent `stop()` and `[Symbol.asyncDispose]`.
-   * @throws Like `Tinfra.run`; what had been acquired is released first.
-   * @example
-   * ```ts
-   * await using lab = await t.up({ needs: ['core'] });
-   * const core = await lab.use('core');
-   * ```
-   */
-  up<const N extends readonly Names<B>[]>(options: StackOptions<N>): Promise<StackHandle<B>>;
 }

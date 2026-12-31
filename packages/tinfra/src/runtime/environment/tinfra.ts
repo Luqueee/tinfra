@@ -24,12 +24,14 @@ import {
   answerSelection,
   sourceBindings,
   webBinding,
-  withSource,
+  withImporter,
+  withPlugin,
   withoutIsolation,
   type State,
 } from './core';
 import type {
   Bindings,
+  BoundResource,
   ClientBinding,
   Handles,
   Host,
@@ -54,11 +56,8 @@ import { createTest, runStack, upStack } from './runner';
 import type { TinfraTest, Runner } from './types';
 
 /**
- * The only implementation of `Tinfra`: a typed face over one immutable `State`, whose rules live in
- * `core`. Methods that describe (`use`, `bind`, `include`, `value`, `with`, `configure`, `testing`) derive a new
- * `Root` through `inheritOutput`, because `output` is assigned to the object and is not in `State`.
- * Methods that run (`start`, `session`, `test`, `run`, `up`) begin with `sessionState`, which settles
- * that output. `B` exists only for the compiler; the untyped implementations follow the overloads.
+ * The only `Tinfra`, a typed face over one immutable `State`. Deriving goes through `inheritOutput`
+ * (`output` is assigned to the object) and running through `sessionState`; `B` is only for types.
  */
 class Root<B extends Bindings> implements Tinfra<B> {
   readonly #state: State;
@@ -72,12 +71,8 @@ class Root<B extends Bindings> implements Tinfra<B> {
     this.#state = state;
   }
 
-  use(plugin: Plugin): Root<B>;
-  use<const O extends Record<string, Record<string, string>>>(
-    importer: Importer<O>,
-  ): Root<B & { readonly [K in keyof O & string]: ResourceBinding<O[K]> }>;
-  use(source: Plugin | Importer) {
-    return inheritOutput(this, new Root(withSource(this.#state, source)));
+  use(plugin: Plugin): Root<B> {
+    return inheritOutput(this, new Root<B>(withPlugin(this.#state, plugin)));
   }
 
   // Each overload is one kind of client that `options` declares; at run time they are all one entry.
@@ -85,7 +80,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
     options?: BindingOptions,
-  ): Root<B & { readonly [K in Name]: ResourceBinding<OutputsOf<R>> }>;
+  ): Root<B & { readonly [K in Name]: BoundResource<R> }>;
   bind<
     const Name extends string,
     R extends Resource<{ readonly url: string }>,
@@ -120,7 +115,6 @@ class Root<B extends Bindings> implements Tinfra<B> {
     definition: R | ((handles: Handles<B>) => R),
     options: BindingOptions & { readonly schema: S },
   ): Root<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, RelationalClient<S>> }>;
-  /** Declares a key-value store (`store: true`) or a document database (`documents: { database, collections? }`) whose typed client the test receives: `{ url, client }`. */
   bind<const Name extends string, R extends Resource, const O extends BindingOptions & KeyedClient>(
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
@@ -133,13 +127,19 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return inheritOutput(this, new Root({ ...this.#state, entries }));
   }
 
+  include<const O extends Record<string, Record<string, string>>>(
+    importer: Importer<O>,
+  ): Root<B & { readonly [K in keyof O & string]: ResourceBinding<O[K]> }>;
   include<const P extends string, O extends Bindings>(
     prefix: P,
     project: Tinfra<O>,
-  ): Root<B & { readonly [K in keyof O & string as `${P}-${K}`]: O[K] }> {
+  ): Root<B & { readonly [K in keyof O & string as `${P}-${K}`]: O[K] }>;
+  include(source: string | Importer, project?: Tinfra<Bindings>) {
+    if (typeof source !== 'string')
+      return inheritOutput(this, new Root(withImporter(this.#state, source)));
     if (!(project instanceof Root))
       throw new TinfraError('invalid_binding', 'include() needs a project made with tinfra');
-    return inheritOutput(this, new Root(include(this.#state, prefix, project.#state, project)));
+    return inheritOutput(this, new Root(include(this.#state, source, project.#state, project)));
   }
 
   sources() {

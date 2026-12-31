@@ -8,7 +8,7 @@ import { tinfra } from '../../../src/runtime/environment';
 import type { Runner } from '../../../src/runtime/environment';
 import type { Resource } from '../../../src/runtime/resources';
 
-const never = () => new Promise<never>(() => {});
+const never = () => new Promise<never>(() => { });
 const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 function owned(release: () => unknown, expectUsed?: Resource['expect']): Resource {
@@ -23,7 +23,7 @@ function owned(release: () => unknown, expectUsed?: Resource['expect']): Resourc
       outputs: ['url'],
       acquire: async () => ({
         outputs: { url: 'url' },
-        ready: async () => {},
+        ready: async () => { },
         release: async () => {
           await release();
         },
@@ -32,7 +32,7 @@ function owned(release: () => unknown, expectUsed?: Resource['expect']): Resourc
   };
 }
 
-const noop = () => {};
+const noop = () => { };
 
 /** `passed` resolves once the test, or what it holds, calls `pass`. */
 function barrier() {
@@ -100,7 +100,7 @@ describe('the cleanup deadline of a project', () => {
         owned(() => released.push('cache')),
       )
       .value('users', () => 'users', { scope: 'test', dispose: never });
-    const env = await project.start(['db', 'cache', 'users']);
+    const env = await project.start({ needs: ['db', 'cache', 'users'] });
     const started = performance.now();
     const failed = await failure((async () => env[Symbol.asyncDispose]())());
     expect(performance.now() - started).toBeLessThan(600);
@@ -125,15 +125,15 @@ describe('the cleanup deadline of a project', () => {
       .configure({ cleanupTimeoutMs: 500 })
       .bind(
         'a',
-        owned(() => {}),
+        owned(() => { }),
         { client },
       )
       .bind(
         'b',
-        owned(() => {}),
+        owned(() => { }),
         { client },
       );
-    const session = await project.session(['a', 'b']);
+    const session = await project.runtime.session(['a', 'b']);
     await expect(session.close()).resolves.toBeUndefined();
   });
 
@@ -152,7 +152,7 @@ describe('the cleanup deadline of a project', () => {
           throw new Error('row');
         },
       });
-    const session = await project.session(['db', 'row']);
+    const session = await project.runtime.session(['db', 'row']);
     const scope = await session.test(['row']);
     const child = failure(scope.close());
     await session.close();
@@ -169,13 +169,13 @@ describe('what the cleanup deadline covers', () => {
       return never();
     };
     const stuck: Resource = {
-      ...owned(() => {}),
+      ...owned(() => { }),
       provider: { kind: 'test', ownership: 'owned', outputs: ['url'], acquire },
     };
     const project = tinfra.configure({ cleanupTimeoutMs: 100 }).bind('db', stuck);
     const failed = await failure(
-      project.run({ needs: [] }, async ({ use }) => {
-        void use('db').catch(() => {});
+      project.run({ needs: [] }, async (_, { get }) => {
+        void get('db').catch(() => { });
         await entered.passed;
       }),
     );
@@ -202,8 +202,8 @@ describe('what the cleanup deadline covers', () => {
     };
     const project = tinfra.configure({ cleanupTimeoutMs: 50 }).bind('db', slow);
     const failed = await failure(
-      project.run({ needs: [] }, async ({ use }) => {
-        void use('db').catch(() => {});
+      project.run({ needs: [] }, async (_, { get }) => {
+        void get('db').catch(() => { });
         await entered.passed;
       }),
     );
@@ -228,7 +228,7 @@ describe('what the cleanup deadline covers', () => {
       .configure({ cleanupTimeoutMs: 200 })
       .bind('db', slow)
       .value('v', () => 'v', { scope: 'session', dispose: () => after(20) })
-      .session(['db', 'v']);
+      .runtime.session(['db', 'v']);
     await expect(session.close()).resolves.toBeUndefined();
     expect(released).toEqual(['db']);
   });

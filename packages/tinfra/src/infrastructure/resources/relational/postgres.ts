@@ -32,8 +32,8 @@ export interface PostgresOptions {
  * @example
  * ```ts
  * const t = tinfra.use(docker()).bind('db', postgres({ image: 'postgres:16', database: 'shop' }));
- * await using env = await t.start(['db']);
- * env.db.url; // postgres://postgres:tinfra@127.0.0.1:49153/shop
+ * await using lab = await t.start({ needs: ['db'] });
+ * lab.values.db.url; // postgres://postgres:tinfra@127.0.0.1:49153/shop
  * ```
  */
 export const postgres = defineContainerResource({

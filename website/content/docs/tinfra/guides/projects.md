@@ -254,7 +254,7 @@ Tinfra passes the resource's outputs to `used` and calls it once, after the test
 | A test already failed                                                                 | No check; only the test failure is reported                                      |
 | `used` returns `false` or throws                                                      | The run fails; a thrown error is shown as the cause                              |
 | `used` has not settled within `expect.timeoutMs` (positive integer, 30000 by default) | Counts as not verified                                                           |
-| `start()` or `session()` instead of `tinfra test`                                     | The check runs when the scope closes; `session.close({ failed: true })` skips it |
+| `start()` or `runtime.session()` instead of `tinfra test`                             | The check runs at close. On a manual session, `session.close({ failed: true })` skips it. |
 
 Outputs are never printed. `expect` cannot be combined with `isolate`, `fresh` or a dependency on one of them.
 

@@ -6,9 +6,11 @@ import type { HttpContract } from '../../../protocols/contracts/http';
 import type { Generated, KeyedClient, KeyedClientOf } from '../clients';
 import type {
   Bindings,
+  BoundResource,
   ClientBinding,
   Handles,
   NoBindings,
+  NoLocalClient,
   OutputsOf,
   ResourceBinding,
   ScopeKind,
@@ -50,21 +52,6 @@ export interface Tinfra<B extends Bindings = NoBindings>
    */
   use(plugin: Plugin): Tinfra<B>;
   /**
-   * Binds every resource an importer describes, each under its own name.
-   *
-   * @typeParam O - The outputs of each imported resource, by name.
-   * @param importer - What describes the resources, for example `compose('./compose.yaml')` from `tinfra`.
-   * @returns A new `Tinfra` that knows every imported name and its outputs.
-   * @throws If an imported name is already bound.
-   * @example
-   * ```ts
-   * tinfra.use(compose<Infra>('./compose.yaml')).bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'port') } }));
-   * ```
-   */
-  use<const O extends Record<string, Record<string, string>>>(
-    importer: Importer<O>,
-  ): Tinfra<B & { readonly [K in keyof O & string]: ResourceBinding<O[K]> }>;
-  /**
    * Declares a resource under a name.
    *
    * @param name - Unique in this scope; it is the key of the resource in `start` results and errors.
@@ -89,7 +76,7 @@ export interface Tinfra<B extends Bindings = NoBindings>
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
     options?: BindingOptions,
-  ): Tinfra<B & { readonly [K in Name]: ResourceBinding<OutputsOf<R>> }>;
+  ): Tinfra<B & { readonly [K in Name]: BoundResource<R> }>;
   /**
    * Declares a service whose HTTP API is described by a contract: the test gets `{ url, client }`.
    *
@@ -112,7 +99,10 @@ export interface Tinfra<B extends Bindings = NoBindings>
   >(
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
-    options: BindingOptions & { readonly contract: C; readonly credentials?: HttpCredentials },
+    options: BindingOptions & {
+      readonly contract: C;
+      readonly credentials?: HttpCredentials;
+    } & NoLocalClient<R>,
   ): Tinfra<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, HttpClient<C>> }>;
   /**
    * Declares a service using a generated contract.
@@ -128,7 +118,7 @@ export interface Tinfra<B extends Bindings = NoBindings>
     options: BindingOptions & {
       readonly contract: Generated<Client>;
       readonly credentials?: HttpCredentials;
-    },
+    } & NoLocalClient<R>,
   ): Tinfra<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, Client> }>;
   bind<
     const Name extends string,
@@ -138,7 +128,7 @@ export interface Tinfra<B extends Bindings = NoBindings>
   >(
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
-    options: FactoryBindingOptions<Client> & { readonly clientScope?: S },
+    options: FactoryBindingOptions<Client> & { readonly clientScope?: S } & NoLocalClient<R>,
   ): Tinfra<
     B & {
       readonly [K in Name]: ClientBinding<OutputsOf<R>, Client> &
@@ -163,13 +153,13 @@ export interface Tinfra<B extends Bindings = NoBindings>
   bind<const Name extends string, R extends Resource, const S extends DatabaseSchema>(
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
-    options: BindingOptions & { readonly schema: S },
+    options: BindingOptions & { readonly schema: S } & NoLocalClient<R>,
   ): Tinfra<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, RelationalClient<S>> }>;
   /** Declares a key-value store (`store: true`) or a document database (`documents: { database, collections? }`) whose typed client the test receives: `{ url, client }`. */
   bind<const Name extends string, R extends Resource, const O extends BindingOptions & KeyedClient>(
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
-    options: O,
+    options: O & NoLocalClient<R>,
   ): Tinfra<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, KeyedClientOf<O>> }>;
   /**
    * Declares a value built in the test process: a database helper, a generated client, a fake clock.
@@ -207,6 +197,21 @@ export interface Tinfra<B extends Bindings = NoBindings>
     factory: (values: Pick<Values<B, S>, Needs[number] & keyof Values<B, S>>) => V | Promise<V>,
     options: ValueOptions<S, Needs, Awaited<V>>,
   ): Tinfra<B & { readonly [K in Name]: ValueBinding<Awaited<V>, S> }>;
+  /**
+   * Binds every resource an importer describes, each under its own name.
+   *
+   * @typeParam O - The outputs of each imported resource, by name.
+   * @param importer - What describes the resources, for example `compose('./compose.yaml')` from `tinfra`.
+   * @returns A new `Tinfra` that knows every imported name and its outputs.
+   * @throws If an imported name is already bound.
+   * @example
+   * ```ts
+   * tinfra.include(compose<Infra>('./compose.yaml')).bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'port') } }));
+   * ```
+   */
+  include<const O extends Record<string, Record<string, string>>>(
+    importer: Importer<O>,
+  ): Tinfra<B & { readonly [K in keyof O & string]: ResourceBinding<O[K]> }>;
   /**
    * Adds every binding of another project under `prefix-`, so two projects can each have an `api`.
    * References between the included bindings follow the new names; the project itself is

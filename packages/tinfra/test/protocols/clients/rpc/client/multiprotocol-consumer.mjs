@@ -64,15 +64,15 @@ async function run(fail) {
   let check;
   const test = Effect.gen(function* () {
     const env = yield* Effect.acquireRelease(
-      Effect.promise(() => project.start(['grpc', 'http'])),
+      Effect.promise(() => project.start({ needs: ['grpc', 'http'] })),
       (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
     );
-    check = env.grpc.client.bind(method);
+    check = env.values.grpc.client.bind(method);
     const result = yield* Effect.promise(() => check.result({ value: 41n }, { timeoutMs: 5000 }));
     assert.equal(result.status.code, 0);
     assert.equal(result.data?.value, 42n);
     const response = yield* Effect.promise(() =>
-      http.client({ baseUrl: env.http.url }).get('/health'),
+      http.client({ baseUrl: env.values.http.url }).get('/health'),
     );
     assert.equal(response.status, 200);
     assert.deepEqual(yield* Effect.promise(() => response.json()), {

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { http } from '../../../src/protocols/clients/http';
+import { open } from '../../../src/runtime/environment';
 import { network } from '../../../src/protocols/network';
 import type { SurvivalReport } from '../../../src/protocols/network';
 import { noResponse } from '../checks/fakes';
@@ -104,7 +105,7 @@ it.each([
 });
 
 it('breaks twice at once when the client that tries again crashes', async () => {
-  await using net = await network();
+  await using net = await open(network());
   const statuses = [201, 409, 409, 500];
   const report = await fragile(
     net.survives({
@@ -117,7 +118,7 @@ it('breaks twice at once when the client that tries again crashes', async () => 
 });
 
 it('keeps the words of `check` when a client also crashed', async () => {
-  await using net = await network();
+  await using net = await open(network());
   let writes = 0;
   const report = await fragile(
     net.survives({

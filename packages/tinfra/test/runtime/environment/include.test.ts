@@ -35,17 +35,17 @@ describe('include', () => {
   it('gives two projects with the same names their own prefix, and their references follow', async () => {
     const both = tinfra.include('billing', project('billing')).include('web', project('web'));
     {
-      await using env = await both.start(['billing-api', 'web-api']);
-      expect(env['billing-api'].seen).toBe('url:billing-db');
-      expect(env['web-api'].seen).toBe('url:web-db');
+      await using env = await both.start({ needs: ['billing-api', 'web-api'] });
+      expect(env.values['billing-api'].seen).toBe('url:billing-db');
+      expect(env.values['web-api'].seen).toBe('url:web-db');
     }
   });
 
   it('leaves the project working on its own', async () => {
     const alone = project('billing');
     tinfra.include('billing', alone);
-    await using env = await alone.start(['api']);
-    expect(env.api.seen).toBe('url:billing-db');
+    await using env = await alone.start({ needs: ['api'] });
+    expect(env.values.api.seen).toBe('url:billing-db');
   });
 
   it('passes the values a value binding needs under their prefixed names', async () => {
@@ -53,8 +53,8 @@ describe('include', () => {
       scope: 'session',
       needs: ['api'],
     });
-    await using env = await tinfra.include('p', withValue).start(['p-label']);
-    expect(env['p-label']).toBe('got url:p-api');
+    await using env = await tinfra.include('p', withValue).start({ needs: ['p-label'] });
+    expect(env.values['p-label']).toBe('got url:p-api');
   });
 
   it('rejects a clash after prefixing, naming both names', () => {

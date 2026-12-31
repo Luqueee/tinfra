@@ -25,7 +25,7 @@ it(
        export default ${expression};`;
       await writeFile(
         join(root, 'tinfra.config.ts'),
-        config(`tinfra.use(compose(${JSON.stringify(first)}))`),
+        config(`tinfra.include(compose(${JSON.stringify(first)}))`),
       );
       expect((await checkProjects({ cwd: root }))[0]?.stale).toEqual(['.tinfra/compose/infra.ts']);
       await expect(readFile(join(root, '.tinfra/compose/infra.ts'))).rejects.toThrow();
@@ -46,7 +46,7 @@ it(
         join(root, 'tinfra.config.ts'),
         `import { tinfra } from ${JSON.stringify(tinfraEntry)};
        import { compose } from ${JSON.stringify(composeEntry)};
-       export default Object.assign(tinfra.use(compose(${JSON.stringify(first)})), {
+       export default Object.assign(tinfra.include(compose(${JSON.stringify(first)})), {
          output: 'configured',
        });`,
       );
@@ -71,13 +71,13 @@ it(
 
       await writeFile(
         join(root, 'tinfra.config.ts'),
-        config(`tinfra.use(compose([${JSON.stringify(first)}, ${JSON.stringify(second)}]))`),
+        config(`tinfra.include(compose([${JSON.stringify(first)}, ${JSON.stringify(second)}]))`),
       );
       await expect(generateProjects({ cwd: root })).rejects.toThrow('explicit name');
       await writeFile(
         join(root, 'tinfra.config.ts'),
         config(
-          `tinfra.use(compose([${JSON.stringify(first)}, ${JSON.stringify(second)}], { name: 'stack' }))`,
+          `tinfra.include(compose([${JSON.stringify(first)}, ${JSON.stringify(second)}], { name: 'stack' }))`,
         ),
       );
       expect(await generateProjects({ cwd: root, output: 'override' })).toEqual([
@@ -98,8 +98,8 @@ it(
         join(root, 'tinfra.config.ts'),
         `import { tinfra } from ${JSON.stringify(tinfraEntry)};
        import { compose } from ${JSON.stringify(composeEntry)};
-       export default tinfra.use(compose(${JSON.stringify(first)}))
-         .use({ resources: {}, generator: ${collision} });`,
+       export default tinfra.include(compose(${JSON.stringify(first)}))
+         .include({ resources: {}, generator: ${collision} });`,
       );
       await expect(generateProjects({ cwd: root })).rejects.toThrow(
         'Set an explicit name in compose(..., { name })',

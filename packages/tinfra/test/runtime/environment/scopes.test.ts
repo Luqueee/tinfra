@@ -38,7 +38,7 @@ describe('scopes', () => {
   it('builds each value in its own scope and disposes it there, innermost first', async () => {
     const log: string[] = [];
     const t = counted(log);
-    const session = await t.session(['db', 'client', 'user']);
+    const session = await t.runtime.session(['db', 'client', 'user']);
     const suite = await session.suite(['db', 'client', 'user']);
     const first = await suite.test(['user']);
     const second = await suite.test(['user']);
@@ -53,7 +53,7 @@ describe('scopes', () => {
   it('does not rebuild a suite value for each test', async () => {
     const log: string[] = [];
     const t = counted(log);
-    const session = await t.session(['user']);
+    const session = await t.runtime.session(['user']);
     const suite = await session.suite(['user']);
     const a = await suite.test(['user']);
     const b = await suite.test(['user']);
@@ -65,9 +65,9 @@ describe('scopes', () => {
 
   it('start gives a fresh test value every time', async () => {
     const t = counted([]);
-    await using one = await t.start(['user']);
-    await using two = await t.start(['user']);
-    expect(one.user).not.toBe(two.user);
+    await using one = await t.start({ needs: ['user'] });
+    await using two = await t.start({ needs: ['user'] });
+    expect(one.values.user).not.toBe(two.values.user);
   });
 
   it('only gives a factory the bindings it declared', async () => {
@@ -75,12 +75,12 @@ describe('scopes', () => {
       .bind('db', external({ url: 'u' }))
       .value('probe', (seen) => Object.keys(seen), { scope: 'test', needs: ['db'] })
       .value('blind', (seen) => Object.keys(seen), { scope: 'test' });
-    await using env = await t.start(['probe', 'blind']);
-    expect(env.probe).toEqual(['db']);
-    expect(env.blind).toEqual([]);
+    await using env = await t.start({ needs: ['probe', 'blind'] });
+    expect(env.values.probe).toEqual(['db']);
+    expect(env.values.blind).toEqual([]);
   });
 
-  it('refuses a value that needs something shorter-lived, and unopened bindings', async () => {
+  it('refuses a value that needs something shorter-lived', async () => {
     const t = tinfra.value('t', () => 1, { scope: 'test' });
     expect(() => untyped(t).value('s', () => 2, { scope: 'suite', needs: ['t'] })).toThrow(
       'it lives shorter',
@@ -88,13 +88,46 @@ describe('scopes', () => {
     const withDb = tinfra.bind('db', external({ url: 'u' })).value('c', () => 1, {
       scope: 'suite',
     });
-    const session = await withDb.session(['db']);
+    const session = await withDb.runtime.session(['db']);
     await expect(session.suite(['c'])).resolves.toBeDefined();
-    const narrow = await tinfra
-      .bind('db', external({ url: 'u' }))
-      .value('x', ({ db }) => db.url, { scope: 'test', needs: ['db'] })
-      .session([]);
-    await expect(narrow.test(['x'])).rejects.toThrow('was not acquired by the session');
+  });
+
+  it('opens what a child asks for through its own session, but not beyond attached outputs', async () => {
+    const log: string[] = [];
+    const resource: Resource<{ url: string }> = {
+      kind: 'test',
+      config: {},
+      inputs: {},
+      provider: {
+        kind: 'test',
+        ownership: 'owned',
+        outputs: ['url'],
+        acquire: async () => {
+          log.push('acquire');
+          return {
+            outputs: { url: 'u' },
+            ready: async () => {},
+            release: async () => void log.push('release'),
+          };
+        },
+      },
+    };
+    const t = tinfra
+      .bind('db', resource)
+      .value('x', ({ db }) => db.url, { scope: 'test', needs: ['db'] });
+    {
+      await using session = await t.runtime.session([]);
+      expect(log).toEqual([]);
+      const first = await session.test(['x']);
+      await first.close();
+      const second = await session.test(['x']);
+      expect([first.values.x, second.values.x]).toEqual(['u', 'u']);
+      expect(log).toEqual(['acquire']);
+    }
+    expect(log).toEqual(['acquire', 'release']);
+    await using attached = await t.runtime.session([], { outputs: {} });
+    await expect(attached.test(['x'])).rejects.toThrow(/db/);
+    expect(log).toEqual(['acquire', 'release']);
   });
 
   it('keeps a failed factory from leaking what was already built', async () => {
@@ -106,7 +139,7 @@ describe('scopes', () => {
       },
       { scope: 'suite', needs: ['client'] },
     );
-    await expect(t.start(['boom'])).rejects.toThrow('boom');
+    await expect(t.start({ needs: ['boom'] })).rejects.toThrow('boom');
     expect(log).toEqual(['dispose client1']);
   });
 
@@ -127,12 +160,12 @@ describe('scopes', () => {
         },
       },
     );
-    const test = await t.session([]).then((session) => session.test(['dir']));
+    const test = await t.runtime.session([]).then((session) => session.test(['dir']));
     expect(test.values.dir.path).toBe('/tmp/x');
     await test.close();
     expect(log).toEqual(['dispose /tmp/x']);
     const fake = t.with({ dir: () => ({ path: '/fake' }) });
-    await (await fake.session([]).then((session) => session.test(['dir']))).close();
+    await (await fake.runtime.session([]).then((session) => session.test(['dir']))).close();
     expect(log).toEqual(['dispose /tmp/x']);
   });
 });
@@ -161,7 +194,7 @@ function unremovable(left: Error, starting: () => void): Resource {
 type Execute = (resource: Resource, signal: AbortSignal) => Promise<unknown>;
 
 const executions: [string, Execute][] = [
-  ['start', (resource, signal) => tinfra.bind('db', resource).start(['db'], { signal })],
+  ['start', (resource, signal) => tinfra.bind('db', resource).start({ needs: ['db'], signal })],
   [
     'run',
     (resource, signal) => tinfra.bind('db', resource).run({ needs: ['db'], signal }, () => {}),

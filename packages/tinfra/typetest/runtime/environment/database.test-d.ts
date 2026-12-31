@@ -26,9 +26,9 @@ const schema = {
 const t = tinfra.bind('db', external({ url: 'postgres://db' }), { schema });
 
 async function checks() {
-  await using env = await t.start(['db']);
-  const { client } = env.db;
-  expectTypeOf(env.db.url).toEqualTypeOf<string>();
+  await using env = await t.start({ needs: ['db'] });
+  const { client } = env.values.db;
+  expectTypeOf(env.values.db.url).toEqualTypeOf<string>();
   const user = await client.get('users', 1);
   expectTypeOf(user).toEqualTypeOf<
     | {

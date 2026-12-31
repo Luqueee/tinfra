@@ -149,20 +149,20 @@ function stackProject() {
 
 it('acquires only the needs and what they need, and returns what the callback returns', async () => {
   const { stack, events } = stackProject();
-  const result = await stack.run({ needs: ['top'] }, async ({ use }) => {
+  const result = await stack.run({ needs: ['top'] }, async (_, { get }) => {
     expect(events).toEqual(['build dep', 'build top']);
-    const [db, top] = await use(['db', 'top']);
+    const [db, top] = await get(['db', 'top']);
     return { url: db.url, top: top.name };
   });
   expect(result).toEqual({ url: 'postgres://db', top: 'top' });
   expect(events).toEqual(['build dep', 'build top', 'release top', 'release dep']);
 });
 
-it('acquires a binding outside the needs when use asks for it', async () => {
+it('acquires a binding outside the needs when get asks for it', async () => {
   const { stack, events } = stackProject();
-  await stack.run({ needs: ['db'] }, async ({ use }) => {
+  await stack.run({ needs: ['db'] }, async (_, { get }) => {
     expect(events).toEqual([]);
-    expect((await use('other')).name).toBe('other');
+    expect((await get('other')).name).toBe('other');
   });
   expect(events).toEqual(['build other', 'release other']);
 });
@@ -200,27 +200,27 @@ it('does not acquire anything when the signal is already aborted', async () => {
   expect(events).toEqual([]);
 });
 
-it('keeps an up stack alive until it is disposed', async () => {
+it('keeps a started handle alive until it is disposed', async () => {
   const { stack, events } = stackProject();
   {
-    await using lab = await stack.up({ needs: ['dep'] });
-    expect((await lab.use('dep')).name).toBe('dep');
+    await using lab = await stack.start({ needs: ['dep'] });
+    expect((await lab.get('dep')).name).toBe('dep');
     expect(events).toEqual(['build dep']);
   }
   expect(events).toEqual(['build dep', 'release dep']);
 });
 
-it('stops an up stack once, however many times stop is called', async () => {
+it('releases a started handle once, however many times it is closed', async () => {
   const { stack, events } = stackProject();
-  const lab = await stack.up({ needs: ['dep'] });
-  await Promise.all([lab.stop(), lab.stop()]);
-  await lab.stop();
+  const lab = await stack.start({ needs: ['dep'] });
+  await Promise.all([lab.close(), lab.close()]);
+  await lab.close();
   await lab[Symbol.asyncDispose]();
   expect(events).toEqual(['build dep', 'release dep']);
-  await expect(lab.use('dep')).rejects.toThrow('after its test has finished');
+  await expect(lab.get('dep')).rejects.toThrow('after its test has finished');
 });
 
-it('rejects an up stack that failed to open, with nothing left acquired', async () => {
+it('rejects a start that failed, with nothing left acquired', async () => {
   const { stack, events } = stackProject();
   const failing = stack.value(
     'bad',
@@ -229,7 +229,7 @@ it('rejects an up stack that failed to open, with nothing left acquired', async 
     },
     { scope: 'test', needs: ['dep'] },
   );
-  await expect(failing.up({ needs: ['bad'] })).rejects.toThrow('cannot build');
+  await expect(failing.start({ needs: ['bad'] })).rejects.toThrow('cannot build');
   expect(events).toEqual(['build dep', 'release dep']);
 });
 
@@ -268,10 +268,10 @@ function slowStack() {
   return { slow, events, building, release };
 }
 
-it('tears down an up stack aborted while it is still acquiring, and rejects with the reason', async () => {
+it('tears down a start aborted while it is still acquiring, and rejects with the reason', async () => {
   const { slow, events, building, release } = slowStack();
   const controller = new AbortController();
-  const opening = slow.up({ needs: ['slow'], signal: controller.signal });
+  const opening = slow.start({ needs: ['slow'], signal: controller.signal });
   const outcome = expect(opening).rejects.toThrow('too slow');
   await building;
   controller.abort(new Error('too slow'));
@@ -280,14 +280,14 @@ it('tears down an up stack aborted while it is still acquiring, and rejects with
   expect(events).toEqual(['build dep', 'building slow', 'release slow', 'release dep']);
 });
 
-it('raises a signal that arrives while up is acquiring only after the teardown', async () => {
+it('raises a signal that arrives while start is acquiring only after the teardown', async () => {
   const { slow, events, building, release } = slowStack();
   const raised: unknown[] = [];
   const kill = killSpy((pid, signal) => {
     raised.push([pid === process.pid, signal, [...events]]);
   });
   try {
-    const opening = slow.up({ needs: ['slow'] });
+    const opening = slow.start({ needs: ['slow'] });
     const outcome = expect(opening).rejects.toThrow('Interrupted by SIGTERM');
     await building;
     process.emit('SIGTERM');
@@ -301,17 +301,17 @@ it('raises a signal that arrives while up is acquiring only after the teardown',
   ]);
 });
 
-it('stops an open up stack on a signal and then raises it', async () => {
+it('closes a started handle on a signal and then raises it', async () => {
   const { stack, events } = stackProject();
   const raised: unknown[] = [];
   const kill = killSpy((pid, signal) => {
     raised.push([pid === process.pid, signal, [...events]]);
   });
   try {
-    const lab = await stack.up({ needs: ['dep'] });
+    const lab = await stack.start({ needs: ['dep'] });
     process.emit('SIGTERM');
     await vi.waitFor(() => expect(raised).toHaveLength(1));
-    await lab.stop();
+    await lab.close();
   } finally {
     kill.mockRestore();
   }
@@ -403,4 +403,84 @@ it('keeps the interrupt of a stack that was opening when it also fails to clean 
   expect(error.errors).toHaveLength(2);
   expect(error.errors[0]).toBe(failed.body);
   expect(error.errors[1]).toBe(failed.release);
+});
+
+it('acquires nothing for empty needs until get asks, and releases it on close', async () => {
+  const { stack, events } = stackProject();
+  const lab = await stack.start({ needs: [] });
+  expect(lab.values).toEqual({});
+  expect(events).toEqual([]);
+  await lab.get('dep');
+  await lab.close();
+  expect(events).toEqual(['build dep', 'release dep']);
+});
+
+it('exposes in values the requested bindings only, the same ones get returns', async () => {
+  const { stack } = stackProject();
+  await using lab = await stack.start({ needs: ['top'] });
+  expect(Object.keys(lab.values)).toEqual(['top']);
+  expect(await lab.get('top')).toBe(lab.values.top);
+  await stack.run({ needs: ['top'] }, async (values, { get }) => {
+    expect(Object.keys(values)).toEqual(['top']);
+    expect(await get('top')).toBe(values.top);
+  });
+});
+
+it('returns a tuple in the asked order, with a repeated name built once', async () => {
+  const { stack, events } = stackProject();
+  await using lab = await stack.start({ needs: [] });
+  const [dep, other, again] = await lab.get(['dep', 'other', 'dep']);
+  expect([dep.name, other.name]).toEqual(['dep', 'other']);
+  expect(again).toBe(dep);
+  expect(events.filter((event) => event === 'build dep')).toHaveLength(1);
+});
+
+it('keeps bindings named like the handle apart from its methods and context', async () => {
+  const named = tinfra
+    .value('get', () => 'a', { scope: 'test' })
+    .value('close', () => 'b', { scope: 'test' })
+    .value('signal', () => 'c', { scope: 'test' })
+    .value('then', () => 'd', { scope: 'test' });
+  const needs = ['get', 'close', 'signal', 'then'] as const;
+  const values = { get: 'a', close: 'b', signal: 'c', then: 'd' };
+  await using lab = await named.start({ needs });
+  expect(lab.values).toEqual(values);
+  expect(await lab.get('close')).toBe('b');
+  await named.run({ needs }, async (selected, context) => {
+    expect(selected).toEqual(values);
+    expect(context.signal.aborted).toBe(false);
+    expect(await context.get('signal')).toBe('c');
+  });
+});
+
+it('keeps what the callback returns or throws, falsy or not', async () => {
+  const { stack } = stackProject();
+  expect(await stack.run({ needs: [] }, () => 0)).toBe(0);
+  expect(await stack.run({ needs: [] }, async () => '')).toBe('');
+  for (const thrown of [0, '', false, null, undefined]) {
+    const running = stack.run({ needs: ['dep'] }, () => {
+      throw thrown;
+    });
+    expect(await caught(running)).toBe(thrown);
+  }
+});
+
+it('delivers a failed release once: leaving the scope during or after close does not', async () => {
+  const refused = new Error('release');
+  let releases = 0;
+  const project = t.value('leak', () => ({}), {
+    scope: 'test',
+    needs: ['db'],
+    dispose: () => {
+      releases += 1;
+      throw refused;
+    },
+  });
+  {
+    await using lab = await project.start({ needs: ['leak'] });
+    const closing = caught(lab.close());
+    await expect(lab[Symbol.asyncDispose]()).resolves.toBeUndefined();
+    expect(await closing).toBe(refused);
+  }
+  expect(releases).toBe(1);
 });

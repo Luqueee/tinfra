@@ -1,6 +1,8 @@
 # Public inventory for 1.0 (Q01)
 
-The maintainer approved this list. The inventory gate in `bun run check:api` reads its machine-readable form, `tooling/policies/public-inventory.json`: change both together. It says where each current export goes; it is a design decision, not an approved API report, and nothing here is implemented. Withdrawn names disappear in 0.12, the release that brings their replacements. The [plan](plan.md) holds the reasons.
+The maintainer approved this list. The inventory gate in `bun run check:api` reads its machine-readable form, `tooling/policies/public-inventory.json`: change both together. It says where each original export goes; it is a design decision, not an approved API report. Withdrawn names disappear in 0.12, the release that brings their replacements. The [plan](plan.md) holds the reasons and the [execution plan](execution-plan.md#progress) tracks implementation.
+
+Block 2C adds `open` and removes `StackHandle`, `StackOptions`, `StackUse` and `UseBindings` from the pending list. Scripts use `start({ needs })`, `env.values`, `env.get` and `run`. The runner's `withSession` and `SessionOutputs` remain pending until phase 3.
 
 **Baseline:** the API reports of [06b6487a](https://github.com/tinfra-dev/tinfra/commit/06b6487ab83e8139a8309ded2b0b21c71f4c37d6), 657 name and entry pairs. They had not changed on `main` at 8956adbf.
 

@@ -54,13 +54,13 @@ async function probe() {
   const generated = await createClient({ security: { kind: 'insecure' } })({ url: 'http://localhost:5000' });
   // @ts-expect-error generated input must reject numbers for uint64
   await generated['fixture.Tree'].get.call({ limit: 123 });
-  await using env = await tinfra.bind('api', external({ url: 'http://localhost:5000' }), {
+  await using lab = await tinfra.bind('api', external({ url: 'http://localhost:5000' }), {
     client: createClient({ security: { kind: 'insecure' } }),
-  }).start(['api']);
-  const result = await env.api.client['fixture.Tree'].get.call({ value: 1n });
+  }).start({ needs: ['api'] });
+  const result = await lab.values.api.client['fixture.Tree'].get.call({ value: 1n });
   const value: bigint = result.value;
   // @ts-expect-error uint64 input must not be a JavaScript number
-  await env.api.client['fixture.Tree'].get.call({ limit: 123 });
+  await lab.values.api.client['fixture.Tree'].get.call({ limit: 123 });
   return value;
 }
 void probe;

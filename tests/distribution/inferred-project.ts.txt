@@ -1,8 +1,19 @@
 // What a project keeps and exports from its configuration and its tests. Consumed by
 // tooling/distribution/src/api/consumer-types/proof.ts, which compiles it with `declaration: true`.
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { ref, tinfra } from 'tinfra';
-import { dragonfly, external, job, mongo, mysql, postgres, redis, service } from 'tinfra/resources';
+import { open, ref, tinfra } from 'tinfra';
+import { docker } from 'tinfra/engines';
+import {
+  dragonfly,
+  external,
+  job,
+  mongo,
+  mysql,
+  network,
+  postgres,
+  redis,
+  service,
+} from 'tinfra/resources';
 import { http } from 'tinfra/protocols';
 import { bunTest } from 'tinfra/bun-test';
 import { nodeTest } from 'tinfra/node-test';
@@ -34,19 +45,31 @@ export const project = databases
   .include('again', databases)
   .with({});
 
-export const started = await project.start(['api', 'db', 'label', 'again-db']);
-export const api = started.api;
-export const db = started.db;
-export const label = started.label;
-export const again = started['again-db'];
-export const hosted = await project.host(['api']);
-export const session = await project.session(['db', 'api']);
+export const started = await project.start({ needs: ['api', 'db', 'label', 'again-db'] });
+export const api = started.values.api;
+export const db = started.values.db;
+export const label = started.values.label;
+export const again = started.values['again-db'];
+export const later = await started.get('cache');
+export const repeated = await started.get(['cache', 'db', 'cache']);
+export const stopping = () => started.close();
+export const hosted = await project.runtime.host(['api']);
+export const session = await project.runtime.session(['db', 'api']);
+export const attached = await project.runtime.session(['db'], { outputs: hosted.outputs });
 export const suite = await session.suite(['db']);
 export const suiteValues = suite.values;
 export const perTest = await suite.test(['api']);
 export const perTestValues = perTest.values;
-export const ran = await project.run({ needs: ['api', 'db'] }, async ({ use }) => use);
-export const lab = await project.up({ needs: ['api'] });
+export const ran = await project.run({ needs: ['api', 'db'] }, async (values, { get, signal }) => ({
+  values,
+  signal,
+  other: await get('other'),
+  pair: await get(['cache', 'api', 'cache']),
+}));
+export const alone = await open(postgres(), { plugins: [docker()] });
+export const aloneUrl: string = alone.url;
+export const net = await open(network({ services: { billing: () => new Response('ok') } }));
+export const billing = net.url.billing;
 export const fromNode = project.test(nodeTest);
 export const fromBun = project.test(bunTest);
 export const fromVitest = project.test(vitest);

@@ -1,6 +1,8 @@
 export type {
   Bindings,
+  BoundResource,
   ClientBinding,
+  NoLocalClient,
   CloseOptions,
   Handles,
   Host,
@@ -20,6 +22,7 @@ export type {
   ValueOf,
   ValueOptions,
   Values,
+  ViewOf,
 } from './bindings';
 export type { Deadline } from '../../resources';
 export type { Tinfra } from './model';

@@ -83,9 +83,9 @@ it('renders a configuration that starts the services, wired through refs', () =>
     writeFileSync(
       join(root, 'run.ts'),
       `import t from './tinfra.config';
-await using env = await t.start(['a', 'b']);
-console.log(env.a.url);
-console.log(await (await fetch(env.b.url)).text());
+await using env = await t.start({ needs: ['a', 'b'] });
+console.log(env.values.a.url);
+console.log(await (await fetch(env.values.b.url)).text());
 `,
     );
     expect(typecheck()).toBe('');
@@ -117,9 +117,9 @@ it('composes two projects that each have an `api` under their own prefix', async
   writeFileSync(
     join(root, 'run-workspace.ts'),
     `import t from './workspace.config';
-await using env = await t.start(['billing-api', 'web-api']);
-console.log(await (await fetch(env['billing-api'].url)).text());
-console.log(await (await fetch(env['web-api'].url)).text());
+await using env = await t.start({ needs: ['billing-api', 'web-api'] });
+console.log(await (await fetch(env.values['billing-api'].url)).text());
+console.log(await (await fetch(env.values['web-api'].url)).text());
 `,
   );
   expect(typecheck()).toBe('');
