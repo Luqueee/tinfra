@@ -2,19 +2,18 @@ import { Effect, Result } from 'effect';
 import { combineFailures, TinfraError } from '../errors';
 import { launch, stop, unstartable } from './command';
 
-/**
- * A command that brings a database to its current schema. With `history: 'migrator'` the command
- * may also run on data that can outlive the resource: it owns the history, the locking and the safe
- * replay of what it applies. Tinfra does not check that it does.
- */
-export type Migration =
-  | readonly string[]
-  | { readonly command: readonly string[]; readonly history: 'migrator' };
-
 /** What a resource declares about preparing its database before anything depends on it. */
 export interface DatabasePreparation {
-  /** Run on the host, with no shell, once on each new database that Tinfra owns. */
-  readonly migrate?: Migration;
+  /**
+   * A command that brings the database to its current schema, run on the host, with no shell, once
+   * on each new database that Tinfra owns. With `history: 'migrator'` the command may also run on
+   * data that can outlive the resource: it owns the history, the locking and the safe replay of what
+   * it applies. Tinfra does not check that it does.
+   */
+  // Written inline: an alias that no entry exports cannot be named by a consumer's declarations.
+  readonly migrate?:
+    | readonly string[]
+    | { readonly command: readonly string[]; readonly history: 'migrator' };
   /**
    * What the author of the resource guarantees about its data: `'new'`, a new disposable database
    * on every acquisition; `'retained'`, data that can outlive it. Without it the data is uncertain.

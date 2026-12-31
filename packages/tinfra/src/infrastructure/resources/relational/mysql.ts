@@ -2,7 +2,7 @@ import { mysqlDriver, mysqlIsolation } from '../../drivers/mysql';
 import type { Address } from '../../../runtime/resources/providers';
 import { defineContainerResource } from '../define';
 import { refuseMigrateOn } from '../overrides';
-import type { Migration } from '../../../runtime/databases';
+import type { DatabasePreparation } from '../../../runtime/databases';
 
 /** Options specific to MySQL. */
 export interface MysqlOptions {
@@ -15,7 +15,7 @@ export interface MysqlOptions {
    * each new server, before anything depends on it; an isolated binding runs it on the template of
    * the copies instead. With a writable host path mounted, declare `{ command, history: 'migrator' }`.
    */
-  readonly migrate?: Migration;
+  readonly migrate?: NonNullable<DatabasePreparation['migrate']>;
 }
 
 /**

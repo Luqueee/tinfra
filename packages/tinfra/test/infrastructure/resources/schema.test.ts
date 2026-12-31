@@ -7,7 +7,7 @@ import {
 } from '../../../src/infrastructure/resources';
 import type { ContainerOverrides } from '../../../src/infrastructure/resources';
 import { relationalSchemaSource } from '../../../src/runtime/databases';
-import type { Migration } from '../../../src/runtime/databases';
+import type { DatabasePreparation } from '../../../src/runtime/databases';
 import { relationalIsolation } from '../../../src/runtime/resources/providers/isolation';
 import { mysqlIsolation, postgresIsolation } from '../../../src/infrastructure/drivers';
 
@@ -112,7 +112,7 @@ it.each([
   });
 });
 
-const checked = (migrate: Migration) =>
+const checked = (migrate: NonNullable<DatabasePreparation['migrate']>) =>
   checkResourceSpec({
     ...base,
     relationalDriver: driver,
