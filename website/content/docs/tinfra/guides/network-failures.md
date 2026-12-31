@@ -25,9 +25,9 @@ When the client sees a failure after a broken call, Tinfra runs it once more wit
 
 In `twice at once` no call is broken, so the application should accept or refuse each client. If a client crashes, the attempt is broken, also when `check` holds. A client crashes when:
 
-- it gets a status of 500 or more, in a `Response` or in the answer of a typed client;
-- `run` throws an error whose `response` has such a status, such as `HttpStatusError`;
-- `run` throws a `TypeError`, which is what `fetch` throws when the connection closes without an answer.
+- the status is 500 or more, whether `run` returns the `Response`, throws it or throws an error such as `HttpStatusError` that holds it in `response`;
+- the typed client reports that it got no response;
+- `run` throws a `TypeError` without a response, as `fetch` does when the connection closes.
 
 If your application answers like this on purpose, set `allowCrashes: true` in the scenario. Then only `check` decides about `twice at once`.
 
