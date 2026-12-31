@@ -1,35 +1,34 @@
 import type { Outcome, TransportCode, TransportError } from './outcome';
 
-const CODES: readonly string[] = [
-  'timeout',
-  'connection_refused',
-  'connection_lost',
-  'dns',
-] satisfies readonly TransportCode[];
+const CODES: readonly TransportCode[] = ['timeout', 'connection_refused', 'connection_lost', 'dns'];
+const PLAIN = ['accepted', 'refused', 'cancelled', 'unclassified'] as const;
 
-/** Whether a mark of this kind says all that a check reads from it. */
-function complete(kind: unknown, mark: object): boolean {
+function field(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null && key in value
+    ? Reflect.get(value, key)
+    : undefined;
+}
+
+/**
+ * A mark is believed only when it says something that a check can read. It is copied, so that no
+ * getter of the author's value runs again.
+ */
+function markOf(value: unknown): Outcome | undefined {
+  const mark = field(value, '~outcome');
+  const label = field(mark, 'label');
+  if (typeof label !== 'string') return undefined;
+  const kind = field(mark, 'kind');
   if (kind === 'crashed') {
-    return 'failedDependency' in mark && typeof mark.failedDependency === 'boolean';
+    const failedDependency = field(mark, 'failedDependency');
+    if (typeof failedDependency !== 'boolean') return undefined;
+    return { kind, label, failedDependency };
   }
   if (kind === 'transport') {
-    return 'code' in mark && typeof mark.code === 'string' && CODES.includes(mark.code);
+    const code = CODES.find((one) => one === field(mark, 'code'));
+    return code && { kind, label, code };
   }
-  return ['accepted', 'refused', 'cancelled', 'unclassified'].includes(String(kind));
-}
-
-/** A mark is believed only when it says something that a check can read. */
-function isOutcome(mark: unknown): mark is Outcome {
-  if (typeof mark !== 'object' || mark === null || !('kind' in mark) || !('label' in mark)) {
-    return false;
-  }
-  return typeof mark.label === 'string' && complete(mark.kind, mark);
-}
-
-function markOf(value: unknown): Outcome | undefined {
-  if (typeof value !== 'object' || value === null || !('~outcome' in value)) return undefined;
-  const mark = value['~outcome'];
-  return isOutcome(mark) ? mark : undefined;
+  const plain = PLAIN.find((one) => one === kind);
+  return plain && { kind: plain, label };
 }
 
 /**
@@ -37,20 +36,22 @@ function markOf(value: unknown): Outcome | undefined {
  * that has it, and the error that it throws has it in the same place.
  */
 export function responseOf(value: unknown): Response | undefined {
-  if (value instanceof Response) return value;
-  if (typeof value !== 'object' || value === null || !('response' in value)) return undefined;
-  return value.response instanceof Response ? value.response : undefined;
+  try {
+    if (value instanceof Response) return value;
+    const held = field(value, 'response');
+    return held instanceof Response ? held : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-/** Reads what one call returned or threw, the same way for every check. */
-export function outcomeOf(value: unknown, threw: boolean): Outcome {
-  const mark = markOf(value);
-  if (mark) return mark;
+const unmarked = (threw: boolean): Outcome =>
+  threw ? { kind: 'unclassified', label: 'threw' } : { kind: 'accepted', label: 'got ok' };
+
+function byStatus(value: unknown, threw: boolean): Outcome {
   const response = responseOf(value);
   // With an `ok` status, what went wrong is in the error: a body that is not valid, for example.
-  if (!response || (threw && response.ok)) {
-    return threw ? { kind: 'unclassified', label: 'threw' } : { kind: 'accepted', label: 'got ok' };
-  }
+  if (!response || (threw && response.ok)) return unmarked(threw);
   const { ok, status } = response;
   const label = `got ${status}`;
   if (ok) return { kind: 'accepted', label };
@@ -58,16 +59,34 @@ export function outcomeOf(value: unknown, threw: boolean): Outcome {
   return { kind: 'crashed', failedDependency: status >= 502 && status <= 504, label };
 }
 
-/** Whether a thrown value is the adapter's own error for a call that got no response. */
+/**
+ * Reads what one call returned or threw, the same way for every check. It never throws: a getter
+ * or a trap that does would hide the value that was thrown.
+ */
+export function outcomeOf(value: unknown, threw: boolean): Outcome {
+  try {
+    return markOf(value) ?? byStatus(value, threw);
+  } catch {
+    return {
+      kind: 'unclassified',
+      label: threw ? 'threw' : 'returned a value that cannot be read',
+    };
+  }
+}
+
+/** Whether a value is the adapter's own error for a call that got no response. */
 export function isTransportError(value: unknown): value is TransportError {
-  const mark = markOf(value);
-  return (
-    mark?.kind === 'transport' &&
-    value instanceof Error &&
-    'code' in value &&
-    value.code === mark.code &&
-    'cause' in value
-  );
+  try {
+    const mark = markOf(value);
+    return (
+      mark?.kind === 'transport' &&
+      value instanceof Error &&
+      field(value, 'code') === mark.code &&
+      'cause' in value
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Frees the connection without cutting an application that is still answering. */

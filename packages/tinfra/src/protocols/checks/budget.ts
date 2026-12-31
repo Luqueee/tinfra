@@ -20,20 +20,38 @@ export const DEFAULT_BUDGET: Required<Budget> = {
   timeoutMs: 120_000,
 };
 
+/** How long releasing may take in one check, in all. */
+export const DEFAULT_CLEANUP_MS = 60_000;
+
+/** The longest delay that a timer can hold. */
+export const MAX_DURATION_MS = 2_147_483_647;
+
 const OWN = '`budget`';
+
+/** A public duration is a whole number of milliseconds that a timer can hold. */
+export const isDuration = (value: number): boolean =>
+  Number.isInteger(value) && value > 0 && value <= MAX_DURATION_MS;
 
 function validate(budget: Budget, source: string): void {
   for (const key of ['maxScenarios', 'maxInjections', 'timeoutMs'] as const) {
     const value = budget[key];
     if (value === undefined) continue;
-    const whole = key !== 'timeoutMs';
-    if (value > 0 && (whole ? Number.isSafeInteger(value) : Number.isFinite(value))) continue;
-    const kind = whole ? 'integer' : 'number';
+    const duration = key === 'timeoutMs';
+    if (duration ? isDuration(value) : Number.isSafeInteger(value) && value > 0) continue;
+    const kind = duration ? `integer up to ${MAX_DURATION_MS}` : 'integer';
     throw new TinfraError(
       'scenario_failed',
       `${source}: \`${key}\` must be a positive ${kind}, not ${value}.`,
     );
   }
+}
+
+export function cleanupOf(timeoutMs = DEFAULT_CLEANUP_MS): number {
+  if (isDuration(timeoutMs)) return timeoutMs;
+  throw new TinfraError(
+    'scenario_failed',
+    `\`cleanupTimeoutMs\` must be a positive integer up to ${MAX_DURATION_MS}, not ${timeoutMs}.`,
+  );
 }
 
 /** The lowest limit wins, asking for more than it is refused, and it never raises a default. */

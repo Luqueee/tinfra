@@ -1,5 +1,6 @@
 import { Clock, Effect, Option } from 'effect';
 import { TinfraError } from '../../runtime/errors';
+import { isDuration, MAX_DURATION_MS } from './budget';
 import { atEdge, brief } from './errors';
 
 export type AssertionResult = boolean | void | Promise<boolean | void>;
@@ -41,10 +42,10 @@ const sample = (
   { timeoutMs, stableForMs = 0 }: EventuallyOptions,
   last: { failure?: Extract<Assessment, { kind: 'broke' }> },
 ) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const start = yield* millis;
     let since: number | undefined;
-    for (; ;) {
+    for (;;) {
       const began = yield* millis;
       const seen = yield* assess('the assertion', assertion);
       const ended = yield* millis;
@@ -62,15 +63,15 @@ const sample = (
   });
 
 function misconfigured({ timeoutMs, stableForMs = 0 }: EventuallyOptions): string | undefined {
-  if (!(timeoutMs > 0 && Number.isFinite(timeoutMs))) {
-    return `\`timeoutMs\` must be a positive number, not ${timeoutMs}.`;
+  if (!isDuration(timeoutMs)) {
+    return `\`timeoutMs\` must be a positive integer up to ${MAX_DURATION_MS}, not ${timeoutMs}.`;
   }
-  if (stableForMs >= 0 && stableForMs <= timeoutMs) return undefined;
-  return `\`stableForMs\` must be between 0 and \`timeoutMs\`, not ${stableForMs}.`;
+  if (Number.isInteger(stableForMs) && stableForMs >= 0 && stableForMs <= timeoutMs) return;
+  return `\`stableForMs\` must be an integer between 0 and \`timeoutMs\`, not ${stableForMs}.`;
 }
 
 export const eventuallyEffect = (assertion: () => unknown, options: EventuallyOptions) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const wrong = misconfigured(options);
     if (wrong) return yield* Effect.fail(new TinfraError('scenario_failed', wrong));
     const last: Parameters<typeof sample>[2] = {};
@@ -80,10 +81,10 @@ export const eventuallyEffect = (assertion: () => unknown, options: EventuallyOp
     const stable = stableForMs ? ` for ${stableForMs}ms in a row` : '';
     const why = last.failure ? ` Last failure: ${last.failure.said}` : '';
     const message = `check.eventually: the assertion did not hold${stable} within ${timeoutMs}ms.${why}`;
-    const cause = last.failure?.cause;
-    return yield* Effect.fail(
-      new TinfraError('expectation_failed', message, cause === undefined ? undefined : { cause }),
-    );
+    // Anything can be thrown, so its presence says whether there is a cause.
+    const { failure } = last;
+    const causedBy = failure && 'cause' in failure ? { cause: failure.cause } : undefined;
+    return yield* Effect.fail(new TinfraError('expectation_failed', message, causedBy));
   });
 
 /**

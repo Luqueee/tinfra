@@ -1,10 +1,11 @@
 import { Clock, Effect, Option } from 'effect';
 import type { Scope } from 'effect';
-import { TinfraError } from '../../../runtime/errors';
-import { exhausted } from '../budget';
+import type { TinfraError } from '../../../runtime/errors';
+import { allowanceOf, cleanupOf, exhausted } from '../budget';
 import type { Allowance } from '../budget';
-import { CheckError } from '../errors';
-import type { CheckEvidence, CheckReport, Excuse, ScenarioResult } from '../errors';
+import { brief, CheckError } from '../errors';
+import type { CheckEvidence, CheckReport, Excuse, Observation, ScenarioResult } from '../errors';
+import type { Scenario } from './model';
 
 export interface Failure {
   readonly stage: 'run' | 'read' | 'verify';
@@ -23,6 +24,13 @@ export interface Scene {
   excuse(answer: string, fault: string): void;
   /** Takes one injection from the budget of the whole check. */
   admit(): boolean;
+  /** Keeps a submission beside the failures of this scenario. */
+  observe(observation: Observation): void;
+  /**
+   * Comes before every step: it waits for ever once nothing more may start, until the timer or the
+   * cancellation that is due interrupts it. A blocked event loop delays both.
+   */
+  readonly inTime: Effect.Effect<void>;
 }
 
 export interface Entry {
@@ -38,28 +46,49 @@ export interface Ledger {
   /** As the message names it: `check.idempotency`. */
   readonly check: string;
   readonly allowance: Allowance;
+  readonly signal: AbortSignal | undefined;
   readonly entries: Entry[];
-  readonly failures: (Failure & { readonly scenario: string })[];
+  readonly failures: (Failure & {
+    readonly scenario: string;
+    readonly attempts: readonly Observation[];
+  })[];
   readonly excused: Excuse[];
   readonly reasons: Set<string>;
   /** Why releasing a fault failed. Nothing else is started after one. */
   readonly cleanup: unknown[];
+  /** What is left of the time that all releases of the check share. */
+  cleanupLeftMs: number;
+  /** When exploring ends, on the monotonic clock. */
+  deadline: bigint;
   injections: number;
   /** An injection was asked for and the budget had none left. */
   spent: boolean;
 }
 
-export const openLedger = (check: string, allowance: Allowance): Ledger => ({
+type Settings = Pick<
+  Scenario<never, never, never, never>,
+  'budget' | 'limits' | 'signal' | 'cleanupTimeoutMs'
+>;
+
+export const openLedger = (check: string, settings: Settings, cleanup: unknown[]): Ledger => ({
   check,
-  allowance,
+  allowance: allowanceOf(settings.budget, settings.limits),
+  signal: settings.signal,
   entries: [],
   failures: [],
   excused: [],
   reasons: new Set(),
-  cleanup: [],
+  cleanup,
+  cleanupLeftMs: cleanupOf(settings.cleanupTimeoutMs),
+  deadline: 0n,
   injections: 0,
   spent: false,
 });
+
+const inTime = (ledger: Ledger) =>
+  Effect.flatMap(Clock.monotonicTimeNanos, (now) =>
+    now < ledger.deadline && !ledger.signal?.aborted ? Effect.void : Effect.never,
+  );
 
 function admit(ledger: Ledger): boolean {
   if (ledger.injections < ledger.allowance.maxInjections.value) {
@@ -72,14 +101,15 @@ function admit(ledger: Ledger): boolean {
 }
 
 const play = (ledger: Ledger, entry: Entry) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     let failed = false;
     let doubted = false;
+    const attempts: Observation[] = [];
     const scene: Scene = {
       name: entry.name,
       fail: (failure) => {
         failed = true;
-        ledger.failures.push({ ...failure, scenario: entry.name });
+        ledger.failures.push({ ...failure, scenario: entry.name, attempts });
       },
       doubt: (reason) => {
         doubted = true;
@@ -87,9 +117,14 @@ const play = (ledger: Ledger, entry: Entry) =>
       },
       excuse: (answer, fault) => ledger.excused.push({ scenario: entry.name, answer, fault }),
       admit: () => admit(ledger),
+      observe: (observation) => attempts.push(observation),
+      inTime: inTime(ledger),
     };
     entry.result = 'interrupted';
-    ledger.entries.push(...(yield* Effect.scoped(entry.body(scene))));
+    const discovered = yield* Effect.scoped(entry.body(scene));
+    // What ends late is no success.
+    yield* scene.inTime;
+    ledger.entries.push(...discovered);
     if (failed) entry.result = 'failed';
     else if (!ledger.spent) entry.result = doubted ? 'unproven' : 'passed';
   });
@@ -104,11 +139,12 @@ function halted(ledger: Ledger, started: number): boolean {
 
 /** One scenario at a time. The list grows with what discovery finds. */
 const playAll = (ledger: Ledger) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     let started = 0;
     for (const entry of ledger.entries) {
       if (entry.needs && entry.needs.result !== 'passed') continue;
       if (halted(ledger, started)) return;
+      yield* inTime(ledger);
       started += 1;
       yield* play(ledger, entry);
     }
@@ -118,6 +154,7 @@ function summary(ledger: Ledger, { scenarios }: CheckEvidence): string {
   const lines = ledger.failures.slice(0, 8).map((one) => `  ${one.scenario}: ${one.text}`);
   const more = ledger.failures.length - lines.length;
   if (more > 0) lines.push(`  … and ${more} more`);
+  lines.push(...ledger.cleanup.map((error) => `  A fault could not be released: ${brief(error)}`));
   const open = scenarios.filter(({ result }) => result !== 'passed' && result !== 'failed');
   if (ledger.reasons.size === 0 && open.length === 0) return lines.join('\n');
   const count = (result: ScenarioResult) => scenarios.filter((one) => one.result === result).length;
@@ -131,9 +168,21 @@ function summary(ledger: Ledger, { scenarios }: CheckEvidence): string {
   return lines.join('\n');
 }
 
+// Anything can be thrown, `undefined` too: the presence of a cause is what counts.
+function causeOf({ failures, cleanup }: Ledger): ErrorOptions | undefined {
+  const failed = failures.find((one) => 'cause' in one);
+  if (failed) return { cause: failed.cause };
+  return cleanup.length > 0 ? { cause: cleanup[0] } : undefined;
+}
+
+function foundBy({ failures, cleanup }: Ledger) {
+  const attempts = new Map(failures.map((one) => [one.scenario, one.attempts]));
+  const traces = [...attempts].map(([scenario, seen]) => ({ scenario, attempts: seen }));
+  return { cleanup, traces };
+}
+
 function failureOf(ledger: Ledger, evidence: CheckEvidence): CheckError | undefined {
   const { failures, reasons, cleanup, check } = ledger;
-  const causes = { cause: failures.find((one) => one.cause !== undefined)?.cause ?? cleanup[0] };
   if (failures.length > 0) {
     const violations = failures.map(({ scenario, stage, detail }) => ({
       scenario,
@@ -142,15 +191,16 @@ function failureOf(ledger: Ledger, evidence: CheckEvidence): CheckError | undefi
     }));
     const report = { ...evidence, verdict: 'failed' as const, violations };
     const message = `${check} failed:\n${summary(ledger, evidence)}`;
-    return new CheckError(report, message, cleanup, causes);
+    return new CheckError(report, message, foundBy(ledger), causeOf(ledger));
   }
-  // A failed release stops the check: alone, it is the failure, not what it left unrun.
+  // A failed release stops the check: alone, it is the failure that the edge reports, not what it
+  // left unrun.
   const complete = evidence.scenarios.every(({ result }) => result === 'passed');
   if (reasons.size === 0 && (complete || cleanup.length > 0)) return undefined;
   const reason = [...reasons].join('; ') || 'not every planned scenario ran';
   const report = { ...evidence, verdict: 'incomplete' as const, reason };
   const message = `${check} is incomplete, which is not success:\n${summary(ledger, evidence)}`;
-  return new CheckError(report, message, cleanup, causes);
+  return new CheckError(report, message, foundBy(ledger), causeOf(ledger));
 }
 
 /** A violation wins over what stayed unproven, and only everything proven is a pass. */
@@ -163,23 +213,20 @@ function conclude(ledger: Ledger, elapsedMs: number) {
   };
   const failure = failureOf(ledger, evidence);
   if (failure) return Effect.fail(failure);
-  if (ledger.cleanup.length > 0) {
-    const message = `${ledger.check}: a fault could not be released.`;
-    return Effect.fail(new TinfraError('resource_failed', message, { cause: ledger.cleanup[0] }));
-  }
   return Effect.succeed<CheckReport>({ ...evidence, verdict: 'passed' });
 }
 
 /** Plays the planned scenarios within the time budget and says what that proves. */
 export const explore = (ledger: Ledger) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const began = yield* Clock.monotonicTimeNanos;
     const { value } = ledger.allowance.timeoutMs;
+    ledger.deadline = began + BigInt(value) * 1_000_000n;
     const done = yield* Effect.timeoutOption(playAll(ledger), value);
     if (Option.isNone(done)) {
       const limit = exhausted('timeoutMs', ledger.allowance.timeoutMs);
       ledger.reasons.add(`${limit}, and give the test a longer timeout than that`);
     }
     const elapsed = (yield* Clock.monotonicTimeNanos) - began;
-    return yield* conclude(ledger, Number(elapsed) / 1e6);
+    return yield* conclude(ledger, Math.round(Number(elapsed) / 1e6));
   });

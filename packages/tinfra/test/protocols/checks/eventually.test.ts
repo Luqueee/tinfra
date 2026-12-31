@@ -1,10 +1,27 @@
-import { setTimeout as after } from 'node:timers/promises';
+import { setImmediate as turn, setTimeout as after } from 'node:timers/promises';
+import { Effect, Exit, Fiber } from 'effect';
+import { TestClock } from 'effect/testing';
 import { describe, expect, it } from 'vitest';
 import { eventually } from '../../../src/protocols/checks';
+import type { EventuallyOptions } from '../../../src/protocols/checks';
+import { eventuallyEffect } from '../../../src/protocols/checks/eventually';
 
 const POLL = 25;
 
-// `eventually` is about the real clock: it samples and gives up in real time.
+// Time passes only when the test says so, so the number of samples does not depend on the load.
+const simulated = (assertion: () => unknown, options: EventuallyOptions) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const check = Effect.exit(eventuallyEffect(assertion, options));
+      const fiber = yield* Effect.forkChild(check);
+      for (let at = 0; at <= options.timeoutMs; at += POLL) {
+        yield* Effect.promise(() => turn());
+        yield* TestClock.adjust(POLL);
+      }
+      return yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
 const thrownBy = (check: Promise<unknown>) =>
   check.then(
     () => undefined,
@@ -51,19 +68,37 @@ describe.concurrent('eventually', () => {
 
   it('starts the stability window again after a failure', async () => {
     const reset = scripted(true, true, false, true);
-    await eventually(reset.assertion, { timeoutMs: 5000, stableForMs: POLL * 4 });
-    // Three samples up to the failure, then a whole new window.
-    expect(reset.calls()).toBeGreaterThanOrEqual(6);
+    const done = await simulated(reset.assertion, { timeoutMs: 1000, stableForMs: POLL * 4 });
+    expect(Exit.isSuccess(done)).toBe(true);
+    // Three samples up to the failure, then one that opens a window and four that fill it.
+    expect(reset.calls()).toBe(8);
   });
 
   it('fails when it never holds for long enough in a row', async () => {
     let calls = 0;
     const flapping = () => ++calls % 3 !== 0;
-    await expect(eventually(flapping, { timeoutMs: 300, stableForMs: POLL * 6 })).rejects.toThrow(
-      'in a row',
-    );
+    const done = await simulated(flapping, { timeoutMs: 300, stableForMs: POLL * 6 });
+    expect(Exit.isFailure(done) && String(done.cause)).toContain('in a row');
+    // The sample that is due at the deadline does not start.
+    expect(calls).toBe(12);
   });
 
+  it.each([false, 0, null, undefined])('keeps a thrown %s as the cause', async (thrown) => {
+    const error = await thrownBy(
+      eventually(
+        () => {
+          throw thrown;
+        },
+        { timeoutMs: 30 },
+      ),
+    );
+    expect(error).toMatchObject({ code: 'expectation_failed' });
+    expect(Object.hasOwn(Object(error), 'cause')).toBe(true);
+    expect(Object(error).cause).toBe(thrown);
+  });
+});
+
+describe.concurrent('eventually, about what it accepts and when it stops', () => {
   it('waits for one attempt before the next', async () => {
     let running = 0;
     let most = 0;
@@ -85,6 +120,9 @@ describe.concurrent('eventually', () => {
     [{ timeoutMs: Number.POSITIVE_INFINITY }],
     [{ timeoutMs: 100, stableForMs: 101 }],
     [{ timeoutMs: 100, stableForMs: -1 }],
+    [{ timeoutMs: 10.5 }],
+    [{ timeoutMs: 2_147_483_648 }],
+    [{ timeoutMs: 100, stableForMs: 0.5 }],
   ])('rejects %o before the first attempt', async (options) => {
     const spy = scripted(true);
     await expect(eventually(spy.assertion, options)).rejects.toMatchObject({
@@ -118,5 +156,20 @@ describe.concurrent('eventually', () => {
     await expect(
       eventually(() => true, { timeoutMs: 100, signal: controller.signal }),
     ).rejects.toBe(reason);
+  });
+});
+
+// Not concurrent: a callback that keeps the event loop would delay the timers of other tests.
+describe('eventually, when an attempt blocks the event loop', () => {
+  it('starts no other attempt and takes no success after the deadline', async () => {
+    let calls = 0;
+    const blocking = () => {
+      calls += 1;
+      const until = performance.now() + 40;
+      while (performance.now() < until);
+      return true;
+    };
+    await expect(eventually(blocking, { timeoutMs: 10 })).rejects.toThrow('within 10ms');
+    expect(calls).toBe(1);
   });
 });

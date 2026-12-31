@@ -1,19 +1,19 @@
 import { Effect } from 'effect';
-import { allowanceOf } from '../budget';
 import { isTransportError } from '../classify';
 import { atEdge } from '../errors';
 import type { CheckReport } from '../errors';
 import type { AssertionResult } from '../eventually';
 import type { ArmedFault, Fault } from '../fault';
+import { underFault } from './arm';
 import {
   accepted,
   cover,
   prepare,
   required,
+  responded,
   rule,
   send,
   settle,
-  underFault,
   verified,
 } from './calls';
 import type { Call } from './calls';
@@ -46,13 +46,10 @@ export interface ResilienceScenario<Input, Data, Result, State, Seen> extends Sc
 
 /** What an attempt shows: a response, a call that got none, or nothing that can be judged. */
 function shown<Result>({ settled, outcome }: Call<Result>) {
-  if (settled.threw) {
-    return isTransportError(settled.error)
-      ? { kind: 'transport' as const, error: settled.error }
-      : undefined;
-  }
-  const answered = ['accepted', 'refused', 'crashed'].includes(outcome.kind);
-  return answered ? { kind: 'response' as const, result: settled.value } : undefined;
+  const value = settled.threw ? settled.error : settled.value;
+  if (isTransportError(value)) return { kind: 'transport' as const, error: value };
+  if (settled.threw || !responded(outcome)) return undefined;
+  return { kind: 'response' as const, result: settled.value };
 }
 
 interface Play<Input> {
@@ -66,6 +63,7 @@ interface Submitting<Input, Data, Result, State, Seen> {
   readonly context: WithData<Data>;
   readonly armed: ArmedFault | undefined;
   readonly scene: Scene;
+  readonly ledger: Ledger;
 }
 
 /** Waits for the call and then observes, while the fault is still armed. */
@@ -74,14 +72,15 @@ const attempt = <Input, Data, Result, State, Seen>(
   submission: number,
 ) =>
   Effect.gen(function* () {
-    const call = yield* send(() => scenario.run(context), armed, submission);
+    const call = yield* send(scene, () => scenario.run(context), armed, submission);
     const got = shown(call);
     if (!got) return { call };
-    const seen = yield* settle(() => scenario.read(context));
+    const seen = yield* settle(scene, () => scenario.read(context));
     if (seen.threw) {
       scene.fail({ stage: 'read', text: '`read` threw', cause: seen.error });
       return { call };
     }
+    call.observation.state = seen.value;
     const made: Attempt<Result, State> = {
       ...got,
       state: seen.value,
@@ -95,12 +94,14 @@ const attempts = <Input, Data, Result, State, Seen>(
   submitting: Submitting<Input, Data, Result, State, Seen>,
 ) =>
   Effect.gen(function* () {
+    const { scenario, scene, ledger } = submitting;
     const first = yield* attempt(submitting, 0);
-    const { retryOnce } = submitting.scenario;
+    const { retryOnce } = scenario;
     const { made } = first;
-    if (!made || !retryOnce) return [first];
-    const what = `${submitting.scene.name}: \`retryOnce\``;
-    if ((yield* required(what, () => retryOnce(made))) !== true) return [first];
+    // A refused injection ends the scenario: nothing more is submitted.
+    if (!made || !retryOnce || ledger.spent) return [first];
+    const what = `${scene.name}: \`retryOnce\``;
+    if ((yield* required(scene, what, () => retryOnce(made))) !== true) return [first];
     return [first, yield* attempt(submitting, 1)];
   });
 
@@ -120,10 +121,11 @@ const faulted = <Input, Data, Result, State, Seen>(
   { input, scene, ledger }: Play<Input>,
 ) =>
   Effect.gen(function* () {
-    const context: WithData<Data> = yield* prepare(scenario, input, scene.name);
+    const { context, stop } = yield* prepare(scenario, input, scene);
     const arming = { id: context.id, signal: context.signal, admit: scene.admit };
-    const { made, report } = yield* underFault(fault, arming, ledger.cleanup, (armed) =>
-      attempts({ scenario, context, armed, scene }),
+    const holder = { ledger, scene, stop };
+    const { made, report } = yield* underFault(fault, arming, holder, (armed) =>
+      attempts({ scenario, context, armed, scene, ledger }),
     );
     cover(scene, report);
     rule(
@@ -132,7 +134,8 @@ const faulted = <Input, Data, Result, State, Seen>(
       report,
       true,
     );
-    const history = historyOf(made);
+    // Without the replay that a refused injection stopped, `verify` would judge half a history.
+    const history = ledger.spent ? undefined : historyOf(made);
     if (!history) return [];
     const [injected] = report.injections;
     yield* verified(scene, () =>
@@ -151,14 +154,17 @@ const control = <Input, Data, Result, State, Seen>(
   { input, scene, ledger, self }: Play<Input> & { readonly self: () => Entry },
 ) =>
   Effect.gen(function* () {
-    const context: WithData<Data> = yield* prepare(scenario, input, scene.name);
+    const { context, stop } = yield* prepare(scenario, input, scene);
     const arming = { id: context.id, signal: context.signal, admit: () => false };
-    const run = (armed: ArmedFault | undefined) => send(() => scenario.run(context), armed, 0);
-    const { made: call, report } = yield* underFault(scenario.faults, arming, ledger.cleanup, run);
-    yield* accepted(scene, call);
-    if (call.settled.threw) return [];
+    const run = (armed: ArmedFault | undefined) =>
+      send(scene, () => scenario.run(context), armed, 0);
+    const holder = { ledger, scene, stop };
+    const { made: call, report } = yield* underFault(scenario.faults, arming, holder, run);
+    if (!(yield* accepted(scene, call)) || call.settled.threw) return [];
     const [result, durationMs] = [call.settled.value, call.durationMs];
-    const state = yield* required(`${scene.name}: \`read\``, () => scenario.read(context));
+    const read = () => scenario.read(context);
+    const state = yield* required(scene, `${scene.name}: \`read\``, read);
+    call.observation.state = state;
     const history: History<Result, State> = [{ kind: 'response', result, state, durationMs }];
     yield* verified(scene, () => scenario.verify({ attempts: history, result, state }));
     if (report.found?.length === 0) {
@@ -188,10 +194,10 @@ function controlOf<Input, Data, Result, State, Seen>(
 
 export const resilienceEffect = <Input, Data, Result, State, Seen>(
   scenario: ResilienceScenario<Input, Data, Result, State, Seen>,
+  cleanup: unknown[],
 ) =>
   Effect.gen(function* () {
-    const allowance = yield* Effect.sync(() => allowanceOf(scenario.budget, scenario.limits));
-    const ledger = openLedger('check.resilience', allowance);
+    const ledger = yield* Effect.sync(() => openLedger('check.resilience', scenario, cleanup));
     const cases = Object.entries(scenario.cases);
     if (cases.length === 0) ledger.reasons.add('there are no cases, so nothing was checked');
     ledger.entries.push(...cases.map((one) => controlOf(scenario, ledger, one)));
@@ -202,5 +208,7 @@ export const resilienceEffect = <Input, Data, Result, State, Seen>(
 export function resilience<Input, Data, Result, State, Seen = never>(
   scenario: ResilienceScenario<Input, Data, Result, State, Seen>,
 ): Promise<CheckReport> {
-  return atEdge(resilience, scenario.signal, resilienceEffect(scenario));
+  const cleanup: unknown[] = [];
+  const effect = resilienceEffect(scenario, cleanup);
+  return atEdge(resilience, scenario.signal, effect, cleanup);
 }

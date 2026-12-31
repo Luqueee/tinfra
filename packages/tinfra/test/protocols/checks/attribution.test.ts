@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { idempotency } from '../../../src/protocols/checks';
+import { idempotency, resilience } from '../../../src/protocols/checks';
+import type { TransportError } from '../../../src/protocols/checks';
 import { answer, failure, fake, noResponse, plain } from './fakes';
 import type { Act, Plan } from './fakes';
 
@@ -128,5 +129,87 @@ describe.concurrent('a fault excuses an answer', () => {
     );
     expect(error.report.verdict).toBe('failed');
     expect(error.message).toContain('there was no response');
+  });
+});
+
+/** Answers `value` once a fault is armed, and records what was asked about it. */
+async function faulted(value: unknown) {
+  const asked: unknown[] = [];
+  let runs = 0;
+  let verified = 0;
+  const error = await failure(
+    resilience({
+      ...plain,
+      faults: fake(first('failed')).fault,
+      run: () => (++runs === 1 ? answer(200) : value),
+      retryOnce: (attempt) => {
+        asked.push(attempt.kind === 'transport' ? attempt.error : attempt.kind);
+        return false;
+      },
+      verify: () => ++verified > 0,
+    }),
+  );
+  return { asked, verified, verdict: error.report.verdict, cause: error.cause };
+}
+
+const mark = (kind: string) => ({ '~outcome': { kind, label: kind } });
+
+describe.concurrent('an attempt without a response of the application', () => {
+  it('is given to `retryOnce` when it is a whole transport error that was returned', async () => {
+    const lost: TransportError = noResponse('connection_refused');
+    const seen = await faulted(lost);
+    expect(seen.asked).toEqual([lost]);
+    expect(seen.asked[0]).toBe(lost);
+    expect(seen.cause).toBe(lost);
+    // Only the reference was verified: the final attempt has no result.
+    expect([seen.verdict, seen.verified]).toEqual(['failed', 1]);
+  });
+
+  it.each([
+    [{ '~outcome': { kind: 'transport', code: 'dns', label: 'no dns' } }, 'failed'],
+    [mark('unclassified'), 'failed'],
+    [mark('cancelled'), 'incomplete'],
+  ])('asks for no retry and no verification of %o', async (value, verdict) => {
+    expect(await faulted(value)).toMatchObject({ asked: [], verified: 1, verdict });
+  });
+
+  it.each([
+    ['unclassified', 'failed'],
+    ['cancelled', 'incomplete'],
+  ])('is not verified among duplicates when it is %s', async (kind, verdict) => {
+    const modes: string[] = [];
+    let runs = 0;
+    const error = await failure(
+      idempotency({
+        ...plain,
+        run: () => (++runs === 1 ? 1 : mark(kind)),
+        verify: ({ mode }) => void modes.push(mode),
+      }),
+    );
+    expect([error.report.verdict, modes]).toEqual([verdict, ['single']]);
+  });
+
+  it('says nothing about the application when the reference was cancelled', async () => {
+    let verified = 0;
+    const error = await failure(
+      idempotency({ ...plain, run: () => mark('cancelled'), verify: () => ++verified > 0 }),
+    );
+    expect([error.report.verdict, verified]).toEqual(['incomplete', 0]);
+  });
+});
+
+describe.concurrent('a callback of the test that throws', () => {
+  it.each([false, 0, null, undefined])('keeps %s as the cause', async (thrown) => {
+    const check = idempotency({
+      ...plain,
+      run: () => 1,
+      given: () => {
+        throw thrown;
+      },
+    });
+    const error: unknown = await check.catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'scenario_failed' });
+    expect(Object.hasOwn(Object(error), 'cause')).toBe(true);
+    expect(Object(error).cause).toBe(thrown);
   });
 });

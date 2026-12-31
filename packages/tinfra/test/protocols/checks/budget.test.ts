@@ -37,6 +37,8 @@ describe.concurrent('allowanceOf', () => {
     [{ maxInjections: 1.5 }],
     [{ timeoutMs: Number.NaN }],
     [{ timeoutMs: -1 }],
+    [{ timeoutMs: 1.5 }],
+    [{ timeoutMs: 2_147_483_648 }],
   ])('refuses %o from the check or from a limit', (budget) => {
     expect(() => allowanceOf(budget)).toThrow('must be a positive');
     expect(() => allowanceOf({}, [binding(budget)])).toThrow('limits of binding "billing"');

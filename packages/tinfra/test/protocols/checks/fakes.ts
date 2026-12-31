@@ -1,5 +1,11 @@
 import { CheckError } from '../../../src/protocols/checks';
-import type { Fault, FaultReport, Injection, TransportCode } from '../../../src/protocols/checks';
+import type {
+  Fault,
+  FaultArming,
+  FaultReport,
+  Injection,
+  TransportCode,
+} from '../../../src/protocols/checks';
 
 export type Effect = Injection['effect'];
 
@@ -14,6 +20,8 @@ export interface Plan {
   readonly uncovered?: string;
   readonly found?: readonly Fault<string>[];
   readonly release?: () => Promise<void>;
+  /** Runs before the fault is armed: what makes it slow or fail. */
+  readonly arming?: (arming: FaultArming) => Promise<void>;
 }
 
 export interface Fake {
@@ -28,7 +36,9 @@ export function fake(plan: Plan = {}, label = 'lose the reply of billing'): Fake
     injected: [],
     released: 0,
     fault: {
-      arm: async ({ admit }) => {
+      arm: async (arming) => {
+        await plan.arming?.(arming);
+        const { admit } = arming;
         const injections: Injection<string>[] = [];
         return {
           submit: async (submission, run) => {
@@ -78,7 +88,7 @@ export async function failure(check: Promise<unknown>): Promise<CheckError> {
     () => undefined,
     (thrown: unknown) => thrown,
   );
-  if (error instanceof CheckError) return error;
+  if (CheckError.is(error)) return error;
   throw new Error(`expected a CheckError, got ${String(error)}`);
 }
 

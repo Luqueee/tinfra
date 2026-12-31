@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTransportError, outcomeOf } from '../../../src/protocols/checks';
+import { brief, isTransportError, outcomeOf } from '../../../src/protocols/checks';
 import { answer, noResponse } from './fakes';
 
 const read = (value: unknown, threw = false) => {
@@ -60,5 +60,25 @@ describe.concurrent('outcomeOf', () => {
     expect(isTransportError(Object.assign(new Error('x'), { '~outcome': real['~outcome'] }))).toBe(
       false,
     );
+  });
+});
+
+const trap = () => {
+  throw new Error('a trap of the thrown value');
+};
+
+describe.concurrent('a value that cannot be read', () => {
+  const hostile = new Proxy({}, { get: trap, has: trap, getPrototypeOf: trap });
+  const getter = Object.defineProperty(new Error('x'), '~outcome', { get: trap });
+
+  it.each([hostile, getter, Object.create(null)])('never replaces what was thrown', (value) => {
+    expect(outcomeOf(value, true).kind).toBe('unclassified');
+    expect(isTransportError(value)).toBe(false);
+    expect(brief(value)).toBeTypeOf('string');
+  });
+
+  it('believes no kind that only converts to one', () => {
+    const mark = { kind: { toString: () => 'refused' }, label: 'x' };
+    expect(outcomeOf({ '~outcome': mark }, true).kind).toBe('unclassified');
   });
 });

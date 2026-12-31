@@ -22,6 +22,8 @@ export interface Scenario<Input, Data, Result, State> {
   /** What the project and the bindings that faults act on cap. */
   readonly limits?: readonly Limit[];
   readonly signal?: AbortSignal;
+  /** How long all releases of the check may take. */
+  readonly cleanupTimeoutMs?: number;
 }
 
 export type Repetitions<Result> =

@@ -1,24 +1,24 @@
 import { Effect } from 'effect';
-import { allowanceOf } from '../budget';
 import { atEdge } from '../errors';
 import type { CheckReport } from '../errors';
 import type { AssertionResult } from '../eventually';
 import type { ArmedFault, Fault } from '../fault';
+import { underFault } from './arm';
 import {
   accepted,
   cover,
   prepare,
   required,
+  responded,
   rule,
   send,
   settle,
-  underFault,
   verified,
 } from './calls';
 import type { Call } from './calls';
 import { explore, openLedger } from './campaign';
 import type { Entry, Ledger, Scene } from './campaign';
-import type { Repetitions, Scenario, WithData } from './model';
+import type { Repetitions, Scenario } from './model';
 
 export type IdempotencyVerify<Result, State, Seen> = Repetitions<Result> & {
   readonly state: State;
@@ -49,19 +49,27 @@ interface Play<Input> {
 
 /** One submission, or two of the same intent, in launch order. */
 const submit = <Result>(
-  mode: Repetitions<unknown>['mode'],
+  { mode, ledger }: Play<unknown>,
   one: (submission: number) => Effect.Effect<Call<Result>>,
 ) =>
-  mode === 'single'
-    ? Effect.map(one(0), (call) => [call])
-    : Effect.all([one(0), one(1)], { concurrency: mode === 'concurrent' ? 'unbounded' : 1 });
+  Effect.gen(function* () {
+    if (mode === 'concurrent') {
+      return yield* Effect.all([one(0), one(1)], { concurrency: 'unbounded' });
+    }
+    const first = yield* one(0);
+    // A refused injection ends the scenario: nothing more is submitted.
+    if (mode === 'single' || ledger.spent) return [first];
+    return [first, yield* one(1)];
+  });
 
-/** What `verify` reads, only when every submission returned. */
+/** What `verify` reads, only when the application answered every submission. */
 function repetitions<Result>(
   mode: Repetitions<unknown>['mode'],
   calls: readonly Call<Result>[],
 ): Repetitions<Result> | undefined {
-  const [first, second] = calls.flatMap(({ settled }) => (settled.threw ? [] : [settled]));
+  const [first, second] = calls.flatMap(({ settled, outcome }) =>
+    !settled.threw && responded(outcome) ? [settled] : [],
+  );
   if (!first) return undefined;
   if (mode === 'single') return { mode, results: [first.value] };
   return second && { mode, results: [first.value, second.value] };
@@ -69,19 +77,23 @@ function repetitions<Result>(
 
 const play = <Input, Data, Result, State, Seen>(
   scenario: IdempotencyScenario<Input, Data, Result, State, Seen>,
-  { mode, input, scene, ledger }: Play<Input>,
+  playing: Play<Input>,
 ) =>
   Effect.gen(function* () {
-    const context: WithData<Data> = yield* prepare(scenario, input, scene.name);
+    const { mode, input, scene, ledger } = playing;
+    const { context, stop } = yield* prepare(scenario, input, scene);
     const control = mode === 'single';
     const { id, signal } = context;
     // The reference observes what a fault can act on and injects nothing.
     const arming = { id, signal, admit: control ? () => false : scene.admit };
     const run = (armed: ArmedFault | undefined) =>
-      submit(mode, (n) => send(() => scenario.run(context), armed, n));
-    const { made, report } = yield* underFault(scenario.faults, arming, ledger.cleanup, run);
-    if (control) yield* Effect.forEach(made, (call) => accepted(scene, call), { discard: true });
-    else {
+      submit(playing, (n) => send(scene, () => scenario.run(context), armed, n));
+    const holder = { ledger, scene, stop };
+    const { made, report } = yield* underFault(scenario.faults, arming, holder, run);
+    if (control) {
+      const passed = yield* Effect.forEach(made, (call) => accepted(scene, call));
+      if (passed.includes(false)) return;
+    } else {
       if (scenario.faults) cover(scene, report);
       rule(scene, made, report, false);
     }
@@ -89,9 +101,9 @@ const play = <Input, Data, Result, State, Seen>(
     if (!sent) return;
     const read = () => scenario.read(context);
     let state: State;
-    if (control) state = yield* required(`${scene.name}: \`read\``, read);
+    if (control) state = yield* required(scene, `${scene.name}: \`read\``, read);
     else {
-      const seen = yield* settle(read);
+      const seen = yield* settle(scene, read);
       if (seen.threw) return scene.fail({ stage: 'read', text: '`read` threw', cause: seen.error });
       state = seen.value;
     }
@@ -118,10 +130,10 @@ function entriesOf<Input, Data, Result, State, Seen>(
 
 export const idempotencyEffect = <Input, Data, Result, State, Seen>(
   scenario: IdempotencyScenario<Input, Data, Result, State, Seen>,
+  cleanup: unknown[],
 ) =>
   Effect.gen(function* () {
-    const allowance = yield* Effect.sync(() => allowanceOf(scenario.budget, scenario.limits));
-    const ledger = openLedger('check.idempotency', allowance);
+    const ledger = yield* Effect.sync(() => openLedger('check.idempotency', scenario, cleanup));
     const cases = Object.entries(scenario.cases);
     if (cases.length === 0) ledger.reasons.add('there are no cases, so nothing was checked');
     ledger.entries.push(...cases.flatMap((one) => entriesOf(scenario, ledger, one)));
@@ -135,5 +147,7 @@ export const idempotencyEffect = <Input, Data, Result, State, Seen>(
 export function idempotency<Input, Data, Result, State, Seen = never>(
   scenario: IdempotencyScenario<Input, Data, Result, State, Seen>,
 ): Promise<CheckReport> {
-  return atEdge(idempotency, scenario.signal, idempotencyEffect(scenario));
+  const cleanup: unknown[] = [];
+  const effect = idempotencyEffect(scenario, cleanup);
+  return atEdge(idempotency, scenario.signal, effect, cleanup);
 }

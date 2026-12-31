@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { Clock, Effect, Exit } from 'effect';
 import { TinfraError } from '../../../runtime/errors';
-import { outcomeOf } from '../classify';
+import { isTransportError, outcomeOf } from '../classify';
 import type { CheckContext } from '../context';
 import { brief } from '../errors';
 import { assess } from '../eventually';
-import type { ArmedFault, Fault, FaultArming, FaultReport } from '../fault';
+import type { Observation } from '../errors';
+import type { ArmedFault, FaultReport } from '../fault';
 import type { Outcome } from '../outcome';
 import type { Failure, Scene } from './campaign';
 import { judge } from './judge';
@@ -20,10 +21,16 @@ export interface Call<Result> {
   readonly settled: Settled<Result>;
   readonly outcome: Outcome;
   readonly durationMs: number;
+  /** The same submission as it is kept beside a failure. */
+  readonly observation: Observation;
 }
 
+/** Whether the application answered: only then is there a result for `verify`. */
+export const responded = ({ kind }: Outcome) =>
+  kind === 'accepted' || kind === 'refused' || kind === 'crashed';
+
 /** Awaits a callback of the author, keeping what it returned or threw. */
-export const settle = <T>(callback: () => T | Promise<T>) =>
+const invoke = <T>(callback: () => T | Promise<T>) =>
   Effect.promise(async (): Promise<Settled<T>> => {
     try {
       return { threw: false, value: await callback() };
@@ -32,12 +39,15 @@ export const settle = <T>(callback: () => T | Promise<T>) =>
     }
   });
 
-const broken = (what: string, error: unknown) =>
+export const settle = <T>(scene: Scene, callback: () => T | Promise<T>) =>
+  Effect.andThen(scene.inTime, invoke(callback));
+
+export const broken = (what: string, error: unknown) =>
   new TinfraError('scenario_failed', `${what} failed: ${brief(error)}`, { cause: error });
 
 /** A callback without which the check cannot go on. */
-export const required = <T>(what: string, callback: () => T | Promise<T>) =>
-  Effect.flatMap(settle(callback), (done) =>
+export const required = <T>(scene: Scene, what: string, callback: () => T | Promise<T>) =>
+  Effect.flatMap(settle(scene, callback), (done) =>
     done.threw ? Effect.fail(broken(what, done.error)) : Effect.succeed(done.value),
   );
 
@@ -51,88 +61,69 @@ export const prepare = <Input, Data>(
     readonly signal?: AbortSignal;
   },
   input: Input,
-  name: string,
+  scene: Scene,
 ) =>
-  Effect.gen(function*() {
-    const controller = yield* Effect.acquireRelease(
-      Effect.sync(() => new AbortController()),
-      (made, exit) =>
-        Effect.sync(() => {
-          if (Exit.isSuccess(exit)) return;
-          made.abort(
-            signal?.reason ?? new TinfraError('timeout', 'the check stopped the scenario'),
-          );
-        }),
-    );
+  Effect.gen(function* () {
+    const controller = yield* Effect.sync(() => new AbortController());
+    const stop = () =>
+      controller.abort(
+        signal?.aborted
+          ? signal.reason
+          : new TinfraError('timeout', 'the check stopped the scenario'),
+      );
+    yield* Effect.addFinalizer((exit) => (Exit.isSuccess(exit) ? Effect.void : Effect.sync(stop)));
     const context: CheckContext = {
       id: `t${randomBytes(6).toString('hex')}`,
       signal: controller.signal,
     };
-    const data = yield* required(`${name}: \`given\``, () => given({ ...context, input }));
-    return { ...context, data } satisfies WithData<Data>;
+    const prepared = () => given({ ...context, input });
+    const data = yield* required(scene, `${scene.name}: \`given\``, prepared);
+    return { context: { ...context, data } satisfies WithData<Data>, stop };
   });
 
 /** One submission, through the fault when one is armed. */
 export const send = <Result>(
+  scene: Scene,
   run: () => Result | Promise<Result>,
   armed: ArmedFault | undefined,
   submission: number,
 ) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
+    yield* scene.inTime;
     const began = yield* Clock.monotonicTimeNanos;
-    const settled = yield* settle(armed ? () => armed.submit(submission, async () => run()) : run);
-    const durationMs = Number((yield* Clock.monotonicTimeNanos) - began) / 1e6;
+    const settled = yield* invoke(armed ? () => armed.submit(submission, async () => run()) : run);
+    const durationMs = Math.round(Number((yield* Clock.monotonicTimeNanos) - began) / 1e6);
     const outcome = settled.threw
       ? outcomeOf(settled.error, true)
       : outcomeOf(settled.value, false);
-    return { settled, outcome, durationMs } satisfies Call<Result>;
+    const got = settled.threw ? { error: settled.error } : { result: settled.value };
+    const observation: Observation = { submission, outcome, durationMs, ...got };
+    scene.observe(observation);
+    return { settled, outcome, durationMs, observation } satisfies Call<Result>;
   });
 
-const arm = <Seen>(fault: Fault<Seen>, arming: FaultArming, cleanup: unknown[]) =>
-  Effect.acquireRelease(
-    Effect.tryPromise({
-      try: () => fault.arm(arming),
-      catch: (error) => (error instanceof TinfraError ? error : broken('arming the fault', error)),
-    }),
-    (armed) =>
-      Effect.promise(() =>
-        armed.release().catch((error: unknown) => {
-          cleanup.push(error);
-        }),
-      ),
-  );
-
-/** Calls while the fault is armed, and what it did, read once it is released. */
-export const underFault = <Seen, A, E, R>(
-  fault: Fault<Seen> | undefined,
-  arming: FaultArming,
-  cleanup: unknown[],
-  calls: (armed: ArmedFault | undefined) => Effect.Effect<A, E, R>,
-) =>
-  Effect.gen(function*() {
-    if (!fault) {
-      const report: FaultReport<Seen> = { injections: [] };
-      return { made: yield* calls(undefined), report };
-    }
-    const { made, armed } = yield* Effect.scoped(
-      Effect.gen(function*() {
-        const held = yield* arm(fault, arming, cleanup);
-        return { made: yield* calls(held), armed: held };
-      }),
-    );
-    return { made, report: yield* Effect.sync(() => armed.report()) };
-  });
-
-/** The healthy reference must be accepted, or nothing that follows means anything. */
+/**
+ * Whether the healthy reference was accepted: otherwise nothing that follows means anything.
+ * A cancelled one says nothing, and anything else fails the check as itself.
+ */
 export const accepted = (scene: Scene, { settled, outcome }: Call<unknown>) =>
-  Effect.gen(function*() {
-    if (!settled.threw && outcome.kind === 'accepted') return;
-    const message = `${scene.name}: the reference run was not accepted: ${outcome.label}.`;
-    const cause = settled.threw ? settled.error : undefined;
-    return yield* Effect.fail(
-      new TinfraError('scenario_failed', message, cause === undefined ? undefined : { cause }),
-    );
+  Effect.gen(function* () {
+    if (!settled.threw && outcome.kind === 'accepted') return true;
+    if (outcome.kind === 'cancelled') {
+      scene.doubt(`${scene.name}: the reference run was cancelled`);
+      return false;
+    }
+    const thrown = raised(settled);
+    const said = thrown ? `: ${brief(thrown.cause)}` : '';
+    const message = `${scene.name}: the reference run was not accepted: ${outcome.label}${said}.`;
+    return yield* Effect.fail(new TinfraError('scenario_failed', message, thrown));
   });
+
+/** What was thrown, or the adapter's error that was returned: the cause of its failure. */
+function raised(settled: Settled<unknown> | undefined): { readonly cause: unknown } | undefined {
+  if (settled?.threw) return { cause: settled.error };
+  return settled && isTransportError(settled.value) ? { cause: settled.value } : undefined;
+}
 
 /** A fault that could not act, or did not, leaves the scenario unproven. */
 export function cover(scene: Scene, { uncovered, injections }: FaultReport<unknown>): void {
@@ -149,10 +140,9 @@ function violation(
   calls: readonly Call<unknown>[],
   got: string,
 ): Failure {
-  const settled = calls[submission]?.settled;
-  const cause = settled?.threw ? settled.error : undefined;
+  const thrown = raised(calls[submission]?.settled);
   const who = calls.length > 1 ? `submission ${submission + 1} ` : '';
-  const said = cause === undefined ? '' : `: ${brief(cause)}`;
+  const said = thrown ? `: ${brief(thrown.cause)}` : '';
   const after = fault ? ` (after ${fault})` : '';
   return {
     stage: 'run',
@@ -163,7 +153,7 @@ function violation(
       answer: outcome.label,
       ...(fault && { fault }),
     },
-    cause,
+    ...thrown,
   };
 }
 
@@ -197,12 +187,17 @@ export function rule<Result>(
 
 /** Runs the assertion of the author and returns whether it held. */
 export const verified = (scene: Scene, verify: () => unknown) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
+    yield* scene.inTime;
     const seen = yield* assess('`verify`', verify);
     if (seen.kind === 'invalid') {
       return yield* Effect.fail(new TinfraError('scenario_failed', `${scene.name}: ${seen.said}.`));
     }
     if (seen.kind === 'held') return true;
-    scene.fail({ stage: 'verify', text: seen.said, cause: seen.cause });
+    scene.fail({
+      stage: 'verify',
+      text: seen.said,
+      ...('cause' in seen && { cause: seen.cause }),
+    });
     return false;
   });
