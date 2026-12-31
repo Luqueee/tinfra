@@ -303,3 +303,83 @@ it.each<{ scope: string; options: { readonly clientScope?: 'test' } }>([
   },
   10_000,
 );
+
+/** Binds `site` with a test client factory that ignores its signal and answers a turn after it. */
+function lateClient() {
+  const { resource, events, closed } = watched();
+  let started!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const project = tinfra.bind('site', resource, {
+    clientScope: 'test',
+    client: (_outputs, { signal }) =>
+      new Promise<AsyncDisposable>((resolve) => {
+        const late = () => resolve({ [Symbol.asyncDispose]: async () => closed('client')() });
+        signal.addEventListener('abort', () => setImmediate(late), { once: true });
+        started();
+      }),
+  });
+  return { project, events, waiting };
+}
+
+it('disposes a test client that arrives after its session began to close', async () => {
+  const { project, events, waiting } = lateClient();
+  const session = await project.runtime.session(['site']);
+  const test = session.test(['site']);
+  const outcome = expect(test).rejects.toBeDefined();
+  await waiting;
+  await session.close();
+  await outcome;
+  expect(events).toEqual(['close client up', 'release']);
+});
+
+it('disposes a test client that arrives after its start was cancelled', async () => {
+  const { project, events, waiting } = lateClient();
+  const controller = new AbortController();
+  const starting = project.start({ needs: ['site'], signal: controller.signal });
+  const outcome = expect(starting).rejects.toBeDefined();
+  await waiting;
+  controller.abort(new Error('stop it'));
+  await outcome;
+  expect(events).toEqual(['close client up', 'release']);
+});
+
+it('closes and says so when a cancelled test client factory never settles', async () => {
+  const { resource, events } = watched();
+  let started!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const project = tinfra
+    .bind('site', resource, {
+      clientScope: 'test',
+      client: () => {
+        started();
+        return new Promise<never>(() => {});
+      },
+    })
+    .configure({ cleanupTimeoutMs: 50 });
+  const session = await project.runtime.session(['site']);
+  const outcome = session.test(['site']).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  await waiting;
+  await expect(session.close()).rejects.toThrow('was not released within 50 ms');
+  expect(await outcome).toBeDefined();
+  expect(events).toEqual(['release']);
+});
+
+it('tells the failure of a test client factory once, not again at its release', async () => {
+  const { resource, events } = watched();
+  const cause = new Error('factory failed');
+  const project = tinfra.bind('site', resource, {
+    clientScope: 'test',
+    client: () => Promise.reject(cause),
+  });
+  const session = await project.runtime.session(['site']);
+  await expect(session.test(['site'])).rejects.toBe(cause);
+  await session.close();
+  expect(events).toEqual(['release']);
+});
