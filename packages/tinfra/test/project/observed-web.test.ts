@@ -321,7 +321,7 @@ it.each(['next', 'react-router'])(
       const started = join(cwd, 'started');
       writeFileSync(
         join(cwd, 'tinfra.config.ts'),
-        `import { tinfra } from ${JSON.stringify(entry)}; import { service, external } from ${JSON.stringify(resources)}; export default tinfra.bind('observedFixture', service({ command: ['node', '-e', ${JSON.stringify(`require('fs').writeFileSync(${JSON.stringify(started)}, 'yes')`)}], cwd: ${JSON.stringify(cwd)}, port: 43993, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } }).bind('noop', external({ url: 'http://127.0.0.1:1' }));`,
+        `import { tinfra } from ${JSON.stringify(entry)}; import { service, external } from ${JSON.stringify(resources)}; export default tinfra.bind('observedFixture', service({ command: ['node', '-e', ${JSON.stringify(`require('fs').writeFileSync(${JSON.stringify(started)}, 'yes')`)}], cwd: ${JSON.stringify(cwd)}, listen: { port: 43993 }, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } }).bind('noop', external({ url: 'http://127.0.0.1:1' }));`,
       );
       const project = await context({ cwd });
       const metadata = project.tinfra.webBinding('observedFixture');

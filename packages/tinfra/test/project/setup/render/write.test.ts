@@ -14,8 +14,8 @@ const manifest = (): Manifest =>
     .service('billing', {
       cwd: 'services/billing',
       command: ['./target/release/server', '--name', 'it\'s "quoted"\n${x} `tick`'],
+      listen: { env: 'BASE_PORT' },
       env: {
-        BASE_PORT: '{port}',
         MONGO_HOST: ref('mongo', 'host'),
         ADMIN_API_TOKEN: secret('ADMIN_API_TOKEN'),
       },
@@ -23,10 +23,15 @@ const manifest = (): Manifest =>
     })
     .container('mongo', {
       image: 'mongo:7',
-      port: 27017,
-      expose: { url: 'mongodb://{host}:{port}/db' },
+      endpoints: { url: { protocol: 'mongodb', port: 27017 } },
+      expose: { url: 'mongodb://{host}:{port}/db', host: '{host}', at: '{address}' },
     })
-    .database('db-main', { engine: 'postgres', database: 'shop', isolate: 'test' });
+    .database('db-main', {
+      engine: 'postgres',
+      container: { image: 'postgres:16' },
+      database: 'shop',
+      isolate: 'test',
+    });
 
 async function config(text?: string) {
   const dir = await project(text === undefined ? {} : { 'tinfra.config.ts': text });
@@ -53,9 +58,11 @@ describe('write: a new file', () => {
     expect(text).toContain("MONGO_HOST: ref(mongo, 'host')");
     expect(text).toContain("'it\\'s \"quoted\"\\u000a${x} `tick`'");
     expect(text).toContain("cwd: fileURLToPath(new URL('./services/billing', import.meta.url))");
-    expect(text).toContain(
-      'expose: {\n        url: ({ host, port }) => `mongodb://${host}:${port}/db`,',
-    );
+    expect(text).toContain("url: { protocol: 'mongodb', port: 27017 }");
+    expect(text).toContain('url: ({ host, port }) => `mongodb://${host}:${port}/db`,');
+    expect(text).toContain('at: ({ host, port }) => `${host}:${port}`,');
+    expect(text).toContain("container: { image: 'postgres:16' }");
+    expect(text).toContain("listen: { env: 'BASE_PORT' }");
     expect(text).toContain("{ isolate: 'test' }");
     expect(text.indexOf("'db-main'")).toBeLessThan(text.indexOf("'mongo'"));
     expect(text.indexOf("'mongo'")).toBeLessThan(text.indexOf("'billing'"));
@@ -68,7 +75,7 @@ describe('write: a new file', () => {
     const { file } = await config();
     const site = plan().service('site', {
       command: ['npm', 'run', 'dev'],
-      port: 3100,
+      listen: { port: 3100 },
       ready: { type: 'http', path: '/' },
       webClient: { driver: 'playwright' },
     });
@@ -80,7 +87,7 @@ describe('write: a new file', () => {
     expect(text).toContain("clientScope: 'test'");
     expect(text).toContain('driver: playwright()');
     expect(text).toContain("model: 'site'");
-    expect(text).toContain('port: 3100');
+    expect(text).toContain('listen: { port: 3100 }');
     expect(text).not.toContain('web-contract.json');
   });
 
@@ -89,7 +96,7 @@ describe('write: a new file', () => {
     await write(
       plan().service('site', {
         command: ['npm', 'run', 'dev'],
-        port: 3100,
+        listen: { port: 3100 },
         ready: { type: 'http', path: '/' },
       }),
       file,
@@ -101,7 +108,7 @@ describe('write: a new file', () => {
   it('gives the same file for the same manifest, whatever the order it was declared in', async () => {
     const first = await config();
     const second = await config();
-    const reversed: Manifest = { version: 1, bindings: manifest().bindings.toReversed() };
+    const reversed: Manifest = { version: 2, bindings: manifest().bindings.toReversed() };
     await write(manifest(), first.file);
     await write(reversed, second.file);
     expect(await readFile(second.file, 'utf8')).toBe(await readFile(first.file, 'utf8'));
@@ -121,10 +128,13 @@ describe('write: a new file', () => {
 
   it('refuses a manifest version it does not know', async () => {
     const { file } = await config();
-    const future = { ...manifest(), version: 2 };
-    await expect(Reflect.apply(write, undefined, [future, file])).rejects.toMatchObject({
-      code: 'unsupported_version',
-    });
+    for (const version of [1, 3]) {
+      const other = { ...manifest(), version };
+      await expect(Reflect.apply(write, undefined, [other, file])).rejects.toMatchObject({
+        code: 'unsupported_version',
+        message: `Manifest version ${version} is not supported`,
+      });
+    }
   });
 });
 
@@ -136,7 +146,7 @@ import { container } from 'tinfra/resources';
 // my own config
 const t = tinfra
   .use(docker())
-  .bind('mongo', container({ image: 'mongo:6', port: 27017 })); // keep me
+  .bind('mongo', container({ image: 'mongo:6', endpoints: {} })); // keep me
 
 export default t;
 `;
@@ -152,7 +162,7 @@ export default t;
     });
     const text = await readFile(file, 'utf8');
     expect(text).toContain(
-      "// my own config\nconst t = tinfra\n  .use(docker())\n  .bind('mongo', container({ image: 'mongo:6', port: 27017 }))",
+      "// my own config\nconst t = tinfra\n  .use(docker())\n  .bind('mongo', container({ image: 'mongo:6', endpoints: {} }))",
     );
     expect(text).toContain("image: 'mongo:6'");
     expect(text.match(/\.use\(docker\(\)\)/g)).toHaveLength(1);
@@ -177,7 +187,10 @@ export default tinfra.bind('mongo', postgres());
 
   it('is unchanged when everything is already bound', async () => {
     const { file } = await config(existing);
-    const only = plan().container('mongo', { image: 'mongo:7' });
+    const only = plan().container('mongo', {
+      image: 'mongo:7',
+      endpoints: { url: { protocol: 'mongodb', port: 27017 } },
+    });
     expect((await write(only, file)).status).toBe('unchanged');
     expect(await readFile(file, 'utf8')).toBe(existing);
   });
@@ -231,7 +244,7 @@ export default t;
       '-e',
       `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`,
     ],
-    port: 3100,
+    listen: { port: 3100 },
     ready: { type: 'http', path: '/' },
     webClient: { driver: 'playwright' },
   });

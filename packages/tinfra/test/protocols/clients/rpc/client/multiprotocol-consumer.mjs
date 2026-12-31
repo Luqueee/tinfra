@@ -45,7 +45,7 @@ async function run(fail) {
       'grpc',
       service({
         command: [process.execPath, 'multiprotocol-server.mjs'],
-        env: { PORT: '{port}' },
+        listen: { env: 'PORT' },
         ready: { type: 'tcp', timeoutMs: 5000 },
         observe: observer(pids),
       }),
@@ -55,7 +55,7 @@ async function run(fail) {
       'http',
       service({
         command: [process.execPath, '-e', httpServer],
-        env: { PORT: '{port}' },
+        listen: { env: 'PORT' },
         ready: { type: 'http', path: '/health', timeoutMs: 5000 },
         observe: observer(pids),
       }),

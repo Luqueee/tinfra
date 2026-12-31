@@ -91,7 +91,7 @@ web contract.
 ### Consent-based runtime observation
 
 A web source may omit `path` when its binding is a direct Tinfra `service` with an
-explicit `command`, `cwd`, fixed `port`, HTTP readiness check, and explicit
+explicit `command`, `cwd`, fixed `listen.port`, HTTP readiness check, and explicit
 `driver: 'playwright'` or `driver: 'puppeteer'`.
 Declare it as `source: { kind: 'web', driver: 'playwright' }` (or use
 `driver: 'puppeteer'`). Tinfra exposes only execution metadata through

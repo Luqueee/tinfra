@@ -18,6 +18,8 @@ function nameOf(directory: string): string {
 /** Why nothing is written, or undefined when the decision can be declared. */
 function refusal(decision: AddDecision, yes: boolean | undefined): string | undefined {
   if (decision.chosen === 'none') return `${decision.why}; no file changed`;
+  if (decision.chosen === 'container' && decision.port.kind === 'none')
+    return `${decision.why}: ${decision.port.why}. A container without a port needs an exec readiness check that only you can name; no file changed`;
   if (yes === true && decision.confidence === 'low')
     return 'Low confidence: not written by --yes. Run tinfra add without --yes to decide.';
   return undefined;

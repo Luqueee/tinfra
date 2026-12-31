@@ -66,9 +66,9 @@ The test should pass. Change the expected price to `25` and rerun it. The API st
 
 ## Ports and lifecycle
 
-Tinfra replaces `{port}` with an available port for each run. You can leave a development server on port 3000 while the tests start a separate instance. Tinfra stops the process group when the run ends, including after a failure.
+With `listen: { env: 'PORT' }`, Tinfra puts a free port in `PORT` for each run. You can leave a development server on port 3000 while the tests start a separate instance. Tinfra stops the process group when the run ends, including after a failure.
 
-If the program selects its own port, have it print `TINFRA_READY http://127.0.0.1:<port>` to report the address. You can also configure a fixed `port`, but the service won't start if another process already occupies it.
+If the program selects its own port, omit `listen` and have it print `TINFRA_READY http://127.0.0.1:<port>` to report the address. You can also configure a fixed `listen.port`, but the service won't start if another process already occupies it.
 
 ## Test one that already runs
 

@@ -49,7 +49,7 @@ function serviceResource(
   const base = {
     command: binding.command,
     cwd: resolve(context.root, binding.cwd ?? '.'),
-    ...(binding.port === undefined ? {} : { port: binding.port }),
+    ...(binding.listen === undefined ? {} : { listen: binding.listen }),
     env: values(binding.env, context),
     observe: context.observe(binding.name),
   };
@@ -68,7 +68,7 @@ function containerResource(
       'Validate the manifest first',
     );
   const common = {
-    ...(binding.port === undefined ? {} : { port: binding.port }),
+    ...(binding.endpoints === undefined ? {} : { endpoints: binding.endpoints }),
     ...(binding.command === undefined ? {} : { command: binding.command }),
     ...(ready === undefined ? {} : { ready }),
     ...(binding.env === undefined ? {} : { env: values(binding.env, context) }),
@@ -95,10 +95,11 @@ function containerResource(
 }
 
 function databaseResource(binding: Extract<Binding, { kind: 'database' }>): Resource {
-  const image = binding.image === undefined ? {} : { image: binding.image };
-  if (binding.engine === 'redis') return redis(image);
+  const image = binding.container?.image;
+  const overrides = image === undefined ? {} : { container: { image } };
+  if (binding.engine === 'redis') return redis(overrides);
   return postgres({
-    ...image,
+    ...overrides,
     ...(binding.database === undefined ? {} : { database: binding.database }),
   });
 }

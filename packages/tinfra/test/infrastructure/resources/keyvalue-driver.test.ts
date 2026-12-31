@@ -17,9 +17,9 @@ const base = {
   name: 'probe',
   defaultImage: 'probe:1',
   defaultPort: 1234,
-  outputs: ['url'] as const,
-  build: () => ({
-    ready: { type: 'exec' as const, command: ['ping'] },
+  protocol: 'probe',
+  build: (_options: unknown, port: number) => ({
+    ready: { type: 'exec' as const, command: ['ping', String(port)] },
     expose: { url: () => 'probe://x' },
   }),
 };

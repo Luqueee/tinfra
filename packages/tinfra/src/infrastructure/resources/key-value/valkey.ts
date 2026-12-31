@@ -9,7 +9,7 @@ import type { RedisOptions } from '../resp';
  * Needs the `containers` capability. It speaks the Redis protocol, so it takes the same options and
  * the same client as `redis()`.
  *
- * @param options - `password`, plus the common overrides; all optional.
+ * @param options - `password`, `args` and `container`; all optional.
  * @returns A resource with the outputs `url`, `host`, `port` and `address`.
  * @example
  * ```ts
@@ -20,7 +20,8 @@ export const valkey = defineContainerResource({
   name: 'valkey',
   defaultImage: 'valkey/valkey:8',
   defaultPort: 6379,
-  outputs: ['url'],
+  protocol: 'redis',
   keyValueDriver: redisDriver,
-  build: (options: RedisOptions = {}) => respBuild('valkey-server', 'valkey-cli', options),
+  build: (options: RedisOptions = {}, port: number) =>
+    respBuild('valkey-server', 'valkey-cli', port, options),
 });

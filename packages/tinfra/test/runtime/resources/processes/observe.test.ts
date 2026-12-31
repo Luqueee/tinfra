@@ -15,7 +15,7 @@ describe('a service that is observed', () => {
     const ports: number[] = [];
     const api = service({
       command: [process.execPath, '-e', script],
-      env: { PORT: '{port}' },
+      listen: { env: 'PORT' },
       ready: { type: 'http', path: '/', timeoutMs: 5000 },
       observe: { output: (line) => lines.push(line), port: (port) => ports.push(port) },
     });
@@ -30,7 +30,7 @@ describe('a service that is observed', () => {
     const api = service({
       command: [process.execPath, '-e', "console.error('missing DATABASE_URL'); process.exit(3)"],
       ready: { type: 'tcp', timeoutMs: 2000 },
-      env: { PORT: '{port}' },
+      listen: { env: 'PORT' },
       observe: { output: (line) => lines.push(line) },
     });
     const error = await withSession({ api }, async () => {}).catch((cause: unknown) => cause);

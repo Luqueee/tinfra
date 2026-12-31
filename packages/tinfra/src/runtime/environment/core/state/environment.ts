@@ -94,12 +94,18 @@ function isWebDriver(value: unknown): value is WebBindingMetadata['driver'] {
   return value === 'playwright' || value === 'puppeteer';
 }
 
+// Only a declared number: a referenced port is an input, and `literalInputs` rejects those.
+function declaredPort(config: object): unknown {
+  const listen: unknown = Reflect.get(config, 'listen');
+  return typeof listen === 'object' && listen !== null ? Reflect.get(listen, 'port') : undefined;
+}
+
 function webServiceMetadata(resource: Resource, driver: unknown): WebBindingMetadata | undefined {
   const config = resource.config;
   if (typeof config !== 'object' || config === null) return undefined;
   const command = commandArgs(Reflect.get(config, 'command'));
   const cwd: unknown = Reflect.get(config, 'cwd');
-  const port: unknown = Reflect.get(config, 'port');
+  const port = declaredPort(config);
   if (
     command === undefined ||
     typeof cwd !== 'string' ||

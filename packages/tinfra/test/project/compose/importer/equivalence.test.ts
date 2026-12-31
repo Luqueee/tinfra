@@ -9,9 +9,9 @@ interface Plan {
   readonly env: Readonly<Record<string, string>>;
 }
 
-const fromCode = ({ image = '', port, env }: ContainerOptions): Plan => ({
+const fromCode = ({ image = '', endpoints, env }: ContainerOptions): Plan => ({
   image,
-  ports: port === undefined ? [] : [port],
+  ports: [...new Set(Object.values(endpoints ?? {}).map(({ port }) => port))],
   env: Object.fromEntries(
     Object.entries(env ?? {}).filter(
       (entry): entry is [string, string] => typeof entry[1] === 'string',
@@ -31,9 +31,13 @@ it('plans the same services whether they are written in Compose or in code', () 
     },
   });
   const options = {
-    db: { image: 'postgres:16', port: 5432, env: { POSTGRES_PASSWORD: 'secret' } },
-    worker: { image: 'busybox:1.36' },
-  };
+    db: {
+      image: 'postgres:16',
+      endpoints: { url: { protocol: 'postgres', port: 5432 } },
+      env: { POSTGRES_PASSWORD: 'secret' },
+    },
+    worker: { image: 'busybox:1.36', ready: { type: 'exec', command: ['true'] } },
+  } as const;
   const code = { db: container(options.db), worker: container(options.worker) };
   const fromCompose = Object.fromEntries(
     Object.entries(imported.topology.services).map(([name, { image, ports, environment }]) => [
@@ -41,7 +45,12 @@ it('plans the same services whether they are written in Compose or in code', () 
       { image, ports, env: environment },
     ]),
   );
-  expect(fromCompose).toEqual({ db: fromCode(options.db), worker: fromCode(options.worker) });
+  expect(fromCompose).toEqual({
+    db: fromCode(code.db.config),
+    worker: fromCode(code.worker.config),
+  });
+  expect(code.db.provider.outputs).toEqual(['url']);
+  expect(code.worker.provider.outputs).toEqual([]);
   for (const name of ['db', 'worker'] as const)
     expect(imported.resources[name]?.provider.ownership).toBe(code[name].provider.ownership);
   expect(imported.resources.db?.provider.outputs).toEqual(expect.arrayContaining(['host', 'port']));

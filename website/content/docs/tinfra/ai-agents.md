@@ -42,7 +42,7 @@ For scripted setup, [`@tinfra/kit`](/guides/kit) exposes `inspect`, `manifest.pl
 
 Loading `tinfra.config.ts` executes code. Review the file and its imports before running commands that load the project.
 
-Declare only the bindings the tests use. Use `{port}` to allocate a service port and `ref` to pass an output from one binding to another. Check option names and types in the reports linked from the [public API](/reference/api).
+Declare only the bindings the tests use. Use `listen: { env: 'PORT' }` to give the service a free port and `ref` to pass an output from one binding to another. Check option names and types in the reports linked from the [public API](/reference/api).
 
 ## 3. Generate
 

@@ -76,8 +76,10 @@ describe.each(engines)('container host options on the %s engine', (_name, create
               image,
               // Exits on the stop signal, so its removal does not wait out the grace.
               command: ['sh', '-c', 'trap "exit 0" TERM; while :; do sleep 0.1; done'],
-              binds: { [join(dir, 'seed')]: '/mnt/seed:ro' },
-              volumes: ['/vol'],
+              mounts: [
+                { type: 'bind', source: join(dir, 'seed'), target: '/mnt/seed', readOnly: true },
+                { type: 'volume', target: '/vol' },
+              ],
               capDrop: ['ALL'],
               capAdd: ['NET_BIND_SERVICE'],
               stopTimeoutMs: 7_000,
@@ -129,7 +131,7 @@ describe.each(engines)('container host options on the %s engine', (_name, create
           web: container({
             image,
             network: 'host',
-            port,
+            endpoints: { url: { protocol: 'http', port } },
             // `httpd` as the first process ignores the stop signal, and it holds nothing.
             stopTimeoutMs: 0,
             command: [
@@ -141,8 +143,8 @@ describe.each(engines)('container host options on the %s engine', (_name, create
           }),
         },
         async (session) => {
-          expect(session.outputs.web).toMatchObject({ port: String(port) });
-          const response = await fetch(`http://${session.outputs.web?.address}/index.html`);
+          expect(session.outputs.web?.url).toBe(`http://127.0.0.1:${port}`);
+          const response = await fetch(`${session.outputs.web?.url}/index.html`);
           expect(await response.text()).toBe('hi\n');
           expect(await inspect(ids[0] ?? '', '{{.HostConfig.NetworkMode}}')).toBe('host');
         },

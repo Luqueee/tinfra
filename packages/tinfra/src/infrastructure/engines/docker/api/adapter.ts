@@ -1,6 +1,6 @@
 import type Dockerode from 'dockerode';
 import type { ContainerSpec } from '../../../../runtime/resources/containers';
-import { stopSeconds } from '../../../../runtime/resources/containers';
+import { bindString, splitMounts, stopSeconds } from '../../../../runtime/resources/containers';
 import { buildWithClient, removeByApi, stopByApi } from '../../engine-api';
 import type { DockerClient } from './client';
 import { collect, demux } from './streams';
@@ -14,13 +14,11 @@ function status(error: unknown, code: number): boolean {
   );
 }
 
-function hostConfig(spec: ContainerSpec, bindings: object) {
+function hostConfig(spec: ContainerSpec, bindings: object, binds: readonly string[]) {
   return {
     PortBindings: bindings,
     ...(spec.autoRemove ? { AutoRemove: true } : {}),
-    ...(spec.binds === undefined
-      ? {}
-      : { Binds: Object.entries(spec.binds).map(([source, target]) => `${source}:${target}`) }),
+    ...(binds.length === 0 ? {} : { Binds: [...binds] }),
     ...(spec.network === undefined ? {} : { NetworkMode: spec.network }),
     ...(spec.capAdd === undefined ? {} : { CapAdd: [...spec.capAdd] }),
     ...(spec.capDrop === undefined ? {} : { CapDrop: [...spec.capDrop] }),
@@ -28,6 +26,7 @@ function hostConfig(spec: ContainerSpec, bindings: object) {
 }
 
 function options(spec: ContainerSpec, name: string) {
+  const { binds, volumes } = splitMounts(spec);
   const exposed: Record<string, object> = {};
   const bindings: Record<string, { HostIp: string; HostPort: string }[]> = {};
   for (const port of spec.ports) {
@@ -42,11 +41,11 @@ function options(spec: ContainerSpec, name: string) {
     Env: Object.entries(spec.env ?? {}).map(([key, value]) => `${key}=${value}`),
     ...(spec.command === undefined ? {} : { Cmd: [...spec.command] }),
     ExposedPorts: exposed,
-    ...(spec.volumes === undefined
+    ...(volumes.length === 0
       ? {}
-      : { Volumes: Object.fromEntries(spec.volumes.map((path) => [path, {}])) }),
+      : { Volumes: Object.fromEntries(volumes.map((path) => [path, {}])) }),
     StopTimeout: stopSeconds(spec.stopTimeoutMs),
-    HostConfig: hostConfig(spec, bindings),
+    HostConfig: hostConfig(spec, bindings, binds.map(bindString)),
   };
 }
 

@@ -2,15 +2,39 @@ import type { Binding, Problem, Ready } from '../manifest';
 import {
   commandProblems,
   envProblems,
-  exposeProblems,
-  portProblems,
+  isRecord,
+  problem,
   readyProblems,
+  unknownFields,
 } from './fields';
 import { pathProblem } from './naming';
+import { containerPortProblems, listenProblems } from './ports';
 import { supportedEngines } from './references';
+
+const fields: Readonly<Record<Binding['kind'], readonly string[]>> = {
+  service: ['name', 'kind', 'cwd', 'listen', 'command', 'env', 'ready', 'webClient'],
+  container: ['name', 'kind', 'image', 'build', 'endpoints', 'env', 'command', 'ready', 'expose'],
+  database: ['name', 'kind', 'engine', 'container', 'database', 'isolate'],
+};
 
 function compact(items: readonly (Problem | undefined)[]): Problem[] {
   return items.filter((item): item is Problem => item !== undefined);
+}
+
+/** The image of a database: anything else would silently leave the default one in use. */
+function imageProblems(owner: string, container: unknown): Problem[] {
+  if (container === undefined) return [];
+  const bad = {
+    code: 'bad-image',
+    message: `${owner}: container takes the image as { image: "name:tag" }`,
+    hint: 'Give container.image as a non-empty string, or remove container',
+  };
+  if (!isRecord(container)) return [bad];
+  const { image } = container;
+  return [
+    ...unknownFields(`${owner}: container`, container, ['image']),
+    ...compactIf(image !== undefined && (typeof image !== 'string' || image === ''), bad),
+  ];
 }
 
 function databaseProblems(binding: Extract<Binding, { kind: 'database' }>): Problem[] {
@@ -20,16 +44,18 @@ function databaseProblems(binding: Extract<Binding, { kind: 'database' }>): Prob
       {
         code: 'unsupported-engine',
         message: `${name}: Tinfra has no resource for the database engine "${engine}"`,
-        hint: `Use a container instead: .container("${name}", { image: "${engine}:<version>", port: <its port> }); the supported engines are ${supportedEngines.join(' and ')}`,
+        hint: `Use a container instead: .container("${name}", { image: "${engine}:<version>", endpoints: { address: { protocol: "tcp", port: <its port> } } }); the supported engines are ${supportedEngines.join(' and ')}`,
       },
     ];
-  return engine === 'postgres'
-    ? []
-    : compactIf(binding.isolate !== undefined || binding.database !== undefined, {
-        code: 'engine-option',
-        message: `${name}: ${engine} has no database name and cannot be isolated per test`,
-        hint: 'Remove database and isolate, or use postgres',
-      });
+  const options = engine !== 'postgres' && (binding.isolate ?? binding.database) !== undefined;
+  return [
+    ...imageProblems(name, binding.container),
+    ...compactIf(options, {
+      code: 'engine-option',
+      message: `${name}: ${engine} has no database name and cannot be isolated per test`,
+      hint: 'Remove database and isolate, or use postgres',
+    }),
+  ];
 }
 
 function kindProblems(
@@ -38,7 +64,7 @@ function kindProblems(
   ready: Ready | undefined,
   refused: readonly string[],
 ): Problem[] {
-  if (ready === undefined || !refused.includes(ready.type)) return [];
+  if (!isRecord(ready) || !refused.includes(ready.type)) return [];
   return [
     {
       code: 'bad-ready',
@@ -74,41 +100,37 @@ function webClientProblems(owner: string, value: unknown): Problem[] {
 
 function serviceProblems(binding: Extract<Binding, { kind: 'service' }>): Problem[] {
   const owner = binding.name;
+  const { ready } = binding;
+  // The type requires it; data may lack it, and the checks below read it.
+  if (!isRecord(ready))
+    return [
+      problem(
+        'bad-ready',
+        `${owner}: a service needs a readiness check`,
+        'Use { type: "http", path: "/health" }, "tcp", or "started" for a worker',
+      ),
+    ];
   return [
     ...commandProblems(owner, binding.command),
-    ...portProblems(owner, binding.port),
-    ...compactIf(binding.port !== undefined && binding.ready.type === 'started', {
-      code: 'fixed-port-ready',
-      message: `${owner}: a fixed port requires HTTP or TCP readiness`,
-      hint: 'Use an HTTP or TCP readiness check, or omit the fixed port',
-    }),
-    ...compactIf(
-      binding.port !== undefined &&
-        (binding.command.some((arg) => arg.includes('{port}')) ||
-          Object.values(binding.env ?? {}).some(
-            (value) => typeof value === 'string' && value.includes('{port}'),
-          )),
-      {
-        code: 'fixed-port-placeholder',
-        message: `${owner}: a fixed port cannot be combined with {port}`,
-        hint: 'Configure the program with its fixed port instead of {port}, or omit the fixed port',
-      },
-    ),
+    ...listenProblems(binding),
     ...compact([binding.cwd === undefined ? undefined : pathProblem(owner, 'cwd', binding.cwd)]),
     ...envProblems(owner, binding.env),
-    ...readyProblems(owner, binding.ready),
+    ...readyProblems(owner, ready),
+    ...compactIf('endpoint' in ready && ready.endpoint !== undefined, {
+      code: 'bad-ready',
+      message: `${owner}: a service has no endpoints to name in ready.endpoint`,
+      hint: 'Remove ready.endpoint; a service is checked on the port it listens on',
+    }),
     ...webClientProblems(owner, binding.webClient),
-    ...kindProblems(owner, 'a service', binding.ready, ['exec']),
+    ...kindProblems(owner, 'a service', ready, ['exec']),
   ];
 }
 
-/** What is wrong inside one binding, by kind. */
-export function bindingProblems(binding: Binding): Problem[] {
+function containerProblems(binding: Extract<Binding, { kind: 'container' }>): Problem[] {
   const owner = binding.name;
-  if (binding.kind === 'service') return serviceProblems(binding);
-  if (binding.kind === 'database') return databaseProblems(binding);
+  const { build } = binding;
   const choice: Problem[] =
-    (binding.image === undefined) === (binding.build === undefined)
+    (binding.image === undefined) === (build === undefined)
       ? [
           {
             code: 'image-or-build',
@@ -117,7 +139,6 @@ export function bindingProblems(binding: Binding): Problem[] {
           },
         ]
       : [];
-  const build = binding.build;
   return [
     ...choice,
     ...compact([
@@ -126,11 +147,29 @@ export function bindingProblems(binding: Binding): Problem[] {
         ? undefined
         : pathProblem(owner, 'build.dockerfile', build.dockerfile),
     ]),
-    ...portProblems(owner, binding.port),
+    ...containerPortProblems(binding),
     ...commandProblems(owner, binding.command),
     ...envProblems(owner, binding.env),
     ...readyProblems(owner, binding.ready),
     ...kindProblems(owner, 'a container', binding.ready, ['started']),
-    ...exposeProblems(owner, binding.expose),
   ];
+}
+
+function byKind(binding: Binding): Problem[] {
+  if (binding.kind === 'service') return serviceProblems(binding);
+  return binding.kind === 'database' ? databaseProblems(binding) : containerProblems(binding);
+}
+
+/** What is wrong inside one binding, by kind. */
+export function bindingProblems(binding: Binding): Problem[] {
+  const kind: unknown = binding.kind;
+  if (typeof kind !== 'string' || !Object.hasOwn(fields, kind))
+    return [
+      problem(
+        'unknown-kind',
+        `${binding.name}: kind is not service, container or database`,
+        'Declare it with plan().service(), .container() or .database()',
+      ),
+    ];
+  return [...unknownFields(binding.name, binding, fields[binding.kind]), ...byKind(binding)];
 }

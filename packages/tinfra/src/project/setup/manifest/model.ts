@@ -16,8 +16,14 @@ export type Value = string | Ref | Secret;
 
 /** When a binding counts as ready; the same shapes `tinfra` accepts. */
 export type Ready =
-  | { readonly type: 'http'; readonly path: string; readonly timeoutMs?: number }
-  | { readonly type: 'tcp'; readonly timeoutMs?: number }
+  | {
+      readonly type: 'http';
+      readonly path: string;
+      readonly timeoutMs?: number;
+      /** A container endpoint; needed when several ports can answer. */
+      readonly endpoint?: string;
+    }
+  | { readonly type: 'tcp'; readonly timeoutMs?: number; readonly endpoint?: string }
   | {
       readonly type: 'exec';
       readonly command: readonly string[];
@@ -43,10 +49,15 @@ export interface WebClientSpec {
 export interface ServiceSpec {
   /** Working directory, relative to the project. */
   readonly cwd?: string;
-  /** Existing fixed listening port; omit for placeholder allocation or announced readiness. */
-  readonly port?: number;
+  /**
+   * How a program that does not take `{port}` in `command` gets its port: in the variable `env`,
+   * on the fixed `port`, or both.
+   */
+  readonly listen?:
+    | { readonly env: string; readonly port?: number }
+    | { readonly env?: never; readonly port: number };
+  /** Every `{port}` is replaced by a free port. */
   readonly command: readonly string[];
-  /** With no fixed port, `{port}` in `command` or `env` is replaced by a free port. */
   readonly env?: Readonly<Record<string, Value>>;
   readonly ready: Ready;
   /** Selects a web driver for the generated test-scoped client; discovery supplies the model. */
@@ -57,19 +68,25 @@ export interface ServiceSpec {
 export interface ContainerSpec {
   readonly image?: string;
   readonly build?: ImageBuild;
-  /** Port inside the container to publish. */
-  readonly port?: number;
+  /** What the container listens on; each name is an output. */
+  readonly endpoints?: Readonly<
+    Record<string, { readonly protocol: string; readonly port: number; readonly hostPort?: number }>
+  >;
   readonly env?: Readonly<Record<string, Value>>;
   readonly command?: readonly string[];
   readonly ready?: Ready;
-  /** Extra outputs as templates over `{host}`, `{port}` and `{address}`. */
+  /**
+   * Outputs written as templates over `{host}`, `{port}` and `{address}` of the endpoint with the
+   * same name, or of the only port. A name that is not an endpoint adds an output.
+   */
   readonly expose?: Readonly<Record<string, string>>;
 }
 
 /** A database Tinfra has a resource for (`postgres`, `redis`). Its outputs are `url`, `host`, `port`, `address`. */
 export interface DatabaseSpec {
   readonly engine: string;
-  readonly image?: string;
+  /** Overrides of the container the engine runs in. */
+  readonly container?: { readonly image?: string };
   readonly database?: string;
   /** A private copy per test or per test file. */
   readonly isolate?: 'test' | 'suite';
@@ -84,8 +101,8 @@ export type Binding = { readonly name: string } & (
 
 /** The environment of a project as data. The agent fills it in; the kit validates and renders it. */
 export interface Manifest {
-  /** The format; `write` refuses a version it does not know. */
-  readonly version: 1;
+  /** The format; `validate` and `write` refuse any other. */
+  readonly version: 2;
   readonly bindings: readonly Binding[];
 }
 

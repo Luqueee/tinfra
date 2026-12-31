@@ -334,7 +334,7 @@ it('generates and checks a pathless web binding from static evidence without sta
     const entry = resolve('packages/tinfra/src/index.ts');
     writeFileSync(
       join(cwd, 'tinfra.config.ts'),
-      `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, port: 43991, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
+      `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, listen: { port: 43991 }, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
     );
 
     expect(await generateProjects({ cwd })).toMatchObject([{ project: 'site' }]);
@@ -379,7 +379,7 @@ it('generates React Router static route evidence without starting its configured
     const entry = resolve('packages/tinfra/src/index.ts');
     writeFileSync(
       join(cwd, 'tinfra.config.ts'),
-      `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, port: 43992, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
+      `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, listen: { port: 43992 }, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
     );
 
     expect(await generateProjects({ cwd, type: 'web' })).toMatchObject([{ project: 'site' }]);

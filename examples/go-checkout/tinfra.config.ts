@@ -32,8 +32,8 @@ const checkoutService = (databaseUrl: Ref<'url'>, billingUrl: Ref<'url'>) =>
   service({
     cwd,
     command: ['go', 'run', '-mod=readonly', '.', 'checkout'],
+    listen: { env: 'PORT' },
     env: {
-      PORT: '{port}',
       DATABASE_URL: databaseUrl,
       BILLING_URL: billingUrl,
       PGSSLMODE: 'disable',
@@ -46,7 +46,7 @@ const t = tinfra
   .bind(
     'db',
     postgres({
-      image: 'postgres:17',
+      container: { image: 'postgres:17' },
       // The Go binary owns the DDL; `migrate` applies it without starting a service.
       migrate: [
         'env',
@@ -66,7 +66,8 @@ const t = tinfra
     service({
       cwd,
       command: ['go', 'run', '-mod=readonly', '.', 'billing'],
-      env: { PORT: '{port}', DATABASE_URL: ref(db, 'url'), PGSSLMODE: 'disable' },
+      listen: { env: 'PORT' },
+      env: { DATABASE_URL: ref(db, 'url'), PGSSLMODE: 'disable' },
       ready,
     }),
   )
@@ -74,7 +75,8 @@ const t = tinfra
     service({
       cwd,
       command: ['go', 'run', '-mod=readonly', '.', 'drop-reply'],
-      env: { PORT: '{port}', BILLING_URL: ref(billing, 'url') },
+      listen: { env: 'PORT' },
+      env: { BILLING_URL: ref(billing, 'url') },
       ready,
     }),
   )

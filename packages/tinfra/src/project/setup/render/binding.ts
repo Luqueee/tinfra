@@ -50,10 +50,41 @@ function ready(item: Ready | undefined): Pair {
   const parts: string[] = [`type: ${quote(item.type)}`];
   if (item.type === 'http') parts.push(`path: ${quote(item.path)}`);
   if (item.type === 'exec') parts.push(`command: ${strings(item.command)}`);
+  if ((item.type === 'tcp' || item.type === 'http') && item.endpoint !== undefined)
+    parts.push(`endpoint: ${quote(item.endpoint)}`);
   const wait = item.type === 'started' ? item.settleMs : item.timeoutMs;
   if (wait !== undefined)
     parts.push(`${item.type === 'started' ? 'settleMs' : 'timeoutMs'}: ${wait}`);
   return ['ready', `{ ${parts.join(', ')} }`];
+}
+
+function inline(parts: readonly (string | undefined)[]): string {
+  return `{ ${parts.filter((part) => part !== undefined).join(', ')} }`;
+}
+
+type Service = Extract<Binding, { kind: 'service' }>;
+type Container = Extract<Binding, { kind: 'container' }>;
+
+function listen(item: Service['listen']): Pair {
+  if (item === undefined) return undefined;
+  const variable = item.env === undefined ? undefined : `env: ${quote(item.env)}`;
+  const port = item.port === undefined ? undefined : `port: ${item.port}`;
+  return ['listen', inline([variable, port])];
+}
+
+function endpoints(record: Container['endpoints'], context: Context): Pair {
+  if (record === undefined) return undefined;
+  const rendered = Object.fromEntries(
+    Object.entries(record).map(([name, { protocol, port, hostPort }]) => [
+      name,
+      inline([
+        `protocol: ${quote(protocol)}`,
+        `port: ${port}`,
+        hostPort === undefined ? undefined : `hostPort: ${hostPort}`,
+      ]),
+    ]),
+  );
+  return ['endpoints', block(sorted(rendered), context.depth + 1)];
 }
 
 function expose(record: Readonly<Record<string, string>> | undefined, context: Context): Pair {
@@ -73,7 +104,7 @@ function optional(
   return text === undefined ? undefined : [name, render(text)];
 }
 
-type Build = NonNullable<Extract<Binding, { kind: 'container' }>['build']>;
+type Build = NonNullable<Container['build']>;
 
 function buildBlock(build: Build, context: Context): string {
   const inner = { ...context, depth: context.depth + 1 };
@@ -108,7 +139,7 @@ function resource(binding: Binding, context: Context): string {
       pairs(
         ['command', strings(binding.command)],
         cwd === undefined ? undefined : ['cwd', location(cwd, context)],
-        binding.port === undefined ? undefined : ['port', String(binding.port)],
+        listen(binding.listen),
         env(binding.env, context),
         ready(binding.ready),
       ),
@@ -117,17 +148,19 @@ function resource(binding: Binding, context: Context): string {
   }
   if (binding.kind === 'database') {
     needs.add(`resources:${binding.engine}`);
-    const options = pairs(optional('image', binding.image), optional('database', binding.database));
+    const options = pairs(
+      optional('container', binding.container?.image, (image) => `{ image: ${quote(image)} }`),
+      optional('database', binding.database),
+    );
     return `${binding.engine}(${options.length ? block(options, depth) : ''})`;
   }
   needs.add('resources:container');
   const build = binding.build;
-  const port = binding.port;
   return `container(${block(
     pairs(
       optional('image', binding.image),
       build === undefined ? undefined : ['build', buildBlock(build, context)],
-      port === undefined ? undefined : ['port', String(port)],
+      endpoints(binding.endpoints, context),
       binding.command === undefined ? undefined : ['command', strings(binding.command)],
       env(binding.env, context),
       ready(binding.ready),

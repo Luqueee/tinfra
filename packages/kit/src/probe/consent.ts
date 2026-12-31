@@ -13,6 +13,11 @@ const defaults: Readonly<Record<string, string>> = {
   redis: redis.spec.defaultImage,
 };
 
+function databaseRun({ name, engine, container }: Extract<Binding, { kind: 'database' }>): Run {
+  const image = container?.image ?? defaults[engine] ?? engine;
+  return { id: image, text: `database "${name}": ${engine}, image ${image}` };
+}
+
 function runOf(binding: Binding): Run {
   const { name } = binding;
   if (binding.kind === 'service') {
@@ -22,10 +27,7 @@ function runOf(binding: Binding): Run {
       text: `service "${name}": ${binding.command.join(' ')}${where}`,
     };
   }
-  if (binding.kind === 'database') {
-    const image = binding.image ?? defaults[binding.engine] ?? binding.engine;
-    return { id: image, text: `database "${name}": ${binding.engine}, image ${image}` };
-  }
+  if (binding.kind === 'database') return databaseRun(binding);
   if (binding.build !== undefined)
     return {
       id: `build:${binding.build.context}`,

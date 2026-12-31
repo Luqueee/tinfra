@@ -44,16 +44,24 @@ describe('container on the host network', () => {
   it('publishes nothing and reports the port the container listens on', async () => {
     const { runtime, started } = platform();
     const outputs = await withSession(
-      { proxy: container({ image: 'nginx', network: 'host', port: 8081, ready: exec }) },
+      {
+        proxy: container({
+          image: 'nginx',
+          network: 'host',
+          endpoints: { url: { protocol: 'http', port: 8081 } },
+          ready: exec,
+        }),
+      },
       async (session) => session.outputs.proxy,
       { capabilities: { containers: runtime } },
     );
     expect(started[0]).toMatchObject({ network: 'host', ports: [] });
-    expect(outputs).toMatchObject({ host: '127.0.0.1', port: '8081', address: '127.0.0.1:8081' });
+    expect(outputs).toEqual({ url: 'http://127.0.0.1:8081' });
   });
 
   it('rejects a pinned host port', () => {
-    expect(call({ network: 'host', port: 80, hostPort: 8080 })).toThrow('hostPort cannot be used');
+    const pinned = { url: { protocol: 'http', port: 80, hostPort: 8080 } };
+    expect(call({ network: 'host', endpoints: pinned })).toThrow('cannot set hostPort');
     expect(call({ network: 'bridge' })).toThrow('only "host"');
   });
 });
@@ -67,7 +75,7 @@ describe('container host options', () => {
           image: 'x',
           capDrop: ['ALL'],
           capAdd: ['SYS_ADMIN'],
-          volumes: ['/data'],
+          mounts: [{ type: 'volume', target: '/data' }],
           stopTimeoutMs: 30_000,
           ready: exec,
         }),
@@ -78,45 +86,55 @@ describe('container host options', () => {
     expect(started[0]).toMatchObject({
       capDrop: ['ALL'],
       capAdd: ['SYS_ADMIN'],
-      volumes: ['/data'],
+      mounts: [{ type: 'volume', target: '/data' }],
       stopTimeoutMs: 30_000,
     });
   });
 
-  it('resolves a relative bind against the working directory and keeps :ro', async () => {
+  it('resolves a relative bind source and keeps the rest of each mount', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'tinfra-bind-'));
     directories.push(dir);
-    await writeFile(join(dir, 'a.conf'), '');
-    const relative = join('.', 'package.json');
+    const file = join(dir, 'a.conf');
+    await writeFile(file, '');
     const { runtime, started } = platform();
     await withSession(
       {
         app: container({
           image: 'x',
-          binds: { [join(dir, 'a.conf')]: '/etc/a.conf:ro', [relative]: '/etc/p.json' },
+          mounts: [
+            { type: 'bind', source: file, target: '/etc/a.conf', readOnly: true },
+            { type: 'bind', source: file, target: '/etc/again.conf' },
+            { type: 'bind', source: 'package.json', target: '/etc/p.json' },
+            { type: 'volume', target: '/data' },
+          ],
           ready: exec,
         }),
       },
       async () => {},
       { capabilities: { containers: runtime } },
     );
-    expect(started[0]?.binds).toEqual({
-      [join(dir, 'a.conf')]: '/etc/a.conf:ro',
-      [resolve('package.json')]: '/etc/p.json',
-    });
+    expect(started[0]?.mounts).toEqual([
+      { type: 'bind', source: file, target: '/etc/a.conf', readOnly: true },
+      { type: 'bind', source: file, target: '/etc/again.conf' },
+      { type: 'bind', source: resolve('package.json'), target: '/etc/p.json' },
+      { type: 'volume', target: '/data' },
+    ]);
   });
 
-  it('fails before creating the container when a bind source does not exist', async () => {
+  it.each([
+    ['does not exist', join(tmpdir(), 'tinfra-missing-bind')],
+    ['must not contain ":"', '/tmp/a:ro'],
+  ])('fails before creating the container when a bind source %s', async (message, source) => {
     const { runtime, started } = platform();
-    const missing = join(tmpdir(), 'tinfra-missing-bind');
-    const error = await withSession(
-      { app: container({ image: 'x', binds: { [missing]: '/etc/a' }, ready: exec }) },
-      async () => {},
-      { capabilities: { containers: runtime } },
-    ).catch((cause: unknown) => cause);
-    expect(String(error instanceof Error ? error.cause : error)).toContain(
-      `Bind host path ${missing} does not exist`,
-    );
+    const app = container({
+      image: 'x',
+      mounts: [{ type: 'bind', source, target: '/etc/a' }],
+      ready: exec,
+    });
+    const error = await withSession({ app }, async () => {}, {
+      capabilities: { containers: runtime },
+    }).catch((cause: unknown) => cause);
+    expect(String(error instanceof Error ? error.cause : error)).toContain(message);
     expect(started).toHaveLength(0);
   });
 
@@ -127,10 +145,23 @@ describe('container host options', () => {
     expect(call({ capDrop: ['CAP_CHOWN'] })).toThrow('capability name');
     for (const stopTimeoutMs of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648])
       expect(call({ stopTimeoutMs })).toThrow('stopTimeoutMs');
-    expect(call({ volumes: ['data'] })).toThrow('absolute path');
-    expect(call({ volumes: ['/data:/x'] })).toThrow('absolute path');
-    expect(call({ binds: { '/a': 'relative' } })).toThrow('absolute path');
-    expect(call({ binds: { '/a': '/data', '/b': '/data:ro' } })).toThrow('mounted twice');
-    expect(call({ binds: { '/a': '/data' }, volumes: ['/data'] })).toThrow('mounted twice');
+    const mounts = (...value: object[]) => call({ mounts: value, ready: exec });
+    const volume = { type: 'volume', target: '/data' };
+    expect(mounts({ type: 'volume', target: 'data' })).toThrow('absolute path');
+    expect(mounts({ type: 'volume', target: '/data:ro' })).toThrow('absolute path');
+    expect(mounts({ type: 'tmpfs', target: '/data' })).toThrow('"bind" or "volume"');
+    expect(mounts({ type: 'bind', target: '/data' })).toThrow('needs a source');
+    expect(mounts({ type: 'bind', source: '/a', target: '/b', readonly: true })).toThrow(
+      'does not take "readonly"',
+    );
+    expect(mounts({ ...volume, source: '/a' })).toThrow('does not take "source"');
+    expect(mounts(volume, { type: 'bind', source: '/a', target: '/data' })).toThrow(
+      'mounted twice',
+    );
+    for (const target of ['/data/', '/tmp/../data', '//data'])
+      expect(mounts(volume, { type: 'volume', target })).toThrow('mounted twice');
+    expect(mounts({ type: 'volume', target: '/data/..' })).toThrow('the root');
+    expect(mounts({ type: 'volume', target: '/a\0' })).toThrow('absolute path');
+    expect(mounts({ type: 'bind', source: '/a\0', target: '/b' })).toThrow('needs a source');
   });
 });

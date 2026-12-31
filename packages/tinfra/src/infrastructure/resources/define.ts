@@ -5,12 +5,7 @@ import {
   relationalSchemaSource,
   runMigration,
 } from '../../runtime/databases';
-import type {
-  Address,
-  ContainerOptions,
-  ContainerOutputs,
-  Ready,
-} from '../../runtime/resources/providers';
+import type { ContainerOptions, ContainerOutputs } from '../../runtime/resources/providers';
 import type {
   DocumentDriver,
   KeyValueConnection,
@@ -18,65 +13,41 @@ import type {
   KeyValueSource,
   RelationalDriver,
 } from '../../runtime/databases';
-import type { Input, Isolation, Resource } from '../../runtime/resources';
+import type { Isolation, Resource } from '../../runtime/resources';
+import { checkOverrides, checkPlacement, derived } from './overrides';
+import type { ContainerBuild, ContainerOverrides } from './overrides';
 
-/**
- * Options every container resource accepts next to its own; what the user passes wins over the
- * defaults of the technology.
- *
- * @remarks Only `ready.timeoutMs` can be changed: the readiness probe itself belongs to the technology.
- */
-export interface ContainerOverrides {
-  /** Image to run instead of the default one. */
-  readonly image?: string;
-  /** Image pull policy; defaults to `missing`. */
-  readonly pull?: ContainerOptions['pull'];
-  /** Port the server listens on inside the image, when it is not the default one. */
-  readonly port?: number;
-  /**
-   * Host port to publish `port` on. By default a free one is chosen, which is what lets sessions
-   * run in parallel; a fixed port collides when two sessions start at once.
-   */
-  readonly hostPort?: number;
-  /** Extra environment, merged over the technology's; the user's value wins for a repeated key. */
-  readonly env?: Readonly<Record<string, Input>>;
-  /** Replaces the command of the image (and any command the technology sets). */
-  readonly command?: readonly string[];
-  /** Longer or shorter wait for the server to become ready. */
-  readonly ready?: { readonly timeoutMs?: number };
-}
-
-/** What a technology contributes to its container: environment, command, readiness and outputs. */
-export interface ContainerBuild<Extra extends string> {
-  readonly env?: Readonly<Record<string, string>>;
-  readonly command?: readonly string[];
-  /** Command run on the host with DATABASE_URL (and its parts) before schema introspection. */
-  readonly migrate?: readonly string[];
-  /** Also run `migrate` once the server is ready, for a service that uses it as it is. */
-  readonly migrateOnStart?: true;
-  /** Mandatory: a resource is never handed to a test before it answers. */
-  readonly ready: Ready;
-  /** One function per extra output, from the published address. */
-  readonly expose: Readonly<Record<Extra, (address: Address) => string>>;
-}
+export type { ContainerBuild, ContainerOverrides };
 
 /**
  * The contract of a containerized technology: its defaults and a pure function from its own options.
  *
  * @typeParam Options - The options specific to the technology, all of them optional.
- * @typeParam Extra - Names of the extra outputs (for example `url`).
+ * @typeParam Extra - Names of the derived outputs (for example `url`).
+ * @typeParam Protocol - The protocol of the endpoint the server listens on.
  */
-export interface ContainerResourceSpec<Options, Extra extends string> {
+export interface ContainerResourceSpec<
+  Options,
+  Extra extends string,
+  Protocol extends string = string,
+> {
   /** Stable lowercase name, unique in the catalog. */
   readonly name: string;
   /** Image used unless the user overrides it; its tag must be pinned, never `latest`. */
   readonly defaultImage: string;
   /** Port the server listens on inside the image, unless the user overrides it. */
   readonly defaultPort: number;
-  /** Names of the extra outputs; must match the keys of `build().expose`. */
-  readonly outputs: readonly Extra[];
-  /** Pure and deterministic: no I/O, the same result for the same options. */
-  build(options?: Options): ContainerBuild<Extra>;
+  /** The protocol of that port, such as `postgres`; the resource declares it as the endpoint `url`. */
+  readonly protocol: Protocol;
+  /** Environment names the outputs depend on that `build` does not set; `container.env` cannot either. */
+  readonly protectedEnv?: readonly string[];
+  /**
+   * Pure and deterministic: no I/O, the same result for the same arguments.
+   *
+   * @param options - The options of the technology.
+   * @param port - The port the server is expected on; a probe that names a port uses this one.
+   */
+  build(options: Options | undefined, port: number): ContainerBuild<Extra>;
   /**
    * The database technology: lets Tinfra read the schema and open a typed client. Only databases a
    * resource starts offer it, so the client never reaches a borrowed database.
@@ -102,42 +73,72 @@ export interface ContainerResourceSpec<Options, Extra extends string> {
   isolation?(migrate: readonly string[] | undefined): Isolation;
 }
 
+/** The one endpoint of a container resource; its default value is the `url` output. */
+type Listener<Protocol extends string> = Readonly<
+  Record<'url', { readonly protocol: Protocol; readonly port: number; readonly hostPort?: number }>
+>;
+
+type Derived = keyof typeof derived;
+
+/** A container resource as a factory describes it: its outputs and its declaration. */
+type Described<Extra extends string, Protocol extends string> = Resource<
+  ContainerOutputs<Extra | Derived, Listener<Protocol>>,
+  ContainerOptions<Extra | Derived, Listener<Protocol>>
+>;
+
 /**
  * The function `defineContainerResource` returns: call it to describe the resource.
  *
  * @typeParam Offers - What the resource offers besides its outputs, such as its key-value client.
  */
-export type ContainerResourceFactory<Options, Extra extends string, Offers = unknown> = ((
-  options?: Options & ContainerOverrides,
+export type ContainerResourceFactory<
+  Options,
+  Extra extends string,
+  Offers = unknown,
+  Protocol extends string = string,
+> = ((
+  options?: Options & { readonly container?: ContainerOverrides },
   // Offers first: its `store` is the precise one, so its signature is the one a call picks.
-) => Offers & Resource<ContainerOutputs<Extra>>) & {
-  readonly spec: ContainerResourceSpec<Options, Extra>;
+) => Offers & Described<Extra, Protocol>) & {
+  readonly spec: ContainerResourceSpec<Options, Extra, Protocol>;
 };
 
 /**
- * Applies the user's overrides over what the technology built: the single merge rule of every
- * container resource. Used by the factory and by `checkResourceSpec`.
+ * Applies the user's `container` option over what the technology built: the single merge rule of
+ * every container resource. Used by the factory and by `checkResourceSpec`.
  *
  * @param spec - The technology.
  * @param over - What the user passed.
- * @param own - What `spec.build` returned for the same options.
+ * @param own - What `spec.build` returned for the same options and `over.port`.
  * @returns The options of the container to describe.
+ * @throws If `over` would be dropped or contradicts the technology, or `own` derives a reserved output.
  */
-export function compose<Options, const Extra extends string>(
-  spec: ContainerResourceSpec<Options, Extra>,
+export function compose<Options, const Extra extends string, const Protocol extends string>(
+  spec: ContainerResourceSpec<Options, Extra, Protocol>,
   over: ContainerOverrides,
   own: ContainerBuild<Extra>,
-): ContainerOptions<Extra> {
-  const command = over.command ?? own.command;
+): ContainerOptions<Extra | Derived, Listener<Protocol>> {
+  checkOverrides(spec, over, own);
+  const taken = Object.keys(derived).find((name) => Object.hasOwn(own.expose, name));
+  if (taken) throw new Error(`Container output "${taken}" is reserved`);
+  const {
+    image,
+    port = spec.defaultPort,
+    hostPort,
+    env,
+    command = own.command,
+    ready,
+    ...rest
+  } = over;
+  const published = hostPort === undefined ? {} : { hostPort };
   return {
-    ...(over.pull === undefined ? {} : { pull: over.pull }),
-    image: over.image ?? spec.defaultImage,
-    port: over.port ?? spec.defaultPort,
-    ...(over.hostPort === undefined ? {} : { hostPort: over.hostPort }),
-    env: { ...own.env, ...over.env },
+    ...rest,
+    image: image ?? spec.defaultImage,
+    endpoints: { url: { protocol: spec.protocol, port, ...published } },
+    env: { ...own.env, ...env },
     ...(command === undefined ? {} : { command }),
-    ready: { ...own.ready, ...(over.ready?.timeoutMs === undefined ? {} : over.ready) },
-    expose: own.expose,
+    ready: { ...own.ready, ...(ready?.timeoutMs === undefined ? {} : ready) },
+    expose: { ...own.expose, ...derived },
   };
 }
 
@@ -182,49 +183,69 @@ function migrateOnReady(command: readonly string[]): NonNullable<ContainerOption
 }
 
 /**
- * Turns the spec of a technology into a resource factory that also accepts {@link ContainerOverrides}.
+ * Turns the spec of a technology into a resource factory. Its options are the technology's plus
+ * `container`, the {@link ContainerOverrides} of how it runs.
  *
  * @typeParam Options - The options specific to the technology.
- * @typeParam Extra - Names of the extra outputs.
- * @param spec - The technology: defaults, outputs and a pure `build`.
- * @returns A function from options to a `Resource`, carrying `spec` so conformance checks can read it.
- * @throws When an output is named `host`, `port` or `address` (reserved).
+ * @typeParam Extra - Names of the derived outputs.
+ * @param spec - The technology: defaults, endpoint protocol and a pure `build`.
+ * @returns A function from options to a `Resource` with the outputs `url`, `host`, `port`,
+ * `address` and those of `build().expose`, carrying `spec` so conformance checks can read it.
+ * @throws When an output is named `host`, `port` or `address` (reserved), a container setting sits
+ * next to the technology's options, or `container` would be dropped or contradicts them.
  * @remarks Merge rule, one for every technology: the user's value replaces the default; `env`
- * merges key by key. Run `checkResourceSpec` on every new spec.
+ * merges key by key, and cannot change what the technology owns. Run `checkResourceSpec` on every
+ * new spec.
  * @example
  * ```ts
  * export const redis = defineContainerResource({
  *   name: 'redis',
  *   defaultImage: 'redis:7',
  *   defaultPort: 6379,
- *   outputs: ['url'],
- *   build: () => ({
- *     ready: { type: 'exec', command: ['redis-cli', 'ping'] },
+ *   protocol: 'redis',
+ *   build: (_options, port) => ({
+ *     ready: { type: 'exec', command: ['redis-cli', '-p', String(port), 'ping'] },
  *     expose: { url: ({ host, port }) => `redis://${host}:${port}` },
  *   }),
  * });
- * tinfra.bind('cache', redis({ image: 'redis:7.2', hostPort: 6380 }));
+ * tinfra.bind('cache', redis({ container: { image: 'redis:7.2', hostPort: 6380 } }));
  * ```
  */
 export function defineContainerResource<
   Options,
   const Extra extends string,
+  const Protocol extends string,
   Connection extends KeyValueConnection = KeyValueConnection,
 >(
-  spec: ContainerResourceSpec<Options, Extra> & {
+  spec: ContainerResourceSpec<Options, Extra, Protocol> & {
     readonly keyValueDriver: KeyValueDriver<Connection>;
   },
-): ContainerResourceFactory<Options, Extra, { readonly store: KeyValueSource<Connection> }>;
-export function defineContainerResource<Options, const Extra extends string>(
-  spec: ContainerResourceSpec<Options, Extra>,
-): ContainerResourceFactory<Options, Extra>;
-export function defineContainerResource<Options, const Extra extends string>(
-  spec: ContainerResourceSpec<Options, Extra>,
-): ContainerResourceFactory<Options, Extra> {
-  const make = (options?: Options & ContainerOverrides) => {
-    const own = spec.build(options);
+): ContainerResourceFactory<
+  Options,
+  Extra,
+  { readonly store: KeyValueSource<Connection> },
+  Protocol
+>;
+export function defineContainerResource<
+  Options,
+  const Extra extends string,
+  const Protocol extends string,
+>(
+  spec: ContainerResourceSpec<Options, Extra, Protocol>,
+): ContainerResourceFactory<Options, Extra, unknown, Protocol>;
+export function defineContainerResource<
+  Options,
+  const Extra extends string,
+  const Protocol extends string,
+>(
+  spec: ContainerResourceSpec<Options, Extra, Protocol>,
+): ContainerResourceFactory<Options, Extra, unknown, Protocol> {
+  const make = (options?: Options & { readonly container?: ContainerOverrides }) => {
+    if (options) checkPlacement(spec.name, options);
+    const over = options?.container ?? {};
+    const own = spec.build(options, over.port ?? spec.defaultPort);
     const base = container({
-      ...compose(spec, options ?? {}, own),
+      ...compose(spec, over, own),
       ...(own.migrate && own.migrateOnStart ? { afterReady: migrateOnReady(own.migrate) } : {}),
     });
     return withCapabilities(base, spec, own.migrate);

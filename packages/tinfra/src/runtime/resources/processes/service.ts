@@ -8,6 +8,7 @@ import type {
   SocketReady,
   StartedReady,
 } from './model';
+import { checkListen, invalidListen, wantsPort } from './port';
 import { jobProvider, portInput, processProvider, startedProvider } from './provider';
 import { socketProvider } from './socket';
 
@@ -19,14 +20,19 @@ export interface ServiceOptions {
   readonly command: readonly string[];
   /** Working directory; defaults to the current one. */
   readonly cwd?: string;
-  /** Environment of the process; values may be references to other resources, and `{port}` is replaced as in `command`. */
+  /** Environment of the process; values may be references to other resources and are never rewritten. */
   readonly env?: Readonly<Record<string, Input>>;
   /**
-   * Fixed loopback port (1–65535) for HTTP/TCP readiness. It must be free before the process starts
-   * and cannot be combined with `{port}`. Another process can bind it after the check. A `ref` to
-   * the `port` of a {@link port} resource gives the same port to whoever else needs it first.
+   * How a process that does not take `{port}` gets its loopback port, for HTTP/TCP readiness. `env`
+   * names the variable that receives it; without `port` it is a free one. `port` is a number
+   * (1–65535) or a `ref` to the `port` of a {@link port} resource, which gives the same port to
+   * whoever else needs it first; it must be free before the process starts, and another process can
+   * bind it after the check. Cannot be combined with `{port}`, and `env` must not give the variable
+   * another value.
    */
-  readonly port?: number | Ref;
+  readonly listen?:
+    | { readonly env: string; readonly port?: number | Ref<'port'> }
+    | { readonly env?: never; readonly port: number | Ref<'port'> };
   /**
    * Resources that must be ready before this one starts, besides the ones its `env` references.
    * Use it when the order matters but no value passes between them.
@@ -60,7 +66,7 @@ export interface ServiceOptions {
  * processes it started (it runs in its own process group).
  *
  * Either the process prints `TINFRA_READY http://127.0.0.1:<port>`, Tinfra fills `{port}` with a
- * free port, or `port` specifies a fixed port that the process is already configured to use.
+ * free port, or `listen` says how the process takes its port.
  * Tinfra probes the URL and exposes it as `url`. With `ready: { type: 'started' }` there is no port
  * or `url`. A free-port check cannot reserve the port until the process binds it.
  *
@@ -79,6 +85,11 @@ export interface ServiceOptions {
  *   command: ['uvicorn', 'app:app', '--port', '{port}'],
  *   ready: { type: 'http', path: '/health' },
  * });
+ * service({
+ *   command: ['node', 'server.js'],
+ *   listen: { env: 'PORT' },
+ *   ready: { type: 'http', path: '/health' },
+ * });
  * ```
  */
 export function service(
@@ -94,22 +105,47 @@ export function service(options: ServiceOptions) {
   return build(options);
 }
 
+/** Rejects what only JavaScript can still say about the port: the old option and the internal key. */
+function checkRetired(options: ServiceOptions): void {
+  if (Reflect.get(options, 'port') !== undefined)
+    throw invalidListen('A service takes no `port`; use `listen: { port }`');
+  if (Object.hasOwn(options.env ?? {}, portInput))
+    throw invalidListen('`env` names a variable that no process can have');
+}
+
+/** The `listen` of a service, split into what its config keeps and the reference to resolve. */
+function listening(options: ServiceOptions) {
+  checkRetired(options);
+  const { listen, ready } = options;
+  if (listen === undefined) return undefined;
+  checkListen(listen);
+  if (ready.type !== 'http' && ready.type !== 'tcp')
+    throw invalidListen('`listen` needs HTTP or TCP readiness');
+  if (wantsPort(options.command)) throw invalidListen('`listen` cannot be combined with {port}');
+  const { env, port } = listen;
+  const config = {
+    ...(env === undefined ? {} : { env }),
+    ...(typeof port === 'number' ? { port } : {}),
+  };
+  return { config, referenced: typeof port === 'object' ? port : undefined };
+}
+
 function build(options: ServiceOptions) {
+  const listen = listening(options);
   const config: ProcessConfig = {
     cwd: options.cwd ?? process.cwd(),
     command: options.command,
     ready: options.ready,
     ...(options.files ? { files: options.files } : {}),
-    ...(typeof options.port === 'number' ? { port: options.port } : {}),
+    ...(listen ? { listen: listen.config } : {}),
     ...(options.observe ? { observe: options.observe } : {}),
   };
   const provider = providerFor(options);
-  const reserved = options.port !== undefined && typeof options.port !== 'number';
   return {
     kind: 'process',
     provider,
     config,
-    inputs: { ...options.env, ...(reserved ? { [portInput]: options.port } : {}) },
+    inputs: { ...options.env, ...(listen?.referenced ? { [portInput]: listen.referenced } : {}) },
     ...(options.dependsOn ? { dependsOn: options.dependsOn } : {}),
     ...(options.requires
       ? { missing: () => lacking(options.requires ?? [], config.cwd, options.env) }
@@ -145,7 +181,7 @@ export interface ServiceDefaults {
  * @example
  * ```ts
  * const kena = serviceWith({ env: { INFISICAL_URL: ref(infisical, 'url') } });
- * kena({ command: ['./gateway'], ready: { type: 'tcp' }, port: 4000 });
+ * kena({ command: ['./gateway'], ready: { type: 'tcp' }, listen: { port: 4000 } });
  * ```
  */
 export function serviceWith(defaults: ServiceDefaults) {
@@ -202,7 +238,8 @@ export interface JobOptions {
  * const t = tinfra
  *   .bind('db', postgres())
  *   .bind('migrated', ({ db }) => job({ command: ['./migrate', 'up'], env: { DATABASE_URL: ref(db, 'url') } }))
- *   .bind('api', ({ migrated }) => service({ command: ['./api'], dependsOn: [migrated], ready: { type: 'tcp' }, port: 8080 }));
+ *   .bind('api', ({ migrated }) =>
+ *     service({ command: ['./api'], dependsOn: [migrated], listen: { port: 8080 }, ready: { type: 'tcp' } }));
  * ```
  */
 export function job(options: JobOptions): Resource<{ log: string }, JobConfig> {

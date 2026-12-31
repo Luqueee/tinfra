@@ -48,21 +48,35 @@ it('configures the server and builds a connection URL', async () => {
 
 it('waits for TCP readiness, not for the init-phase socket server', async () => {
   const { exec } = await start();
-  expect(exec).toEqual(['pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'app']);
+  expect(exec).toEqual([
+    'pg_isready',
+    '-h',
+    '127.0.0.1',
+    '-p',
+    '5432',
+    '-U',
+    'postgres',
+    '-d',
+    'app',
+  ]);
 });
 
 it('lets the user choose the image, the container port, the host port and the environment', async () => {
-  const { spec } = await start({
-    image: 'postgres:16',
-    port: 5433,
-    hostPort: 40_000,
-    env: { POSTGRES_USER: 'override', EXTRA: '1' },
+  const { outputs, spec, exec } = await start({
+    container: { image: 'postgres:16', port: 5433, hostPort: 40_000, env: { EXTRA: '1' } },
   });
   expect(spec).toMatchObject({
     image: 'postgres:16',
     ports: [5433],
     hostPorts: { 5433: 40_000 },
-    env: { POSTGRES_USER: 'override', EXTRA: '1', POSTGRES_DB: 'app' },
+    env: { EXTRA: '1', POSTGRES_DB: 'app' },
+  });
+  expect(exec?.join(' ')).toContain('-p 5433');
+  expect(outputs).toEqual({
+    url: 'postgres://postgres:tinfra@127.0.0.1:49200/app',
+    host: '127.0.0.1',
+    port: '49200',
+    address: '127.0.0.1:49200',
   });
 });
 

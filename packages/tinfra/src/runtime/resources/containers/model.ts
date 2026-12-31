@@ -17,16 +17,20 @@ export interface ContainerSpec {
   /** Overrides the image command. */
   readonly command?: readonly string[];
   /**
-   * Paths of the host to mount, keyed by absolute host path, with the absolute path each gets inside
-   * the container; a path ending in `:ro` is mounted read-only. A host path that does not exist is
-   * the caller's to reject: engines differ on whether they create it.
+   * Host paths bound into the container, and container paths backed by an anonymous volume that is
+   * created with the container and deleted with it. Targets are absolute, unique and without `:`,
+   * and a bind source is absolute. A source that does not exist is the caller's to reject: engines
+   * differ on whether they create it.
    */
-  readonly binds?: Readonly<Record<string, string>>;
-  /**
-   * Container paths backed by an anonymous volume, created with the container and deleted with it.
-   * They give a path writable storage that is neither the image layer nor a host path.
-   */
-  readonly volumes?: readonly string[];
+  readonly mounts?: readonly (
+    | {
+        readonly type: 'bind';
+        readonly source: string;
+        readonly target: string;
+        readonly readOnly?: boolean;
+      }
+    | { readonly type: 'volume'; readonly target: string }
+  )[];
   /**
    * `host` shares the network namespace of the host: nothing is published, `ports` must be empty
    * and the container listens on the host's own ports. Absent, the container has its own network.
@@ -45,6 +49,24 @@ export interface ContainerSpec {
   readonly autoRemove?: boolean;
   /** Labels set on the container; they let leftovers be found and removed later. */
   readonly labels: Readonly<Record<string, string>>;
+}
+
+type Mount = NonNullable<ContainerSpec['mounts']>[number];
+
+/** The mounts of a spec as engines take them: the binds, and the paths that get a volume. */
+export function splitMounts({ mounts = [] }: Pick<ContainerSpec, 'mounts'>): {
+  binds: Extract<Mount, { type: 'bind' }>[];
+  volumes: string[];
+} {
+  return {
+    binds: mounts.filter((mount) => mount.type === 'bind'),
+    volumes: mounts.flatMap((mount) => (mount.type === 'volume' ? [mount.target] : [])),
+  };
+}
+
+/** A bind as the Docker CLI and API write it: `source:target`, with `:ro` when read-only. */
+export function bindString({ source, target, readOnly }: Extract<Mount, { type: 'bind' }>): string {
+  return `${source}:${target}${readOnly ? ':ro' : ''}`;
 }
 
 /**

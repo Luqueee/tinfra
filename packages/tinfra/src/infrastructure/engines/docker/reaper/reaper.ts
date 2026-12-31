@@ -103,7 +103,7 @@ export async function startReaper(
     {
       image,
       ports: [8080],
-      binds: { [options.socket]: '/var/run/docker.sock' },
+      mounts: [{ type: 'bind', source: options.socket, target: '/var/run/docker.sock' }],
       env: { RYUK_RECONNECTION_TIMEOUT: '5s' },
       autoRemove: true,
       labels: { 'tinfra.reaper': '1' },

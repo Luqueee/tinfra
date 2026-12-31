@@ -175,9 +175,11 @@ it('maps the host network, capabilities, anonymous volumes and stop timeout', as
       network: 'host',
       capDrop: ['ALL'],
       capAdd: ['SYS_ADMIN', 'SYS_CHROOT'],
-      volumes: ['/data'],
+      mounts: [
+        { type: 'bind', source: '/etc/a.conf', target: '/etc/b.conf', readOnly: true },
+        { type: 'volume', target: '/data' },
+      ],
       stopTimeoutMs: 30_000,
-      binds: { '/etc/a.conf': '/etc/b.conf:ro' },
     },
     { signal },
   );
@@ -207,7 +209,7 @@ it('mounts the host paths it is given and nothing otherwise', async () => {
       image: 'image',
       labels: {},
       ports: [],
-      binds: { '/run/docker.sock': '/var/run/docker.sock' },
+      mounts: [{ type: 'bind', source: '/run/docker.sock', target: '/var/run/docker.sock' }],
     },
     { signal },
   );

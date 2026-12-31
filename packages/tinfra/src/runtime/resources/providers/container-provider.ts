@@ -5,35 +5,54 @@ import { currentOwner, formatOwner, ownerLabel, stopSeconds } from '../container
 import type { ContainerRuntime, ContainerSpec, RunningContainer } from '../containers';
 import type { AcquireContext, Lease, Provider } from '..';
 import type { Address, ContainerOptions } from './container-options';
-import { resolveBinds } from './container-host-options';
-import { httpReady, tcpOpen, waitUntil } from './readiness';
-import type { Ready } from './readiness';
+import { outputNames, outputsOf, publication, resolveMounts } from './container-host-options';
+import { httpReady, probeEndpoint, tcpOpen, waitUntil } from './readiness';
 
-function lease(
+/** One attempt of the declared probe; `at` gives where a container port is reached. */
+function probe(
   running: RunningContainer,
-  details: { readonly options: ContainerOptions; readonly name: string },
-  address: Address | undefined,
-  outputs: Record<string, string>,
+  { ready = { type: 'tcp' }, endpoints }: ContainerOptions,
+  at: (port: number) => Address,
 ) {
-  const ready: Ready = details.options.ready ?? { type: 'tcp' };
-  const attempt = async (signal: AbortSignal) => {
-    if (ready.type === 'exec') {
+  if (ready.type === 'exec') {
+    return async (signal: AbortSignal) => {
       const result = await running.exec(ready.command, { signal });
       return result.exitCode === 0 || `exec ${ready.command[0] ?? ''} exited ${result.exitCode}`;
-    }
-    if (!address) return `${ready.type} probe needs a published port`;
-    if (ready.type === 'http')
-      return httpReady(`http://${address.host}:${address.port}`, ready, signal);
-    const result = await tcpOpen(address.host, address.port, signal);
+    };
+  }
+  const target = probeEndpoint(ready, endpoints);
+  const { host, port } = at(target.port);
+  if (ready.type === 'http') {
+    const base = `${target.protocol}://${host}:${port}`;
+    return (signal: AbortSignal) => httpReady(base, ready, signal);
+  }
+  return async (signal: AbortSignal) => {
+    const result = await tcpOpen(host, port, signal);
     return result === true ? true : `tcp ${result}`;
   };
-  const result: Lease<Record<string, string>> = {
+}
+
+function published(
+  running: RunningContainer,
+  options: ContainerOptions,
+  details: { readonly image: string; readonly name: string },
+): Lease<Record<string, string>> {
+  // On the host network the container's own port is the one reached.
+  const at = (port: number): Address => {
+    const mapped = options.network === 'host' ? port : running.ports[port];
+    if (mapped === undefined)
+      throw new Error(`Container ${details.image} did not publish port ${port}`);
+    return { host: running.host, port: mapped };
+  };
+  const outputs = outputsOf(options, at);
+  const attempt = probe(running, options, at);
+  return {
     outputs,
     async ready({ signal }) {
       const program = waitUntil(attempt, {
         what: `"${details.name}"`,
-        probe: ready.type,
-        timeoutMs: ready?.timeoutMs ?? 30_000,
+        probe: options.ready?.type ?? 'tcp',
+        timeoutMs: options.ready?.timeoutMs ?? 30_000,
       });
       const outcome = await Effect.runPromise(Effect.result(program), { signal }).catch(
         (error: unknown) => {
@@ -42,39 +61,10 @@ function lease(
         },
       );
       if (Result.isFailure(outcome)) throw outcome.failure;
-      await details.options.afterReady?.(outputs, { signal });
+      await options.afterReady?.(outputs, { signal });
     },
     release: ({ signal }) => running.remove({ signal }),
   };
-  return result;
-}
-
-/** The host port to reach `port` on: its own on the host network, the published one otherwise. */
-function listeningPort(running: RunningContainer, options: ContainerOptions, port: number) {
-  return options.network === 'host' ? port : running.ports[port];
-}
-
-function published(
-  running: RunningContainer,
-  options: ContainerOptions,
-  details: { readonly image: string; readonly name: string },
-): Lease<Record<string, string>> {
-  const { image } = details;
-  const { port, expose } = options;
-  const mapped = port === undefined ? undefined : listeningPort(running, options, port);
-  if (port !== undefined && mapped === undefined)
-    throw new Error(`Container ${image} did not publish port ${port}`);
-  const address = mapped === undefined ? undefined : { host: running.host, port: mapped };
-  const outputs: Record<string, string> = {
-    host: running.host,
-    port: String(mapped ?? ''),
-    address: address ? `${address.host}:${address.port}` : '',
-  };
-  for (const [name, build] of Object.entries(expose ?? {})) {
-    if (!address) throw new Error(`Container output "${name}" needs a published port`);
-    outputs[name] = build(address);
-  }
-  return lease(running, { options, name: details.name }, address, outputs);
 }
 
 /** Says when the engine cannot take the grace as asked. */
@@ -160,20 +150,19 @@ async function imageOf(
 /** The sandbox options of the spec: network, mounts, capabilities and stop time, when given. */
 function hostSpec(
   options: ContainerOptions,
-  binds: ContainerSpec['binds'],
+  mounts: ContainerSpec['mounts'],
 ): Partial<ContainerSpec> {
-  const { network, volumes, capAdd, capDrop, stopTimeoutMs } = options;
+  const { network, capAdd, capDrop, stopTimeoutMs } = options;
   return {
     ...(network === undefined ? {} : { network }),
-    ...(binds === undefined ? {} : { binds }),
-    ...(volumes === undefined ? {} : { volumes }),
+    ...(mounts === undefined ? {} : { mounts }),
     ...(capAdd === undefined ? {} : { capAdd }),
     ...(capDrop === undefined ? {} : { capDrop }),
     ...(stopTimeoutMs === undefined ? {} : { stopTimeoutMs }),
   };
 }
 
-/** What to run: the image to start with the options' port and command, the inputs and the labels. */
+/** What to run: the image to start with the options' ports and command, the inputs and the labels. */
 function specOf(
   options: ContainerOptions,
   run: {
@@ -181,37 +170,33 @@ function specOf(
     readonly pull?: ContainerSpec['pull'];
     readonly env: Readonly<Record<string, string>>;
     readonly labels: Readonly<Record<string, string>>;
-    readonly binds: ContainerSpec['binds'];
+    readonly mounts: ContainerSpec['mounts'];
   },
 ): ContainerSpec {
-  const { port, hostPort, command, network } = options;
+  const { command } = options;
   return {
     image: run.image,
     ...(run.pull === undefined ? {} : { pull: run.pull }),
     env: run.env,
-    ports: port === undefined || network === 'host' ? [] : [port],
-    ...hostSpec(options, run.binds),
-    ...(port !== undefined && hostPort !== undefined ? { hostPorts: { [port]: hostPort } } : {}),
+    ...publication(options),
+    ...hostSpec(options, run.mounts),
     ...(command ? { command } : {}),
     labels: run.labels,
   };
 }
 
-export function provider(
-  names: readonly string[],
-  options: ContainerOptions,
-): Provider<unknown, Record<string, string>> {
+export function provider(options: ContainerOptions): Provider<unknown, Record<string, string>> {
   return {
     kind: 'container',
     ownership: 'owned',
-    outputs: names,
+    outputs: outputNames(options),
     async acquire(_config, inputs, context) {
       const runtime = context.capabilities.containers;
       if (!runtime)
         throw new Error(
           'No container platform is available: pass capabilities.containers (for example docker() from tinfra)',
         );
-      const binds = await resolveBinds(options.binds);
+      const mounts = await resolveMounts(options.mounts);
       const built = await imageOf(runtime, options, context);
       const labels = {
         'tinfra.session': context.session,
@@ -220,7 +205,7 @@ export function provider(
       };
       const program = startContainer(
         runtime,
-        specOf(options, { ...built, env: inputs, labels, binds }),
+        specOf(options, { ...built, env: inputs, labels, mounts }),
         options,
         context,
       );

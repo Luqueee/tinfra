@@ -264,7 +264,8 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 2A cleanup                                | merged      | [#306](https://github.com/tinfra-dev/tinfra/pull/306) | `68d37260`; six API reports approved     |
 | 2    | 2B graceful stop                          | merged      | [#307](https://github.com/tinfra-dev/tinfra/pull/307) | `469e21bd`; five API reports approved    |
 | 2    | 2C1 incremental acquisition               | merged      | [#308](https://github.com/tinfra-dev/tinfra/pull/308) | `f2fd4d67`; shared request and rollback  |
-| 2    | 2 environment                             | in progress |                                                       | 2C2: scripts, manual scopes, local views |
+| 2    | 2C2 scripts, manual scopes, local views   | merged      | [#309](https://github.com/tinfra-dev/tinfra/pull/309) | `bca91724`; start, run and open          |
+| 2    | 2 environment                             | in progress |                                                       | 2C3a: listeners, mounts and Kit v2       |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -337,6 +338,10 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **2C1, 2026-12-31.** #308 merged after 283 focused tests in Bun and 276 in Node, `verify:fast`, `test:distribution` and CI. Nine simultaneous requests started no more than four HTTP services at a time. Both SIGINT and SIGTERM released the dependent before its dependency. Two requests for a failed one-shot job ran the command only once. The maintainer approved a local lease view for any provider, with only declared strings crossing the process boundary.
 
 **2C2, 2026-12-31.** The maintainer approved the four generated API reports for `tinfra`, `tinfra/adapters`, `tinfra/resources` and `tinfra/project`, and a limited signal bridge at the script and child-opening boundaries. Effect still owns release. A consumer declaring `export const started = await project.start(...)` needs to name neither `Get` nor `Names`. A network declaration no longer opens a socket; only its local view can control the proxy.
+
+#309 passed 897 focused tests in Bun and 381 in Node, `verify:fast` (2,560 passed, one skipped), `test:distribution`, `verify:docs`, the Compose, Go checkout, Bun and node:test examples, and CI. A PostgreSQL connection read `42` inside a script and was unreachable after disposal. SIGINT and SIGTERM released the application before its dependency.
+
+**2C3a, 2026-12-31.** The maintainer approved the five generated reports for `tinfra`, `tinfra/adapters`, `tinfra/engines`, `tinfra/project` and `tinfra/resources`, including Kit manifest version 2. Docker CLI, the Engine API and Testcontainers each served two HTTP addresses, an alias of one listener, two read-only mounts from one file, an anonymous volume and a PostgreSQL database on container port 5433. The sockets closed with the session. A confirmed v1 probe did not start its command or create a file.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

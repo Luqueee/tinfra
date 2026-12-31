@@ -49,8 +49,7 @@ describe('a reserved port', () => {
     });
     const gateway = service({
       command: [process.execPath, '-e', listenOnPort],
-      env: { PORT: ref(gatewayPort, 'port') },
-      port: ref(gatewayPort, 'port'),
+      listen: { env: 'PORT', port: ref(gatewayPort, 'port') },
       ready: { type: 'http', path: '/', timeoutMs: 3000 },
     });
     await withSession({ gatewayPort, config, gateway }, async ({ outputs }) => {
@@ -77,8 +76,9 @@ describe('a reserved port', () => {
         '-e',
         `console.log(Object.keys(process.env).filter((k) => k.includes('tinfra')).join()); ${listenOnPort}`,
       ],
+      // The same value twice is no conflict.
       env: { PORT: ref(reserved, 'port') },
-      port: ref(reserved, 'port'),
+      listen: { env: 'PORT', port: ref(reserved, 'port') },
       ready: { type: 'tcp', timeoutMs: 3000 },
       observe: { output: (line) => seen.push(line) },
     });

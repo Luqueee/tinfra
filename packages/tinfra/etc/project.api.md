@@ -255,7 +255,8 @@ export declare function discoverWeb(cwd: string, signal: AbortSignal): Promise<W
  * Checks a manifest before anything is rendered or started, and reports every problem at once:
  * unsafe or repeated names, references to bindings or outputs that do not exist, cycles, a
  * session-wide binding that uses a database isolated per test, unsupported database engines,
- * absolute paths and paths that leave the project, and malformed fields.
+ * absolute paths and paths that leave the project, and unknown or malformed fields. A manifest of
+ * another version is reported as that alone: nothing else in it is read.
  *
  * @param manifest - The manifest to check.
  * @returns The problems, each with a code, what is wrong and what to change; empty when valid.
@@ -400,9 +401,12 @@ export type ProjectReady = {
     readonly type: 'http';
     readonly path: string;
     readonly timeoutMs?: number;
+    /** A container endpoint; needed when several ports can answer. */
+    readonly endpoint?: string;
 } | {
     readonly type: 'tcp';
     readonly timeoutMs?: number;
+    readonly endpoint?: string;
 } | {
     readonly type: 'exec';
     readonly command: readonly string[];
@@ -421,10 +425,19 @@ export interface WebClientSpec {
 export interface ServiceSpec {
     /** Working directory, relative to the project. */
     readonly cwd?: string;
-    /** Existing fixed listening port; omit for placeholder allocation or announced readiness. */
-    readonly port?: number;
+    /**
+     * How a program that does not take `{port}` in `command` gets its port: in the variable `env`,
+     * on the fixed `port`, or both.
+     */
+    readonly listen?: {
+        readonly env: string;
+        readonly port?: number;
+    } | {
+        readonly env?: never;
+        readonly port: number;
+    };
+    /** Every `{port}` is replaced by a free port. */
     readonly command: readonly string[];
-    /** With no fixed port, `{port}` in `command` or `env` is replaced by a free port. */
     readonly env?: Readonly<Record<string, Value>>;
     readonly ready: ProjectReady;
     /** Selects a web driver for the generated test-scoped client; discovery supplies the model. */
@@ -435,19 +448,29 @@ export interface ServiceSpec {
 export interface ProjectContainerSpec {
     readonly image?: string;
     readonly build?: ImageBuild;
-    /** Port inside the container to publish. */
-    readonly port?: number;
+    /** What the container listens on; each name is an output. */
+    readonly endpoints?: Readonly<Record<string, {
+        readonly protocol: string;
+        readonly port: number;
+        readonly hostPort?: number;
+    }>>;
     readonly env?: Readonly<Record<string, Value>>;
     readonly command?: readonly string[];
     readonly ready?: ProjectReady;
-    /** Extra outputs as templates over `{host}`, `{port}` and `{address}`. */
+    /**
+     * Outputs written as templates over `{host}`, `{port}` and `{address}` of the endpoint with the
+     * same name, or of the only port. A name that is not an endpoint adds an output.
+     */
     readonly expose?: Readonly<Record<string, string>>;
 }
 
 /** A database Tinfra has a resource for (`postgres`, `redis`). Its outputs are `url`, `host`, `port`, `address`. */
 export interface DatabaseSpec {
     readonly engine: string;
-    readonly image?: string;
+    /** Overrides of the container the engine runs in. */
+    readonly container?: {
+        readonly image?: string;
+    };
     readonly database?: string;
     /** A private copy per test or per test file. */
     readonly isolate?: 'test' | 'suite';
@@ -466,8 +489,8 @@ export type Binding = {
 
 /** The environment of a project as data. The agent fills it in; the kit validates and renders it. */
 export interface Manifest {
-    /** The format; `write` refuses a version it does not know. */
-    readonly version: 1;
+    /** The format; `validate` and `write` refuse any other. */
+    readonly version: 2;
     readonly bindings: readonly Binding[];
 }
 
@@ -1721,16 +1744,20 @@ export interface ContainerSpec {
     /** Overrides the image command. */
     readonly command?: readonly string[];
     /**
-     * Paths of the host to mount, keyed by absolute host path, with the absolute path each gets inside
-     * the container; a path ending in `:ro` is mounted read-only. A host path that does not exist is
-     * the caller's to reject: engines differ on whether they create it.
+     * Host paths bound into the container, and container paths backed by an anonymous volume that is
+     * created with the container and deleted with it. Targets are absolute, unique and without `:`,
+     * and a bind source is absolute. A source that does not exist is the caller's to reject: engines
+     * differ on whether they create it.
      */
-    readonly binds?: Readonly<Record<string, string>>;
-    /**
-     * Container paths backed by an anonymous volume, created with the container and deleted with it.
-     * They give a path writable storage that is neither the image layer nor a host path.
-     */
-    readonly volumes?: readonly string[];
+    readonly mounts?: readonly ({
+        readonly type: 'bind';
+        readonly source: string;
+        readonly target: string;
+        readonly readOnly?: boolean;
+    } | {
+        readonly type: 'volume';
+        readonly target: string;
+    })[];
     /**
      * `host` shares the network namespace of the host: nothing is published, `ports` must be empty
      * and the container listens on the host's own ports. Absent, the container has its own network.

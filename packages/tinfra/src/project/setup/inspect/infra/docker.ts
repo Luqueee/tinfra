@@ -1,7 +1,9 @@
 import { excerpt } from '../facts';
 import type { Detection, Detector, Start, Untrusted } from '../facts';
 
-const dockerfile = /(?:^|\/)Dockerfile(?:\.[\w.-]+)?$/;
+/** Whether a project file is a Dockerfile, with or without a suffix. */
+export const isDockerfile = (path: string): boolean =>
+  /(?:^|\/)Dockerfile(?:\.[\w.-]+)?$/.test(path);
 
 function exposed(text: string): number[] {
   const ports = [...text.matchAll(/^\s*EXPOSE\s+(.+)$/gim)].flatMap((line) =>
@@ -37,7 +39,7 @@ function parse(file: string, text: string): Detection {
 /** Dockerfiles: that they start something, the ports they `EXPOSE` and a context outside the folder. */
 export const docker: Detector = async (files) => {
   const found: Detection[] = [];
-  for (const file of files.paths.filter((path) => dockerfile.test(path)))
+  for (const file of files.paths.filter(isDockerfile))
     found.push(parse(file, (await files.read(file)) ?? ''));
   return {
     found: found.flatMap((item) => item.found ?? []),

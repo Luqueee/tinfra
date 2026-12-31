@@ -10,6 +10,7 @@ import type {
 import {
   failStart,
   imageTag,
+  splitMounts,
   stopAndRemove,
   stopSeconds,
   validateHostPorts,
@@ -90,12 +91,13 @@ function running(
 
 /** Mounts, network and capabilities: the options of `ContainerSpec` that only shape the sandbox. */
 function mountAndRestrict(container: GenericContainer, spec: ContainerSpec): void {
-  if (spec.binds)
+  const { binds } = splitMounts(spec);
+  if (binds.length > 0)
     container.withBindMounts(
-      Object.entries(spec.binds).map(([source, target]) => ({
+      binds.map(({ source, target, readOnly }) => ({
         source,
-        target: target.replace(/:ro$/, ''),
-        mode: target.endsWith(':ro') ? ('ro' as const) : ('rw' as const),
+        target,
+        mode: readOnly ? ('ro' as const) : ('rw' as const),
       })),
     );
   if (spec.network) container.withNetworkMode(spec.network);

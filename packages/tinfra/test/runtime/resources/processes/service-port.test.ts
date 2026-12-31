@@ -4,8 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { withSession } from '../../../../src/runtime/execution';
+import { ref } from '../../../../src/runtime/resources';
+import type { Resource } from '../../../../src/runtime/resources';
 import { service } from '../../../../src/runtime/resources/processes';
-import { freePort } from '../../../../src/runtime/resources/processes/port';
+import type { ServiceOptions } from '../../../../src/runtime/resources/processes';
+import { freePort, port as reservedPort } from '../../../../src/runtime/resources/processes/port';
+import { portInput } from '../../../../src/runtime/resources/processes/provider';
 
 const listen = (port: string) => `
 const http = require('node:http');
@@ -16,9 +20,39 @@ http.createServer((req, res) => res.end('port:' + port)).listen(port, '127.0.0.1
 const make = () =>
   service({
     command: [process.execPath, '-e', listen('process.env.PORT')],
-    env: { PORT: '{port}' },
+    listen: { env: 'PORT' },
     ready: { type: 'tcp', timeoutMs: 3000 },
   });
+
+const marker = (file: string) => [
+  process.execPath,
+  '-e',
+  `require('node:fs').writeFileSync(${JSON.stringify(file)}, 'started')`,
+];
+
+/** A `port` output whose number is chosen by the test, not by the runtime. */
+const announced = (value: string): Resource<{ port: string }, undefined> => ({
+  kind: 'port',
+  config: undefined,
+  inputs: {},
+  provider: {
+    kind: 'port',
+    ownership: 'owned',
+    outputs: ['port'],
+    acquire: async () => ({
+      outputs: { port: value },
+      ready: async () => {},
+      release: async () => {},
+    }),
+  },
+});
+
+const failureOf = async (api: Resource, port?: Resource) => {
+  const error = await withSession({ api, ...(port ? { port } : {}) }, async () => {}).catch(
+    (cause: unknown) => cause,
+  );
+  return String(error instanceof Error ? (error.cause ?? error) : error);
+};
 
 const worker = (script: string, settleMs: number) =>
   service({ command: [process.execPath, '-e', script], ready: { type: 'started', settleMs } });
@@ -42,6 +76,81 @@ describe('a service given a port', () => {
       for (const url of urls) expect(await (await fetch(url ?? '')).text()).toMatch(/^port:\d+$/);
     });
   });
+
+  it('does not rewrite any value of its environment', async () => {
+    const api = service({
+      command: [
+        process.execPath,
+        '-e',
+        `require('node:http').createServer((_, res) => res.end(process.env.NOTE + process.env['tinfra.port']))
+          .listen(Number(process.env.PORT), '127.0.0.1');`,
+      ],
+      // `tinfra.port` is a variable name like any other.
+      env: { NOTE: 'keep {port} and pa$$word', 'tinfra.port': ' literal' },
+      listen: { env: 'PORT' },
+      ready: { type: 'http', path: '/', timeoutMs: 3000 },
+    });
+    await withSession({ api }, async ({ outputs }) => {
+      expect(await (await fetch(outputs.api?.url ?? '')).text()).toBe(
+        'keep {port} and pa$$word literal',
+      );
+    });
+  });
+
+  it('refuses a different value for the variable, without repeating it or spawning', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tinfra-listen-conflict-'));
+    const file = join(dir, 'spawned');
+    try {
+      for (const port of [undefined, await freePort()]) {
+        const api = service({
+          command: marker(file),
+          env: { PORT: 'secret-value' },
+          listen: { env: 'PORT', ...(port === undefined ? {} : { port }) },
+          ready: { type: 'tcp' },
+        });
+        const message = await failureOf(api);
+        expect(message).toContain('`env` gives it another value');
+        expect(message).not.toContain('secret-value');
+      }
+      await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('a referenced port', () => {
+  it('fails before spawning when it is taken or is not a port number', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tinfra-listen-ref-'));
+    const file = join(dir, 'spawned');
+    const server = createServer();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject).listen(0, '127.0.0.1', resolve);
+      });
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Expected TCP address');
+      for (const [value, expected] of [
+        [String(address.port), 'EADDRINUSE'],
+        ['http://127.0.0.1:1', 'integer from 1 to 65535'],
+        ['0x50', 'integer from 1 to 65535'],
+        ['8e1', 'integer from 1 to 65535'],
+        [' 8080 ', 'integer from 1 to 65535'],
+      ] as const) {
+        const port = announced(value);
+        const api = service({
+          command: marker(file),
+          listen: { port: ref(port, 'port') },
+          ready: { type: 'tcp' },
+        });
+        expect(await failureOf(api, port)).toContain(expected);
+      }
+      await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      server.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('a service with a fixed port', () => {
@@ -51,7 +160,7 @@ describe('a service with a fixed port', () => {
       const port = await freePort();
       const api = service({
         command: [process.execPath, '-e', listen(String(port))],
-        port,
+        listen: { port },
         ready: type === 'http' ? { type, path: '/', timeoutMs: 3000 } : { type, timeoutMs: 3000 },
       });
       await withSession({ api }, async ({ outputs }) => {
@@ -82,7 +191,7 @@ describe('a service with a fixed port', () => {
           '-e',
           `require('node:fs').writeFileSync(${JSON.stringify(file)}, 'started')`,
         ],
-        port,
+        listen: { port },
         ready: { type: 'tcp', timeoutMs: 3000 },
       });
       const error = await withSession({ api }, async () => {}).catch((cause: unknown) => cause);
@@ -98,33 +207,51 @@ describe('a service with a fixed port', () => {
   });
 });
 
+/** Declares what JavaScript, or a config assembled from data, can pass despite the types. */
+const declare = (extra: object) => () => {
+  const options: ServiceOptions & { readonly ready: { readonly type: 'tcp' } } = Object.assign(
+    { command: [process.execPath, '-e', ''], ready: { type: 'tcp' as const } },
+    extra,
+  );
+  service(options);
+};
+
 describe('fixed-port validation and cancellation before spawn', () => {
-  it('rejects invalid and ambiguous fixed ports before spawning', async () => {
-    for (const port of [0, -1, 65536, 1.5, NaN]) {
-      const api = service({ command: [process.execPath, '-e', ''], port, ready: { type: 'tcp' } });
-      const error = await withSession({ api }, async () => {}).catch((cause: unknown) => cause);
-      expect(String(error instanceof Error ? error.cause : error)).toContain(
-        'integer from 1 to 65535',
-      );
-    }
+  it('rejects invalid and ambiguous declarations', () => {
+    for (const port of [0, -1, 65536, 1.5, NaN, '8080'])
+      expect(declare({ listen: { port } })).toThrow();
+    for (const listening of [
+      {},
+      { env: '1BAD' },
+      { env: 'PORT', protocol: 'http' },
+      null,
+      'PORT',
+      [],
+      { env: null },
+      { port: null },
+    ])
+      expect(declare({ listen: listening })).toThrow('`listen');
+    expect(declare({ env: { [portInput]: '8080' } })).toThrow('no process can have');
+    const url = { type: 'tinfra.ref', binding: 'db', output: 'url' };
+    expect(declare({ listen: { port: url } })).toThrow('a reference to a `port` output');
+    expect(declare({ port: 8080 })).toThrow('use `listen: { port }`');
+    expect(declare({ listen: { env: 'PORT' }, ready: { type: 'started' } })).toThrow('HTTP or TCP');
+    expect(
+      declare({ listen: { env: 'PORT' }, ready: { type: 'socket', path: '{dir}/s' } }),
+    ).toThrow('HTTP or TCP');
+    expect(
+      declare({ listen: { port: 12345 }, command: [process.execPath, '-e', '', '{port}'] }),
+    ).toThrow('cannot be combined');
+  });
+
+  it('keeps a port referenced from an earlier reservation out of the config', () => {
+    const reserved = reservedPort();
     const api = service({
-      command: [process.execPath, '-e', '', '{port}'],
-      port: 12345,
+      command: [process.execPath],
+      listen: { env: 'PORT', port: ref(reserved, 'port') },
       ready: { type: 'tcp' },
     });
-    const error = await withSession({ api }, async () => {}).catch((cause: unknown) => cause);
-    expect(String(error instanceof Error ? error.cause : error)).toContain('cannot be combined');
-    const backgroundWorker = service({
-      command: [process.execPath, '-e', ''],
-      port: 12345,
-      ready: { type: 'started' },
-    });
-    const workerError = await withSession({ worker: backgroundWorker }, async () => {}).catch(
-      (cause: unknown) => cause,
-    );
-    expect(String(workerError instanceof Error ? workerError.cause : workerError)).toContain(
-      'requires HTTP or TCP',
-    );
+    expect(api.config.listen).toEqual({ env: 'PORT' });
   });
 
   it('does not spawn when cancelled after the fixed-port check', async () => {
@@ -139,7 +266,7 @@ describe('fixed-port validation and cancellation before spawn', () => {
           '-e',
           `require('node:fs').writeFileSync(${JSON.stringify(file)}, 'started')`,
         ],
-        port,
+        listen: { port },
         ready: { type: 'tcp' },
         observe: { port: () => controller.abort(new Error('cancelled')) },
       });
@@ -174,7 +301,7 @@ describe('fixed-port lifecycle', () => {
           .listen(${port}, '127.0.0.1', () => console.log('listening'));
       `,
       ],
-      port,
+      listen: { port },
       ready: { type: 'http', path: '/', timeoutMs: 3000 },
       observe: {
         output: (line) => {
@@ -195,7 +322,7 @@ describe('fixed-port lifecycle', () => {
     const port = await freePort();
     const api = service({
       command: [process.execPath, '-e', 'process.exit(3)'],
-      port,
+      listen: { port },
       ready: { type: 'tcp', timeoutMs: 3000 },
     });
     const error = await withSession({ api }, async () => {}).catch((cause: unknown) => cause);

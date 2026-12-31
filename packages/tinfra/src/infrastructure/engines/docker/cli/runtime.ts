@@ -8,9 +8,11 @@ import type {
   RunningContainer,
 } from '../../../../runtime/resources/containers';
 import {
+  bindString,
   buildFailure,
   failStart,
   imageTag,
+  splitMounts,
   stopAndRemove,
   stopSeconds,
   untilGone,
@@ -52,7 +54,8 @@ function flags(flag: string, entries: Record<string, string> | undefined, join: 
 }
 
 function sandboxArguments(spec: ContainerSpec): string[] {
-  const args = (spec.volumes ?? []).flatMap((path) => ['-v', path]);
+  const { binds, volumes } = splitMounts(spec);
+  const args = [...binds.map(bindString), ...volumes].flatMap((mount) => ['-v', mount]);
   if (spec.network) args.push(`--network=${spec.network}`);
   for (const capability of spec.capDrop ?? []) args.push('--cap-drop', capability);
   for (const capability of spec.capAdd ?? []) args.push('--cap-add', capability);
@@ -66,7 +69,7 @@ function runArguments(spec: ContainerSpec, name: string): string[] {
   args.push(...flags('--label', spec.labels, '='));
   for (const port of spec.ports)
     args.push('-p', `127.0.0.1:${spec.hostPorts?.[port] ?? ''}:${port}`);
-  args.push(...flags('-e', spec.env, '='), ...flags('-v', spec.binds, ':'));
+  args.push(...flags('-e', spec.env, '='));
   args.push(...sandboxArguments(spec));
   args.push(spec.image, ...(spec.command ?? []));
   return args;

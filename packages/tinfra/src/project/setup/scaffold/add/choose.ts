@@ -1,9 +1,11 @@
-import type { Facts, PortSetting, Start } from '../../inspect';
+import { isDockerfile } from '../../inspect';
+import type { Facts, Kind, PortSetting, Start } from '../../inspect';
 import { answerRequired, approve, pose } from './ask';
 import type { AddDecision, AddOptions, AddPort, AddQuestion } from './types';
 
 const envName = /^[A-Z][A-Z0-9_]*$/;
 const label = (start: Start) => `${start.via} (${start.file})`;
+const unstated = 'nothing says which port the program listens on';
 const listed = (settings: readonly PortSetting[]) =>
   settings
     .map((item) => `${item.name}${item.default === undefined ? '' : `=${item.default}`}`)
@@ -61,8 +63,7 @@ async function containerPort(start: Start, facts: Facts, options: AddOptions): P
   ]);
   const [only] = [...found];
   if (only !== undefined && found.size === 1) return { kind: 'container', port: only };
-  if (found.size === 0)
-    return { kind: 'none', why: 'nothing says which port the program listens on' };
+  if (found.size === 0) return { kind: 'none', why: unstated };
   const ports = [...found].toSorted((a, b) => a - b);
   if (options.yes === true)
     return {
@@ -128,22 +129,32 @@ async function processPort(start: Start, facts: Facts, options: AddOptions): Pro
     : { kind: 'none', why: 'using the app’s settings' };
 }
 
+/** What to say of a project with nothing to run. */
+function unrunnable(kind: Kind, facts: Facts): AddDecision {
+  // A Dockerfile without CMD is no start, but hiding it would hide what has to be defined.
+  if (kind === 'unknown' && facts.found.some(isDockerfile))
+    return {
+      chosen: 'container',
+      alternatives: [],
+      port: { kind: 'none', why: unstated },
+      confidence: 'low',
+      why: 'Dockerfile',
+    };
+  const what =
+    kind === 'unknown' ? 'recognizes nothing it can start' : `is a ${kind}, not a runnable service`;
+  return {
+    chosen: 'none',
+    alternatives: [],
+    port: { kind: 'none', why: what },
+    confidence: 'low',
+    why: `The project ${what}`,
+  };
+}
+
 /** Decides how to start the project from its facts; asks only when the facts leave a real choice. */
 export async function choose(facts: Facts, options: AddOptions): Promise<AddDecision> {
   const { kind } = facts.classification;
-  if (kind !== 'service') {
-    const what =
-      kind === 'unknown'
-        ? 'recognizes nothing it can start'
-        : `is a ${kind}, not a runnable service`;
-    return {
-      chosen: 'none',
-      alternatives: [],
-      port: { kind: 'none', why: what },
-      confidence: 'low',
-      why: `The project ${what}`,
-    };
-  }
+  if (kind !== 'service') return unrunnable(kind, facts);
   const start = await pickStart(facts.starts, options);
   if (start === undefined)
     return {

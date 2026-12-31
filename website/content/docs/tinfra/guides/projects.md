@@ -51,8 +51,8 @@ export default tinfra
   .bind('api', ({ inventory }) =>
     service({
       command: [process.execPath, fileURLToPath(new URL('./server.ts', import.meta.url))],
-      // Tinfra replaces {port} with a free port and builds api.url from it.
-      env: { INVENTORY_URL: ref(inventory, 'url'), PORT: '{port}' },
+      listen: { env: 'PORT' },
+      env: { INVENTORY_URL: ref(inventory, 'url') },
       ready: { type: 'http', path: '/health', timeoutMs: 5000 },
     }),
   )

@@ -33,7 +33,7 @@ npx tinfra create demo
 
 ## Read the three files
 
-The `service` binding in `tinfra.config.ts` gives the server and the test a common address. When Tinfra starts `service/server.js`, it replaces `{port}` in the configuration with a free port and passes it to the server through `PORT`.
+The `service` binding in `tinfra.config.ts` gives the server and the test a common address. With `listen: { env: 'PORT' }`, Tinfra chooses a free port and passes its number to `service/server.js` in `PORT`.
 
 Once the server accepts a TCP connection, `greeting.test.ts` can send its request to `service.url`. The name `service` in the test callback matches the name in the configuration. You can inspect all three files in the walkthrough.
 

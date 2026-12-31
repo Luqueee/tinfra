@@ -76,16 +76,22 @@ export function sorted(record: Readonly<Record<string, string>> | undefined): [s
   return Object.entries(record ?? {}).toSorted(([a], [b]) => a.localeCompare(b));
 }
 
-/** A template literal for text with `{host}`-style placeholders, and the placeholders it uses. */
+/**
+ * A template literal for text with `{host}`-style placeholders, and the names it takes from the
+ * address of an endpoint: `{address}` is its host and port.
+ */
 export function template(text: string): { readonly code: string; readonly used: string[] } {
   const used: string[] = [];
+  const part = (name: string) => {
+    if (!used.includes(name)) used.push(name);
+    return `\${${name}}`;
+  };
   const body = text
     .replaceAll('\\', '\\\\')
     .replaceAll('`', '\\`')
     .replaceAll('${', '\\${')
-    .replaceAll(/\{(host|port|address)\}/g, (_, name: string) => {
-      if (!used.includes(name)) used.push(name);
-      return `\${${name}}`;
-    });
+    .replaceAll(/\{(host|port|address)\}/g, (_, name: string) =>
+      name === 'address' ? `${part('host')}:${part('port')}` : part(name),
+    );
   return { code: `\`${body}\``, used: used.toSorted() };
 }

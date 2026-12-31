@@ -56,6 +56,20 @@ Every CLI operation SHALL be usable through both `tinfra/project` and `@tinfra/k
 - **WHEN** an operation called through Kit fails for a reason that the caller can fix
 - **THEN** it rejects with `ProjectError`, the same class that `tinfra/project` exports, with its `code` and `hint`
 
+### Requirement: Represent listening ports and endpoints explicitly in manifest version 2
+
+Kit and the project SDK SHALL produce version 2 manifests. A process takes `listen`, a generic container declares named `endpoints` with protocols and a database takes its image in `container.image`. Only an argument in the command may request `{port}` substitution. Environment values, including values read from secrets, SHALL remain literal. Validation, rendering, command and image permissions and live probes SHALL agree on the same declarations.
+
+#### Scenario: A caller supplies a saved version 1 manifest
+
+- **WHEN** a caller validates, writes or probes a version 1 manifest, even with permission to execute commands
+- **THEN** the operation reports the unsupported version with instructions to move to `listen`, `endpoints` and `container.image`, without writing a configuration, starting a process or pulling an image
+
+#### Scenario: Probe and render the same project
+
+- **WHEN** a version 2 project includes a service with `listen.env`, a named container endpoint, a reference to it and a database with a selected image
+- **THEN** probing and the rendered configuration agree on the environment variable, the endpoint reached and the actual image to run, without granting permission for a different image
+
 ### Requirement: Render configurations against the canonical public entries
 
 Kit and the project SDK SHALL render the proposed composition API and canonical imports for the declared capabilities. Rendering SHALL preserve deterministic output, explicit approval for edits, escaping, dependency order and existing protections against overwriting unrelated changes. Rendering SHALL NOT run a project, start services or install an SDK to discover import paths.

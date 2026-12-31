@@ -1,5 +1,5 @@
 import { Effect, Result } from 'effect';
-import { combineFailures } from '../../errors';
+import { combineFailures, TinfraError } from '../../errors';
 
 /** The longest delay Node and Bun accept; a longer one fires at once. */
 export const maxTimerMs = 2_147_483_647;
@@ -11,7 +11,8 @@ const removalMs = 10_000;
 /** `stopTimeoutMs`, or the default; throws unless it is a whole number of milliseconds from 0. */
 export function stopTimeoutOf(stopTimeoutMs: number = defaultStopTimeoutMs): number {
   if (!Number.isInteger(stopTimeoutMs) || stopTimeoutMs < 0 || stopTimeoutMs > maxTimerMs)
-    throw new RangeError(
+    throw new TinfraError(
+      'invalid_options',
       `stopTimeoutMs ${stopTimeoutMs} must be a whole number of milliseconds from 0 to ${maxTimerMs}`,
     );
   return stopTimeoutMs;

@@ -105,7 +105,9 @@ describe('startReaper', () => {
       runtimeFor(fake.port, (spec) => specs.push(spec), []),
       { socket: '/run/docker.sock', process: 'p1', signal: AbortSignal.timeout(5000) },
     );
-    expect(specs[0]?.binds).toEqual({ '/run/docker.sock': '/var/run/docker.sock' });
+    expect(specs[0]?.mounts).toEqual([
+      { type: 'bind', source: '/run/docker.sock', target: '/var/run/docker.sock' },
+    ]);
     expect(specs[0]?.autoRemove).toBe(true);
     expect(specs[0]?.image).toMatch(/^testcontainers\/ryuk:/);
     expect(fake.received).toEqual(['label=tinfra.process=p1\r\n']);

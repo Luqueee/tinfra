@@ -91,7 +91,7 @@ const custom = defineContainerResource({
   name: 'custom',
   defaultImage: 'custom:1',
   defaultPort: 1,
-  outputs: ['url'],
+  protocol: 'custom',
   keyValueDriver: defineKeyValueDriver({ ...keys, ...numbered }),
   build: () => ({
     ready: { type: 'exec', command: ['ping'] },

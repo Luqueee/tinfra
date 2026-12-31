@@ -1,8 +1,61 @@
 import { createServer } from 'node:net';
 import { Effect } from 'effect';
+import { TinfraError } from '../../errors';
 import type { Lease, Provider, Resource } from '..';
 
 const placeholder = '{port}';
+const variableName = /^[A-Za-z_]\w*$/;
+// Only what `String` of a port gives: `Number` alone would also read `0x50`, `8e1` or blanks.
+const decimalPort = /^[1-9]\d{0,4}$/;
+
+export function invalidListen(message: string): TinfraError {
+  return new TinfraError('invalid_binding', message);
+}
+
+/** Whether `port` is a TCP port number. */
+export function isPort(port: number): boolean {
+  return Number.isInteger(port) && port > 0 && port <= 65_535;
+}
+
+/** The port a referenced output holds, or `NaN` when it is not written as one. */
+export function parsePort(text: string): number {
+  return decimalPort.test(text) ? Number(text) : Number.NaN;
+}
+
+function isPortReference(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'type') === 'tinfra.ref' &&
+    Reflect.get(value, 'output') === 'port'
+  );
+}
+
+function checkListenPort(port: unknown): void {
+  if (typeof port === 'number') {
+    if (!isPort(port)) throw invalidListen('`listen.port` must be an integer from 1 to 65535');
+  } else if (!isPortReference(port))
+    throw invalidListen('`listen.port` takes a number or a reference to a `port` output');
+}
+
+function checkListenEnv(env: unknown): void {
+  if (typeof env !== 'string' || !variableName.test(env))
+    throw invalidListen('`listen.env` must be the name of an environment variable');
+}
+
+/** Rejects a `listen` that the types would reject too, or that names no usable variable or port. */
+export function checkListen(listen: unknown): void {
+  if (typeof listen !== 'object' || listen === null || Array.isArray(listen))
+    throw invalidListen('`listen` must be an object');
+  if (Object.keys(listen).some((key) => key !== 'env' && key !== 'port'))
+    throw invalidListen('`listen` takes only `env` and `port`');
+  const env: unknown = Reflect.get(listen, 'env');
+  const port: unknown = Reflect.get(listen, 'port');
+  if (env === undefined && port === undefined)
+    throw invalidListen('`listen` needs `env` or `port`');
+  if (env !== undefined) checkListenEnv(env);
+  if (port !== undefined) checkListenPort(port);
+}
 
 /** Whether any string holds the `{port}` placeholder. */
 export function wantsPort(values: Iterable<string>): boolean {
@@ -62,9 +115,9 @@ const provider: Provider<undefined, { port: string }> = {
  * A free loopback port, chosen before anything that needs it starts.
  *
  * Use it when a port must be known by something that starts earlier than the process that listens
- * on it: put `ref(reserved, 'port')` in the `env` of both, and pass the same `ref` as the `port` of
- * the service. Another process can still take the port before the service binds it; the service
- * checks it is free right before it starts.
+ * on it: put `ref(reserved, 'port')` in the `env` of the earlier one, and pass a `ref` to it as the
+ * `listen.port` of the service. Another process can still take the port before the service binds
+ * it; the service checks it is free right before it starts.
  *
  * @returns A resource with the output `port`.
  * @example
@@ -72,7 +125,11 @@ const provider: Provider<undefined, { port: string }> = {
  * tinfra
  *   .bind('gatewayPort', port())
  *   .bind('gateway', ({ gatewayPort }) =>
- *     service({ command: ['./gateway'], port: ref(gatewayPort, 'port'), ready: { type: 'tcp' } }));
+ *     service({
+ *       command: ['./gateway'],
+ *       listen: { env: 'PORT', port: ref(gatewayPort, 'port') },
+ *       ready: { type: 'tcp' },
+ *     }));
  * ```
  */
 function reservedPort(): Resource<{ port: string }, undefined> {

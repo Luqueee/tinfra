@@ -45,7 +45,7 @@ export default tinfra.bind(
   'api',
   service({
     command: ['node', 'server.ts'],
-    env: { PORT: '{port}' },
+    listen: { env: 'PORT' },
     ready: { type: 'tcp' },
   }),
   {
@@ -87,7 +87,7 @@ export default tinfra.bind(
   'api',
   service({
     command: ['node', 'server.ts'],
-    env: { PORT: '{port}' },
+    listen: { env: 'PORT' },
     ready: { type: 'tcp' },
   }),
   {
@@ -179,7 +179,7 @@ export default tinfra.bind(
   'api',
   service({
     command: ['node', 'server.js'],
-    env: { PORT: '{port}' },
+    listen: { env: 'PORT' },
     ready: { type: 'tcp' },
   }),
   { source: { kind: 'descriptor', path: 'proto/service.binpb' } },
@@ -201,7 +201,7 @@ export default tinfra.bind(
   'api',
   service({
     command: ['node', 'server.js'],
-    env: { PORT: '{port}' },
+    listen: { env: 'PORT' },
     ready: { type: 'tcp' },
   }),
   {

@@ -15,8 +15,12 @@ function compareEnvironment(
   differences: string[],
   unverifiable: string[],
 ) {
-  for (const key of new Set([...Object.keys(start.env), ...Object.keys(spec.env ?? {})])) {
-    const actual = spec.env?.[key];
+  const { listen } = spec;
+  // What `listen.env` adds to the environment counts as much as what `env` says.
+  const env =
+    listen?.env === undefined ? spec.env : { ...spec.env, [listen.env]: String(listen.port) };
+  for (const key of new Set([...Object.keys(start.env), ...Object.keys(env ?? {})])) {
+    const actual = env?.[key];
     if (actual !== undefined && typeof actual !== 'string') unverifiable.push(`env.${key}`);
     else if (start.env[key] !== actual) differences.push(`env.${key}`);
   }
@@ -24,7 +28,7 @@ function compareEnvironment(
 
 function compareFields(start: StartPlan, spec: ServiceSpec, differences: string[]) {
   if (JSON.stringify(start.command) !== JSON.stringify(spec.command)) differences.push('command');
-  if (start.port.value !== spec.port) differences.push('port');
+  if (start.port.value !== spec.listen?.port) differences.push('port');
   if (
     start.readiness.type !== spec.ready.type ||
     (start.readiness.type === 'http' &&

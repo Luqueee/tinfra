@@ -61,10 +61,13 @@ function fake(options: { published?: Record<number, number>; exits?: number[] } 
 const db = () =>
   container({
     image: 'postgres:17',
-    port: 5432,
+    endpoints: { url: { protocol: 'postgres', port: 5432 } },
     env: { POSTGRES_PASSWORD: 'secret' },
     ready: { type: 'exec', command: ['pg_isready'], timeoutMs: 2000 },
-    expose: { url: ({ host, port }) => `postgres://${host}:${port}/app` },
+    expose: {
+      url: ({ host, port }) => `postgres://${host}:${port}/app`,
+      port: ({ port }) => String(port),
+    },
   });
 
 describe('container', () => {
@@ -73,12 +76,7 @@ describe('container', () => {
     const outputs = await withSession({ db: db() }, async (session) => session.outputs.db, {
       capabilities: { containers: runtime },
     });
-    expect(outputs).toEqual({
-      host: '127.0.0.1',
-      port: '49152',
-      address: '127.0.0.1:49152',
-      url: 'postgres://127.0.0.1:49152/app',
-    });
+    expect(outputs).toEqual({ port: '49152', url: 'postgres://127.0.0.1:49152/app' });
     expect(specs[0]).toMatchObject({
       image: 'postgres:17',
       ports: [5432],
@@ -92,13 +90,11 @@ describe('container', () => {
     expect(removed).toEqual(['c1']);
   });
 
-  it('passes a pinned host port and requires a container port', async () => {
-    expect(() => container({ image: 'x', hostPort: 12345 })).toThrow('hostPort requires port');
+  it('passes a pinned host port', async () => {
     const { runtime, specs } = fake();
     const resource = container({
       image: 'x',
-      port: 5432,
-      hostPort: 12345,
+      endpoints: { url: { protocol: 'tcp', port: 5432, hostPort: 12345 } },
       ready: { type: 'exec', command: ['true'] },
     });
     await withSession({ resource }, async () => {}, { capabilities: { containers: runtime } });
@@ -151,12 +147,6 @@ describe('container', () => {
     expect(String(error.cause)).toContain('did not publish port 5432');
     expect(removed).toEqual(['c1']);
   });
-
-  it('refuses extra outputs that shadow the built-in ones', () => {
-    expect(() => container({ image: 'x', port: 1, expose: { port: () => 'y' } })).toThrow(
-      'reserved',
-    );
-  });
 });
 
 describe('the removal of a container', () => {
@@ -192,8 +182,9 @@ describe('the removal of a container', () => {
         remove: async ({ signal }) => void aborted.push(signal.aborted),
       }),
     };
-    const lease = await db().provider.acquire(
-      undefined,
+    const { provider, config } = db();
+    const lease = await provider.acquire(
+      config,
       {},
       {
         id: 'db',

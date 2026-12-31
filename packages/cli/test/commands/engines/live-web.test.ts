@@ -71,7 +71,7 @@ function project(port: number, mode = 'normal', driver: Driver = 'playwright'): 
   ];
   writeFileSync(
     join(cwd, 'tinfra.config.ts'),
-    `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ${JSON.stringify(command)}, env: { TINFRA_PRIVATE: ${JSON.stringify(privateValue)} }, cwd: ${JSON.stringify(cwd)}, port: ${port}, ready: { type: 'http', path: '/', timeoutMs: ${mode === 'fail' ? 1000 : 30_000} } }), { source: { kind: 'web', driver: ${JSON.stringify(driver)} } });`,
+    `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ${JSON.stringify(command)}, env: { TINFRA_PRIVATE: ${JSON.stringify(privateValue)} }, cwd: ${JSON.stringify(cwd)}, listen: { port: ${port} }, ready: { type: 'http', path: '/', timeoutMs: ${mode === 'fail' ? 1000 : 30_000} } }), { source: { kind: 'web', driver: ${JSON.stringify(driver)} } });`,
   );
   return { cwd, port, marker, requests };
 }

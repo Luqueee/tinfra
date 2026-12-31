@@ -34,9 +34,8 @@ export default tinfra
     'objects',
     container({
       image: 'adobe/s3mock',
-      port: 9090,
+      endpoints: { url: { protocol: 'http', port: 9090 } },
       ready: { type: 'http', path: '/' },
-      expose: { url: ({ host, port }) => `http://${host}:${port}` },
     }),
   )
   .value(

@@ -138,8 +138,10 @@ export const sessionOptions: Same<
   NonNullable<Parameters<typeof withSession>[2]>,
   SessionOptions
 > = true;
-export const outputs: Same<keyof ContainerOutputs<'url'>, 'host' | 'port' | 'address' | 'url'> =
-  true;
+export const outputs: Same<
+  keyof ContainerOutputs<'dsn', { api: { protocol: 'http'; port: 8080 } }>,
+  'api' | 'dsn'
+> = true;
 export const byBinding: Same<
   ReturnType<typeof ref<{ url: string }, unknown, 'url'>>,
   Ref<'url'>

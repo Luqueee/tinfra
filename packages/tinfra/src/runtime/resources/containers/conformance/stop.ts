@@ -46,7 +46,7 @@ async function flushesBeforeRemoval(runtime: ContainerRuntime, image: string): P
   try {
     const spec = {
       image,
-      binds: { [dir]: '/mnt/out' },
+      mounts: [{ type: 'bind' as const, source: dir, target: '/mnt/out' }],
       command: ['sh', '-c', cooperative],
       stopTimeoutMs: 10_000,
     };

@@ -10,7 +10,7 @@ export interface MongoOptions {
   readonly password?: string;
 }
 
-function build({ username, password }: MongoOptions = {}) {
+function build({ username, password }: MongoOptions = {}, serverPort: number) {
   if ((username === undefined) !== (password === undefined))
     throw new TypeError('MongoDB needs username and password together');
   const login =
@@ -28,7 +28,7 @@ function build({ username, password }: MongoOptions = {}) {
     command: [
       'sh',
       '-c',
-      `mongosh --quiet --host "$(hostname -i | cut -d' ' -f1)"${auth} --eval "db.adminCommand({ping:1}).ok" | grep -qx 1`,
+      `mongosh --quiet --host "$(hostname -i | cut -d' ' -f1)" --port ${serverPort}${auth} --eval "db.adminCommand({ping:1}).ok" | grep -qx 1`,
     ],
     timeoutMs: 60_000,
   };
@@ -57,8 +57,8 @@ function build({ username, password }: MongoOptions = {}) {
  *
  * Needs the `containers` capability. Nothing is persisted beyond the session.
  *
- * @param options - `username` and `password` for the root user, plus the common overrides (`image`,
- * `port`, `hostPort`, `env`, `command`, `ready`); all optional.
+ * @param options - `username` and `password` for the root user, plus `container` (image, port and the
+ * rest of how it runs); all optional.
  * @returns A resource with the outputs `url` (credentials URL-encoded, `authSource=admin`), `host`, `port` and `address`.
  * @remarks Bind it with `{ documents: { database } }` for a typed `client` of its documents.
  * @example
@@ -72,7 +72,15 @@ export const mongo = defineContainerResource({
   name: 'mongo',
   defaultImage: 'mongo:7',
   defaultPort: 27017,
-  outputs: ['url'],
+  protocol: 'mongodb',
+  protectedEnv: [
+    'MONGO_INITDB_ROOT_USERNAME',
+    'MONGO_INITDB_ROOT_PASSWORD',
+    'MONGO_INITDB_ROOT_USERNAME_FILE',
+    'MONGO_INITDB_ROOT_PASSWORD_FILE',
+    'TINFRA_MONGO_USER',
+    'TINFRA_MONGO_PASSWORD',
+  ],
   documentDriver: mongoDriver,
   build,
 });

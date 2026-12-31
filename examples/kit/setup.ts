@@ -15,7 +15,8 @@ console.log('required:', facts.requiredEnv.join(', ') || '(none)');
 // server's port, and `GREETING` is plain configuration (a credential would use `manifest.secret(...)`).
 const config = manifest.plan().service('greeter', {
   command: ['node', 'server.js'],
-  env: { PORT: '{port}', GREETING: 'hello' },
+  listen: { env: 'PORT' },
+  env: { GREETING: 'hello' },
   ready: { type: 'http', path: '/', timeoutMs: 10_000 },
 });
 

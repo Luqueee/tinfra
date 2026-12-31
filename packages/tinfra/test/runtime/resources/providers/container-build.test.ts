@@ -37,7 +37,11 @@ function platform(build: (spec: BuildSpec, options: BuildOptions) => Promise<str
 }
 
 const app = (build: BuildSpec) =>
-  container({ build, port: 3000, ready: { type: 'exec', command: ['true'], timeoutMs: 1000 } });
+  container({
+    build,
+    endpoints: { url: { protocol: 'http', port: 3000 } },
+    ready: { type: 'exec', command: ['true'], timeoutMs: 1000 },
+  });
 
 // The types forbid these calls, so they go through `Reflect.apply`.
 const call = (options: object) => () => {

@@ -35,11 +35,11 @@ it('renders a configuration that type-checks, for every kind of binding', async 
   const declared = manifest
     .plan()
     .database('db-main', { engine: 'postgres', database: 'shop', isolate: 'test' })
-    .database('cache', { engine: 'redis', image: 'redis:7' })
+    .database('cache', { engine: 'redis', container: { image: 'redis:7' } })
     .container('mongo', {
       image: 'mongo:7',
-      port: 27017,
-      expose: { url: 'mongodb://{host}:{port}' },
+      endpoints: { url: { protocol: 'mongodb', port: 27017 } },
+      expose: { url: 'mongodb://{address}' },
       ready: { type: 'tcp' },
     })
     .container('app', {
@@ -49,7 +49,7 @@ it('renders a configuration that type-checks, for every kind of binding', async 
         target: 'dev',
         args: { A: '1' },
       },
-      port: 3000,
+      endpoints: { address: { protocol: 'http', port: 3000 } },
       env: { MONGO: manifest.ref('mongo', 'url'), TOKEN: manifest.secret('APP_TOKEN') },
       ready: { type: 'http', path: '/health', timeoutMs: 20_000 },
     })
@@ -69,12 +69,13 @@ it('renders a configuration that starts the services, wired through refs', () =>
     .plan()
     .service('a', {
       command: [process.execPath, join(root, 'server.cjs')],
-      env: { PORT: '{port}' },
+      listen: { env: 'PORT' },
       ready: { type: 'http', path: '/', timeoutMs: 10_000 },
     })
     .service('b', {
       command: [process.execPath, join(root, 'server.cjs')],
-      env: { PORT: '{port}', UP: manifest.ref('a', 'url') },
+      listen: { env: 'PORT' },
+      env: { UP: manifest.ref('a', 'url') },
       ready: { type: 'http', path: '/', timeoutMs: 10_000 },
     });
   const file = join(root, 'tinfra.config.ts');
@@ -101,7 +102,8 @@ it('composes two projects that each have an `api` under their own prefix', async
   const api = (name: string) =>
     manifest.plan().service('api', {
       command: [process.execPath, join(root, 'server.cjs')],
-      env: { PORT: '{port}', UP: name },
+      listen: { env: 'PORT' },
+      env: { UP: name },
       ready: { type: 'http', path: '/', timeoutMs: 10_000 },
     });
   for (const name of ['billing', 'web']) {

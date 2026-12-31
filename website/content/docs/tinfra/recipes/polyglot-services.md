@@ -57,14 +57,15 @@ export default tinfra
     service({
       cwd: fileURLToPath(new URL('./api/', import.meta.url)),
       command: ['go', 'run', '.'],
-      env: { PORT: '{port}' },
+      listen: { env: 'PORT' },
       ready: { type: 'http', path: '/health', timeoutMs: 120_000 },
     }),
   )
   .bind('shop', ({ api }) =>
     service({
       command: [process.execPath, fileURLToPath(new URL('./shop.ts', import.meta.url))],
-      env: { PORT: '{port}', PRICING_URL: ref(api, 'url') },
+      listen: { env: 'PORT' },
+      env: { PRICING_URL: ref(api, 'url') },
       ready: { type: 'http', path: '/health' },
     }),
   );

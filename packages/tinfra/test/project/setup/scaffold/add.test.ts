@@ -46,7 +46,7 @@ describe('a service with a Dockerfile', () => {
     expect(result).toMatchObject({ name: 'billing', chosen: 'container', wrote: true });
     const text = await readFile(config, 'utf8');
     expect(text).toContain('container(');
-    expect(text).toContain('port: 8080');
+    expect(text).toContain("address: { protocol: 'tcp', port: 8080 }");
     expect(text).not.toContain('Dockerfile.');
   });
 
@@ -103,6 +103,16 @@ describe('a service with a Dockerfile', () => {
   });
 });
 
+describe('a Dockerfile that says no port', () => {
+  it('is not declared: its readiness would be a command nobody named', async () => {
+    const { cwd, folder, config } = await workspace({ Dockerfile: 'FROM node:22\n' });
+    const result = await addProject({ cwd, path: folder, ask: never });
+    expect(result).toMatchObject({ chosen: 'container', wrote: false });
+    expect(result.reason).toContain('exec readiness');
+    await expect(readFile(config, 'utf8')).rejects.toThrow();
+  });
+});
+
 describe('what is not a runnable service', () => {
   it('changes no file for a library or for a folder it recognizes nothing in', async () => {
     const lib = await workspace({
@@ -135,7 +145,7 @@ describe('the port of a local process', () => {
     expect(questions[0]).toMatchObject({ kind: 'use-port', default: 'no' });
     expect(values(questions[0])).toEqual(['yes', 'no']);
     const text = await readFile(config, 'utf8');
-    expect(text).toContain("PORT: '{port}'");
+    expect(text).toContain("listen: { env: 'PORT' }");
     expect(text).toContain("type: 'tcp'");
   });
 
@@ -170,7 +180,7 @@ describe('the port of a local process', () => {
       'PORT=5432 (.env.example)',
     ]);
     const text = await readFile(config, 'utf8');
-    expect(text).toContain("BASE_PORT: '{port}'");
+    expect(text).toContain("listen: { env: 'BASE_PORT' }");
     expect(text).toContain("type: 'tcp'");
   });
 });

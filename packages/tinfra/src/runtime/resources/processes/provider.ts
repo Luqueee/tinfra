@@ -5,7 +5,7 @@ import { spawnService, stopService } from './child';
 import type { ExitStatus, OwnedChild } from './child';
 import { logPath, removeLog } from './logs';
 import type { JobConfig, ProcessConfig } from './model';
-import { checkPort, fillPort, freePort, wantsPort } from './port';
+import { checkPort, fillPort, freePort, invalidListen, isPort, parsePort, wantsPort } from './port';
 import { waitForReady, waitStarted } from './readiness';
 
 /** Runs an effect that may fail and rethrows its failure, or the abort reason when `signal` fired. */
@@ -28,37 +28,44 @@ async function release(child: OwnedChild, signal: AbortSignal): Promise<void> {
   await settle(stopService(child, signal), new AbortController().signal);
 }
 
-/** Input key under which a service receives the port of a `port()` resource; never reaches the environment. */
-export const portInput = 'tinfra.port';
+/**
+ * Input key under which a service receives a referenced `listen.port`; never reaches the
+ * environment. No variable name can hold a NUL, so no declared one collides with it.
+ */
+export const portInput = '\0tinfra.port';
 
-/** A port given up front (fixed or reserved): valid, compatible with the readiness, and free now. */
-async function checkedPort(
-  given: { readonly port: number; readonly kind: 'fixed' | 'reserved' },
-  config: ProcessConfig,
-  placeholder: boolean,
-  signal: AbortSignal,
-) {
-  const { port, kind } = given;
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw new RangeError('Service port must be an integer from 1 to 65535');
-  if (config.ready.type === 'started')
-    throw new Error(`A ${kind} port requires HTTP or TCP readiness`);
-  if (placeholder) throw new Error(`A ${kind} port cannot be combined with {port}`);
-  await settle(checkPort(port), signal);
-  return port;
+/** Takes the referenced port out of the inputs; without one they are the environment as they are. */
+function splitPort(allInputs: Readonly<Record<string, string>>) {
+  if (!Object.hasOwn(allInputs, portInput)) return { referenced: undefined, inputs: allInputs };
+  const { [portInput]: referenced, ...inputs } = allInputs;
+  return { referenced, inputs };
 }
 
+/** The port of this run: the one given up front, checked to be free now, or a free one. */
 async function resolvePort(
   config: ProcessConfig,
-  reserved: string | undefined,
-  placeholder: boolean,
+  referenced: string | undefined,
   signal: AbortSignal,
 ) {
-  if (reserved !== undefined)
-    return checkedPort({ port: Number(reserved), kind: 'reserved' }, config, placeholder, signal);
-  if (config.port !== undefined)
-    return checkedPort({ port: config.port, kind: 'fixed' }, config, placeholder, signal);
-  return placeholder ? await freePort() : undefined;
+  const given = referenced === undefined ? config.listen?.port : parsePort(referenced);
+  if (given === undefined)
+    return config.listen || wantsPort(config.command) ? await freePort() : undefined;
+  if (!isPort(given)) throw invalidListen('`listen.port` must be an integer from 1 to 65535');
+  await settle(checkPort(given), signal);
+  return given;
+}
+
+/** Adds the port under `name`; the values of the declaration are never rewritten. */
+function listenEnv(
+  name: string | undefined,
+  inputs: Readonly<Record<string, string>>,
+  port: number | undefined,
+) {
+  if (name === undefined) return inputs;
+  const value = String(port);
+  if (Object.hasOwn(inputs, name) && inputs[name] !== value)
+    throw invalidListen(`\`listen.env\` sets ${name}, and \`env\` gives it another value`);
+  return { ...inputs, [name]: value };
 }
 
 /** Resolves and checks the port before spawning. */
@@ -67,18 +74,14 @@ export async function launch(
   allInputs: Readonly<Record<string, string>>,
   signal: AbortSignal,
 ) {
-  const { [portInput]: reserved, ...inputs } = allInputs;
-  const placeholder = wantsPort([...config.command, ...Object.values(inputs)]);
-  const port = await resolvePort(config, reserved, placeholder, signal);
+  const { referenced, inputs } = splitPort(allInputs);
+  const port = await resolvePort(config, referenced, signal);
+  const env = listenEnv(config.listen?.env, inputs, port);
   signal.throwIfAborted();
   if (port !== undefined) config.observe?.port?.(port);
   signal.throwIfAborted();
-  if (port === undefined || !placeholder)
-    return { port, child: spawnService({ ...config, env: inputs }) };
-  const env = Object.fromEntries(
-    Object.entries(inputs).map(([key, value]) => [key, fillPort(value, port)]),
-  );
-  const command = config.command.map((part) => fillPort(part, port));
+  const command =
+    port === undefined ? config.command : config.command.map((part) => fillPort(part, port));
   return { port, child: spawnService({ ...config, command, env }) };
 }
 
