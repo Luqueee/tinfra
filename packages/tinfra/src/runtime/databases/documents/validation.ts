@@ -85,17 +85,39 @@ export const prepare = (
     return candidate;
   });
 
-const checkStable = (schema: StandardSchemaV1, collection: string, candidate: Document) => {
-  const message = `The schema of ${collection} has to describe the stored document: validating what it produced rejects or changes it`;
-  return validated(schema, candidate, `The stored document of ${collection}`).pipe(
-    Effect.mapError(
-      (cause) => new DatabaseError({ message: `${message}. ${String(cause)}`, cause }),
-    ),
-    Effect.flatMap((again) =>
-      step(() => {
-        if (!isDeepStrictEqual(identified(again, candidate['_id'], collection), candidate))
-          throw new DatabaseError({ message });
+const unstable = (collection: string) =>
+  `The schema of ${collection} has to describe the stored document: validating what it produced rejects or changes it`;
+
+/**
+ * What a schema could write into, to compare before and after. A document that cannot be copied
+ * cannot be checked, so it is refused; the reason of the copy would quote its values.
+ */
+const snapshot = (collection: string, document: Document) =>
+  Effect.try({
+    try: () => structuredClone(document),
+    catch: () =>
+      new DatabaseError({
+        message: `A document of ${collection} cannot be copied to check its schema: keep functions and other live values out of it`,
       }),
-    ),
-  );
-};
+  });
+
+// The schema gets the document itself, with the types it knows, and may write into it and hand it
+// back: so the candidate is compared with what the schema answers and with itself from before.
+const checkStable = (schema: StandardSchemaV1, collection: string, candidate: Document) =>
+  Effect.gen(function* () {
+    const before = yield* snapshot(collection, candidate);
+    const again = yield* validated(schema, candidate, `The stored document of ${collection}`).pipe(
+      Effect.mapError(
+        (cause) =>
+          new DatabaseError({ message: `${unstable(collection)}. ${String(cause)}`, cause }),
+      ),
+    );
+    const after = yield* snapshot(collection, candidate);
+    yield* step(() => {
+      if (
+        !isDeepStrictEqual(after, before) ||
+        !isDeepStrictEqual(identified(again, candidate['_id'], collection), candidate)
+      )
+        throw new DatabaseError({ message: unstable(collection) });
+    });
+  });

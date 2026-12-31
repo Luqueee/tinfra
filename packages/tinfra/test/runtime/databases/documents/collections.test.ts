@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { ObjectId } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { openCollections } from '../../../../src/runtime/databases/documents/collections';
 import { runCollectionDriverConformance } from '../../../../src/runtime/databases/documents/conformance';
 import type { CollectionDriver } from '../../../../src/runtime/databases/documents/driver';
 import { MemoryId, generating, memoryCollections } from './memory-collections';
+import { DatabaseError } from '../../../../src/runtime/databases/relational/errors';
 import { misuse } from '../support';
 
 const users = z.object({
@@ -15,6 +17,14 @@ const users = z.object({
 });
 
 const signal = () => new AbortController().signal;
+
+/** A value no copy takes, with something in its source that no message may repeat. */
+const label = () => 'secret';
+
+/** A class that is data only. */
+class Tally {
+  count = 0;
+}
 
 const open = async <C extends Record<string, z.ZodType>>(collections: C) => {
   const memory = memoryCollections(true, true);
@@ -129,6 +139,77 @@ describe('writing and validating documents', () => {
       z.object({ _id: z.string().transform((id) => `${id}!`), n: z.number() }),
       { _id: 'a', n: 1 },
     ],
+    [
+      'writes into what it is given',
+      z.custom<{ n: number }>().superRefine((given) => {
+        given.n += 1;
+      }),
+      { n: 1 },
+    ],
+    [
+      'writes into a nested part of what it is given',
+      z.custom<{ tag: { n: number } }>().superRefine((given) => {
+        given.tag.n += 1;
+      }),
+      { tag: { n: 1 } },
+    ],
+    [
+      'writes into a date it is given',
+      z.custom<{ at: Date }>().superRefine((given) => {
+        given.at.setTime(given.at.getTime() + 1);
+      }),
+      { at: new Date(0) },
+    ],
+    [
+      'replaces the identity of a stored document',
+      z.custom<{ _id?: unknown; n: number }>().superRefine((given) => {
+        if (given['_id'] !== undefined) given['_id'] = 'other';
+      }),
+      { n: 1 },
+    ],
+    [
+      'writes into a set it is given',
+      z.custom<{ tags: Set<string> }>().superRefine((given) => {
+        given.tags.add(`tag-${given.tags.size}`);
+      }),
+      { tags: new Set<string>() },
+    ],
+    [
+      'writes into a nested set',
+      z.custom<{ group: { tags: Set<string> } }>().superRefine((given) => {
+        given.group.tags.add(`tag-${given.group.tags.size}`);
+      }),
+      { group: { tags: new Set<string>() } },
+    ],
+    [
+      'writes into an instance of a class',
+      z.custom<{ tally: Tally }>().superRefine((given) => {
+        given.tally.count += 1;
+      }),
+      { tally: new Tally() },
+    ],
+    [
+      'writes far into a buffer',
+      z.custom<{ bytes: Buffer }>().superRefine((given) => {
+        given.bytes.writeUInt8(given.bytes.readUInt8(70) + 1, 70);
+      }),
+      { bytes: Buffer.alloc(80) },
+    ],
+    [
+      'writes into an ObjectId',
+      z.custom<{ ref: ObjectId }>().superRefine((given) => {
+        given.ref.id[11] = (given.ref.id[11] ?? 0) + 1;
+      }),
+      { ref: new ObjectId() },
+    ],
+    [
+      'writes into the identity',
+      z.custom<{ _id?: MemoryId; n: number }>().superRefine((given) => {
+        const id = given['_id'];
+        if (id) Reflect.set(id, 'value', `${id.value}!`);
+      }),
+      { n: 1 },
+    ],
   ])('writes nothing when a schema %s', async (_name, schema, document) => {
     const { db, log } = await open({ things: schema });
     await using _ = db;
@@ -144,7 +225,65 @@ describe('writing and validating documents', () => {
     expect(log.inserts).toBe(0);
     expect(await db.insert('notes', { _id: 'a', n: 1 })).toStrictEqual({ _id: 'a', n: 1 });
   });
+});
 
+describe('what a schema is given', () => {
+  it('accepts a schema that trims in place, keeping the date and the generated identity', async () => {
+    const notes = z.custom<{ tag: { name: string }; at: Date }>().superRefine((given) => {
+      given.tag.name = given.tag.name.trim();
+    });
+    const { db } = await open({ notes });
+    await using _ = db;
+    const stored = await db.insert('notes', { tag: { name: ' a ' }, at: new Date(0) });
+    expect(stored['_id']).toBeInstanceOf(MemoryId);
+    expect(stored).toStrictEqual({ tag: { name: 'a' }, at: new Date(0), _id: stored['_id'] });
+  });
+
+  it('accepts instances, sets, bytes, ObjectIds and cycles that no validation writes into', async () => {
+    const files = z.object({
+      owner: z.instanceof(MemoryId),
+      ref: z.instanceof(ObjectId),
+      tally: z.instanceof(Tally),
+      tags: z.set(z.string()),
+      bytes: z.instanceof(Buffer),
+      node: z.custom<object>(),
+    });
+    const { db } = await open({ files });
+    await using _ = db;
+    const node: { self?: object } = {};
+    node.self = node;
+    const given = {
+      owner: new MemoryId('u-1'),
+      ref: new ObjectId(),
+      tally: new Tally(),
+      tags: new Set(['a']),
+      bytes: Buffer.alloc(80, 1),
+      node,
+    };
+    const stored = await db.insert('files', given);
+    expect(stored['_id']).toBeInstanceOf(MemoryId);
+    expect(stored).toStrictEqual({ ...given, _id: stored['_id'] });
+    expect(stored.ref).toBe(given.ref);
+    expect(stored.tally).toBe(given.tally);
+  });
+
+  it('writes nothing it cannot copy to check, without quoting it, unless there is no schema', async () => {
+    const { db, log } = await open({ things: z.custom<{ label: () => string }>() });
+    await using _ = db;
+    const refusal = await db.insert('things', { label }).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(DatabaseError);
+    expect(String(refusal)).toContain('A document of things cannot be copied');
+    expect(refusal).not.toHaveProperty('cause');
+    expect(String(refusal)).not.toContain('secret');
+    expect(log.inserts).toBe(0);
+    const free = await plain();
+    await using freed = free.db;
+    await freed.insert('things', { label });
+    expect(free.log.inserts).toBe(1);
+  });
+});
+
+describe('writing and validating documents, once stored', () => {
   it('validates twice before a write and once for each read, stripping what it does not know', async () => {
     let validations = 0;
     const counted = z.object({
