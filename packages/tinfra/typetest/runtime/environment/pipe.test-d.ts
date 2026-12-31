@@ -18,11 +18,11 @@ const stack = tinfra
   .pipe((t) => t.testing({ inferNeeds: true }));
 
 // Each step sees the bindings of the previous ones and the result exposes all of them.
-const env = await stack.start(['db', 'api']);
-expectTypeOf(env.db).toEqualTypeOf<Readonly<{ url: string }>>();
-expectTypeOf(env.api).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
+const env = await stack.start({ needs: ['db', 'api'] });
+expectTypeOf(env.values.db).toEqualTypeOf<Readonly<{ url: string }>>();
+expectTypeOf(env.values.api).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
 // @ts-expect-error -- not a bound name
-void stack.start(['missing']);
+void stack.start({ needs: ['missing'] });
 
 // The piped form is the nested form.
 expectTypeOf(stack).toEqualTypeOf(withApi(withDb(tinfra)).testing({ inferNeeds: true }));
@@ -39,8 +39,8 @@ expectTypeOf(tinfra.pipe((t) => t.sources())).toEqualTypeOf(tinfra.sources());
 
 // An inline callback receives the stack so far.
 void tinfra.pipe(withDb).pipe((t) => {
-  void t.start(['db']);
+  void t.start({ needs: ['db'] });
   // @ts-expect-error -- `api` is not bound yet
-  void t.start(['api']);
+  void t.start({ needs: ['api'] });
   return t;
 });

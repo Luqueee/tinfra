@@ -22,6 +22,7 @@ interface Plan extends Graph {
 function release(state: State, { dependencies, concurrency, closing }: Plan) {
   return Effect.suspend(() => {
     state.closing = true;
+    state.views.clear();
     return releaseAll(state.held, dependencies, {
       concurrency,
       deadline: closing(),
@@ -31,7 +32,10 @@ function release(state: State, { dependencies, concurrency, closing }: Plan) {
   });
 }
 
-async function run<T>(state: State, use: (session: Session) => Promise<T>, plan: Plan): Promise<T> {
+/** What runs while a session is ready; the views of its local resources stay inside Tinfra. */
+type Use<T> = (session: Session, views: State['views']) => Promise<T>;
+
+async function run<T>(state: State, use: Use<T>, plan: Plan): Promise<T> {
   const body = Effect.gen(function* () {
     yield* Effect.try({ try: () => state.signal.throwIfAborted(), catch: (error) => error });
     yield* sweepOrphans(state.capabilities);
@@ -39,7 +43,7 @@ async function run<T>(state: State, use: (session: Session) => Promise<T>, plan:
     yield* Effect.try({ try: () => state.signal.throwIfAborted(), catch: (error) => error });
     // A resource that dies aborts the signal, with its failure as the reason.
     const session = { id: state.id, outputs: state.outputs, kept: () => keptBy(state.prepared) };
-    return yield* race([Promise.resolve().then(() => use(session))], state.signal);
+    return yield* race([Promise.resolve().then(() => use(session, state.views))], state.signal);
   });
   let completed: { outcome: Result.Result<T, unknown> } | undefined;
   const program = Effect.uninterruptible(
@@ -99,6 +103,7 @@ function createState(environment: Environment, options: SessionOptions) {
       Object.entries(environment).map(([id, resource]) => [resource, id]),
     ),
     outputs: {},
+    views: new Map(),
     cleanup: [],
     split: new Set(),
     prepared: [],
@@ -117,7 +122,7 @@ function createState(environment: Environment, options: SessionOptions) {
 /** `withSession` for a caller that decides the deadline of the cleanup when the cleanup starts. */
 export async function runSession<T>(
   environment: Environment,
-  use: (session: Session) => Promise<T>,
+  use: Use<T>,
   options: SessionOptions,
   closing: () => Deadline,
 ): Promise<T> {
@@ -133,6 +138,7 @@ function releaseOne(state: State, id: string, attempt: Attempt, deadline: Deadli
     // From here on the death of this lease is no news.
     state.held.delete(id);
     Reflect.deleteProperty(state.outputs, id);
+    state.views.delete(id);
     const failed = (name: string, cause: unknown) =>
       void cleanup.push(new ResourceFailure({ id: name, phase: 'release', cause }));
     // `cleanup` also has what the provider could not undo while the resource was starting.
@@ -159,6 +165,7 @@ export function openSession(options: SessionOptions) {
     /** Aborts only when the session is lost: a resource that was ready died. */
     signal: state.signal,
     outputs: state.outputs,
+    views: state.views,
     /** The death that ended the session, if one did. */
     death: () =>
       (lost ??=
@@ -217,5 +224,7 @@ export async function withSession<T>(
 ): Promise<T> {
   const timeoutMs = options.cleanupTimeoutMs ?? defaultCleanupTimeoutMs;
   checkTimerMs(timeoutMs, 'cleanupTimeoutMs');
-  return runSession(environment, use, options, () => cleanupDeadline(timeoutMs));
+  const closing = () => cleanupDeadline(timeoutMs);
+  // Wrapped so the public callback receives the session and nothing else.
+  return runSession(environment, (session) => use(session), options, closing);
 }

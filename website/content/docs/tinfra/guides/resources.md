@@ -1,7 +1,7 @@
 ---
 title: Manage resources
 seoTitle: 'Start services and containers for integration tests | Tinfra'
-description: Start local services, containers and Compose stacks for tests, or borrow ones that already run.
+description: Open one resource from a script, start services and containers with Compose or borrow ones that already run.
 group: Guides
 order: 70
 ---
@@ -16,6 +16,21 @@ Bind what a test needs, then destructure the names in the test callback. Tinfra 
 ```sh title="Terminal"
 npm install -D tinfra @tinfra/cli vitest@5
 ```
+
+## Open one resource from a script
+
+If you need just one resource, use `open` without a project or a test runner. For example, this script starts PostgreSQL with Docker and prints the database name without its password:
+
+```ts title="database.ts"
+import { open } from 'tinfra';
+import { docker } from 'tinfra/engines';
+import { postgres } from 'tinfra/resources';
+
+await using db = await open(postgres(), { plugins: [docker()] });
+console.log(new URL(db.url).pathname);
+```
+
+Run `node database.ts`. It prints `/app` and removes the container when the script leaves the scope. `open` cannot resolve a `ref` to another resource. When one service needs another, bind them to a project and [start the project](/guides/runners#start-a-project-from-a-script).
 
 ## Start a service next to a database
 
@@ -167,7 +182,7 @@ services:
 import { tinfra } from 'tinfra';
 import { compose } from 'tinfra/resources';
 
-export default tinfra.use(compose('./compose.yaml', { name: 'stack' }));
+export default tinfra.include(compose('./compose.yaml', { name: 'stack' }));
 ```
 
 Generate the service types with the first command. The second checks that they are up to date without writing:

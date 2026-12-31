@@ -1,6 +1,8 @@
 export type {
   Bindings,
+  BoundResource,
   ClientBinding,
+  NoLocalClient,
   CloseOptions,
   Handles,
   Host,
@@ -20,6 +22,7 @@ export type {
   ValueOf,
   ValueOptions,
   Values,
+  ViewOf,
 } from './bindings';
 export type { Deadline } from '../../resources';
 export type { Tinfra } from './model';
@@ -30,13 +33,4 @@ export type {
   WebBindingMetadata,
 } from './options';
 export type { Runner, RunnerTest, TestContext } from './adapter';
-export type {
-  TinfraRegister,
-  TinfraTest,
-  TinfraTestOptions,
-  Running,
-  StackHandle,
-  StackOptions,
-  StackUse,
-  UseBindings,
-} from './runner';
+export type { TinfraRegister, TinfraTest, TinfraTestOptions, Running, Get } from './runner';

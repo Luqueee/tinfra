@@ -22,7 +22,7 @@ const runner = (outputs: Runner['outputs']): Runner => ({
 
 // The host acquires once and serializes its connection; `spawn` starts one worker process with it.
 export async function host(spawn: (connection: string) => Promise<void>): Promise<void> {
-  await using owner: Host = await project.host();
+  await using owner: Host = await project.runtime.host();
   const connection = JSON.stringify(owner.outputs);
   await Promise.all([spawn(connection), spawn(connection)]);
 }

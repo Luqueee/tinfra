@@ -20,11 +20,11 @@ const queue = defineComponentResource({
 });
 
 export async function infersOutputsAndClient(): Promise<void> {
-  await using env = await tinfra.bind('queue', queue, { store: true }).start(['queue']);
-  const outputs: readonly string[] = [env.queue.url, env.queue.token];
-  const value: string | undefined = await env.queue.client.get('key');
+  await using lab = await tinfra.bind('queue', queue, { store: true }).start({ needs: ['queue'] });
+  const outputs: readonly string[] = [lab.values.queue.url, lab.values.queue.token];
+  const value: string | undefined = await lab.values.queue.client.get('key');
   // @ts-expect-error -- not a declared output
-  String([outputs, value, env.queue.port]);
+  String([outputs, value, lab.values.queue.port]);
 }
 
 // @ts-expect-error -- not a declared output

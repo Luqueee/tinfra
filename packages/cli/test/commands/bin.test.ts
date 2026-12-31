@@ -214,9 +214,9 @@ it('reports partial generation and skips tests after a write failure', () => {
        const skipped = generator('c-skipped', ['skipped.txt'], async (root) =>
          writeFile(resolve(root, 'skipped.txt'), 'skipped'));
        export default tinfra
-         .use({ resources: {}, generator: written })
-         .use({ resources: {}, generator: failing })
-         .use({ resources: {}, generator: skipped });`,
+         .include({ resources: {}, generator: written })
+         .include({ resources: {}, generator: failing })
+         .include({ resources: {}, generator: skipped });`,
     );
     const result = spawnSync(
       process.execPath,

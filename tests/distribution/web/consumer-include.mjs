@@ -81,7 +81,7 @@ try {
   );
   process.env.TINFRA_OUTPUT_PROJECT = root;
   process.env.TINFRA_OUTPUT_ROOT = 'override';
-  const session = await project.session(['site', 'child-site', 'child-nested-site']);
+  const session = await project.runtime.session(['site', 'child-site', 'child-nested-site']);
   try {
     const suite = await session.suite(['site', 'child-site', 'child-nested-site']);
     const test = await suite.test(['site', 'child-site', 'child-nested-site']);
@@ -97,13 +97,16 @@ try {
     await session.close();
   }
   writeFileSync(join(childRoot, 'web.json'), 'changed');
-  await assert.rejects(project.start(['child-site']), /stale/);
+  await assert.rejects(project.start({ needs: ['child-site'] }), /stale/);
   process.env.TINFRA_OUTPUT_PROJECT = childRoot;
-  await assert.rejects(project.start(['site']), /stale/);
+  await assert.rejects(project.start({ needs: ['site'] }), /stale/);
   const unsafeChild = Object.assign(tinfra.bind('site', resource, binding(childRoot)), {
     output: '../override',
   });
-  await assert.rejects(tinfra.include('child', unsafeChild).start(['child-site']), /stale/);
+  await assert.rejects(
+    tinfra.include('child', unsafeChild).start({ needs: ['child-site'] }),
+    /stale/,
+  );
 } finally {
   if (previousProject === undefined) delete process.env.TINFRA_OUTPUT_PROJECT;
   else process.env.TINFRA_OUTPUT_PROJECT = previousProject;

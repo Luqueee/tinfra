@@ -122,7 +122,7 @@ function infraGenerator(
  * @remarks Published host ports are always randomly assigned, even when the source pins one.
  * @example
  * ```ts
- * export default tinfra.use(compose<Infra>('./compose.yaml')).bind('api', ({ db }) => service({ ... }));
+ * export default tinfra.include(compose<Infra>('./compose.yaml')).bind('api', ({ db }) => service({ ... }));
  * ```
  */
 export function compose<S extends Services = Services>(

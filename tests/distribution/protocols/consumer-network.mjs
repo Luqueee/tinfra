@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Fragile, TinfraError } from 'tinfra';
+import { Fragile, open, TinfraError } from 'tinfra';
 import { network } from 'tinfra/resources';
 
 // The bank charges once per key; the application only sends one when it is correct.
@@ -14,7 +14,7 @@ const bank = async (request) => {
   return Response.json({}, { status: 201 });
 };
 
-const net = await network({ services: { bank } });
+const net = await open(network({ services: { bank } }));
 const buy = (id, headers = {}) =>
   fetch(`${net.url.bank}/charges`, { method: 'POST', body: `${id}`, headers });
 const check = (id) => assert.equal(charges.filter((charge) => charge === id).length, 1);

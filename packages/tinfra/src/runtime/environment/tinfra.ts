@@ -1,12 +1,11 @@
 import type { HttpClient } from '../../protocols/clients/http';
 import type { HttpContract } from '../../protocols/contracts/http';
 import { TinfraError } from '../errors';
-import { cleanupDeadline } from '../resources';
 import { cleanLeftovers } from './clean';
 import type { RelationalClient, DatabaseSchema } from '../databases';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';
-import { hostState, missingFor, onDemand, openSession, sessionState, startScopes } from './core';
-import { nested, plain, testFiles } from './scope-object';
+import { hostState, missingFor, onDemand, openSession, sessionState } from './core';
+import { plain, standalone, testFiles } from './scope-object';
 import type { ClientOptions, Generated, KeyedClient, KeyedClientOf } from './clients';
 import {
   check,
@@ -24,41 +23,42 @@ import {
   answerSelection,
   sourceBindings,
   webBinding,
-  withSource,
+  withImporter,
+  withPlugin,
   withoutIsolation,
+  type Open,
   type State,
 } from './core';
 import type {
   Bindings,
+  BoundResource,
   ClientBinding,
   Handles,
-  Host,
   Names,
   OutputsOf,
-  ResourceBinding,
   ScopeKind,
-  Selected,
   StartOptions,
   ValueBinding,
   ValueOptions,
   Values,
   SessionScope,
-  StackHandle,
-  StackOptions,
-  StackUse,
+  Running,
 } from './types';
 import type { BindingOptions, FactoryBindingOptions, Tinfra, WebBindingMetadata } from './types';
 import { introspectWithHost, schemaOf } from './introspect';
 import type { IntrospectOptions, IntrospectResult } from './introspect';
-import { createTest, runStack, upStack } from './runner';
+import { createTest, runOf, startOf } from './runner';
 import type { TinfraTest, Runner } from './types';
 
+/** `plain`, typed as the session of the names it was opened with. */
+function sessionScope<B extends Bindings, K extends Names<B>>(open: Open): SessionScope<B, K>;
+function sessionScope(open: Open) {
+  return plain(open);
+}
+
 /**
- * The only implementation of `Tinfra`: a typed face over one immutable `State`, whose rules live in
- * `core`. Methods that describe (`use`, `bind`, `include`, `value`, `with`, `configure`, `testing`) derive a new
- * `Root` through `inheritOutput`, because `output` is assigned to the object and is not in `State`.
- * Methods that run (`start`, `session`, `test`, `run`, `up`) begin with `sessionState`, which settles
- * that output. `B` exists only for the compiler; the untyped implementations follow the overloads.
+ * The only `Tinfra`, a typed face over one immutable `State`. Deriving goes through `inheritOutput`
+ * (`output` is assigned to the object) and running through `sessionState`; `B` is only for types.
  */
 class Root<B extends Bindings> implements Tinfra<B> {
   readonly #state: State;
@@ -72,12 +72,8 @@ class Root<B extends Bindings> implements Tinfra<B> {
     this.#state = state;
   }
 
-  use(plugin: Plugin): Root<B>;
-  use<const O extends Record<string, Record<string, string>>>(
-    importer: Importer<O>,
-  ): Root<B & { readonly [K in keyof O & string]: ResourceBinding<O[K]> }>;
-  use(source: Plugin | Importer) {
-    return inheritOutput(this, new Root(withSource(this.#state, source)));
+  use(plugin: Plugin): Root<B> {
+    return inheritOutput(this, new Root<B>(withPlugin(this.#state, plugin)));
   }
 
   // Each overload is one kind of client that `options` declares; at run time they are all one entry.
@@ -85,7 +81,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
     options?: BindingOptions,
-  ): Root<B & { readonly [K in Name]: ResourceBinding<OutputsOf<R>> }>;
+  ): Root<B & { readonly [K in Name]: BoundResource<R> }>;
   bind<
     const Name extends string,
     R extends Resource<{ readonly url: string }>,
@@ -120,7 +116,6 @@ class Root<B extends Bindings> implements Tinfra<B> {
     definition: R | ((handles: Handles<B>) => R),
     options: BindingOptions & { readonly schema: S },
   ): Root<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, RelationalClient<S>> }>;
-  /** Declares a key-value store (`store: true`) or a document database (`documents: { database, collections? }`) whose typed client the test receives: `{ url, client }`. */
   bind<const Name extends string, R extends Resource, const O extends BindingOptions & KeyedClient>(
     name: Name,
     definition: R | ((handles: Handles<B>) => R),
@@ -133,13 +128,19 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return inheritOutput(this, new Root({ ...this.#state, entries }));
   }
 
+  include<const I extends Importer>(
+    importer: I,
+  ): Root<B & { readonly [K in keyof I['resources'] & string]: BoundResource<I['resources'][K]> }>;
   include<const P extends string, O extends Bindings>(
     prefix: P,
     project: Tinfra<O>,
-  ): Root<B & { readonly [K in keyof O & string as `${P}-${K}`]: O[K] }> {
+  ): Root<B & { readonly [K in keyof O & string as `${P}-${K}`]: O[K] }>;
+  include(source: string | Importer, project?: Tinfra<Bindings>) {
+    if (typeof source !== 'string')
+      return inheritOutput(this, new Root(withImporter(this.#state, source)));
     if (!(project instanceof Root))
       throw new TinfraError('invalid_binding', 'include() needs a project made with tinfra');
-    return inheritOutput(this, new Root(include(this.#state, prefix, project.#state, project)));
+    return inheritOutput(this, new Root(include(this.#state, source, project.#state, project)));
   }
 
   sources() {
@@ -195,52 +196,31 @@ class Root<B extends Bindings> implements Tinfra<B> {
     );
   }
 
-  start<const N extends readonly Names<B>[]>(
-    names: N,
-    options?: StartOptions,
-  ): Promise<Selected<B, N[number]> & AsyncDisposable>;
-  async start(names: readonly string[], options: StartOptions = {}): Promise<AsyncDisposable> {
-    return startScopes(
-      names,
-      () => openSession(sessionState(this.#state, this), names, options),
-      nested,
-      {
-        signal: options.signal,
-        deadline: cleanupDeadline(this.#state.cleanupTimeoutMs),
-      },
-    );
+  /** A script that releases what it used; each one has its own owner. */
+  readonly #script = () => onDemand(sessionState(this.#state, this), { listed: true });
+
+  get start(): Running<B>['start'] {
+    return startOf<B>(this.#script);
   }
 
-  host(
-    names?: readonly Names<B>[],
-    options: Pick<StartOptions, 'signal' | 'onProgress'> = {},
-  ): Promise<Host> {
-    return hostState(this.#state, names, options);
+  get run(): Running<B>['run'] {
+    return runOf<B>(this.#script);
   }
 
-  session<const N extends readonly Names<B>[]>(
-    names: N,
-    options?: StartOptions,
-  ): Promise<SessionScope<B, N[number]>>;
-  async session(names: readonly string[], options: StartOptions = {}) {
-    return plain(await openSession(sessionState(this.#state, this), names, options));
+  get runtime(): Running<B>['runtime'] {
+    return {
+      host: (names, options = {}) => hostState(this.#state, names, options),
+      session: async <const N extends readonly Names<B>[]>(names: N, options?: StartOptions) =>
+        sessionScope<B, N[number]>(
+          await openSession(sessionState(this.#state, this), names, options ?? {}),
+        ),
+    };
   }
 
   test<O extends object>(runner: Runner<O>): TinfraTest<B, O> {
     const local = () => onDemand(sessionState(this.#state, this), { retries: false });
     const files = testFiles<B>(() => sessionState(this.#state, this));
     return createTest(files, runner, local, hookTimeoutMs(this.#state));
-  }
-
-  run<const N extends readonly Names<B>[], R>(
-    options: StackOptions<N>,
-    fn: (stack: StackUse<B>) => R | Promise<R>,
-  ): Promise<Awaited<R>> {
-    return runStack(() => onDemand(sessionState(this.#state, this)), options, fn);
-  }
-
-  up<const N extends readonly Names<B>[]>(options: StackOptions<N>): Promise<StackHandle<B>> {
-    return upStack(() => onDemand(sessionState(this.#state, this)), options);
   }
 
   clean(options: Pick<StartOptions, 'signal'> = {}): Promise<readonly string[]> {
@@ -252,14 +232,14 @@ class Root<B extends Bindings> implements Tinfra<B> {
     // Reads the shared resource: an isolated copy and its migration would be wasted work.
     const shared = new Root(withoutIsolation(this.#state));
     return introspectWithHost(source, { name, ...options }, () =>
-      shared.host([name], options.signal ? { signal: options.signal } : {}),
+      shared.runtime.host([name], options.signal ? { signal: options.signal } : {}),
     );
   }
 }
 
 /**
  * The immutable root of a Tinfra project. Start from it, add capabilities with `use`, resources with
- * `bind`, values with `value`, and run them with `start` or `session`.
+ * `bind`, values with `value`, and run them with `start` or `run`.
  *
  * @example
  * ```ts
@@ -269,3 +249,6 @@ class Root<B extends Bindings> implements Tinfra<B> {
  * ```
  */
 export const tinfra: Tinfra = new Root({ entries: new Map(), capabilities: {}, generators: [] });
+
+/** Starts a self-contained resource, such as a database or a network. Release it with await using. */
+export const open = standalone(tinfra);

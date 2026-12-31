@@ -1,6 +1,7 @@
 import { EventEmitter, once } from 'node:events';
 import { expect, it } from 'vitest';
 import { http } from 'tinfra/protocols';
+import { open } from '../../../src/runtime/environment';
 import { Fragile, network } from '../../../src/protocols/network';
 import { fragile, openShop, patience, summary } from './shop';
 
@@ -78,7 +79,7 @@ it('tells a wrong scenario from a fragile application', async () => {
 });
 
 it.each(['result', 'raw'] as const)('sees a refusal in `client.%s`', async (method) => {
-  await using net = await network();
+  await using net = await open(network());
   const client = http.client({
     baseUrl: 'http://shop.test',
     contract: http.define({
@@ -99,7 +100,7 @@ it('fails when the application does not use the network', async () => {
 });
 
 it('only repeats the client when there are no services', async () => {
-  await using net = await network();
+  await using net = await open(network());
   const orders: string[] = [];
   const scenario = {
     run: (id: string) => orders.push(id),
@@ -181,7 +182,7 @@ it('says that a call which did not happen again was not tried', async () => {
 });
 
 it('breaks each repetition of a call, and never loses the reply of a read', async () => {
-  await using net = await network({ services: { stock: () => new Response('1') } });
+  await using net = await open(network({ services: { stock: () => new Response('1') } }));
   const report = await net.survives({
     run: async (id) => {
       for (const item of [1, 2]) await fetch(`${net.url.stock}/items/${item}?of=${id}`);

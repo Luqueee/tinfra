@@ -57,7 +57,7 @@ describe('fresh', () => {
   it('starts a new instance per test and stops it when the test closes, even if it failed', async () => {
     const log: string[] = [];
     const t = tinfra.bind('cache', server(log), { fresh: 'test' });
-    await using session = await t.session(['cache']);
+    await using session = await t.runtime.session(['cache']);
     expect(log).toEqual([]);
     const first = await session.test(['cache']);
     const second = await session.test(['cache']);
@@ -71,7 +71,7 @@ describe('fresh', () => {
   it('starts one instance per suite, shared by its tests', async () => {
     const log: string[] = [];
     const t = tinfra.bind('cache', server(log), { fresh: 'suite' });
-    await using session = await t.session(['cache']);
+    await using session = await t.runtime.session(['cache']);
     const suite = await session.suite(['cache']);
     const test = await suite.test(['cache']);
     const other = await session.suite(['cache']);
@@ -86,7 +86,7 @@ describe('fresh', () => {
     const t = tinfra
       .bind('cache', server(log), { fresh: 'test' })
       .bind('api', ({ cache }) => service(log, ref(cache, 'url')));
-    await using session = await t.session(['api']);
+    await using session = await t.runtime.session(['api']);
     const test = await session.test(['api']);
     expect(test.values.api.url).toBe('server1/api');
     await test.close();
@@ -120,7 +120,7 @@ describe('fresh', () => {
       },
     });
     const t = tinfra.bind('cache', store, { fresh: 'test', store: true });
-    await using session = await t.session(['cache']);
+    await using session = await t.runtime.session(['cache']);
     const test = await session.test(['cache']);
     expect(await test.values.cache.client.get('k')).toBe('server1');
     await test.close();
@@ -129,7 +129,9 @@ describe('fresh', () => {
 
   it('refuses a borrowed resource and the combination with isolate', async () => {
     const t = tinfra.bind('cache', external({ url: 'x' }), { fresh: 'test' });
-    await expect(t.session(['cache'])).rejects.toMatchObject({ code: 'isolation_unsupported' });
+    await expect(t.runtime.session(['cache'])).rejects.toMatchObject({
+      code: 'isolation_unsupported',
+    });
     expect(() => tinfra.bind('cache', server([]), { fresh: 'test', isolate: 'test' })).toThrow(
       'choose a new instance or a private copy',
     );

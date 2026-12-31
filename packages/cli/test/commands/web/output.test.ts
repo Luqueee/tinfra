@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
@@ -25,8 +25,8 @@ function probe(runner: string) {
     import { test } from '${runner}';
     import project from './project.mjs';
     test('opens the generated page', async () => {
-      const session = await project.start(['site']);
-      await session.site.client.open('home');
+      const session = await project.start({ needs: ['site'] });
+      await session.values.site.client.open('home');
       await session[Symbol.asyncDispose]();
     });
   `;
@@ -92,7 +92,10 @@ function runCli(cwd: string, ...args: string[]) {
 }
 
 async function checkOverrideRunners(cwd: string, output: string) {
-  await symlink(resolve('node_modules'), join(cwd, 'node_modules'));
+  // Other Vitest projects clean their own node_modules/.vitest-cache during this run.
+  const modules = join(cwd, 'node_modules');
+  await mkdir(modules, { recursive: true });
+  await symlink(resolve('node_modules/vitest'), join(modules, 'vitest'), 'junction');
   await writeFile(join(cwd, 'probe.vitest.test.mjs'), probe('vitest'));
   runCli(cwd, '--runner=vitest', '--output', output, 'probe.vitest.test.mjs');
   await expectVisit(cwd);

@@ -1,4 +1,4 @@
-export { tinfra } from './runtime/environment';
+export { open, tinfra } from './runtime/environment';
 export type { TinfraTest, TinfraTestOptions, Tinfra } from './runtime/environment';
 export type { StartOptions, TestContext, ScopeKind, ValueOptions } from './runtime/environment';
 // Not for annotating by hand: a `declaration: true` project must name them to export its config.
@@ -14,7 +14,6 @@ export { atOnce } from './protocols/at-once';
 export type { AtOnceScenario } from './protocols/at-once';
 export { Fragile } from './protocols/network';
 export type { SurvivalReport, SurvivalScenario, SurvivalTry } from './protocols/network';
-export type { StackHandle, StackOptions, StackUse, UseBindings } from './runtime/environment';
 export { withSession } from './runtime/execution';
 export type { SessionOutputs } from './runtime/environment';
 export { webClient } from './protocols/clients/web';

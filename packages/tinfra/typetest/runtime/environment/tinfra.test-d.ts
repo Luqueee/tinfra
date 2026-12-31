@@ -26,13 +26,16 @@ const t = tinfra
   .value('length', ({ db }) => db.url.length, { scope: 'test', needs: ['db'] })
   .value('suiteValue', () => 'shared', { scope: 'suite' });
 
-const env = await t.start(['api', 'length']);
-expectTypeOf(env.api).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
-expectTypeOf(env.length).toEqualTypeOf<number>();
-expectTypeOf(env).not.toHaveProperty('db');
+const env = await t.start({ needs: ['api', 'length'] });
+expectTypeOf(env.values.api).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
+expectTypeOf(env.values.length).toEqualTypeOf<number>();
+expectTypeOf(env.values).not.toHaveProperty('db');
+expectTypeOf(await env.get('db')).toEqualTypeOf<Readonly<{ url: string }>>();
 
 // @ts-expect-error -- not a bound name
-void t.start(['missing']);
+void t.start({ needs: ['missing'] });
+// @ts-expect-error -- attaching to outputs is a capability of runtime.session
+void t.start({ needs: ['api'], outputs: {} });
 
 tinfra.bind('db', external({ url: 'u' })).bind('api', ({ db }) => {
   // @ts-expect-error -- the db resource has no such output
@@ -54,12 +57,12 @@ tinfra
   // @ts-expect-error -- a suite value cannot need a test value: it lives longer
   .value('perSuite', () => 2, { scope: 'suite', needs: ['perTest'] });
 
-const session = await t.session(['api']);
+const session = await t.runtime.session(['api']);
 const test = await session.test(['api']);
 expectTypeOf(test.values.api).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
 
-// @ts-expect-error -- a project opens a session directly; suites and tests are opened inside it
-void t.suite(['api']);
+// @ts-expect-error -- a project opens a session through runtime; suites and tests are opened inside it
+void t.runtime.suite(['api']);
 
 // @ts-expect-error -- a test scope has nothing inside it
 void test.test(['api']);
@@ -75,13 +78,13 @@ const withContract = tinfra.bind(
     contract: users,
   },
 );
-const typed = await withContract.start(['api']);
-expectTypeOf(typed.api.url).toEqualTypeOf<string>();
-expectTypeOf(typed.api.client).toEqualTypeOf<HttpClient<typeof users>>();
+const typed = await withContract.start({ needs: ['api'] });
+expectTypeOf(typed.values.api.url).toEqualTypeOf<string>();
+expectTypeOf(typed.values.api.client).toEqualTypeOf<HttpClient<typeof users>>();
 // @ts-expect-error -- 'nothing' is not an operation of the contract
-void typed.api.client.call('nothing');
-const plain = await t.start(['api']);
-expectTypeOf(plain.api).not.toHaveProperty('client');
+void typed.values.api.client.call('nothing');
+const plain = await t.start({ needs: ['api'] });
+expectTypeOf(plain.values.api).not.toHaveProperty('client');
 
 interface GeneratedClient {
   getUser(input: { path: { id: string } }): Promise<string>;
@@ -97,11 +100,13 @@ const generatedProject = tinfra.bind('api', external({ url: 'u' }), {
   contract: generatedContract,
   source,
 });
-const generatedEnv = await generatedProject.start(['api']);
-expectTypeOf(generatedEnv.api.client).toEqualTypeOf<GeneratedClient>();
-expectTypeOf<keyof typeof generatedEnv.api.client>().toEqualTypeOf<keyof GeneratedClient>();
-const sourceOnly = await tinfra.bind('api', external({ url: 'u' }), { source }).start(['api']);
-expectTypeOf(sourceOnly.api).not.toHaveProperty('client');
+const generatedEnv = await generatedProject.start({ needs: ['api'] });
+expectTypeOf(generatedEnv.values.api.client).toEqualTypeOf<GeneratedClient>();
+expectTypeOf<keyof typeof generatedEnv.values.api.client>().toEqualTypeOf<keyof GeneratedClient>();
+const sourceOnly = await tinfra
+  .bind('api', external({ url: 'u' }), { source })
+  .start({ needs: ['api'] });
+expectTypeOf(sourceOnly.values.api).not.toHaveProperty('client');
 
 tinfra.bind('pets', external({ url: 'u' }), { source: { kind: 'typespec', entry: 'main.tsp' } });
 // @ts-expect-error -- a typespec source names one entry, not files
@@ -111,7 +116,7 @@ const scopedClient = tinfra.bind('site', external({ url: 'u' }), {
   clientScope: 'test',
   client: async (_outputs, { signal }) => ({ signal, open: () => 'page' }),
 });
-const clientSession = await scopedClient.session(['site']);
+const clientSession = await scopedClient.runtime.session(['site']);
 expectTypeOf(clientSession.values.site).not.toHaveProperty('client');
 const clientSuite = await clientSession.suite(['site']);
 expectTypeOf(clientSuite.values.site).not.toHaveProperty('client');
@@ -129,19 +134,31 @@ scopedClient.value('testHelper', ({ site }) => site.client.open(), {
   needs: ['site'],
 });
 
-const ran = await t.run({ needs: ['api'] }, async ({ use }) => {
-  const [api, length] = await use(['api', 'length']);
+const ran = await t.run({ needs: ['api'] }, async (values, { get, signal }) => {
+  expectTypeOf(values.api).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
+  expectTypeOf(values).not.toHaveProperty('length');
+  expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
+  const [api, length] = await get(['api', 'length']);
   expectTypeOf(api).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
   expectTypeOf(length).toEqualTypeOf<number>();
-  expectTypeOf(await use('api')).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
+  expectTypeOf(await get('api')).toEqualTypeOf<Readonly<{ url: string; log: string }>>();
+  // @ts-expect-error -- not a bound name
+  void get('missing');
   return 1;
 });
 expectTypeOf(ran).toEqualTypeOf<number>();
+expectTypeOf(await t.run({ needs: [] }, () => 'sync')).toEqualTypeOf<string>();
+// @ts-expect-error -- needs are explicit
+void t.run({}, () => {});
 
-await using lab = await t.up({ needs: ['api'] });
-expectTypeOf(await lab.use('length')).toEqualTypeOf<number>();
-expectTypeOf(await lab.stop()).toEqualTypeOf<void>();
-// @ts-expect-error not a binding
-await lab.use('missing');
-// @ts-expect-error needs must name bindings
-await t.up({ needs: ['missing'] });
+await using lab = await t.start({ needs: [] });
+expectTypeOf(lab.values).not.toHaveProperty('api');
+const [first, size, again] = await lab.get(['db', 'length', 'db']);
+expectTypeOf(first).toEqualTypeOf<Readonly<{ url: string }>>();
+expectTypeOf(size).toEqualTypeOf<number>();
+expectTypeOf(again).toEqualTypeOf<Readonly<{ url: string }>>();
+expectTypeOf(await lab.close()).toEqualTypeOf<void>();
+// @ts-expect-error -- not a bound name
+void lab.get('missing');
+// @ts-expect-error -- a tuple names bindings too
+void lab.get(['db', 'missing']);

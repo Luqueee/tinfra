@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { HttpStatusError } from '../../../src/protocols/clients/http';
+import { open } from '../../../src/runtime/environment';
 import { network } from '../../../src/protocols/network';
 import { smallChanges } from '../../../src/protocols/network/changes';
 import type { Change } from '../../../src/protocols/network/changes';
@@ -201,7 +202,7 @@ it('says when the attempts used something up', async () => {
 });
 
 it('tries 100 changes to an example, and none without it', async () => {
-  await using net = await network();
+  await using net = await open(network());
   const scenario = { run: () => {}, check: () => {}, patience: 10 };
   const report = await net.survives({ ...scenario, example: 1 });
   expect(report.tries.filter(({ change }) => change)).toHaveLength(100);

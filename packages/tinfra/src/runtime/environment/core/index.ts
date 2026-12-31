@@ -1,4 +1,4 @@
-export { acquire, openScopes, select, startScopes } from './hosting';
+export { acquire, openScopes, select, standaloneFailure } from './hosting';
 export type { Attachable } from './hosting';
 export { closeFailed, hostState, missingFor, onDemand, openChild, openSession } from './scopes';
 export type { Open } from './scopes';
@@ -23,6 +23,7 @@ export {
   generationCapabilities,
   webBinding,
   withoutIsolation,
-  withSource,
+  withImporter,
+  withPlugin,
 } from './state';
 export type { State } from './state';

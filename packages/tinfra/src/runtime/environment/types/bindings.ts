@@ -54,6 +54,26 @@ type Visible<S extends ScopeKind> = S extends 'session'
 /** The outputs a resource exposes. */
 export type OutputsOf<R> = R extends Resource<infer O> ? O : never;
 
+/** What binding a local resource records: the view its leases carry. Nothing for any other. */
+type LocalPart<R> = R extends {
+  readonly provider: {
+    readonly local: true;
+    acquire(...args: never[]): Promise<{ readonly view: infer V extends object }>;
+  };
+}
+  ? { readonly view: V }
+  : unknown;
+
+/** What a test receives from `R`: the view of a local resource, the outputs of any other. */
+export type ViewOf<R> = LocalPart<R> extends { readonly view: infer V } ? V : OutputsOf<R>;
+
+/** The record `bind` adds for a resource. */
+export type BoundResource<R> = ResourceBinding<OutputsOf<R>> & LocalPart<R>;
+
+/** Refuses client options on a local resource: the test receives its view, not `{ url, client }`. */
+export type NoLocalClient<R> =
+  unknown extends LocalPart<R> ? unknown : { readonly localResourceTakesNoClient: never };
+
 /**
  * Typed stand-ins for the resources bound so far.
  *
@@ -66,17 +86,22 @@ export type Handles<B extends Bindings> = {
   ]: B[K] extends ResourceBinding<infer O> ? Handle<O> : never;
 };
 
-/** What a binding yields to the test: the outputs of a resource, or the value its factory built. */
+/**
+ * What a binding yields to the test: the outputs of a resource (the view, for a local one), or the
+ * value its factory built.
+ */
 export type ValueOf<Binding, S extends ScopeKind = 'test'> =
   Binding extends ResourceBinding<infer O>
-    ? Readonly<O> &
-        (Binding extends { readonly client: infer C }
-          ? Binding extends { readonly clientScope: 'test' }
-            ? S extends 'test'
-              ? { readonly client: C }
-              : unknown
-            : { readonly client: C }
-          : unknown)
+    ? Binding extends { readonly view: infer View }
+      ? View
+      : Readonly<O> &
+          (Binding extends { readonly client: infer C }
+            ? Binding extends { readonly clientScope: 'test' }
+              ? S extends 'test'
+                ? { readonly client: C }
+                : unknown
+              : { readonly client: C }
+            : unknown)
     : Binding extends ValueBinding<infer V, ScopeKind>
       ? V
       : never;
@@ -120,7 +145,7 @@ export interface StartOptions {
   /** Cancels the start, or a running session, and releases everything that was acquired. */
   readonly signal?: AbortSignal;
   /**
-   * Attaches to shared resources acquired by `Tinfra.host`. Shorter scopes still start and release
+   * Attaches to shared resources acquired by `Tinfra.runtime.host`. Shorter scopes still start and release
    * their own dependents of isolated resources. Every requested resource must be present in the
    * host's outputs; an empty record marks one that starts in a shorter scope.
    */
@@ -137,7 +162,7 @@ export interface CloseOptions {
   readonly name?: string;
 }
 
-/** Resources acquired by a process on behalf of others; see `Tinfra.host`. */
+/** Resources acquired by a process on behalf of others; see `Tinfra.runtime.host`. */
 export interface Host extends AsyncDisposable {
   /** Shared outputs and deferred binding names, to pass unchanged as `StartOptions.outputs`. */
   readonly outputs: SessionOutputs;
@@ -155,11 +180,16 @@ export type Selected<B extends Bindings, N extends string, S extends ScopeKind =
   readonly [K in N & keyof B]: ValueOf<B[K], S>;
 };
 
+/** What replaces a local resource has to hand out the same view. */
+type LocalResource<View> = Resource<Record<string, string>, unknown, View>;
+
 /** What `Tinfra.with` accepts: a new definition for any name already bound. */
 export type Overrides<B extends Bindings> = {
-  readonly [K in Names<B>]?: B[K] extends ResourceBinding<Record<string, string>>
-    ? Resource | ((handles: Handles<B>) => Resource)
-    : (values: Values<B>) => unknown;
+  readonly [K in Names<B>]?: B[K] extends { readonly view: infer View }
+    ? LocalResource<View> | ((handles: Handles<B>) => LocalResource<View>)
+    : B[K] extends ResourceBinding<Record<string, string>>
+      ? Resource | ((handles: Handles<B>) => Resource)
+      : (values: Values<B>) => unknown;
 };
 
 declare const none: unique symbol;
@@ -170,7 +200,7 @@ export type NoBindings = { readonly [none]: never };
 /**
  * One open level of a run. Closing it releases what it opened, in reverse order.
  *
- * @remarks `AsyncDisposable`: `await using scope = await t.session([...])` closes it for you.
+ * @remarks `AsyncDisposable`: `await using scope = await t.runtime.session([...])` closes it for you.
  */
 export interface Scope<
   B extends Bindings,
@@ -190,15 +220,16 @@ export interface Scope<
   close(options?: CloseOptions): Promise<void>;
 }
 
-/** The longest-lived scope, opened with `Tinfra.session`: one per run. */
+/** The longest-lived scope, opened with `Tinfra.runtime.session`: one per run. */
 export interface SessionScope<B extends Bindings, N extends string> extends Scope<B, N, 'session'> {
   /**
    * Opens the scope of one test file inside this session. It builds only the `suite` values and
-   * reuses what the session opened.
+   * reuses what the session shares.
    *
-   * @param names - The bindings wanted; their resources must have been acquired by the session.
+   * @param names - The bindings wanted. What the session shares and has not opened is acquired now;
+   * attached to a host, their resources must be in its outputs.
    * @returns The suite scope; close it (or `await using`) when the file ends.
-   * @throws If a binding of a longer-lived scope was not opened by the session.
+   * @throws If a resource fails to start.
    * @example
    * ```ts
    * const suite = await session.suite(['db', 'users']);
@@ -208,9 +239,9 @@ export interface SessionScope<B extends Bindings, N extends string> extends Scop
   /**
    * Opens the scope of one test directly inside this session; every `test` value is built fresh.
    *
-   * @param names - The bindings wanted.
+   * @param names - The bindings wanted, acquired like those of {@link SessionScope.suite}.
    * @returns The test scope; close it when the test ends.
-   * @throws Like {@link SessionScope.suite}.
+   * @throws Like {@link SessionScope.suite}, and if a `suite` value is needed: only a suite opens it.
    */
   test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number]>>;
 }
@@ -220,9 +251,9 @@ export interface SuiteScope<B extends Bindings, N extends string> extends Scope<
   /**
    * Opens the scope of one test: every `test` value is built fresh and released with it.
    *
-   * @param names - The bindings wanted; their resources must have been acquired by the session.
+   * @param names - The bindings wanted. What the session shares and has not opened is acquired now.
    * @returns The test scope; close it (or `await using`) when the test ends.
-   * @throws If a binding of a longer-lived scope was not opened by an enclosing scope.
+   * @throws If a `suite` value is needed that this suite did not name, or a resource fails to start.
    * @example
    * ```ts
    * const test = await suite.test(['user']);

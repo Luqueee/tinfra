@@ -1,15 +1,22 @@
-/** A service your application calls: the local address of a running one, or a function that plays its part. */
-export type NetworkService = string | ((request: Request) => Response | Promise<Response>);
+import type { Input } from '../../runtime/resources';
 
 /** Options of `network`. */
 export interface NetworkOptions<Name extends string = string> {
-  /** The services your application calls, by name. */
-  readonly services?: Readonly<Record<Name, NetworkService>>;
+  /**
+   * The services your application calls, by name: the local address of a running one (as text, or
+   * read from another resource with `ref` or `template`), or a function that plays its part.
+   */
+  readonly services?: Readonly<
+    Record<Name, Input | ((request: Request) => Response | Promise<Response>)>
+  >;
   /** Fixed ports, for an application that already has its addresses. */
   readonly ports?: Partial<Readonly<Record<NoInfer<Name>, number>>>;
   /** Where to listen. Default: `127.0.0.1`. `0.0.0.0` also lets containers and other machines in. */
   readonly host?: string;
 }
+
+/** One of the declared services. */
+export type NetworkService = NonNullable<NetworkOptions['services']>[string];
 
 /**
  * What the client does and what must be true in the end.

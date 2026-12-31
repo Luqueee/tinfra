@@ -6,7 +6,9 @@ order: 32
 seoTitle: 'HTTP fault injection for retry tests in TypeScript | Tinfra'
 ---
 
-A client that retries after a failure can repeat work the server has already done. To test for this, `network()` puts a local address in front of each service your application calls. `survives` runs your scenario as written, then repeats it with two clients at once, with one call broken at a time and with small changes to the input. Your `check` must hold after each attempt, so it should state what must be true in the service that owns the data. `network()` needs no project file and no Docker.
+A client that retries after a failure can repeat work the server has already done. To test for this, `network()` declares the services your application calls. `open()` starts a local proxy for each one. The example needs no project file or Docker.
+
+`net.survives()` runs your scenario as written, then repeats it with two clients at once, with one call broken at a time and with small changes to the input. Your `check` must hold after each attempt, so it should state what must be true in the service that owns the data.
 
 > `network()` is a preview: its API may change in a minor version.
 
@@ -74,13 +76,13 @@ export function createCheckout(billingUrl: string, { sendKey }: { sendKey: boole
 ```ts title="network.test.ts"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Fragile } from 'tinfra';
+import { Fragile, open } from 'tinfra';
 import { network } from 'tinfra/resources';
 import { createBilling, createCheckout } from './shop.ts';
 
 async function scenario(sendKey: boolean) {
   const billing = createBilling();
-  await using net = await network({ services: { billing: billing.handle } });
+  await using net = await open(network({ services: { billing: billing.handle } }));
   const checkout = createCheckout(net.url.billing, { sendKey });
   return await net.survives({
     run: (id) => checkout(id),
@@ -121,7 +123,9 @@ To record how long the scenario took, read `report.durationMs` on the report tha
 
 ## Point it at a running service
 
-To test a real service, pass its address instead of a function, as in `network({ services: { billing: 'http://localhost:4001' } })`. The service must run on this machine, and you start and stop it yourself. Give `net.url.billing` to your application so that its calls pass through `network()`. If the application is already configured with fixed addresses, make `network()` listen on those ports with `ports: { billing: 4101 }`.
+To test a real service, pass its address instead of a function, as in `network({ services: { billing: 'http://localhost:4001' } })`. The service must run on this machine, and you start and stop it yourself. Open that declaration and give `net.url.billing` to your application so its calls pass through the proxy. If the application expects a fixed port, set `ports: { billing: 4101 }` in the declaration. Leaving the `await using` scope frees the port, even when an assertion fails.
+
+When both services belong to a project, declare the target with `ref(billing, 'url')` and pass `ref(net, 'billing')` to the calling service. A reference supplies an address, not the controller. Each test gets its own controller by default.
 
 ## Describe the scenario
 

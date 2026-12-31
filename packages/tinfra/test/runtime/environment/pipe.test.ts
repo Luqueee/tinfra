@@ -45,7 +45,7 @@ describe('Tinfra.pipe', () => {
           return external({ url: 'a' });
         }),
       );
-    await using env = await t.start(['api']);
+    await using env = await t.start({ needs: ['api'] });
     expect(env).toBeDefined();
     expect(seen.toSorted()).toEqual(['cache', 'db']);
   });

@@ -1,103 +1,19 @@
-import { createServer, request as requestHttp } from 'node:http';
-import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http';
-import { request as requestHttps } from 'node:https';
+import { createServer } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { buffer } from 'node:stream/consumers';
 import { Cause, Deferred, Effect, Exit, FiberSet, Scope } from 'effect';
 import { TinfraError } from '../../runtime/errors';
 import { blameCaller } from '../../runtime/resources';
-import type { Network, NetworkOptions, NetworkService, Script } from './model';
+import type { Input, Provider, Resource } from '../../runtime/resources';
+import type { Network, NetworkOptions, Script } from './model';
 import { survive } from './survives';
-import { Wire } from './wire';
-import type { Message, Reply } from './wire';
+import { endToEnd, forwardTo, forwardToFunction, Wire } from './wire';
+import type { Forward, Handler } from './wire';
 
-type Forward = (message: Message) => Effect.Effect<Reply, unknown>;
+/** A service once its address is known. */
+type Target = readonly [name: string, service: string | Handler];
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
-
-/** Headers that belong to one connection, not to the message. */
-const HOP_BY_HOP = [
-  'host',
-  'expect',
-  'connection',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'proxy-connection',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-];
-
-function endToEnd(headers: IncomingHttpHeaders): IncomingHttpHeaders {
-  const listed = (headers.connection ?? '').split(',').map((name) => name.trim().toLowerCase());
-  const drop = new Set([...HOP_BY_HOP, ...listed]);
-  return Object.fromEntries(Object.entries(headers).filter(([name]) => !drop.has(name)));
-}
-
-/** Sends the bytes as they came, to a new connection: a reused one may already be closing. */
-const forwardTo = (address: string): Forward => {
-  const { protocol, hostname, port, pathname } = new URL(address);
-  const send = protocol === 'https:' ? requestHttps : requestHttp;
-  const target = {
-    protocol,
-    hostname: hostname.replace(/^\[|\]$/g, ''),
-    port,
-    agent: false as const,
-  };
-  return ({ method, path, headers, body }) =>
-    Effect.callback<Reply, unknown>((resume) => {
-      const failed = (error: unknown) => resume(Effect.fail(error));
-      const length = body.length > 0 && { 'content-length': body.length };
-      const outgoing = send(
-        {
-          ...target,
-          method,
-          path: pathname.replace(/\/$/, '') + path,
-          headers: { ...headers, ...length },
-        },
-        (response) => {
-          buffer(response).then((content) => {
-            const reply = {
-              status: response.statusCode ?? 502,
-              headers: endToEnd(response.headers),
-            };
-            resume(Effect.succeed({ ...reply, body: content }));
-          }, failed);
-        },
-      );
-      outgoing.once('error', failed);
-      outgoing.end(body);
-      return Effect.sync(() => outgoing.destroy());
-    });
-};
-
-const forwardToFunction =
-  (service: Exclude<NetworkService, string>, address: () => string): Forward =>
-  ({ method, path, headers, body }) =>
-    Effect.tryPromise({
-      try: async (signal) => {
-        const request = new Request(address() + path, {
-          method,
-          headers: Object.entries(headers).flatMap(([name, value]) =>
-            [value ?? []].flat().map((one): [string, string] => [name, one]),
-          ),
-          body: body.length > 0 ? new Uint8Array(body) : null,
-          signal,
-        });
-        const response = await service(request);
-        const cookies = response.headers.getSetCookie();
-        return {
-          status: response.status,
-          headers: endToEnd({
-            ...Object.fromEntries(response.headers),
-            ...(cookies.length > 0 && { 'set-cookie': cookies }),
-          }),
-          body: new Uint8Array(await response.arrayBuffer()),
-        };
-      },
-      catch: (error) => error,
-    });
 
 /** Answers one call. A service that cannot be reached looks the same as a broken one. */
 const serve = (
@@ -128,13 +44,14 @@ function addressProblem(address: string): string | undefined {
   return 'is not on this machine. To call it anyway, give a function: (request) => fetch(...)';
 }
 
-function validate({ services = {}, ports = {} }: NetworkOptions): void {
-  for (const [name, service] of Object.entries(services)) {
+function validate(targets: readonly Target[], { ports = {} }: NetworkOptions): void {
+  for (const [name, service] of targets) {
     const problem = typeof service === 'string' ? addressProblem(service) : undefined;
     if (problem) throw invalid(`Service "${name}" ${problem}`);
   }
+  const names = new Set(targets.map(([name]) => name));
   for (const name of Object.keys(ports)) {
-    if (!Object.hasOwn(services, name)) {
+    if (!names.has(name)) {
       throw invalid(`"ports" names "${name}", which is not in "services"`);
     }
   }
@@ -160,24 +77,30 @@ const stop = (server: Server) =>
     server.closeAllConnections();
   });
 
-const open = ({ services = {}, ports = {}, host = '127.0.0.1' }: NetworkOptions, wire: Wire) =>
+/** Listens on one address per service. */
+const proxy = (targets: readonly Target[], options: NetworkOptions, wire: Wire) =>
   Effect.gen(function* () {
+    const { ports = {}, host = '127.0.0.1' } = options;
     const fork = yield* FiberSet.makeRuntime();
-    const url: Record<string, string> = {};
-    for (const [name, service] of Object.entries(services)) {
+    const addresses: (readonly [string, string])[] = [];
+    for (const [name, service] of targets) {
+      let address = '';
       const forward =
         typeof service === 'string'
           ? forwardTo(service)
-          : forwardToFunction(service, () => `${url[name]}`);
+          : forwardToFunction(service, () => address);
       const server = yield* Effect.acquireRelease(
         Effect.sync(() =>
           createServer((...exchange) => void fork(serve(name, forward, wire, exchange))),
         ),
         stop,
       );
-      url[name] = yield* listen(server, name, ports[name] ?? 0, host);
+      // Own keys only: a service may be called `constructor`.
+      const port = (Object.hasOwn(ports, name) ? ports[name] : undefined) ?? 0;
+      address = yield* listen(server, name, port, host);
+      addresses.push([name, address]);
     }
-    return url;
+    return addresses;
   });
 
 /** The Promise boundary: keeps cancellation and the original error. */
@@ -190,30 +113,25 @@ async function execute<A>(effect: Effect.Effect<A, unknown>, signal?: AbortSigna
 }
 
 /**
- * Puts a network that can fail between your application and the services that it calls.
- *
- * @remarks Preview: its API may change in a minor version.
- * @example
- * await using net = await network({ services: { bank: 'http://localhost:4001' } });
- * // Give net.url.bank to your application, then:
- * await net.survives({ example, run, check });
+ * Listens and returns the live view. `close` is returned apart from it, so that releasing the
+ * network does not depend on what whoever received the view did to it.
  */
-export function network<const Name extends string = never>(
-  options?: NetworkOptions<Name>,
-): Promise<Network<Name>>;
-export async function network(options: NetworkOptions = {}): Promise<Network> {
-  validate(options);
+async function start(targets: readonly Target[], options: NetworkOptions, signal: AbortSignal) {
+  validate(targets, options);
   const wire = new Wire();
   const scope = Scope.makeUnsafe();
   const closed = Deferred.makeUnsafe<never, TinfraError>();
   const release = Scope.close(scope, Exit.void);
-  const opening = Scope.provide(open(options, wire), scope);
-  const url = await execute(Effect.onError(opening, () => release));
+  const opening = Scope.provide(proxy(targets, options, wire), scope);
+  const addresses = await execute(
+    Effect.onError(opening, () => release),
+    signal,
+  );
+  const names = targets.map(([name]) => name);
 
   let busy = false;
   const survives = (script: Script) => {
     const blame = blameCaller(survives);
-    const names = Object.keys(url);
     const free = Effect.sync(() => {
       busy = false;
     });
@@ -235,5 +153,57 @@ export async function network(options: NetworkOptions = {}): Promise<Network> {
   const stopped = new TinfraError('scenario_failed', 'The network was closed');
   const close = () =>
     (closing ??= execute(Effect.andThen(Deferred.fail(closed, stopped), release)));
-  return { url, survives, close, [Symbol.asyncDispose]: close };
+  const url = Object.fromEntries(addresses);
+  const view: Network = { url, survives, close, [Symbol.asyncDispose]: close };
+  return { addresses, view, close };
+}
+
+/** Under a prefix: a service called `__proto__` would be lost among plain keys. */
+const inputKey = (name: string) => `services.${name}`;
+
+/**
+ * Declares a network that can fail between your application and the services that it calls. Nothing
+ * listens until the resource starts: with `open`, or as a resource of a project.
+ *
+ * @remarks Preview: its API may change in a minor version. Each start is a network of its own, and
+ * in a project every test gets one unless the binding says otherwise. Its outputs are the local
+ * addresses by service name, so `ref(net, 'bank')` gives one to another resource.
+ * @example
+ * await using net = await open(network({ services: { bank: 'http://localhost:4001' } }));
+ * // Give net.url.bank to your application, then:
+ * await net.survives({ example, run, check });
+ */
+export function network<const Name extends string = never>(
+  options?: NetworkOptions<Name>,
+): Resource<Record<Name, string>, NetworkOptions<Name>, Network<Name>>;
+export function network(
+  options: NetworkOptions = {},
+): Resource<Record<string, string>, NetworkOptions, Network> {
+  const { services: declared = {} } = options;
+  const services = Object.entries(declared);
+  const provider: Provider<NetworkOptions, Record<string, string>, Network> & {
+    readonly local: true;
+  } = {
+    kind: 'network',
+    ownership: 'owned',
+    local: true,
+    outputs: services.map(([name]) => name),
+    async acquire(config, inputs, { signal }) {
+      const targets = services.map(([name, service]): Target => {
+        const address = typeof service === 'function' ? service : (inputs[inputKey(name)] ?? '');
+        return [name, address];
+      });
+      const { addresses, view, close } = await start(targets, config, signal);
+      // Not the object of `view.url`: changing the view must not change what references read.
+      const outputs = Object.fromEntries(addresses);
+      return { outputs, view, ready: async () => {}, release: close };
+    },
+  };
+  // References and templates are resolved by whoever starts the resource, like any other input.
+  const inputs: Record<string, Input> = Object.fromEntries(
+    services.flatMap(([name, service]): [string, Input][] =>
+      typeof service === 'function' ? [] : [[inputKey(name), service]],
+    ),
+  );
+  return { kind: 'network', provider, config: options, inputs };
 }

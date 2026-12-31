@@ -215,21 +215,19 @@ export async function safeProjectOutputs(
   return result;
 }
 
-function isTinfra(value: unknown): value is Tinfra<Bindings> {
+function hasMethods(value: unknown, methods: readonly string[]): value is object {
   return (
     typeof value === 'object' &&
     value !== null &&
-    [
-      'use',
-      'bind',
-      'with',
-      'start',
-      'session',
-      'host',
-      'sources',
-      'generators',
-      'webBinding',
-    ].every((method) => method in value && typeof Reflect.get(value, method) === 'function')
+    methods.every((method) => method in value && typeof Reflect.get(value, method) === 'function')
+  );
+}
+
+function isTinfra(value: unknown): value is Tinfra<Bindings> {
+  return (
+    hasMethods(value, ['use', 'bind', 'with', 'start', 'sources', 'generators', 'webBinding']) &&
+    'runtime' in value &&
+    hasMethods(value.runtime, ['session', 'host'])
   );
 }
 

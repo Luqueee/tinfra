@@ -147,11 +147,11 @@ it('starts what another call asks for while the first is still starting', async 
   const project = tinfra
     .bind('slow', resource('slow', log, { ready: slow.step }))
     .bind('fast', resource('fast', log, { ready: fast.step }));
-  await project.run({ needs: [] }, async ({ use }) => {
+  await project.run({ needs: [] }, async (_, { get }) => {
     try {
-      const first = held(use('slow'));
+      const first = held(get('slow'));
       await soon('slow starts', slow.entered);
-      const second = held(use('fast'));
+      const second = held(get('fast'));
       await soon('fast starts before slow is ready', fast.entered);
       fast.open();
       await soon('fast is handed out before slow is ready', second);
@@ -175,15 +175,15 @@ it('prepares a shared dependency once, in one session, and hands out only what i
     .bind('worker', resource('worker', log, { needs: [db] }))
     .bind('late', resource('late', log, { needs: [db] }));
   {
-    await using lab = await project.up({ needs: [] });
+    await using lab = await project.start({ needs: [] });
     try {
       let published = 0;
       const publish = <T>(values: T) => {
         published += 1;
         return values;
       };
-      const api = held(lab.use(['api', 'db']).then(publish));
-      const worker = held(lab.use(['worker', 'db', 'worker']).then(publish));
+      const api = held(lab.get(['api', 'db']).then(publish));
+      const worker = held(lab.get(['worker', 'db', 'worker']).then(publish));
       await soon('db starts', starting.entered);
       await turn();
       expect(published).toBe(0);
@@ -193,7 +193,7 @@ it('prepares a shared dependency once, in one session, and hands out only what i
       expect([one, db1, two]).toMatchObject([{ url: 'api' }, { url: 'db' }, { url: 'worker' }]);
       expect(db2).toBe(db1);
       expect(again).toBe(two);
-      await soon('a later request', lab.use('late'));
+      await soon('a later request', lab.get('late'));
       expect(log.count('acquire:db')).toBe(1);
       expect(log.sessions.size).toBe(1);
     } finally {
@@ -215,28 +215,28 @@ it('gives every waiter the one failure, and starts again only when asked after t
     ready: () => (attempts === 1 ? starting.step() : undefined),
     release: () => (attempts === 1 ? rollback.step() : undefined),
   });
-  const lab = await tinfra.bind('flaky', flaky).up({ needs: [] });
+  const lab = await tinfra.bind('flaky', flaky).start({ needs: [] });
   try {
-    const first = rejection(lab.use('flaky'));
-    const second = rejection(lab.use('flaky'));
+    const first = rejection(lab.get('flaky'));
+    const second = rejection(lab.get('flaky'));
     await soon('it starts', starting.entered);
     starting.fail(boom);
     await soon('the failed start is rolled back', rollback.entered);
     // Made during the rollback, it joins the failure: it is not a retry.
-    const during = rejection(lab.use('flaky'));
+    const during = rejection(lab.get('flaky'));
     await turn();
     expect(attempts).toBe(1);
     rollback.open();
     const heard = await soon('every caller hears', Promise.all([first, second, during]));
     for (const error of heard) expect(carried(error)).toContain(boom);
     expect(attempts).toBe(1);
-    await expect(soon('a new request', lab.use('flaky'))).resolves.toMatchObject({ url: 'flaky' });
+    await expect(soon('a new request', lab.get('flaky'))).resolves.toMatchObject({ url: 'flaky' });
     expect(attempts).toBe(2);
     expect(log.count('release:flaky')).toBe(1);
   } finally {
     starting.open();
     rollback.open();
-    await soon('the lab closes', lab.stop());
+    await soon('the lab closes', lab.close());
   }
   expect(log.count('release:flaky')).toBe(2);
 });
@@ -255,11 +255,11 @@ it('rolls back only what the failed request alone was using', async () => {
     .bind('own', own)
     .bind('ok', resource('ok', log, { needs: [shared], ready: okStarting.step }))
     .bind('bad', resource('bad', log, { needs: [shared, own], ready: badStarting.step }))
-    .up({ needs: [] });
+    .start({ needs: [] });
   try {
-    const ok = held(lab.use('ok'));
+    const ok = held(lab.get('ok'));
     await soon('ok starts', okStarting.entered);
-    const bad = rejection(lab.use('bad'));
+    const bad = rejection(lab.get('bad'));
     await soon('bad starts', badStarting.entered);
     badStarting.fail(boom);
     expect(carried(await soon('bad fails', bad))).toContain(boom);
@@ -267,11 +267,11 @@ it('rolls back only what the failed request alone was using', async () => {
     expect(log.released()).toEqual(['release:bad', 'release:own']);
     okStarting.open();
     await expect(soon('ok comes up', ok)).resolves.toMatchObject({ url: 'ok' });
-    await soon('the session still answers', lab.use('shared'));
+    await soon('the session still answers', lab.get('shared'));
   } finally {
     okStarting.open();
     badStarting.open();
-    await soon('the lab closes', lab.stop());
+    await soon('the lab closes', lab.close());
   }
   expect(log.released()).toEqual(['release:bad', 'release:own', 'release:ok', 'release:shared']);
 });
@@ -288,16 +288,16 @@ it('never starts again what could not be rolled back', async () => {
       throw stuck;
     },
   });
-  const lab = await tinfra.bind('job', job).up({ needs: [] });
+  const lab = await tinfra.bind('job', job).start({ needs: [] });
   const reported: unknown[] = [];
   try {
-    const first = await soon('the job fails', rejection(lab.use('job')));
+    const first = await soon('the job fails', rejection(lab.get('job')));
     expect(carried(first)).toContain(boom);
-    reported.push(first, await soon('it is refused', rejection(lab.use('job'))));
+    reported.push(first, await soon('it is refused', rejection(lab.get('job'))));
   } finally {
     await soon(
       'the lab closes',
-      lab.stop().catch((error: unknown) => void reported.push(error)),
+      lab.close().catch((error: unknown) => void reported.push(error)),
     );
   }
   expect(log.count('acquire:job')).toBe(1);
@@ -315,10 +315,10 @@ it('starts four at once at most across separate requests, and the next as one en
     .bind('d', waits('d'))
     .bind('e', waits('e'))
     .bind('f', waits('f'));
-  await project.run({ needs: [] }, async ({ use }) => {
+  await project.run({ needs: [] }, async (_, { get }) => {
     try {
       const names = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
-      const all = names.map((name) => held(use(name)));
+      const all = names.map((name) => held(get(name)));
       await until('four start', () => line.entered() >= 4);
       await settle();
       expect(line.entered()).toBe(4);
@@ -346,10 +346,10 @@ it('cuts a waiting run when a resource opened on demand dies, dependents release
   const project = tinfra.bind('db', db).bind('api', api).bind('worker', worker);
   let request = idle;
   const running = rejection(
-    project.run({ needs: ['db'] }, async ({ use }) => {
-      request = () => use('api');
-      await use('api');
-      await use('worker');
+    project.run({ needs: ['db'] }, async (_, { get }) => {
+      request = () => get('api');
+      await get('api');
+      await get('worker');
       await callback.step();
     }),
   );
@@ -379,19 +379,19 @@ it('closes once, after what is still starting has arrived and before what it nee
   const db = resource('db', log);
   const api = resource('api', log, {
     needs: [db],
-    // Ignores its signal, so its lease arrives after `stop` was called.
+    // Ignores its signal, so its lease arrives after `close` was called.
     acquire: (signal) => {
       signal.addEventListener('abort', () => void cancelled.step(), { once: true });
       return starting.step();
     },
   });
-  const lab = await tinfra.bind('db', db).bind('api', api).up({ needs: [] });
+  const lab = await tinfra.bind('db', db).bind('api', api).start({ needs: [] });
   try {
-    await soon('db comes up', lab.use('db'));
-    const pending = rejection(lab.use('api'));
+    await soon('db comes up', lab.get('db'));
+    const pending = rejection(lab.get('api'));
     await soon('api starts', starting.entered);
     let closed = false;
-    const closing = held(Promise.all([lab.stop(), lab.stop()]).then(() => (closed = true)));
+    const closing = held(Promise.all([lab.close(), lab.close()]).then(() => (closed = true)));
     await soon('the acquisition is cancelled', cancelled.entered);
     await turn();
     expect(closed).toBe(false);
@@ -401,7 +401,7 @@ it('closes once, after what is still starting has arrived and before what it nee
     await soon('the pending request is refused', pending);
   } finally {
     starting.open();
-    await soon('the lab closes', lab.stop());
+    await soon('the lab closes', lab.close());
   }
   expect(log.released()).toEqual(['release:api', 'release:db']);
 });

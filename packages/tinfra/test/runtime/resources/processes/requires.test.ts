@@ -64,7 +64,7 @@ describe('requires', () => {
     const error = await tinfra
       .bind('one', one)
       .bind('two', two)
-      .host()
+      .runtime.host()
       .catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(TinfraError);
     expect(error).toMatchObject({
@@ -114,8 +114,10 @@ describe('requires', () => {
     const project = tinfra
       .bind('db', db)
       .bind('api', api({ env: { PATH: empty }, requires: [{ bin: 'mp3val' }] }));
-    await expect(project.host()).rejects.toMatchObject({ code: 'missing_binary' });
-    await expect(project.start(['db', 'api'])).rejects.toMatchObject({ code: 'missing_binary' });
+    await expect(project.runtime.host()).rejects.toMatchObject({ code: 'missing_binary' });
+    await expect(project.start({ needs: ['db', 'api'] })).rejects.toMatchObject({
+      code: 'missing_binary',
+    });
     expect(acquired).toEqual([]);
     expect(existsSync(marker())).toBe(false);
   });

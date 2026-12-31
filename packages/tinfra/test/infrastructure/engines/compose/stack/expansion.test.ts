@@ -47,21 +47,21 @@ const projectsOf = (mark: string) =>
 
 it('keeps services acquired in later steps in one stack and removes only that stack', async () => {
   const mark = randomUUID();
-  const other = tinfra.use(
+  const other = tinfra.include(
     compose<{ neighbour: Endpoint }>({
       services: { neighbour: page('neighbour', `${mark}-other`) },
     }),
   );
-  const project = tinfra.use(
+  const project = tinfra.include(
     compose<{ uno: Endpoint; dos: Endpoint }>({
       services: { uno: page('uno', mark), dos: page('dos', mark) },
     }),
   );
-  await other.run({ needs: ['neighbour'] }, async (neighbours) => {
-    const stack = await project.run({ needs: [] }, async ({ use }) => {
-      const uno = await use('uno');
+  await other.run({ needs: ['neighbour'] }, async ({ neighbour }) => {
+    const stack = await project.run({ needs: [] }, async (_, { get }) => {
+      const uno = await get('uno');
       expect(await read(uno)).toBe('uno');
-      const dos = await use('dos');
+      const dos = await get('dos');
       expect([await read(uno), await read(dos)]).toEqual(['uno', 'dos']);
       const projects = projectsOf(mark);
       const [name = ''] = projects;
@@ -73,7 +73,7 @@ it('keeps services acquired in later steps in one stack and removes only that st
     expect(
       docker('network', 'ls', '-q', '--filter', `label=com.docker.compose.project=${stack}`),
     ).toBe('');
-    expect(await read(await neighbours.use('neighbour'))).toBe('neighbour');
+    expect(await read(neighbour)).toBe('neighbour');
   });
   expect(projectsOf(`${mark}-other`)).toEqual([]);
 }, 120_000);

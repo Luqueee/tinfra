@@ -10,7 +10,7 @@ async function failure(options: Partial<ComponentResourceOptions<'url' | 'name'>
   const component = await prepare();
   const before = await stateDirectories();
   const app = tinfra.bind('engine', resource(component, options));
-  const error: unknown = await app.start(['engine']).then(
+  const error: unknown = await app.start({ needs: ['engine'] }).then(
     () => new Error('it started'),
     (thrown: unknown) => thrown,
   );
@@ -87,7 +87,7 @@ describe('a component that does not start', () => {
     process.env['TINFRA_OFFLINE'] = '1';
     try {
       const app = tinfra.bind('engine', resource(remote));
-      await expect(app.start(['engine'])).rejects.toThrow('failed during acquire');
+      await expect(app.start({ needs: ['engine'] })).rejects.toThrow('failed during acquire');
     } finally {
       delete process.env['TINFRA_OFFLINE'];
     }

@@ -22,6 +22,8 @@ export interface State {
   readonly environment: Record<string, Resource>;
   readonly ids: Map<object, string>;
   readonly outputs: Record<string, Outputs>;
+  /** The views of local resources, published and removed with their outputs. Never leaves this process. */
+  readonly views: Map<string, object>;
   readonly cleanup: ResourceFailure[];
   /** Rejections already split into `cleanup`: one start shared by resources rejects each of them. */
   readonly split: Set<unknown>;
@@ -173,6 +175,15 @@ function waitReady(
   );
 }
 
+/** Keeps the view of a local resource, read once. A promise would call a thenable's `then`. */
+function publishView(id: string, item: Lease<Outputs>, views: State['views']) {
+  const { view } = item;
+  const held = typeof view === 'function' || (typeof view === 'object' && view !== null);
+  if (!held || typeof Reflect.get(view, 'then') === 'function')
+    throw new Error(`Local resource "${id}" needs a view that is an object and not a thenable`);
+  views.set(id, view);
+}
+
 /** Takes the resource to ready, and only then publishes its outputs. */
 function start(
   id: string,
@@ -203,6 +214,11 @@ function start(
     });
     // Cancelled or dead while it was starting: what arrives late is released, never published.
     yield* checked;
+    if (resource.provider.local)
+      yield* Effect.try({
+        try: () => publishView(id, item, state.views),
+        catch: (error) => startFailure(id, 'ready', error, running),
+      });
     state.outputs[id] = outputs;
   });
 }

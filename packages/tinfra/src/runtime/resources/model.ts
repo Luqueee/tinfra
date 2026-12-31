@@ -57,10 +57,13 @@ export interface AcquireContext {
  * A resource that has been acquired and is, or soon will be, usable.
  *
  * @typeParam Outputs - The named string values the resource exposes to dependents and to the test.
+ * @typeParam View - The live object of a local resource.
  */
-export interface Lease<Outputs extends Record<string, string>> {
+export interface Lease<Outputs extends Record<string, string>, View = unknown> {
   /** Values dependents can read through `ref`. They may be filled in until `Lease.ready` resolves. */
   readonly outputs: Outputs;
+  /** The live object of a local resource: the test receives it instead of `outputs`. Never a thenable: returning it from `get` must not call a provider's `then`. */
+  readonly view?: View;
   /** Rejects if the resource dies after `acquire`; the session then aborts and releases everything. */
   readonly failed?: Promise<never>;
   /** Resolves when the resource accepts work; rejects if it does not become ready in time. */
@@ -75,13 +78,15 @@ export interface Lease<Outputs extends Record<string, string>> {
  * @typeParam Config - The static configuration the resource carries.
  * @typeParam Outputs - The outputs of the lease it produces.
  */
-export interface Provider<Config, Outputs extends Record<string, string>> {
+export interface Provider<Config, Outputs extends Record<string, string>, View = unknown> {
   /** Human-readable kind, such as `container` or `process`. */
   readonly kind: string;
   /** `owned` resources are released by the session; `borrowed` ones already exist and are never touched. */
   readonly ownership: 'owned' | 'borrowed';
   /** Every output name a lease may expose; `plan` rejects a reference to any other name. */
   readonly outputs: readonly string[];
+  /** Its leases carry a `view`, which lives in this process and never crosses to another one. */
+  readonly local?: true;
   /**
    * Starts the resource.
    *
@@ -94,7 +99,7 @@ export interface Provider<Config, Outputs extends Record<string, string>> {
     config: Config,
     inputs: Readonly<Record<string, string>>,
     context: AcquireContext,
-  ): Promise<Lease<Outputs>>;
+  ): Promise<Lease<Outputs, View> & ([View] extends [object] ? { readonly view: View } : unknown)>;
 }
 
 /** How long a private copy of a resource lives: for one test, or for every test of one file. */
@@ -157,10 +162,7 @@ export interface Isolation {
   ): Promise<Fork>;
 }
 
-/**
- * The local project context a generator needs to plan and check outputs.
- * The CLI supplies the project root and effective output root; planning must not acquire resources.
- */
+/** What a generator plans and checks against; planning must not acquire resources. */
 export interface GeneratorContext {
   readonly cwd: string;
   readonly outputRoot: string;
@@ -192,12 +194,6 @@ export interface GeneratorCapability {
   plan(context: GeneratorContext): Promise<GeneratorPlan>;
 }
 
-/**
- * A description of something an environment needs: an immutable value, not a running thing.
- *
- * @typeParam Outputs - The outputs dependents can reference.
- * @typeParam Config - The provider-specific configuration.
- */
 /** A host executable that a resource needs. */
 export interface Requirement {
   /** Executable name looked up in `PATH`, or a path when it contains a path separator. */
@@ -206,12 +202,16 @@ export interface Requirement {
   readonly hint?: string;
 }
 
+/** Something an environment needs, described: an immutable value, not a running thing. */
 export interface Resource<
   Outputs extends Record<string, string> = Record<string, string>,
   Config = unknown,
+  View = unknown,
 > {
   readonly kind: string;
-  readonly provider: Provider<Config, Outputs>;
+  /** A declared `View`, an object, needs a provider marked `local`, whose leases carry it. */
+  readonly provider: Provider<Config, Outputs, View> &
+    ([View] extends [object] ? { readonly local: true } : unknown);
   readonly config: Config;
   /** Values handed to the provider; a {@link Ref} (alone or inside a {@link Template}) makes this resource depend on another one. */
   readonly inputs: Readonly<Record<string, Input>>;
@@ -254,7 +254,7 @@ export interface Resource<
  * A set of named resources that one source describes, such as the services of a Compose file.
  *
  * @typeParam Outputs - The outputs of each resource, by name.
- * @remarks `Tinfra.use` binds every resource under its name, as if each had been written with `bind`.
+ * @remarks `Tinfra.include` binds every resource under its name, as if each had been written with `bind`. Annotating a value as `Importer` keeps only outputs: `satisfies` keeps the view of a local resource.
  */
 export interface Importer<
   Outputs extends Record<string, Record<string, string>> = Record<string, Record<string, string>>,

@@ -72,10 +72,10 @@ it(
     const calls: string[] = [];
     const sandbox = workspaces(dockerRuntime(calls));
     const project = tinfra.bind('uno', sandbox(page('uno'))).bind('dos', sandbox(page('dos')));
-    const urls = await project.run({ needs: [] }, async ({ use }) => {
-      const uno = await use('uno');
+    const urls = await project.run({ needs: [] }, async (_, { get }) => {
+      const uno = await get('uno');
       expect(await read(uno.url)).toBe('uno');
-      const dos = await use('dos');
+      const dos = await get('dos');
       expect([await read(uno.url), await read(dos.url)]).toEqual(['uno', 'dos']);
       expect(calls).toEqual(['connect', 'acquire', 'acquire']);
       return [uno.url, dos.url];

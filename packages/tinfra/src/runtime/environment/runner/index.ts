@@ -1,2 +1,2 @@
 export { createTest } from './create';
-export { runStack, upStack } from './stack';
+export { runOf, startOf } from './stack';

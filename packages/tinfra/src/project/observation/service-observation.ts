@@ -27,7 +27,7 @@ function serviceDriver(
   return {
     ...driver,
     launch: async (options, { signal }) => {
-      const host = await project.host([name], { signal });
+      const host = await project.runtime.host([name], { signal });
       if (!loopbackPort(host.outputs[name]?.url, metadata.port)) {
         await host.close();
         throw new Error('The configured web service did not expose its fixed loopback HTTP port.');

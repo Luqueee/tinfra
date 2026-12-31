@@ -17,9 +17,9 @@ assert.deepEqual(calls, [tinfra]);
 const base = tinfra.bind('db', external({ url: 'u' }));
 const next = base.pipe((t) => t.bind('cache', external({ url: 'c' })));
 assert.notEqual(next, base);
-await using env = await next.start(['db', 'cache']);
-assert.equal(env.db.url, 'u');
-assert.equal(env.cache.url, 'c');
+await using env = await next.start({ needs: ['db', 'cache'] });
+assert.equal(env.values.db.url, 'u');
+assert.equal(env.values.cache.url, 'c');
 assert.throws(
   () =>
     base.pipe(() => {

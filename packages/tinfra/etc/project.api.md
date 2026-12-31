@@ -714,7 +714,7 @@ export interface IntrospectResult {
     readonly stale: boolean;
 }
 
-/** Resources acquired by a process on behalf of others; see `Tinfra.host`. */
+/** Resources acquired by a process on behalf of others; see `Tinfra.runtime.host`. */
 export interface Host extends AsyncDisposable {
     /** Shared outputs and deferred binding names, to pass unchanged as `StartOptions.outputs`. */
     readonly outputs: SessionOutputs;
@@ -730,7 +730,7 @@ export interface Host extends AsyncDisposable {
 /**
  * One open level of a run. Closing it releases what it opened, in reverse order.
  *
- * @remarks `AsyncDisposable`: `await using scope = await t.session([...])` closes it for you.
+ * @remarks `AsyncDisposable`: `await using scope = await t.runtime.session([...])` closes it for you.
  */
 export interface Scope<B extends Bindings, N extends string, S extends ScopeKind = 'test'> extends AsyncDisposable {
     /** Which level this is. */
@@ -746,15 +746,16 @@ export interface Scope<B extends Bindings, N extends string, S extends ScopeKind
     close(options?: CloseOptions): Promise<void>;
 }
 
-/** The longest-lived scope, opened with `Tinfra.session`: one per run. */
+/** The longest-lived scope, opened with `Tinfra.runtime.session`: one per run. */
 export interface SessionScope<B extends Bindings, N extends string> extends Scope<B, N, 'session'> {
     /**
      * Opens the scope of one test file inside this session. It builds only the `suite` values and
-     * reuses what the session opened.
+     * reuses what the session shares.
      *
-     * @param names - The bindings wanted; their resources must have been acquired by the session.
+     * @param names - The bindings wanted. What the session shares and has not opened is acquired now;
+     * attached to a host, their resources must be in its outputs.
      * @returns The suite scope; close it (or `await using`) when the file ends.
-     * @throws If a binding of a longer-lived scope was not opened by the session.
+     * @throws If a resource fails to start.
      * @example
      * ```ts
      * const suite = await session.suite(['db', 'users']);
@@ -764,9 +765,9 @@ export interface SessionScope<B extends Bindings, N extends string> extends Scop
     /**
      * Opens the scope of one test directly inside this session; every `test` value is built fresh.
      *
-     * @param names - The bindings wanted.
+     * @param names - The bindings wanted, acquired like those of {@link SessionScope.suite}.
      * @returns The test scope; close it when the test ends.
-     * @throws Like {@link SessionScope.suite}.
+     * @throws Like {@link SessionScope.suite}, and if a `suite` value is needed: only a suite opens it.
      */
     test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number]>>;
 }
@@ -776,9 +777,9 @@ export interface SuiteScope<B extends Bindings, N extends string> extends Scope<
     /**
      * Opens the scope of one test: every `test` value is built fresh and released with it.
      *
-     * @param names - The bindings wanted; their resources must have been acquired by the session.
+     * @param names - The bindings wanted. What the session shares and has not opened is acquired now.
      * @returns The test scope; close it (or `await using`) when the test ends.
-     * @throws If a binding of a longer-lived scope was not opened by an enclosing scope.
+     * @throws If a `suite` value is needed that this suite did not name, or a resource fails to start.
      * @example
      * ```ts
      * const test = await suite.test(['user']);
@@ -1604,8 +1605,13 @@ export type Bindings = Readonly<Record<string, ResourceBinding<Record<string, st
 /** The names bound in `B`. */
 export type Names<B extends Bindings> = keyof B & string;
 
-/** What a binding yields to the test: the outputs of a resource, or the value its factory built. */
-export type ValueOf<Binding, S extends ScopeKind = 'test'> = Binding extends ResourceBinding<infer O> ? Readonly<O> & (Binding extends {
+/**
+ * What a binding yields to the test: the outputs of a resource (the view, for a local one), or the
+ * value its factory built.
+ */
+export type ValueOf<Binding, S extends ScopeKind = 'test'> = Binding extends ResourceBinding<infer O> ? Binding extends {
+    readonly view: infer View;
+} ? View : Readonly<O> & (Binding extends {
     readonly client: infer C;
 } ? Binding extends {
     readonly clientScope: 'test';
@@ -1623,7 +1629,7 @@ export interface StartOptions {
     /** Cancels the start, or a running session, and releases everything that was acquired. */
     readonly signal?: AbortSignal;
     /**
-     * Attaches to shared resources acquired by `Tinfra.host`. Shorter scopes still start and release
+     * Attaches to shared resources acquired by `Tinfra.runtime.host`. Shorter scopes still start and release
      * their own dependents of isolated resources. Every requested resource must be present in the
      * host's outputs; an empty record marks one that starts in a shorter scope.
      */
@@ -1894,10 +1900,13 @@ export interface AcquireContext {
  * A resource that has been acquired and is, or soon will be, usable.
  *
  * @typeParam Outputs - The named string values the resource exposes to dependents and to the test.
+ * @typeParam View - The live object of a local resource.
  */
-export interface Lease<Outputs extends Record<string, string>> {
+export interface Lease<Outputs extends Record<string, string>, View = unknown> {
     /** Values dependents can read through `ref`. They may be filled in until `Lease.ready` resolves. */
     readonly outputs: Outputs;
+    /** The live object of a local resource: the test receives it instead of `outputs`. Never a thenable: returning it from `get` must not call a provider's `then`. */
+    readonly view?: View;
     /** Rejects if the resource dies after `acquire`; the session then aborts and releases everything. */
     readonly failed?: Promise<never>;
     /** Resolves when the resource accepts work; rejects if it does not become ready in time. */
@@ -1916,13 +1925,15 @@ export interface Lease<Outputs extends Record<string, string>> {
  * @typeParam Config - The static configuration the resource carries.
  * @typeParam Outputs - The outputs of the lease it produces.
  */
-export interface Provider<Config, Outputs extends Record<string, string>> {
+export interface Provider<Config, Outputs extends Record<string, string>, View = unknown> {
     /** Human-readable kind, such as `container` or `process`. */
     readonly kind: string;
     /** `owned` resources are released by the session; `borrowed` ones already exist and are never touched. */
     readonly ownership: 'owned' | 'borrowed';
     /** Every output name a lease may expose; `plan` rejects a reference to any other name. */
     readonly outputs: readonly string[];
+    /** Its leases carry a `view`, which lives in this process and never crosses to another one. */
+    readonly local?: true;
     /**
      * Starts the resource.
      *
@@ -1931,7 +1942,9 @@ export interface Provider<Config, Outputs extends Record<string, string>> {
      * @param context - Session facts and capabilities.
      * @remarks Errors must not include secrets: they are shown to the user verbatim.
      */
-    acquire(config: Config, inputs: Readonly<Record<string, string>>, context: AcquireContext): Promise<Lease<Outputs>>;
+    acquire(config: Config, inputs: Readonly<Record<string, string>>, context: AcquireContext): Promise<Lease<Outputs, View> & ([View] extends [object] ? {
+        readonly view: View;
+    } : unknown)>;
 }
 
 /** How long a private copy of a resource lives: for one test, or for every test of one file. */
@@ -1976,10 +1989,7 @@ export interface Isolation {
     }): Promise<Fork>;
 }
 
-/**
- * The local project context a generator needs to plan and check outputs.
- * The CLI supplies the project root and effective output root; planning must not acquire resources.
- */
+/** What a generator plans and checks against; planning must not acquire resources. */
 export interface GeneratorContext {
     readonly cwd: string;
     readonly outputRoot: string;
@@ -2011,12 +2021,6 @@ export interface GeneratorCapability {
     plan(context: GeneratorContext): Promise<GeneratorPlan>;
 }
 
-/**
- * A description of something an environment needs: an immutable value, not a running thing.
- *
- * @typeParam Outputs - The outputs dependents can reference.
- * @typeParam Config - The provider-specific configuration.
- */
 /** A host executable that a resource needs. */
 export interface Requirement {
     /** Executable name looked up in `PATH`, or a path when it contains a path separator. */
@@ -2025,9 +2029,13 @@ export interface Requirement {
     readonly hint?: string;
 }
 
-export interface Resource<Outputs extends Record<string, string> = Record<string, string>, Config = unknown> {
+/** Something an environment needs, described: an immutable value, not a running thing. */
+export interface Resource<Outputs extends Record<string, string> = Record<string, string>, Config = unknown, View = unknown> {
     readonly kind: string;
-    readonly provider: Provider<Config, Outputs>;
+    /** A declared `View`, an object, needs a provider marked `local`, whose leases carry it. */
+    readonly provider: Provider<Config, Outputs, View> & ([View] extends [object] ? {
+        readonly local: true;
+    } : unknown);
     readonly config: Config;
     /** Values handed to the provider; a {@link Ref} (alone or inside a {@link Template}) makes this resource depend on another one. */
     readonly inputs: Readonly<Record<string, Input>>;

@@ -32,9 +32,9 @@ afterAll(() => new Promise((resolve) => server.close(resolve)));
 describe('a resource bound with a contract', () => {
   it('gives the test its outputs and a client aimed at its url', async () => {
     const t = tinfra.bind('api', external({ url }), { contract });
-    await using env = await t.start(['api']);
-    expect(env.api.url).toBe(url);
-    expect(await env.api.client.call('hello')).toBe('world');
+    await using env = await t.start({ needs: ['api'] });
+    expect(env.values.api.url).toBe(url);
+    expect(await env.values.api.client.call('hello')).toBe('world');
   });
 
   it('keeps the client when the resource is redefined with with()', async () => {
@@ -42,14 +42,14 @@ describe('a resource bound with a contract', () => {
       contract,
       timeoutMs: 1000,
     });
-    await using env = await t.with({ api: external({ url }) }).start(['api']);
-    expect(await env.api.client.call('hello')).toBe('world');
+    await using env = await t.with({ api: external({ url }) }).start({ needs: ['api'] });
+    expect(await env.values.api.client.call('hello')).toBe('world');
   });
 
   it('builds the client in a worker that only attaches to outputs', async () => {
     const t = tinfra.bind('api', external({ url }), { contract });
-    await using host = await t.host();
-    await using session = await t.session(['api'], { outputs: host.outputs });
+    await using host = await t.runtime.host();
+    await using session = await t.runtime.session(['api'], { outputs: host.outputs });
     expect(await session.values.api.client.call('hello')).toBe('world');
   });
 });

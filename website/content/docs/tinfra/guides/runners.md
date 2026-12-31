@@ -100,13 +100,14 @@ test('downloads the report', { needs: ['api'], timeout: 2_000 }, async ({ api },
 
 ## Start a project from a script
 
-Use `start` when you want the services without a test runner, for example to try a request by hand. It acquires the names you list and their dependencies. `await using` releases them when the script leaves that scope.
+Use `start` to try a request without a test runner. The `api` service needs the inventory URL, so Tinfra resolves `inventory` too. Only the binding you ask for appears in `env.values`.
 
 ```ts title="script.ts"
 import t from './tinfra.config.ts';
 
-await using env = await t.start(['api', 'inventory']);
-console.log(await (await fetch(env.api.url)).text());
+await using env = await t.start({ needs: ['api'] });
+const response = await fetch(env.values.api.url);
+console.log(await response.text());
 ```
 
 ```sh title="Terminal"
@@ -117,6 +118,21 @@ node script.ts
 http://localhost:4000
 ```
 
-The script prints the response but asserts nothing; it shows the wiring rather than testing it.
+The response is the address the service received. To read the same binding in the script, call `await env.get('inventory')`. For several bindings, `await env.get(['inventory', 'api'])` returns them in that order and reuses the running service. With `needs: []`, nothing starts until the first `get`.
 
-Await all work that depends on the services before the scope ends, because they stop when `env` goes out of scope. The [Go checkout example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) uses explicit sessions to test a lost reply and a retry.
+Finish all requests before the script leaves the `await using` scope. Tinfra stops the API then, but leaves the external inventory alone. If you manage the lifetime by hand, call `await env.close()`.
+
+If a single function owns the work, use `run` instead. It closes the project before returning the result, even if the function throws:
+
+```ts title="check.ts"
+import assert from 'node:assert/strict';
+import t from './tinfra.config.ts';
+
+const body = await t.run({ needs: ['api'] }, async ({ api }, { get, signal }) => {
+  const response = await fetch(api.url, { signal });
+  return { actual: await response.text(), expected: (await get('inventory')).url };
+});
+assert.equal(body.actual, body.expected);
+```
+
+Run `node check.ts`. A successful check prints nothing. The [Go checkout example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/go-checkout) uses two separate sessions to run Go tests against different PostgreSQL servers.

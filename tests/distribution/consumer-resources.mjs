@@ -122,20 +122,20 @@ const project = tinfra
       ready: { type: 'http', path: '/health' },
     }),
   );
-const env = await project.start(['db']);
-assert.equal(env.db.url, 'postgres://postgres:tinfra@127.0.0.1:49200/app');
+const env = await project.start({ needs: ['db'] });
+assert.equal(env.values.db.url, 'postgres://postgres:tinfra@127.0.0.1:49200/app');
 await env[Symbol.asyncDispose]();
 const staging = project.with({ db: external({ url: 'postgres://staging/app' }) });
-const borrowed = await staging.start(['db']);
-assert.equal(borrowed.db.url, 'postgres://staging/app');
+const borrowed = await staging.start({ needs: ['db'] });
+assert.equal(borrowed.values.db.url, 'postgres://staging/app');
 await borrowed[Symbol.asyncDispose]();
-await assert.rejects(project.start(['missing']), /Unknown binding "missing"/);
+await assert.rejects(project.start({ needs: ['missing'] }), /Unknown binding "missing"/);
 
 // A process that runs tests elsewhere acquires once; the workers attach to the outputs it hands over.
-const host = await staging.host(['db']);
+const host = await staging.runtime.host(['db']);
 assert.deepEqual(host.outputs, { db: { url: 'postgres://staging/app' } });
-const attached = await project.start(['db'], { outputs: host.outputs });
-assert.equal(attached.db.url, 'postgres://staging/app');
+const attached = await project.runtime.session(['db'], { outputs: host.outputs });
+assert.equal(attached.values.db.url, 'postgres://staging/app');
 await attached[Symbol.asyncDispose]();
 await host.close();
 
