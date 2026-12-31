@@ -1,6 +1,6 @@
 export { allowanceOf, DEFAULT_BUDGET } from './budget';
 export type { Limit } from './budget';
-export { drain, isTransportError, outcomeOf, responseOf } from './classify';
+export { isTransportError, outcomeOf, received, responseOf } from './classify';
 export type { Budget, CheckContext } from './context';
 export { idempotency } from './engine/idempotency';
 export type { IdempotencyScenario, IdempotencyVerify } from './engine/idempotency';

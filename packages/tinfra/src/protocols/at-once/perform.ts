@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Effect } from 'effect';
 import { TinfraError } from '../../runtime/errors';
-import { drain, outcomeOf, responseOf } from '../checks';
+import { outcomeOf, received } from '../checks';
 import type { Outcome } from '../checks';
 import { withoutId } from './compare';
 import { brief } from './message';
@@ -40,10 +40,7 @@ function thrown(error: unknown, id: string) {
 export const call = ([name, operation]: Operations[number], { id, data }: Round) =>
   Effect.promise(async (): Promise<Reply> => {
     try {
-      const value = await operation(id, data);
-      const response = responseOf(value);
-      if (response) await drain(response);
-      const outcome = outcomeOf(value, false);
+      const { outcome } = await received(await operation(id, data));
       return { name, ok: outcome.kind === 'accepted', ...statusOf(outcome) };
     } catch (error) {
       return { name, ok: false, ...thrown(error, id), cause: error };

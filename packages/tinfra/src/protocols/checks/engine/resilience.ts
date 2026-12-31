@@ -3,15 +3,17 @@ import { isTransportError } from '../classify';
 import { atEdge } from '../errors';
 import type { CheckReport } from '../errors';
 import type { AssertionResult } from '../eventually';
-import type { ArmedFault, Fault } from '../fault';
+import type { ArmedFault, Fault, FaultReport } from '../fault';
 import { underFault } from './arm';
 import {
   accepted,
   cover,
+  keepRejection,
   prepare,
   required,
   responded,
   rule,
+  ruleCut,
   send,
   settle,
   verified,
@@ -64,15 +66,17 @@ interface Submitting<Input, Data, Result, State, Seen> {
   readonly armed: ArmedFault | undefined;
   readonly scene: Scene;
   readonly ledger: Ledger;
+  /** Each call by its submission, put here as it answers. */
+  readonly calls: Call<Result>[];
 }
 
 /** Waits for the call and then observes, while the fault is still armed. */
 const attempt = <Input, Data, Result, State, Seen>(
-  { scenario, context, armed, scene }: Submitting<Input, Data, Result, State, Seen>,
+  { scenario, context, armed, scene, calls }: Submitting<Input, Data, Result, State, Seen>,
   submission: number,
 ) =>
   Effect.gen(function* () {
-    const call = yield* send(scene, () => scenario.run(context), armed, submission);
+    const call = yield* send(scene, () => scenario.run(context), { armed, calls }, submission);
     const got = shown(call);
     if (!got) return { call };
     const seen = yield* settle(scene, () => scenario.read(context));
@@ -125,9 +129,12 @@ const faulted = <Input, Data, Result, State, Seen>(
   Effect.gen(function* () {
     const { context, stop } = yield* prepare(scenario, input, scene);
     const arming = { id: context.id, signal: context.signal, admit: scene.admit };
-    const holder = { ledger, scene, stop };
+    const calls: Call<Result>[] = [];
+    const replaceable = (submission: number) => submission === 0 && !!scenario.retryOnce;
+    const cut = (seen: FaultReport) => ruleCut(scene, calls, seen, replaceable);
+    const holder = { ledger, scene, stop, cut };
     const { made, report } = yield* underFault(fault, arming, holder, (armed) =>
-      attempts({ scenario, context, armed, scene, ledger }),
+      attempts({ scenario, context, armed, scene, ledger, calls }),
     );
     cover(scene, report);
     rule(
@@ -158,9 +165,10 @@ const control = <Input, Data, Result, State, Seen>(
   Effect.gen(function* () {
     const { context, stop } = yield* prepare(scenario, input, scene);
     const arming = { id: context.id, signal: context.signal, admit: () => false };
+    const calls: Call<Result>[] = [];
     const run = (armed: ArmedFault | undefined) =>
-      send(scene, () => scenario.run(context), armed, 0);
-    const holder = { ledger, scene, stop };
+      send(scene, () => scenario.run(context), { armed, calls }, 0);
+    const holder = { ledger, scene, stop, cut: keepRejection(ledger, scene, calls) };
     const { made: call, report } = yield* underFault(scenario.faults, arming, holder, run);
     if (!(yield* accepted(scene, call)) || call.settled.threw) return [];
     const [result, durationMs] = [call.settled.value, call.durationMs];
@@ -169,6 +177,8 @@ const control = <Input, Data, Result, State, Seen>(
     call.observation.state = state;
     const history: History<Result, State> = [{ kind: 'response', result, state, durationMs }];
     yield* verified(scene, () => scenario.verify({ attempts: history, result, state }));
+    // What a catalog could not see is not covered, however many faults it found.
+    if (report.uncovered) ledger.reasons.add(`${name}: ${report.uncovered}`);
     if (report.found?.length === 0) {
       ledger.reasons.add(`${name}: discovery found no call that a fault could break`);
     }

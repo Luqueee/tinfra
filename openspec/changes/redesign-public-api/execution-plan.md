@@ -242,7 +242,7 @@ Each step needs its own authorization. Nothing of the redesign enters `main` bef
 
 ## Progress
 
-**Current state: all wave 2 blocks are merged. Stop at wave 2.** Its closing gate is the joint run on the merge of the CI sync into `redesign/0.12`. Check the run and its PR for the exact SHA and results. A failed gate keeps wave 2 open. Wave 3 needs separate authorization.
+**Current state: wave 2 closed on `878a858d`; wave 2.5 is authorized for stabilization only. Stop before wave 3.** [#314](https://github.com/tinfra-dev/tinfra/pull/314) records the integrated run: all 13 declaration consumers and all ten trial projects plus `create demo` passed. The 863 installed files matched their builds. The [push gate](https://github.com/tinfra-dev/tinfra/actions/runs/52980033076/job/164040752931) passed.
 
 States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
 
@@ -272,6 +272,19 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending |                                                       |                                          |
+
+### Wave 2.5 — Stabilization
+
+Investigate the twelve reports independently on `878a858d`, against the approved requirements and the preceding behavior in `e89a3bcd`. A report is not evidence. Record the failing example before correcting a confirmed defect, then the passing regression. Distinguish an inherited defect from a regression, an unsupported claim and work that belongs to a later integration. Approval of this wave does not authorize a public contract, report, dependency or architectural change.
+
+| Branch under `redesign/` | Review cases | Responsibility                                                     |
+| ------------------------ | ------------ | ------------------------------------------------------------------ |
+| `stabilize-checks`       | A1–A3        | Response classification, discovery coverage and verdict precedence |
+| `stabilize-lifecycle`    | B4, B5, B7   | Shared rollback, test clients and migration process groups         |
+| `stabilize-contracts`    | C8, C9       | Selection inference and public Effect boundaries                   |
+| `stabilize-data`         | B6, D10–D12  | Key-value connections, document stability and manifest validation  |
+
+B6 and D12 share a connection acquisition path and ship together. Each branch has its own PR against `redesign/0.12`. Apply the usual sequential merge, focused checks and installed-package gates above. Record each result with its PR here. The final gate is the joint run on the exact shared commit; neither a passing PR nor this wave authorizes wave 3.
 
 ### Lane records
 

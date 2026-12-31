@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Effect } from 'effect';
 import { TinfraError } from '../../runtime/errors';
-import { brief, drain, outcomeOf, responseOf } from '../checks';
+import { brief, outcomeOf, received, responseOf } from '../checks';
 import type { Outcome as Verdict } from '../checks';
 import type { Script } from './model';
 import { repeated } from './wire';
@@ -74,10 +74,8 @@ function clientOf({ kind, label }: Verdict, response: Response | undefined): Cli
 const actAsClient = (run: () => unknown) =>
   Effect.promise(async (): Promise<Client> => {
     try {
-      const value = await run();
-      const response = responseOf(value);
-      if (response) await drain(response);
-      return clientOf(outcomeOf(value, false), response);
+      const { outcome, response } = await received(await run());
+      return clientOf(outcome, response);
     } catch (error) {
       const outcome = outcomeOf(error, true);
       // What `fetch` throws when there is no answer. It is also how a bug looks.

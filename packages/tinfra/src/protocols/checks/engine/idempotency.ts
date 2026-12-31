@@ -2,15 +2,17 @@ import { Effect } from 'effect';
 import { atEdge } from '../errors';
 import type { CheckReport } from '../errors';
 import type { AssertionResult } from '../eventually';
-import type { ArmedFault, Fault } from '../fault';
+import type { ArmedFault, Fault, FaultReport } from '../fault';
 import { underFault } from './arm';
 import {
   accepted,
   cover,
+  keepRejection,
   prepare,
   required,
   responded,
   rule,
+  ruleCut,
   send,
   settle,
   verified,
@@ -86,9 +88,13 @@ const play = <Input, Data, Result, State, Seen>(
     const { id, signal } = context;
     // The reference observes what a fault can act on and injects nothing.
     const arming = { id, signal, admit: control ? () => false : scene.admit };
+    const calls: Call<Result>[] = [];
     const run = (armed: ArmedFault | undefined) =>
-      submit(playing, (n) => send(scene, () => scenario.run(context), armed, n));
-    const holder = { ledger, scene, stop };
+      submit(playing, (n) => send(scene, () => scenario.run(context), { armed, calls }, n));
+    const cut = control
+      ? keepRejection(ledger, scene, calls)
+      : (seen: FaultReport) => ruleCut(scene, calls, seen, () => false);
+    const holder = { ledger, scene, stop, cut };
     const { made, report } = yield* underFault(scenario.faults, arming, holder, run);
     if (control) {
       const passed = yield* Effect.forEach(made, (call) => accepted(scene, call));

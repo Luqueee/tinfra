@@ -8,7 +8,7 @@ import { assess } from '../eventually';
 import type { Observation } from '../errors';
 import type { ArmedFault, FaultReport } from '../fault';
 import type { Outcome } from '../outcome';
-import type { Failure, Scene } from './campaign';
+import type { Failure, Ledger, Scene } from './campaign';
 import { judge } from './judge';
 import type { Ruling } from './judge';
 import type { Prepare, WithData } from './model';
@@ -81,11 +81,11 @@ export const prepare = <Input, Data>(
     return { context: { ...context, data } satisfies WithData<Data>, stop };
   });
 
-/** One submission, through the fault when one is armed. */
+/** One submission, through the fault when one is armed, kept in `calls` once it answers. */
 export const send = <Result>(
   scene: Scene,
   run: () => Result | Promise<Result>,
-  armed: ArmedFault | undefined,
+  { armed, calls }: { readonly armed: ArmedFault | undefined; readonly calls: Call<Result>[] },
   submission: number,
 ) =>
   Effect.gen(function* () {
@@ -99,25 +99,41 @@ export const send = <Result>(
     const got = settled.threw ? { error: settled.error } : { result: settled.value };
     const observation: Observation = { submission, outcome, durationMs, ...got };
     scene.observe(observation);
-    return { settled, outcome, durationMs, observation } satisfies Call<Result>;
+    const call: Call<Result> = { settled, outcome, durationMs, observation };
+    calls[submission] = call;
+    return call;
   });
 
+/** Why nothing that follows the healthy reference can mean anything. A cancelled one says nothing. */
+function rejection(scene: Scene, { settled, outcome }: Call<unknown>): TinfraError | undefined {
+  if (outcome.kind === 'cancelled' || (!settled.threw && outcome.kind === 'accepted')) {
+    return undefined;
+  }
+  const thrown = raised(settled);
+  const said = thrown ? `: ${brief(thrown.cause)}` : '';
+  const message = `${scene.name}: the reference run was not accepted: ${outcome.label}${said}.`;
+  return new TinfraError('scenario_failed', message, thrown);
+}
+
 /**
- * Whether the healthy reference was accepted: otherwise nothing that follows means anything.
- * A cancelled one says nothing, and anything else fails the check as itself.
+ * Whether the healthy reference was accepted: a cancelled one is not, and anything else fails the
+ * check as itself.
  */
-export const accepted = (scene: Scene, { settled, outcome }: Call<unknown>) =>
+export const accepted = (scene: Scene, call: Call<unknown>) =>
   Effect.gen(function* () {
-    if (!settled.threw && outcome.kind === 'accepted') return true;
-    if (outcome.kind === 'cancelled') {
-      scene.doubt(`${scene.name}: the reference run was cancelled`);
-      return false;
-    }
-    const thrown = raised(settled);
-    const said = thrown ? `: ${brief(thrown.cause)}` : '';
-    const message = `${scene.name}: the reference run was not accepted: ${outcome.label}${said}.`;
-    return yield* Effect.fail(new TinfraError('scenario_failed', message, thrown));
+    const rejected = rejection(scene, call);
+    if (rejected) return yield* Effect.fail(rejected);
+    if (call.outcome.kind !== 'cancelled') return true;
+    scene.doubt(`${scene.name}: the reference run was cancelled`);
+    return false;
   });
+
+/** For a reference cut short after it answered: its rejection is still how the check ends. */
+export const keepRejection =
+  (ledger: Ledger, scene: Scene, calls: readonly Call<unknown>[]) => () => {
+    const [reference] = calls;
+    ledger.invalid ??= reference && rejection(scene, reference);
+  };
 
 /** What was thrown, or the adapter's error that was returned: the cause of its failure. */
 function raised(settled: Settled<unknown> | undefined): { readonly cause: unknown } | undefined {
@@ -168,6 +184,23 @@ function record(scene: Scene, ruling: Ruling, calls: readonly Call<unknown>[], g
   return scene.doubt(`${scene.name}: the answers were ${got}: ${missing}`);
 }
 
+/** The rulings of the calls that answered, indexed by submission. */
+function judged(
+  calls: readonly Call<unknown>[],
+  injections: FaultReport['injections'],
+  replaced: (submission: number) => boolean,
+) {
+  // `flatMap` skips the submissions that did not answer and keeps the numbers of the others.
+  const answers = calls.flatMap(({ outcome, settled }, submission) => ({
+    submission,
+    outcome,
+    threw: settled.threw,
+    replayed: replaced(submission),
+  }));
+  const got = answers.map(({ outcome }) => outcome.label).join(' and ');
+  return { got, rulings: judge(answers, injections) };
+}
+
 /** Records what the answers of one scenario mean, given what the fault did. */
 export function rule<Result>(
   scene: Scene,
@@ -175,14 +208,26 @@ export function rule<Result>(
   { injections }: FaultReport,
   replayed: boolean,
 ): void {
-  const answers = calls.map(({ outcome, settled }, submission) => ({
-    submission,
-    outcome,
-    threw: settled.threw,
-    replayed: replayed && submission < calls.length - 1,
-  }));
-  const got = answers.map(({ outcome }) => outcome.label).join(' and ');
-  for (const ruling of judge(answers, injections)) record(scene, ruling, calls, got);
+  const replaced = (submission: number) => replayed && submission < calls.length - 1;
+  const { got, rulings } = judged(calls, injections, replaced);
+  for (const ruling of rulings) record(scene, ruling, calls, got);
+}
+
+/**
+ * For a scenario cut short before `rule`: what has answered may already prove a violation, and only
+ * that is recorded. `replaceable` says whether a replay that never answered could still clear a
+ * lost answer of a submission.
+ */
+export function ruleCut(
+  scene: Scene,
+  calls: readonly Call<unknown>[],
+  { injections }: FaultReport,
+  replaceable: (submission: number) => boolean,
+): void {
+  const { got, rulings } = judged(calls, injections, replaceable);
+  for (const ruling of rulings) {
+    if (ruling.kind === 'failed') record(scene, ruling, calls, got);
+  }
 }
 
 /** Runs the assertion of the author and returns whether it held. */

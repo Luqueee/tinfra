@@ -63,6 +63,8 @@ export interface Ledger {
   injections: number;
   /** An injection was asked for and the budget had none left. */
   spent: boolean;
+  /** A rejected reference that the time budget cut off before it could fail the check. */
+  invalid?: TinfraError | undefined;
 }
 
 type Settings = Pick<
@@ -211,7 +213,7 @@ function conclude(ledger: Ledger, elapsedMs: number) {
     excused: ledger.excused,
     elapsedMs,
   };
-  const failure = failureOf(ledger, evidence);
+  const failure = ledger.invalid ?? failureOf(ledger, evidence);
   if (failure) return Effect.fail(failure);
   return Effect.succeed<CheckReport>({ ...evidence, verdict: 'passed' });
 }
