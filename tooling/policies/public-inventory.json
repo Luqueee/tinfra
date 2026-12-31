@@ -1,5 +1,5 @@
 {
-  "finishedPhases": [1],
+  "finishedPhases": [1, 2],
   "entries": {
     "tinfra": {
       "values": ["CycleError", "open", "ref", "ResourceError", "template", "tinfra", "TinfraError"],
