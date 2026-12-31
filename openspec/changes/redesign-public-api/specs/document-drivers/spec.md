@@ -64,8 +64,9 @@ With `collections`, names SHALL be the declared keys, with no fallback to dynami
 #### Scenario: A schema changes a document in place
 
 - **WHEN** a schema increments a nested field on each validation and returns the same object it received
-- **THEN** Tinfra compares the candidate after the second validation with an independent snapshot taken before it, checks the typed result too, detects the change and writes nothing
-- **AND** the schema and driver receive the original values, not the snapshots; the comparison does not cover private class state or closed-over variables
+- **THEN** Tinfra compares independent snapshots taken before and after the second validation, checks the typed result too, detects the change and writes nothing
+- **AND** each snapshot captures the values of enumerable fields, including those read through getters, rather than evaluating both copies after validation
+- **AND** the schema and driver receive the original values, not the snapshots; the comparison does not inspect private class state or closed-over variables
 
 #### Scenario: An output that cannot be copied
 

@@ -5,7 +5,7 @@ import { isFields } from '../schema';
 import { DatabaseError } from '../relational/errors';
 import { step, validated } from '../relational/open';
 import type { CollectionConnection, Document } from './driver';
-import { isolated } from './isolated';
+import { cloned, isolated } from './isolated';
 
 export const isScalarId = (value: unknown) =>
   typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
@@ -118,16 +118,13 @@ export const unreadable = (collection: string) => (cause: unknown) =>
   new DatabaseError({ message: `${unstable(collection)}. ${String(cause)}`, cause });
 
 /**
- * A copy of a document that shares nothing a schema could write into, to compare with it after. One
- * that cannot be cloned cannot be checked, so it is refused; the reason would quote its values.
+ * The values of a document, sharing nothing a schema could write into, to compare before and after.
+ * One that cannot be cloned cannot be checked, so it is refused; the reason would quote its values.
  */
 const snapshot = (collection: string, document: Document) =>
   Effect.try({
     try: () => {
-      // Only refuses live values. It is not compared with: it shares the bytes of a
-      // `SharedArrayBuffer`, so a write into them would show in both sides, and drops classes.
-      structuredClone(document);
-      const copy = isolated(document);
+      const copy = cloned(document);
       checkDocument(copy);
       return copy;
     },

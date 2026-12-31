@@ -46,6 +46,47 @@ const cloneable = (value: object) =>
   value instanceof ArrayBuffer ||
   ArrayBuffer.isView(value);
 
+/** Puts in what a clone holds the copy that `next` gives of it, the entries in their order. */
+function replaceHeld(value: object, next: (item: unknown) => unknown): void {
+  // A `Map` and a `Set` are emptied and filled again, for a new key to keep its place.
+  if (value instanceof Map) {
+    const entries = [...value];
+    value.clear();
+    for (const [key, item] of entries) value.set(next(key), next(item));
+    return;
+  }
+  if (value instanceof Set) {
+    const items = [...value];
+    value.clear();
+    for (const item of items) value.add(next(item));
+    return;
+  }
+  for (const key of Reflect.ownKeys(value)) {
+    const item: unknown = Reflect.get(value, key);
+    const copy = next(item);
+    if (copy !== item) Reflect.set(value, key, copy);
+  }
+}
+
+/** Replaces, within a clone that the caller owns, what still sees shared memory. */
+function unshared(value: unknown, copies: Map<object, unknown>): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  if (copies.has(value)) return copies.get(value);
+  const shared = detached(value, copies);
+  if (shared) return shared;
+  // Its memory is the clone's own, and the keys of a view are its elements.
+  if (ArrayBuffer.isView(value)) return value;
+  copies.set(value, value);
+  replaceHeld(value, (item) => unshared(item, copies));
+  return value;
+}
+
+/**
+ * A `structuredClone` that has its own shared memory too: getters are read once into it, classes
+ * are dropped, and the views over one buffer stay over one buffer.
+ */
+export const cloned = (value: unknown) => unshared(structuredClone(value), new Map());
+
 /**
  * A copy of a value for a schema to write into, or to tell later whether it was written into:
  * every value keeps its type, the `Buffer` and the classes of BSON included.
