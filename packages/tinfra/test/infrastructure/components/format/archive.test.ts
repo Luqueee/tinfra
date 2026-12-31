@@ -54,19 +54,19 @@ const entry = (name: string) => ({ name, bytes: Buffer.from('x') });
 
 describe('hostile component archives', () => {
   it.each<[string, (tar: Buffer) => Uint8Array | Promise<Uint8Array>, string]>([
-    ['traversal', (tar) => rewrite(tar, 0, '../escape.json'), 'manifest-invalid'],
-    ['symlink entry', (tar) => rewrite(tar, 156, '2'), 'archive-invalid'],
+    ['traversal', (tar) => rewrite(tar, 0, '../escape.json'), 'manifest_invalid'],
+    ['symlink entry', (tar) => rewrite(tar, 156, '2'), 'archive_invalid'],
     [
       'duplicate',
       () => encode([entry('manifest.json'), entry('manifest.json')]),
-      'archive-invalid',
+      'archive_invalid',
     ],
     [
       'trailing data',
       (tar) => gzipSync(Buffer.concat([tar, Buffer.from('more')])),
-      'archive-invalid',
+      'archive_invalid',
     ],
-    ['not gzip', () => Buffer.from('nope'), 'archive-invalid'],
+    ['not gzip', () => Buffer.from('nope'), 'archive_invalid'],
   ])('rejects %s', async (_, make, expected) => {
     const { descriptor } = await packed();
     await forge(descriptor, make);
@@ -77,21 +77,21 @@ describe('hostile component archives', () => {
     const { descriptor } = await packed();
     await forge(descriptor, () => gzipSync(Buffer.alloc(8 * 1024 * 1024)));
     const bounds = { ...limits, totalBytes: 4096, manifestBytes: 8192 };
-    await expect(read(descriptor, bounds)).rejects.toMatchObject({ code: 'limit-exceeded' });
+    await expect(read(descriptor, bounds)).rejects.toMatchObject({ code: 'limit_exceeded' });
   });
 
   it('rejects a wrong digest and a changed file', async () => {
     const { descriptor, archive } = await packed();
     const bytes = await readFile(archive);
     await writeFile(archive, Buffer.concat([bytes, Buffer.from([0])]));
-    await expect(read(descriptor)).rejects.toMatchObject({ code: 'archive-invalid' });
+    await expect(read(descriptor)).rejects.toMatchObject({ code: 'archive_invalid' });
     await forge(descriptor, () => {
       const tar = gunzipSync(bytes);
       tar.write('MIT texT', tar.indexOf('MIT text'));
       return gzipSync(tar);
     });
     await expect(read(descriptor)).rejects.toMatchObject({
-      code: 'file-mismatch',
+      code: 'file_mismatch',
       file: 'LICENSE',
     });
   });

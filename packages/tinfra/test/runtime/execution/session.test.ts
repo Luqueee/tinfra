@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ResourceError, withSession } from '../../../src/runtime/execution';
-import { TinfraError, ref, template } from '../../../src/runtime/resources';
+import { TinfraError } from '../../../src/runtime/errors';
+import { ref, template } from '../../../src/runtime/resources';
 import type { Input, Lease, Resource } from '../../../src/runtime/resources';
 
 function uninitialized(): never {

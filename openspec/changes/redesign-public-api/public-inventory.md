@@ -117,12 +117,12 @@ In this repository, only the installed-package tests use them outside `tinfra`. 
 | `webClient`                                                                      | `web.bind`                                                               |
 | `WebModels`, `Generated`, `generated`                                            | the models and clients that the project generates                        |
 | `HttpRawResult`                                                                  | `exchange` for validated evidence, `http.transport` for free requests    |
-| `ExpressSourceError`, `FastifySourceError`, `FiberSourceError`, `GinSourceError` | `SourceError`, with the framework in `kind` and the same `code`          |
+| `ExpressSourceError`, `FastifySourceError`, `FiberSourceError`, `GinSourceError` | `SourceError`, with the framework in `kind` and `code` in snake_case     |
 | `createHttpClient`, `defineHttpContract`                                         | `http.client`, `http.define`; regenerate HTTP clients                    |
 | `GeneratedArtifacts`                                                             | `ArtifactInputs`, the whole plan that `generateClient` returns           |
 | `writeGenerated`, `checkGenerated`                                               | generate the plan, then `artifacts.write` or `artifacts.check`           |
 
-`KitError` is renamed to `ProjectError`, with the same `code` and `hint`, in both `tinfra/project` and `@tinfra/kit`.
+`KitError` is renamed to `ProjectError` in both `tinfra/project` and `@tinfra/kit`. It keeps its `hint`. Built-in codes use snake_case: `answer-required` becomes `answer_required`.
 
 ## Other packages
 

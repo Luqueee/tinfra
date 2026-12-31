@@ -27,7 +27,7 @@ const sameComponent = (a: Bound, b: Bound) =>
   isDeepStrictEqual(a.component.manifest, b.component.manifest);
 
 function conflict(reason: string, component: string): ComponentError {
-  return new ComponentError('declaration-invalid', reason, { component });
+  return new ComponentError('declaration_invalid', reason, { component });
 }
 
 /** One `cache.pull` reads one `components.lock`: in the project, or where this process runs. */
@@ -103,7 +103,7 @@ function isComponent(value: unknown): value is Component {
 
 function invalid(file: string, reason: string, cause?: unknown): ComponentError {
   return new ComponentError(
-    'declaration-invalid',
+    'declaration_invalid',
     `Cannot load components from "${file}": ${reason}`,
     { file, cause },
   );

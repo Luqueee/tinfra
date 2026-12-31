@@ -30,7 +30,7 @@ export interface Acquired {
 const rounds = 4;
 
 const unreadable = (component: string) =>
-  ({ code: 'file-mismatch', reason: 'Cannot check the stored entry', component }) as const;
+  ({ code: 'file_mismatch', reason: 'Cannot check the stored entry', component }) as const;
 
 const check = ({ root, trusted }: Resolution) =>
   attempt(unreadable(trusted.id), () =>
@@ -62,7 +62,7 @@ function write(resolution: Resolution) {
     });
     if (lock === undefined) return false;
     if (lock === 'unavailable')
-      return yield* fail('store-unavailable', 'Cannot lock the store entry', {
+      return yield* fail('store_unavailable', 'Cannot lock the store entry', {
         component: trusted.id,
       });
     if (yield* check(resolution).pipe(Effect.orElseSucceed(() => false))) return false;
@@ -166,11 +166,11 @@ export function acquire(
         return { directory: entryPath(root, manifest.identity), manifest, cached: !installed };
       yield* checkRepair(resolution, state.broken);
       if (state.readOnly)
-        return yield* fail('store-unavailable', 'The store is not writable', { component: id });
+        return yield* fail('store_unavailable', 'The store is not writable', { component: id });
       installed = (yield* shared(resolution)) || installed;
     }
     return yield* Effect.fail(
-      componentError('store-busy', 'The entry keeps changing', { component: id }),
+      componentError('store_busy', 'The entry keeps changing', { component: id }),
     );
   });
 }

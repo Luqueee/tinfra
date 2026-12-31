@@ -19,16 +19,28 @@ describe('validateTopology', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(ComposeError);
       if (!(error instanceof ComposeError)) throw error;
-      expect(error.diagnostics).toEqual(
+      expect(error.code).toBe('invalid_compose');
+      expect(error.issues.map(({ path }) => path)).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ key: 'secrets' }),
-          expect.objectContaining({ service: 'api', key: 'build' }),
-          expect.objectContaining({ service: 'api', key: 'image' }),
-          expect.objectContaining({ service: 'api', key: 'privileged' }),
-          expect.objectContaining({ service: 'db', key: 'volumes' }),
+          ['secrets'],
+          ['api', 'build'],
+          ['api', 'image'],
+          ['api', 'privileged'],
+          ['db', 'volumes'],
         ]),
       );
+      expect(error.message).toContain('service "api": privileged: unsupported service key');
+      expect(error.message).toContain('secrets: unsupported top-level key');
     }
+  });
+
+  it('reports a bad port by its position, without quoting it', () => {
+    const document = { services: { db: { image: 'db', ports: ['hunter2'] } } };
+    expect(() => validateTopology([], document, {})).toThrow(
+      expect.objectContaining({
+        issues: [{ path: ['db', 'ports'], message: 'entry 1 is not a TCP container port' }],
+      }),
+    );
   });
 
   it('normalizes container ports, dependencies, environment and hints', () => {

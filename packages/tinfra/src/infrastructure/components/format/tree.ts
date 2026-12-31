@@ -10,7 +10,7 @@ async function walk(directory: string, component: string, prefix = ''): Promise<
   for (const entry of await readdir(join(directory, prefix), { withFileTypes: true })) {
     const path = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (!entry.isFile() && !entry.isDirectory())
-      throw componentError('file-mismatch', 'Linked or special file in the output', {
+      throw componentError('file_mismatch', 'Linked or special file in the output', {
         component,
         file: path,
       });
@@ -35,7 +35,7 @@ function layout(manifest: ComponentManifest) {
 export async function checkFiles(directory: string, manifest: ComponentManifest) {
   const component = manifest.id;
   const reject = (file: string, reason: string) => {
-    throw componentError('file-mismatch', reason, { component, file });
+    throw componentError('file_mismatch', reason, { component, file });
   };
   const expected = layout(manifest);
   for (const path of await walk(directory, component))

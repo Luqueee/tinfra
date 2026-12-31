@@ -17,11 +17,7 @@ function problem(
   key: string,
   message: string,
 ): void {
-  diagnostics.push({
-    ...(serviceName === undefined ? {} : { service: serviceName }),
-    key,
-    message,
-  });
+  diagnostics.push({ path: serviceName === undefined ? [key] : [serviceName, key], message });
 }
 
 function portNumber(entry: unknown): number {
@@ -41,10 +37,10 @@ function ports(value: unknown, name: string, diagnostics: ComposeDiagnostic[]): 
     return [];
   }
   const result: number[] = [];
-  for (const entry of value) {
+  for (const [index, entry] of value.entries()) {
     const port = portNumber(entry);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      problem(diagnostics, name, 'ports', `invalid TCP container port: ${String(entry)}`);
+      problem(diagnostics, name, 'ports', `entry ${index + 1} is not a TCP container port`);
     } else if (!result.includes(port)) result.push(port);
   }
   return result;
@@ -189,7 +185,7 @@ export function validateTopology(
   const diagnostics: ComposeDiagnostic[] = [];
   const services: Record<string, ServiceTopology> = {};
   if (!record(merged))
-    throw new ComposeError([{ key: 'services', message: 'Compose document must be a map' }]);
+    throw new ComposeError([{ path: ['services'], message: 'Compose document must be a map' }]);
   for (const key of Object.keys(merged)) {
     if (key !== 'services' && key !== 'name' && !key.startsWith('x-'))
       problem(diagnostics, undefined, key, 'unsupported top-level key');

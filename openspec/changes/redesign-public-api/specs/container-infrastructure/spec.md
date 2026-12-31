@@ -177,6 +177,11 @@ The `target` paths of `mounts` MUST be absolute, MUST NOT contain `:` and MUST N
 
 `container()` SHALL accept `stopTimeoutMs`, a whole number of milliseconds from 0 between the stop signal and kill, and SHALL throw for a negative or fractional value.
 
+#### Scenario: Default stop grace
+
+- **WHEN** the owner requests a normal stop without specifying `stopTimeoutMs`
+- **THEN** a container has 10,000 ms to exit before forced termination, subject to the remaining cleanup deadline; an earlier exit needs no further wait
+
 #### Scenario: Stop timeout
 
 - **WHEN** a container is started with `stopTimeoutMs: 7000`

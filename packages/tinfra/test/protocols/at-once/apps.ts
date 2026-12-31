@@ -1,6 +1,6 @@
 import { setTimeout } from 'node:timers/promises';
 import type { AtOnceScenario } from '../../../src/protocols/at-once';
-import { TinfraError } from '../../../src/runtime/resources';
+import { TinfraError } from '../../../src/runtime/errors';
 
 /** Long enough for an operation sent at once to start before the other one ends. */
 export const pause = (ms = 20) => setTimeout(ms);

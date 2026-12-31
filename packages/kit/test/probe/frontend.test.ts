@@ -291,7 +291,7 @@ describe('fixed start plans', () => {
     );
     const missing = join(dir, 'missing');
     await expect(serviceFromStartPlan(start(missing), dir)).rejects.toMatchObject({
-      code: 'cwd-unavailable',
+      code: 'cwd_unavailable',
     });
     const spec = await serviceFromStartPlan(start(dir), dir);
     expect((await compareStartPlan(start(missing), spec, dir)).unverifiable).toContain('cwd');
@@ -325,7 +325,7 @@ describe('fixed start plan probes', () => {
     ]) {
       const declared = manifest.plan().service('web', spec);
       const output = join(dir, 'invalid.config.ts');
-      await expect(write(declared, output)).rejects.toMatchObject({ code: 'invalid-manifest' });
+      await expect(write(declared, output)).rejects.toMatchObject({ code: 'invalid_manifest' });
       expect((await probe(declared, { root: dir, confirm: true })).ok).toBe(false);
       expect(existsSync(output)).toBe(false);
       expect(existsSync(marker)).toBe(false);

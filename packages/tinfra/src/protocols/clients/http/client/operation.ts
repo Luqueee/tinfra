@@ -9,7 +9,6 @@ import {
   classified,
   fetchFailure,
   HttpStatusError,
-  isA,
   type Attempt,
   type Reached,
 } from './errors';
@@ -124,7 +123,7 @@ async function send(
   const { operation, subject } = target;
   const outcome = await exchange(target, args, mode).catch((error: unknown) => {
     // Not an assignment: an error of the author's schema may be frozen.
-    if (isA(error, HttpValidationError))
+    if (HttpValidationError.is(error))
       Reflect.set(error, 'message', `${subject}: ${error.message}`);
     throw error;
   });
@@ -132,7 +131,7 @@ async function send(
   const result = { response, body, requestValidation, responseValidation };
   if (responseValidation.ok) return result;
   const thrown = responseValidation.error;
-  const undeclared = isA(thrown, HttpStatusError);
+  const undeclared = HttpStatusError.is(thrown);
   // An unsuccessful status that nobody declared already says how the call ended.
   const broken = undeclared && !response.ok ? undefined : brokenResponse(response.status);
   const error = broken === undefined ? thrown : classified(thrown, broken, response);

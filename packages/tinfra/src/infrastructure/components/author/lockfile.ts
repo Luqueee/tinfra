@@ -23,7 +23,7 @@ const decode = Schema.decodeUnknownSync(
 export type LockEntry = typeof entry.Type;
 export type LockEntries = ReadonlyMap<string, LockEntry>;
 
-const invalid = { code: 'lock-invalid', reason: 'Cannot read components.lock' } as const;
+const invalid = { code: 'lock_invalid', reason: 'Cannot read components.lock' } as const;
 
 function missing(error: unknown) {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -34,7 +34,7 @@ export function readLock(cwd: string) {
   return attempt(invalid, async (): Promise<LockEntries | undefined> => {
     try {
       const bytes = await readRegular(join(cwd, 'components.lock'), 64 * 1024 * 1024);
-      if (!bytes) throw componentError('lock-invalid', 'components.lock is too large');
+      if (!bytes) throw componentError('lock_invalid', 'components.lock is too large');
       const value: unknown = JSON.parse(bytes.toString('utf8'));
       return new Map(Object.entries(decode(value).components));
     } catch (error) {
@@ -48,9 +48,9 @@ export function readLock(cwd: string) {
 export function lockedEntry(lock: LockEntries | undefined, component: Declared) {
   const details = { component: component.id };
   const found = lock?.get(component.id);
-  if (!found) return fail('lock-missing', 'The component is not locked', details);
+  if (!found) return fail('lock_missing', 'The component is not locked', details);
   if (found.declaration !== component.digest)
-    return fail('lock-drift', 'The declaration differs from components.lock', details);
+    return fail('lock_drift', 'The declaration differs from components.lock', details);
   return Effect.succeed(found);
 }
 
@@ -66,7 +66,7 @@ async function measure(session: Session, component: Declared): Promise<LockEntry
     const bytes = Math.min(fileBytes, Math.floor((totalBytes - total) / count));
     const details = { component: component.id, file: from };
     const exceeded = () =>
-      componentError('limit-exceeded', 'Input exceeds the size limits', details);
+      componentError('limit_exceeded', 'Input exceeds the size limits', details);
     const input = await fetchArtifact(session.context, {
       component,
       from,
@@ -91,7 +91,7 @@ function summary(component: Declared, next: LockEntry, previous?: LockEntry): Lo
 function write(cwd: string, entries: LockEntries) {
   const sorted = [...entries].toSorted((a, b) => compare(a[0], b[0]));
   const content = serialize({ version: 1, components: Object.fromEntries(sorted) });
-  return attempt({ code: 'lock-invalid', reason: 'Cannot write components.lock' }, () =>
+  return attempt({ code: 'lock_invalid', reason: 'Cannot write components.lock' }, () =>
     atomicWrite(join(cwd, 'components.lock'), content),
   );
 }
@@ -104,7 +104,7 @@ export function lockComponents(session: Session, components: readonly Declared[]
     for (const component of components) {
       session.emit('reading', component.id);
       const next = yield* attempt(
-        { code: 'input-failed', reason: 'Cannot read the inputs', component: component.id },
+        { code: 'input_failed', reason: 'Cannot read the inputs', component: component.id },
         () => measure(session, component),
       );
       locked.push(summary(component, next, entries.get(component.id)));

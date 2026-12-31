@@ -1,4 +1,4 @@
-import { TinfraError } from '../../../resources';
+import { TinfraError } from '../../../errors';
 import type { GeneratorCapability, Handle } from '../../../resources';
 import type { Entry, State } from './entries';
 import { configuredOutput } from './settings';

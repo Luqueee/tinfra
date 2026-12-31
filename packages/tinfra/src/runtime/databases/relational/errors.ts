@@ -1,4 +1,5 @@
 import { Data } from 'effect';
+import { tagError, TinfraError } from '../../errors';
 import type { ConstraintKind } from './spec/model';
 
 /** A database operation failed; `cause` is the driver's own error. */
@@ -13,8 +14,12 @@ export class DatabaseError extends Data.TaggedError('DatabaseError')<{
  * @remarks The message names the table and the rule, never a value or the connection URL; `cause`
  * keeps the native error.
  */
-export class ConstraintViolation extends Error {
-  readonly code = 'constraint_violation';
+export class ConstraintViolation extends TinfraError {
+  static {
+    tagError(this, 'ConstraintViolation');
+  }
+
+  declare readonly code: 'constraint_violation';
 
   /**
    * @param kind - The rule that was broken.
@@ -28,12 +33,10 @@ export class ConstraintViolation extends Error {
     readonly column: string | undefined,
     cause: unknown,
   ) {
-    super(
-      `Table ${table}: ${kind} constraint violated${column === undefined ? '' : ` (${column})`}`,
-      {
-        cause,
-      },
-    );
+    const involved = column === undefined ? '' : ` (${column})`;
+    super('constraint_violation', `Table ${table}: ${kind} constraint violated${involved}`, {
+      cause,
+    });
     this.name = 'ConstraintViolation';
   }
 }
@@ -43,12 +46,15 @@ export class ConstraintViolation extends Error {
  *
  * @remarks The message names the table or collection and the fields of the filter, never a value.
  */
-export class CardinalityError extends Error {
-  constructor(
-    readonly code: 'no_match' | 'multiple_matches',
-    message: string,
-  ) {
-    super(message);
+export class CardinalityError extends TinfraError {
+  static {
+    tagError(this, 'CardinalityError');
+  }
+
+  declare readonly code: 'no_match' | 'multiple_matches';
+
+  constructor(code: 'no_match' | 'multiple_matches', message: string) {
+    super(code, message);
     this.name = 'CardinalityError';
   }
 }

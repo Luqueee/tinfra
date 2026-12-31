@@ -1,6 +1,6 @@
 import { deepStrictEqual, notDeepStrictEqual, ok, rejects } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { succeedsSync } from '../../../runtime/providers/processes';
+import { succeedsSync } from '../../../runtime/resources/processes';
 import { cache } from '../../components';
 import type { ComponentResource, ComponentResourceConfig } from '../model';
 

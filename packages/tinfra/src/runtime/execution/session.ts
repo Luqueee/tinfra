@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Data, Effect, Result } from 'effect';
 import { plan } from './graph';
-import { TinfraError, mapRefs, refTarget } from '../resources';
+import { TinfraError } from '../errors';
+import { mapRefs, refTarget } from '../resources';
 import type { Capabilities, Environment, Fork, Lease, Resource } from '../resources';
 import { acquireContext } from './context';
 import { ResourceError } from './errors';

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Effect } from 'effect';
-import { TinfraError } from '../../runtime/resources';
+import { TinfraError } from '../../runtime/errors';
 import { withoutId } from './compare';
 import { brief } from './message';
 import type { Operations, Reply, Round, Script, Seen } from './model';

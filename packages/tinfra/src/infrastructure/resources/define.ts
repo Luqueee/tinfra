@@ -1,11 +1,16 @@
-import { container } from '../../runtime/providers';
+import { container } from '../../runtime/resources/providers';
 import {
   documentSource,
   keyValueSource,
   relationalSchemaSource,
   runMigration,
 } from '../../runtime/databases';
-import type { Address, ContainerOptions, ContainerOutputs, Ready } from '../../runtime/providers';
+import type {
+  Address,
+  ContainerOptions,
+  ContainerOutputs,
+  Ready,
+} from '../../runtime/resources/providers';
 import type { DocumentDriver, KeyValueDriver, RelationalDriver } from '../../runtime/databases';
 import type { Input, Isolation, Resource } from '../../runtime/resources';
 

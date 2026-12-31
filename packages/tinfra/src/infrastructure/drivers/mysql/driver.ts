@@ -1,5 +1,5 @@
 import { defineSqlDriver } from '../../../runtime/databases';
-import { relationalIsolation } from '../../../runtime/providers/isolation';
+import { relationalIsolation } from '../../../runtime/resources/providers/isolation';
 import type { IsolatingSpec, RelationalDriver, SqlDriver } from '../../../runtime/databases';
 import type { Isolation } from '../../../runtime/resources';
 import type { Connection, ExecuteValues, ResultSetHeader, RowDataPacket } from 'mysql2/promise';

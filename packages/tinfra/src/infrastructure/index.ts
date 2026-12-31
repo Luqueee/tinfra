@@ -1,8 +1,8 @@
 export { dragonfly, mongo, mysql, postgres, redis, valkey } from './resources';
 export type { MongoOptions, MysqlOptions, PostgresOptions, RedisOptions } from './resources';
-export { container, external } from '../runtime/providers';
-export type { ContainerOptions, ContainerOutputs, Ready } from '../runtime/providers';
-export { job, logs, port, service, serviceWith } from '../runtime/providers/processes';
+export { container, external } from '../runtime/resources/providers';
+export type { ContainerOptions, ContainerOutputs, Ready } from '../runtime/resources/providers';
+export { job, logs, port, service, serviceWith } from '../runtime/resources/processes';
 export type {
   JobOptions,
   ServiceDefaults,
@@ -11,7 +11,7 @@ export type {
   ServiceOptions,
   SocketReady,
   StartedReady,
-} from '../runtime/providers/processes';
+} from '../runtime/resources/processes';
 export { network } from '../protocols/network';
 export type { Network, NetworkOptions } from '../protocols/network';
 export { compose, ComposeError } from '../project/generation/compose-adapter';
@@ -19,7 +19,7 @@ export type {
   ComposeInput,
   ComposeOptions as ComposeSourceOptions,
 } from '../project/generation/compose-adapter';
-export type { Address } from '../runtime/providers';
+export type { Address } from '../runtime/resources/providers';
 export type {
   ComposeDiagnostic,
   ComposeFile,
@@ -28,4 +28,4 @@ export type {
 } from '../sources/compose/topology';
 export type { ComposeImporter } from '../project/generation/compose-adapter';
 export type { ContainerBuild } from './resources';
-export type { JobConfig, PortReady, ProcessConfig } from '../runtime/providers/processes';
+export type { JobConfig, PortReady, ProcessConfig } from '../runtime/resources/processes';

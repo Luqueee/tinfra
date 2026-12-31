@@ -98,9 +98,9 @@ describe('npmRegistry', () => {
   it('bounds the download and the expansion', async () => {
     const options = { integrity, registry: server.origin };
     const bomb = npmSource(options, { tarballBytes: 1024 ** 2, expandedBytes: 4096 });
-    await expect(file(bomb, 'bomb@1.0.0/a')).rejects.toMatchObject({ code: 'limit-exceeded' });
+    await expect(file(bomb, 'bomb@1.0.0/a')).rejects.toMatchObject({ code: 'limit_exceeded' });
     const small = npmSource(options, { tarballBytes: 16, expandedBytes: 1024 ** 2 });
-    await expect(file(small, 'bomb@1.0.0/a')).rejects.toMatchObject({ code: 'limit-exceeded' });
+    await expect(file(small, 'bomb@1.0.0/a')).rejects.toMatchObject({ code: 'limit_exceeded' });
   });
 
   it('requires a pinned integrity and an exact version', async () => {

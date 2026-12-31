@@ -100,8 +100,10 @@ export async function atOnce<Given = undefined>(scenario: AtOnceScenario<Given>)
   const blame = blameCaller(atOnce);
   const { signal } = scenario;
   signal?.throwIfAborted();
-  const exit = await Effect.runPromiseExit(judge(scenario), signal ? { signal } : undefined);
+  // Only the typed failures are Tinfra's own; a defect keeps the trace it was thrown with.
+  const program = Effect.mapError(judge(scenario), blame);
+  const exit = await Effect.runPromiseExit(program, signal ? { signal } : undefined);
   if (Exit.isSuccess(exit)) return;
   if (signal?.aborted) throw signal.reason;
-  throw blame(Cause.squash(exit.cause));
+  throw Cause.squash(exit.cause);
 }

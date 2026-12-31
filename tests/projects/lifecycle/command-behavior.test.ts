@@ -129,7 +129,7 @@ it('component lock, build and pack write the same bytes and report the same drif
   for (const root of [library, command]) put(root, { 'index.mjs': 'export default 2;\n' });
   const failure: unknown = await kit.components.build(options).catch((error: unknown) => error);
   if (!(failure instanceof kit.ComponentError)) throw new Error('build accepted changed input');
-  expect(failure.code).toBe('lock-drift');
+  expect(failure.code).toBe('lock_drift');
   const built = cli(command, 'component', 'build', 'components.ts');
   expect(built.status).toBe(1);
   expect(built.output).toContain(failure.message);
@@ -187,7 +187,7 @@ it('add --yes declares the same project, and nothing is written without an answe
   const exitCode = process.exitCode;
   const before = snapshot(library);
   await expect(kit.addProject({ cwd: library, path: 'app' })).rejects.toMatchObject({
-    code: 'answer-required',
+    code: 'answer_required',
   });
   expect(snapshot(library)).toEqual(before);
   const added = await kit.addProject({ cwd: library, path: 'app', yes: true });

@@ -445,6 +445,12 @@ A retry decision SHALL receive a discriminated `response` with its original type
 - **WHEN** Checkout returns a declared 502 after a Billing disruption, or the test's own connection to Checkout is refused
 - **THEN** the former exposes `attempt.result.status` as 502 and the latter `attempt.error.code` as `connection_refused`; TypeScript requires narrowing before accessing the other branch
 
+#### Scenario: Keep what the adapter knows about an HTTP failure
+
+- **WHEN** the adapter observes a DNS failure, a refused connection or a connection lost before any response
+- **THEN** the retry decision can read `error.phase` as `dns`, `connect` or `before_response` respectively, together with the original cause; no phase promises that the server did not commit a write
+- **AND** if the operation times out while validating the request before calling the transport, `retryOnce` is not consulted
+
 #### Scenario: Operation timeout versus cancellation
 
 - **WHEN** a per-call transport deadline expires while the test and budget remain live

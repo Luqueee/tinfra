@@ -3,7 +3,8 @@ import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } fro
 import { request as requestHttps } from 'node:https';
 import { buffer } from 'node:stream/consumers';
 import { Cause, Deferred, Effect, Exit, FiberSet, Scope } from 'effect';
-import { blameCaller, TinfraError } from '../../runtime/resources';
+import { TinfraError } from '../../runtime/errors';
+import { blameCaller } from '../../runtime/resources';
 import type { Network, NetworkOptions, NetworkService, Script } from './model';
 import { survive } from './survives';
 import { Wire } from './wire';

@@ -45,13 +45,13 @@ describe('the store operations', () => {
     const first = await installed();
     const second = await installed('linux-x64');
     await expect(cache.remove({ component: 'demo@1.0.0' })).rejects.toEqual(
-      code('entry-ambiguous', {
+      code('entry_ambiguous', {
         matches: [first.identity, second.identity].toSorted(),
       }),
     );
-    await expect(cache.remove({ component: 'demo@2.0.0' })).rejects.toEqual(code('entry-missing'));
+    await expect(cache.remove({ component: 'demo@2.0.0' })).rejects.toEqual(code('entry_missing'));
     await expect(cache.remove({ component: first.identity.slice(0, 7) })).rejects.toEqual(
-      code('entry-missing'),
+      code('entry_missing'),
     );
     await expect(cache.remove({ component: first.identity.slice(0, 12) })).resolves.toEqual({
       removed: [first.identity],

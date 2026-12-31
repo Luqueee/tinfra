@@ -33,4 +33,6 @@ export type TransportError = Error &
   Classified & {
     readonly code: TransportCode;
     readonly cause: unknown;
+    /** What the adapter observed, not a claim about whether a write took effect. */
+    readonly phase?: 'dns' | 'connect' | 'before_response';
   };

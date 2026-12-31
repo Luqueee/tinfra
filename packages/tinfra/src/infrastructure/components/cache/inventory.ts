@@ -27,7 +27,7 @@ export interface Store {
 }
 
 const unavailable = {
-  code: 'store-unavailable',
+  code: 'store_unavailable',
   reason: 'Cannot read or change the store',
 } as const;
 
@@ -121,7 +121,7 @@ function exclusively<A>(
   return Effect.suspend((): Effect.Effect<A | 'in-use', ComponentError> => {
     const held = tryLock(lockPath(store.root, identity), 'exclusive');
     if (held === 'busy') return Effect.succeed('in-use' as const);
-    if (held === 'unavailable') return fail('store-unavailable', 'Cannot lock the store entry', {});
+    if (held === 'unavailable') return fail('store_unavailable', 'Cannot lock the store entry', {});
     return io(work).pipe(Effect.ensuring(Effect.sync(() => held.release())));
   });
 }
@@ -133,9 +133,9 @@ const selects = (selector: string) => (entry: CacheEntry) =>
 function single(entries: readonly CacheEntry[], selector: string) {
   const matches = entries.filter(selects(selector)).map((entry) => entry.identity);
   const [first, ...others] = matches;
-  if (first === undefined) throw componentError('entry-missing', `No entry matches "${selector}"`);
+  if (first === undefined) throw componentError('entry_missing', `No entry matches "${selector}"`);
   if (others.length > 0)
-    throw componentError('entry-ambiguous', `Several entries match "${selector}"`, { matches });
+    throw componentError('entry_ambiguous', `Several entries match "${selector}"`, { matches });
   return first;
 }
 

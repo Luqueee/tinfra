@@ -9,7 +9,8 @@ export * as grpc { bidiStream: bidiStream, client: client, clientStream: clientS
 
 export * as web { launch: launch };
 
-export declare class HttpStatusError extends Error {
+export declare class HttpStatusError extends TinfraError {
+    readonly code: 'http_status';
     readonly response: Response;
     readonly data: unknown;
     constructor(response: Response, data?: unknown);
@@ -76,12 +77,14 @@ export interface HttpClient<TContract extends HttpContract = HttpContract> {
     };
 }
 
-export declare class HttpResponseParseError extends Error {
+export declare class HttpResponseParseError extends TinfraError {
+    readonly code: 'http_parse';
     readonly response: Response;
     constructor(response: Response, cause: unknown);
 }
 
-export declare class HttpValidationError extends Error {
+export declare class HttpValidationError extends TinfraError {
+    readonly code: 'http_validation';
     readonly phase: 'request' | 'response';
     readonly issues: readonly StandardSchemaV1.Issue[];
     constructor(phase: 'request' | 'response', issues: readonly StandardSchemaV1.Issue[]);
@@ -89,18 +92,20 @@ export declare class HttpValidationError extends Error {
 
 export declare function client(options: GrpcClientOptions): GrpcClient;
 
-export declare class UnaryCallError extends Error {
+export declare class UnaryCallError extends TinfraError {
     readonly result: UnaryResult<unknown>;
+    readonly code: 'grpc_status';
     constructor(result: UnaryResult<unknown>);
 }
 
 /** A stream call ended with a status other than OK (or could not be completed). */
-export declare class StreamCallError extends Error {
+export declare class StreamCallError extends TinfraError {
     readonly status: {
         readonly code: number;
         readonly message: string;
     };
     readonly trailers: Readonly<Record<string, readonly (string | Uint8Array)[]>>;
+    readonly code: 'grpc_status';
     constructor(status: {
         readonly code: number;
         readonly message: string;
@@ -282,8 +287,13 @@ export interface GrpcServeOptions {
 export declare function serve(handlers: readonly Handler[], options?: GrpcServeOptions): Promise<GrpcServer>;
 
 /** Fails a call with a gRPC status; throw it from a handler. */
-export declare class GrpcStatusError extends Error {
-    readonly code: number;
+export declare class GrpcStatusError extends TinfraError {
+    readonly code: 'grpc_status';
+    /** The gRPC status that the call ends with. */
+    readonly status: {
+        readonly code: number;
+        readonly message: string;
+    };
     constructor(code: number, message: string);
 }
 
@@ -628,11 +638,11 @@ export interface DocumentClient<C extends DocumentSchemas = NoSchemas> extends A
  * @remarks The message names the table and the rule, never a value or the connection URL; `cause`
  * keeps the native error.
  */
-export declare class ConstraintViolation extends Error {
+export declare class ConstraintViolation extends TinfraError {
     readonly kind: ConstraintKind;
     readonly table: string;
     readonly column: string | undefined;
-    readonly code = "constraint_violation";
+    readonly code: 'constraint_violation';
     /**
      * @param kind - The rule that was broken.
      * @param table - The table of the statement.
@@ -1169,4 +1179,36 @@ type Comparable = 'string' | 'number' | 'boolean' | 'date';
 
 /** The primary key of a table: the value of a single-column key, or an object of its columns. */
 export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
+
+/**
+ * The base of every error that Tinfra exports, with a stable machine-readable code and an optional
+ * original cause. Recognize one with `TinfraError.is`, or with `is` of its class.
+ *
+ * @remarks Codes of the environment include `resource_failed`, `dependency_cycle`, `timeout`,
+ * `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
+ * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
+ * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
+ * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`. Protocol,
+ * database and import errors use `http_status`, `http_validation`, `http_parse`, `grpc_status`,
+ * `constraint_violation`, `invalid_compose`, `invalid_contract` and `invalid_descriptor`;
+ * `SourceError`, `ProjectError` and `ComponentError` have several each.
+ */
+export declare class TinfraError extends Error {
+    readonly code: string;
+    /**
+     * Whether `value` is an error of this class, also one made by another installed copy of Tinfra.
+     * A subclass of your own recognizes only its own errors. Never throws, whatever was thrown.
+     * @param value - Anything, usually a caught value.
+     */
+    static is<T extends TinfraError>(this: {
+        readonly prototype: T;
+    }, value: unknown): value is T;
+    /**
+     * Creates an error with its code, message and standard error options.
+     * @param code - Stable snake_case identifier.
+     * @param message - Human-readable explanation.
+     * @param options - Standard error options, including the original cause.
+     */
+    constructor(code: string, message: string, options?: ErrorOptions);
+}
 ```

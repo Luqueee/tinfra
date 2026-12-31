@@ -24,7 +24,7 @@ async function entries(directory: string, manifest: ComponentManifest) {
   for (const { path, size, sha256 } of manifest.files.toSorted((a, b) => compare(a.path, b.path))) {
     const bytes = await readRegular(join(directory, 'files', path), size);
     if (bytes?.length !== size || digest(bytes) !== sha256)
-      throw componentError('file-mismatch', 'File changed while packing', {
+      throw componentError('file_mismatch', 'File changed while packing', {
         component: manifest.id,
         file: path,
       });
@@ -38,7 +38,7 @@ async function write(session: Session, manifest: ComponentManifest): Promise<Pac
   const stem = `${manifest.id}-${manifest.componentVersion}`;
   const bytes = await encode(await entries(directory, manifest));
   if (bytes.length > session.limits.archiveBytes)
-    throw componentError('limit-exceeded', 'The archive is too large', { component: manifest.id });
+    throw componentError('limit_exceeded', 'The archive is too large', { component: manifest.id });
   const archive = { file: `${stem}.tgz`, size: bytes.length, sha256: digest(bytes) };
   session.signal.throwIfAborted();
   const archivePath = join(session.root, archive.file);
@@ -62,7 +62,7 @@ export function packComponents(session: Session, components: readonly Declared[]
       const manifest = yield* verifyComponent(session, component, lock);
       results.push(
         yield* attempt(
-          { code: 'output-missing', reason: 'Cannot write the archive', component: component.id },
+          { code: 'output_missing', reason: 'Cannot write the archive', component: component.id },
           () => write(session, manifest),
         ),
       );
@@ -81,7 +81,7 @@ function declareAll(options: ComponentOptions) {
   const declared = options.components.map(declare);
   const ids = new Set(declared.map((component) => component.id));
   if (ids.size !== declared.length)
-    throw componentError('declaration-invalid', 'Two components have the same id');
+    throw componentError('declaration_invalid', 'Two components have the same id');
   return declared.toSorted((a, b) => compare(a.id, b.id));
 }
 
@@ -101,7 +101,7 @@ function operation<A>(work: Operation<A>) {
       emit: (type, id) => options.onEvent?.({ type, id }),
     };
     const program = attempt(
-      { code: 'declaration-invalid', reason: 'Invalid component declaration' },
+      { code: 'declaration_invalid', reason: 'Invalid component declaration' },
       () => declareAll(options),
     ).pipe(Effect.flatMap((components) => work(session, components)));
     return run(program, signal);

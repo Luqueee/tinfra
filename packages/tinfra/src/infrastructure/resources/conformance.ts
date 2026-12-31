@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
-import { container } from '../../runtime/providers';
-import type { Address } from '../../runtime/providers';
+import { container } from '../../runtime/resources/providers';
+import type { Address } from '../../runtime/resources/providers';
 import { compose } from './define';
 import type { ContainerBuild, ContainerResourceSpec } from './define';
 

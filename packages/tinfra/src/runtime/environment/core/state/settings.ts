@@ -1,4 +1,4 @@
-import { TinfraError } from '../../../resources';
+import { TinfraError } from '../../../errors';
 import type { Entry, ResourceEntry, State } from './entries';
 
 export type Settings = Pick<

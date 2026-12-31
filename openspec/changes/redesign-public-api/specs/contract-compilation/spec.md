@@ -350,7 +350,7 @@ A framework source that cannot be read or analyzed SHALL fail with `SourceError`
 #### Scenario: Tell frameworks apart
 
 - **WHEN** a caller catches a failure of an Express or a Gin source
-- **THEN** both are `SourceError`, `kind` names the framework and `code` keeps the value it has today
+- **THEN** both are `SourceError`, `kind` names the framework and `code` names the same failure in snake_case, for example `invalid_operation`
 
 #### Scenario: A custom source fails
 

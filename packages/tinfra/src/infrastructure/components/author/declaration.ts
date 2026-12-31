@@ -57,7 +57,7 @@ function reject(
   code?: ComponentErrorCode,
 ): never {
   const details = file === undefined ? { component } : { component, file };
-  throw componentError(code ?? 'declaration-invalid', reason, details);
+  throw componentError(code ?? 'declaration_invalid', reason, details);
 }
 
 /** Lock entries and errors carry artifact names, so URLs and absolute paths are refused. */
@@ -74,7 +74,7 @@ function filesOf(id: string, value: Decoded) {
     )
     .toSorted((a, b) => compare(a.path, b.path));
   if (files.length === 0) reject(id, 'A component needs at least one file');
-  if (files.length > limits.files) reject(id, 'Too many files', undefined, 'limit-exceeded');
+  if (files.length > limits.files) reject(id, 'Too many files', undefined, 'limit_exceeded');
   const conflict = conflictingPath(files.map((file) => file.path));
   if (conflict !== undefined) reject(id, 'Invalid or colliding logical path', conflict);
   const long = files.find((file) => !splitName(`files/${file.path}`));
@@ -87,13 +87,13 @@ function filesOf(id: string, value: Decoded) {
 function checkLicenses(id: string, value: Decoded, listed: ReadonlySet<string>) {
   const packages = value.packages ?? [];
   if (value.license.trim() === '' || packages.some((item) => item.license.trim() === ''))
-    reject(id, 'Missing license', undefined, 'license-missing');
-  if (value.notices.length === 0) reject(id, 'Missing notice', undefined, 'license-missing');
+    reject(id, 'Missing license', undefined, 'license_missing');
+  if (value.notices.length === 0) reject(id, 'Missing notice', undefined, 'license_missing');
   const missing = [...value.notices, ...packages.flatMap((item) => item.notices)].find(
     (path) => !listed.has(path),
   );
   if (missing !== undefined)
-    reject(id, 'Notice is not listed in files', missing, 'license-missing');
+    reject(id, 'Notice is not listed in files', missing, 'license_missing');
   const names = new Set(packages.map((item) => `${item.name}@${item.version}`));
   if (names.size !== packages.length) reject(id, 'A package is declared twice');
 }
@@ -125,13 +125,13 @@ function packagesOf(value: Decoded): readonly ComponentPackage[] {
 
 function structure(component: Component): Decoded {
   if ('archive' in component.manifest)
-    throw componentError('declaration-invalid', 'The component is already packed', {
+    throw componentError('declaration_invalid', 'The component is already packed', {
       component: component.id,
     });
   try {
     return decode(component.manifest);
   } catch (cause) {
-    throw componentError('declaration-invalid', 'Malformed component declaration', {
+    throw componentError('declaration_invalid', 'Malformed component declaration', {
       component: component.id,
       cause,
     });
@@ -142,7 +142,7 @@ function structure(component: Component): Decoded {
 export function declare(component: Component): Declared {
   const { id, source } = component;
   if (typeof id !== 'string' || !isId(id) || id.length > 100)
-    throw componentError('declaration-invalid', 'A component id must be kebab-case');
+    throw componentError('declaration_invalid', 'A component id must be kebab-case');
   const value = structure(component);
   const files = filesOf(id, value);
   const listed = new Set(files.map((file) => file.path));

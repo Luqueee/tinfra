@@ -61,8 +61,9 @@ export declare function generateWebModel(source: {
     readonly bytes: Uint8Array;
 }): ArtifactInputs;
 
-export declare class ContractAssemblyError extends Error {
+export declare class ContractAssemblyError extends TinfraError {
     readonly operation: string | undefined;
+    readonly code: 'invalid_contract';
     readonly name = "ContractAssemblyError";
     constructor(message: string, operation: string | undefined);
 }
@@ -196,7 +197,8 @@ export interface TinfraSources {
     };
 }
 
-export declare class DescriptorImportError extends Error {
+export declare class DescriptorImportError extends TinfraError {
+    readonly code: 'invalid_descriptor';
     readonly _tag = "DescriptorImportError";
     constructor(message: string, cause: unknown);
 }
@@ -318,11 +320,10 @@ export declare function resolveWebDiscovery(adapters: readonly WebDiscoveryAdapt
 }): Promise<WebDiscoveryResult>;
 
 /** A framework source that could not be imported; `code` says why. */
-export declare class SourceError extends Error {
-    readonly kind: 'express' | 'fastify' | 'fiber' | 'gin';
-    readonly code: string;
+export declare class SourceError extends TinfraError {
+    readonly kind: 'express' | 'fastify' | 'fiber' | 'gin' | (string & Record<never, never>);
     readonly name = "SourceError";
-    constructor(kind: 'express' | 'fastify' | 'fiber' | 'gin', code: string, message: string, options?: ErrorOptions);
+    constructor(kind: 'express' | 'fastify' | 'fiber' | 'gin' | (string & Record<never, never>), code: string, message: string, options?: ErrorOptions);
 }
 
 export interface ImportDiagnostic {
@@ -437,6 +438,38 @@ export interface PortableRpcField {
 export interface PortableRpcEnumValue {
     readonly name: string;
     readonly number: number;
+}
+
+/**
+ * The base of every error that Tinfra exports, with a stable machine-readable code and an optional
+ * original cause. Recognize one with `TinfraError.is`, or with `is` of its class.
+ *
+ * @remarks Codes of the environment include `resource_failed`, `dependency_cycle`, `timeout`,
+ * `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
+ * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
+ * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
+ * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`. Protocol,
+ * database and import errors use `http_status`, `http_validation`, `http_parse`, `grpc_status`,
+ * `constraint_violation`, `invalid_compose`, `invalid_contract` and `invalid_descriptor`;
+ * `SourceError`, `ProjectError` and `ComponentError` have several each.
+ */
+export declare class TinfraError extends Error {
+    readonly code: string;
+    /**
+     * Whether `value` is an error of this class, also one made by another installed copy of Tinfra.
+     * A subclass of your own recognizes only its own errors. Never throws, whatever was thrown.
+     * @param value - Anything, usually a caught value.
+     */
+    static is<T extends TinfraError>(this: {
+        readonly prototype: T;
+    }, value: unknown): value is T;
+    /**
+     * Creates an error with its code, message and standard error options.
+     * @param code - Stable snake_case identifier.
+     * @param message - Human-readable explanation.
+     * @param options - Standard error options, including the original cause.
+     */
+    constructor(code: string, message: string, options?: ErrorOptions);
 }
 
 /**

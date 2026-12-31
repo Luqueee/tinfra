@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
-import { external } from '../../../providers';
-import { TinfraError } from '../../../resources';
+import { external } from '../../../resources/providers';
+import { TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
 import type { ScopeKind, SessionOutputs } from '../../types';
 import { acquire } from '../hosting';

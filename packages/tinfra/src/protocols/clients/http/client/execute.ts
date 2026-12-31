@@ -1,7 +1,7 @@
 import { Effect, Result } from 'effect';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { HttpContract } from '../../../contracts/http';
-import { HttpStatusError, isA, type ResponseFailure } from './errors';
+import { HttpStatusError, type ResponseFailure } from './errors';
 import { HttpResponseParseError, readResponseBody, validateResponseBody } from '../response';
 import { HttpValidationError } from '../validation';
 import type {
@@ -32,9 +32,7 @@ export type Send = (
 
 function isResponseError(error: unknown): error is ResponseFailure {
   return (
-    isA(error, HttpValidationError) ||
-    isA(error, HttpResponseParseError) ||
-    isA(error, HttpStatusError)
+    HttpValidationError.is(error) || HttpResponseParseError.is(error) || HttpStatusError.is(error)
   );
 }
 
@@ -129,7 +127,7 @@ export function createResult<TContract extends HttpContract>(send: Send) {
   ): Promise<unknown> {
     const outcome = await executeRequest(send(name, inputOrOptions, maybeOptions));
     if (!outcome.responseValidation.ok) {
-      if (!outcome.declared && outcome.responseValidation.error instanceof HttpStatusError) {
+      if (!outcome.declared && HttpStatusError.is(outcome.responseValidation.error)) {
         return {
           ok: false,
           status: outcome.response.status,

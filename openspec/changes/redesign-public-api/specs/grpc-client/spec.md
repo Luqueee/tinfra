@@ -59,6 +59,35 @@ A caller's `cancel()`, signal abort, disposal or early exit from iteration SHALL
 - **WHEN** the deadline of the call expires while it is read
 - **THEN** reading throws `StreamCallError` with `DEADLINE_EXCEEDED`
 
+### Requirement: Serve a contract inside a test
+
+`grpc.serve(handlers)` SHALL start a gRPC server on loopback without TLS that answers each handled method through its handler, records every call with its metadata and final status, answers `UNIMPLEMENTED` to the other methods of the same services, and stops when closed or disposed. A handler SHALL fail a call by throwing `GrpcStatusError`; any other error SHALL end it with `INTERNAL`.
+
+#### Scenario: Answer every kind of method
+
+- **WHEN** handlers exist for unary, server, client and bidirectional streaming methods
+- **THEN** `grpc.client` calls receive the handler replies and the calls are recorded as OK
+
+#### Scenario: A handler fails
+
+- **WHEN** a handler throws `GrpcStatusError(5, "no such bot")`, or any other error
+- **THEN** the client sees status 5 with that message, or `INTERNAL` with the error message
+
+#### Scenario: Read the status of a handler error
+
+- **WHEN** code catches `GrpcStatusError(5, "no such bot")`
+- **THEN** `status.code` is 5 and `status.message` is the message, as in `StreamCallError`, while `code` is `grpc_status`
+
+#### Scenario: A method without handler
+
+- **WHEN** the client calls a method of a served service that has no handler
+- **THEN** it receives `UNIMPLEMENTED` and the call is recorded with `handled: false`
+
+#### Scenario: The client cancels
+
+- **WHEN** the client cancels a call
+- **THEN** the signal of the handler's call context aborts
+
 ## ADDED Requirements
 
 ### Requirement: Bind one or more services by descriptor

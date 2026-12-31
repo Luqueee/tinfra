@@ -24,7 +24,7 @@ function isObject(value: JsonValue): value is ObjectValue {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 function object(value: JsonValue, node: ts.Node): ObjectValue {
-  if (!isObject(value)) throw sourceError('INVALID_SCHEMA', node, 'Expected object schema');
+  if (!isObject(value)) throw sourceError('invalid_schema', node, 'Expected object schema');
   return value;
 }
 
@@ -34,15 +34,15 @@ function fields(value: FastifySchemaNode): {
 } {
   const schema = object(value.schema, value.node);
   if (schema.type !== 'object')
-    throw sourceError('INVALID_SCHEMA', value.node, 'Parameter schema must have type object');
+    throw sourceError('invalid_schema', value.node, 'Parameter schema must have type object');
   const properties = schema.properties === undefined ? {} : object(schema.properties, value.node);
   const required = schema.required === undefined ? [] : schema.required;
   if (!Array.isArray(required))
-    throw sourceError('INVALID_SCHEMA', value.node, 'Invalid required parameter list');
+    throw sourceError('invalid_schema', value.node, 'Invalid required parameter list');
   const names: string[] = [];
   for (const item of required) {
     if (typeof item !== 'string' || !(item in properties))
-      throw sourceError('INVALID_SCHEMA', value.node, 'Invalid required parameter list');
+      throw sourceError('invalid_schema', value.node, 'Invalid required parameter list');
     names.push(item);
   }
   return { properties, required: names };
@@ -53,7 +53,7 @@ function scalar(value: JsonValue, node: ts.Node, array: boolean): void {
   if (array && schema.type === 'array' && schema.items !== undefined)
     return scalar(schema.items, node, false);
   if (!['string', 'integer', 'number', 'boolean'].some((type) => type === schema.type))
-    throw sourceError('INVALID_SCHEMA', node, 'Parameter must be scalar or an array of scalars');
+    throw sourceError('invalid_schema', node, 'Parameter must be scalar or an array of scalars');
 }
 
 type Selection = FastifySourceOptions['operations'][number];
@@ -69,7 +69,7 @@ function pathParameters(
   const params = spec ? fields(spec) : { properties: {}, required: [] };
   for (const name of Object.keys(params.properties))
     if (!names.includes(name))
-      throw sourceError('INVALID_SCHEMA', node, `Unknown path parameter ${name}`);
+      throw sourceError('invalid_schema', node, `Unknown path parameter ${name}`);
   return names.map((name, index) => {
     const value = params.properties[name] ?? { type: 'string' };
     scalar(value, spec?.node ?? node, false);
@@ -96,13 +96,13 @@ function otherParameters(
     const normalized = location === 'header' ? name.toLowerCase() : name;
     if (!/^[A-Za-z0-9_-]+$/.test(name))
       throw sourceError(
-        'INVALID_SCHEMA',
+        'invalid_schema',
         spec.node,
         `Unsupported ${location} parameter name ${name}`,
       );
     if (names.has(normalized))
       throw sourceError(
-        'INVALID_SCHEMA',
+        'invalid_schema',
         spec.node,
         `Duplicate ${location} parameter ${normalized}`,
       );
@@ -111,7 +111,7 @@ function otherParameters(
       location === 'header' &&
       (definition.type !== 'string' || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name))
     )
-      throw sourceError('INVALID_SCHEMA', spec.node, `Invalid header ${name}`);
+      throw sourceError('invalid_schema', spec.node, `Invalid header ${name}`);
     return {
       name: normalized,
       in: location,
@@ -130,11 +130,11 @@ function operation(
   const node = route.registration;
   const method = selection.method ?? 'POST';
   const fail = (at: ts.Node, message: string): never => {
-    throw sourceError('INVALID_SCHEMA', at, `${method} ${selection.path}: ${message}`);
+    throw sourceError('invalid_schema', at, `${method} ${selection.path}: ${message}`);
   };
   const wire = readRouteSchema(route.options, project.checker, fail);
   const pattern = parseRoutePattern(selection.path);
-  if (!pattern) throw sourceError('INVALID_ROUTE', node, `Unsupported path ${selection.path}`);
+  if (!pattern) throw sourceError('invalid_route', node, `Unsupported path ${selection.path}`);
   const add: Add = (value, at, suffix) => ({
     file: source(project, at),
     pointer: `/fastify/${node.getStart()}/${selection.id}/${suffix}`,
@@ -180,7 +180,7 @@ export function portable(
     });
   } catch (error) {
     if (error instanceof ContractAssemblyError)
-      throw new SourceError('fastify', 'INVALID_SCHEMA', error.message, { cause: error });
+      throw new SourceError('fastify', 'invalid_schema', error.message, { cause: error });
     throw error;
   }
 }

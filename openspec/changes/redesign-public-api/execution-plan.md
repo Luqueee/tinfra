@@ -39,8 +39,9 @@ Most phases have a **core**, which lives in its own folders, and an **integratio
 graph TD
   W0[Wave 0: canonical sync, #284, shared branch] --> P1[1 Public entries]
   P1 --> C[1C Internal contracts]
-  C --> P2[2 Environment]
   C --> K4[4K HTTP core]
+  K4 --> E[1E Shared error family]
+  E --> P2[2 Environment]
   C --> K6[6K Checks core]
   C --> K8[8K and 9K Data cores]
   P2 --> P3[3 Runners]
@@ -67,12 +68,12 @@ graph TD
   P11 --> R
   I8 --> R
   classDef critical stroke-width:4px
-  class W0,P1,C,P2,P3,I6,P11,R critical
+  class W0,P1,C,K4,E,P2,P3,I6,P11,R critical
 ```
 
-**Critical path** (thick border): wave 0 → 1 → 1C → 2 → 3 → 6 → 11 → candidate. A delay there delays 0.12. The branch 4I → 5 → 6 is almost as tight.
+**Critical path** (thick border): wave 0 → 1 → 1C → 4K → 1E → 2 → 3 → 6 → 11 → candidate. A delay there delays 0.12. The branch 4I → 5 → 6 is almost as tight.
 
-The order comes from reading imports, file limits and the text of the phases. No block has been compiled on its own. If one needs something that is missing here, correct the diagram before continuing.
+The order comes from imports, file limits and the phases. If a block needs something missing here, correct the diagram before continuing.
 
 ## Internal contracts
 
@@ -106,7 +107,7 @@ A block is one PR, or a few if it is large. A checkbox of `plan.md` is ticked wh
 | Lane             | Responsibility                                                                 | Main folders                                                                                                |
 | ---------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | Coordinator      | Contracts, shared files, review of each diff, git, PRs, integration, this file | See [shared files](#shared-files)                                                                           |
-| A · Environment  | Composition, acquisition, runners and hosts                                    | `runtime/{environment,execution,resources,providers}`, `project/test-run`                                   |
+| A · Environment  | Composition, acquisition, runners and hosts                                    | `runtime/{environment,execution,resources}`, `project/test-run`                                             |
 | B · Protocols    | HTTP, gRPC, sources and generation                                             | `protocols/{contracts,clients/http,clients/rpc}`, `sources`, `artifacts`, `project/generation`              |
 | C · Checks       | Outcomes, budgets, faults and concurrency                                      | `protocols/{checks,network,at-once}`                                                                        |
 | D · Data and web | Databases, key-value and browsers                                              | `runtime/databases`, `infrastructure/drivers`, `protocols/clients/{web,web-engines}`, `project/observation` |
@@ -120,7 +121,8 @@ The paths are under `packages/tinfra/src`. Each lane also owns the tests and gui
 | 1    | 1A Inventory and `effect` gates, consumer proof                  | B           | 1.1                                 | Wave 0                               |
 | 1    | 1B Move the public entries                                       | A           | 1.2, 1.3                            | Wave 0; merges after 1A              |
 | 1    | 1C Internal contracts                                            | Coordinator | None; C1–C7                         | 1B                                   |
-| 2    | 2 Environment                                                    | A           | 2.1–2.6                             | 1C and the approved cleanup deadline |
+| 2    | 1E Shared error family and known transport phase                 | Coordinator | C7 and C3                           | 4K                                   |
+| 2    | 2 Environment                                                    | A           | 2.1–2.6                             | 1E and the approved cleanup deadline |
 | 2    | 4K Contracts, HTTP client, TypeSpec source                       | B           | 4.1, 4.2 and 4.5, without bindings  | 1C                                   |
 | 2    | 6K Classification, budget, `eventually`, idempotency engine      | C           | 6.1, 6.3 and 6.4, without protocols | 1C and the approved limits           |
 | 2    | 8K Rows, SQL tag, documents                                      | D           | 8.1–8.3                             | 1C                                   |
@@ -149,6 +151,8 @@ The paths are under `packages/tinfra/src`. Each lane also owns the tests and gui
 ### Brief of a subagent
 
 It inherits nothing, so each brief carries: the block and its tasks; `AGENTS.md`, the deltas and the P, Q and R decisions that apply; its worktree and the folders it may edit; the contracts, which it must not change; the acceptance of the block; and the last record of its lane. It does not use git, open PRs, approve reports or start other agents. When a session ends, the next one starts the lane again with that record.
+
+**Wave 2, C7.** `runtime/errors` is a pure module with no module dependencies. All domains use the same family; applications and other packages import `TinfraError` from `tinfra`. To keep the six-directory limit, the resource providers and processes live next to containers under `runtime/resources`. No public entry is added. Domain errors keep their own fields, and built-in codes use snake_case. The family guard identifies a Tinfra error, not its payload type.
 
 ## Branches and integration
 
@@ -216,12 +220,15 @@ If the joint tests fail, the wave stays open.
 
 | Value                         | Before   |
 | ----------------------------- | -------- |
-| Default cleanup deadline      | Block 2  |
-| Default limits of the checks  | Block 6K |
 | Body copy that `when` reads   | Block 6F |
 | Capture limits of the browser | Block 11 |
 
 They are measured first and proposed with the figures. The other open points are in [plan.md](plan.md#q06--approved-release-plan).
+
+**Approved for wave 2 on 2026-12-31.** These measurements are of the existing clients and local services, not acceptance tests of the new code.
+
+- **Cleanup:** 10,000 ms of grace per process or container and 60,000 ms for the whole release. With data to flush, the slowest cooperative stop and removal took 3.04 s. A chain of five with three ignoring SIGTERM took up to 31.04 s idle and 31.4 s under load, beyond the old 30 s deadline. Releasing ten independent Redis instances four at a time took a median of 646 ms instead of 2,034 ms in series (five trials each). A process that exits early does not pay for the rest of the grace period.
+- **Exploration:** 500 scenarios, 5,000 injections and 120,000 ms per check. Two serial orders sampled twice and 100 pairs need 104 scenarios. At ten matching calls per submission, an `always()` fault could act 2,080 times. The Go checkout with 100 variations took 17.1 s idle and 106.7 s under load. A slower case with ten 200 ms calls took 124.7 s: without a violation, running out of time means `incomplete`. These limits neither set nor extend the test runner's timeout.
 
 ## Release
 
@@ -248,9 +255,10 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 1    | 1C                                        | merged      | [#295](https://github.com/tinfra-dev/tinfra/pull/295) | No public change                         |
 | 2    | 4K HTTP client and TypeSpec               | merged      | [#297](https://github.com/tinfra-dev/tinfra/pull/297) | `1bd112e8`; transport tracked separately |
 | 2    | 4K transport                              | merged      | [#298](https://github.com/tinfra-dev/tinfra/pull/298) | `51174315`; status survives a lost body  |
-| 2    | 8K rows, SQL and documents                | in review   |                                                       | No public entry change                   |
-| 2    | 1E errors, 6K checks                      | in progress |                                                       |                                          |
-| 2    | 2 environment, 9K stores                  | pending     |                                                       |                                          |
+| 2    | 8K rows, SQL and documents                | merged      | [#299](https://github.com/tinfra-dev/tinfra/pull/299) | `e5a8e852`; no public entry change       |
+| 2    | 1E shared errors                          | in review   |                                                       | Seven API reports approved               |
+| 2    | 6K checks, 9K stores                      | in progress |                                                       |                                          |
+| 2    | 2 environment                             | pending     |                                                       | Starts after 1E                          |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -268,6 +276,10 @@ At the end of each block, its lane leaves here what the next one needs: decision
 For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in public names: one host serializes `Host.outputs` and two workers attach with it. It adds no internal type, because blocks 6 and 7 read only the signal of the test and `Budget`. Block 3 closes what today's port cannot express, and changes that type test: the replacement of `outputs()`, which must let a worker ask for names and await the answer (the inventory removes `SessionOutputs` in phase 3 and no document writes the new signature); the versioned, authenticated request and reply of `local-projects`; `project.runtime`; and direct mode for a test with `needs`, which fails today with `missing_resource` (R1). No test in CI attaches two worker processes to one host: tasks 3.3 and 3.5 add it.
 
 **8K, rows, SQL and documents.** PostgreSQL and MySQL run one parameterized statement per call. Only a driver that checks named rows gets that result type. MySQL refuses an insert before writing if it could not identify the row it would need to return. MongoDB tests distinguish a generated ID from a string with the same spelling. A connector that ignores cancellation must still close once; cancelling during validation cannot turn into a successful read. Real PostgreSQL, MySQL and MongoDB, independent drivers and type tests passed. Block 8I still has to connect the new clients, exercise the private copy and validate generation from installed packages.
+
+**4K, clients and TypeSpec.** A `.tsp` entry needs an explicit `typespec` source. The adapter runs the compiler on every check and generation; the default timeout stopped a hung compiler at 60.1 s. The HTTP client distinguishes a confirmed transport failure from a response that lost its body. The latter keeps the observed status. The tests cover real refused, lost, stalled and interrupted responses on Bun and Node, invalid JSON with a valid key, and a schema that finishes after the deadline without issuing a request. DNS codes were injected. Bindings, generated consumers and application-level fault campaigns still require 4I and 6I.
+
+**1E, errors.** The seven reports change no exported names. The adapters report only reorders declarations. `TinfraError.is` narrows to the base, and the guard on each class narrows to its own data across installed copies. The C3 transport error keeps the known `phase` for P08 without changing `Outcome`. Do not infer the result of a write from a lost connection. `TinfraError.diagnose` is the separate, bounded projection of phase 6, not a way to re-create a local exception.
 
 ### Measurements
 
@@ -293,8 +305,10 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 | 2026-12-30 | The maintainer approved the public API, its reports and the internal contracts, with three conditions: the count of added types, no accepted errors in the consumer proof, and a runner with a host and several workers in C4. The three are met |
 | 2026-12-30 | #293 and #294 merged with the full CI                                                                                                                                                                                                            |
 | 2026-12-31 | #295 merged. On `79ae9ea3`, the full CI, `test:distribution` and `test:preview` pass, and every installed file equals its build. Wave 1 finished                                                                                                 |
+| 2026-12-31 | Wave 2 authorized. #297 merged with the approved TypeSpec reports. The maintainer approved the measured limits, the shared error family and module layout, its seven API reports, and `tinfra.configure` for project settings.                   |
+| 2026-12-31 | #298 merged at `51174315`. The HTTP client distinguishes transport failure before a response from an interrupted body after a status was received.                                                                                               |
 
-**Wave 2, 2026-12-31.** The maintainer authorized the wave and approved the TypeSpec reports. #297 and #298 merged after the full CI. The HTTP client distinguishes transport failure before a response from an interrupted body after a status was received.
+**8K, 2026-12-31.** #299 merged after 292 focused tests, `verify:fast`, `test:distribution` and the full CI. Lane D can start 9K. Block 8I still has to verify the generated consumers and private copies.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

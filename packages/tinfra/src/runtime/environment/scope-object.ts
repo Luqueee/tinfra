@@ -1,4 +1,4 @@
-import { TinfraError } from '../resources';
+import { TinfraError } from '../errors';
 import { Effect } from 'effect';
 import { openChild } from './core';
 import type { Open } from './core';

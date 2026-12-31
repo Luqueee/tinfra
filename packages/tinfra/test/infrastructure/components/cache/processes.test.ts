@@ -107,6 +107,6 @@ describe('processes sharing the store', () => {
     await reader.exit;
     await utimes(inStore('locks', identity), old, old);
     await expect(cache.prune({ olderThanDays: 1 })).resolves.toMatchObject({ removed: [identity] });
-    await expect(cache.remove({ component: identity })).rejects.toEqual(code('entry-missing'));
+    await expect(cache.remove({ component: identity })).rejects.toEqual(code('entry_missing'));
   });
 });

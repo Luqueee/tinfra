@@ -1,4 +1,4 @@
-import { TinfraError } from '../../../runtime/resources';
+import { TinfraError } from '../../../runtime/errors';
 import type { IsolationSpec } from '../../../runtime/databases';
 import type { Connection, RowDataPacket } from 'mysql2/promise';
 import { mysqlDialect } from './dialect';

@@ -25,7 +25,7 @@ It recognizes Dockerfiles, Compose files, Makefiles, `.env` files and Node, Go, 
 
 The older `starts` field uses `npm run` as a generic historical suggestion, not proof that npm is the project's manager. Check `frontend` and make an explicit choice instead. A selected adapter's start plan is data, not authorization to run it.
 
-`await serviceFromStartPlan(start, projectRoot)` converts a fixed-port plan to a service spec. The project and working directories must exist; paths outside the project, including symlink escapes, are rejected, and an unavailable directory produces `cwd-unavailable`. Add the spec to a manifest and use `probe` only with its normal consent. A fixed port requires HTTP or TCP readiness and cannot be combined with `{port}` in the command or literal environment. Tinfra owns the process; a port already occupied before startup is rejected, although there is a race between that check and the application's bind.
+`await serviceFromStartPlan(start, projectRoot)` converts a fixed-port plan to a service spec. The project and working directories must exist; paths outside the project, including symlink escapes, are rejected, and an unavailable directory produces `cwd_unavailable`. Add the spec to a manifest and use `probe` only with its normal consent. A fixed port requires HTTP or TCP readiness and cannot be combined with `{port}` in the command or literal environment. Tinfra owns the process; a port already occupied before startup is rejected, although there is a race between that check and the application's bind.
 
 `await compareStartPlan(start, spec, projectRoot)` compares supplied manifest data and returns `differences` and `unverifiable` field names. References, secrets and unavailable working directories cannot be verified. It does not read or execute `tinfra.config.ts`, so that file is always reported as unverifiable and is never rewritten by comparison.
 
@@ -102,7 +102,7 @@ const result = await addProject({
 if (!result.wrote) console.log(result.reason ?? result.text);
 ```
 
-With `yes: true` instead of `ask`, only what is recognized with enough confidence is written. With neither, a needed question or the final write approval fails with `answer-required` and nothing is written.
+With `yes: true` instead of `ask`, only what is recognized with enough confidence is written. With neither, a needed question or the final write approval fails with `answer_required` and nothing is written.
 
 ```ts
 import { createDemo, testProjects } from '@tinfra/kit';
@@ -115,7 +115,7 @@ await testProjects({ cwd, runner: 'node:test', files: ['greeting.test.ts'] });
 ```
 
 - Nothing prints, prompts or exits, and `process.exitCode` is left alone. What happened is in the returned value and the callbacks.
-- A failure is a rejected promise. `addProject` and `createDemo` use `ProjectError` with a stable `code`: `answer-required`, `answer-invalid`, `demo-exists`, `install-failed`.
+- A failure is a rejected promise. `addProject` and `createDemo` use `ProjectError` with a stable `code`: `answer_required`, `answer_invalid`, `demo_exists`, `install_failed`.
 - Live web observation during `testProjects` or `generateProjects` asks `onWebConsent` first; without it, it fails closed.
 - Pass `signal` to cancel. Output arrives in `onOutput`; `testProjects` also reports `onProgress`, `onStart`, `onReady` and `onWarning`.
 
@@ -201,7 +201,7 @@ A packed component needs no lock: pass the `<id>-<version>.json` that `pack` wro
 
 `cache.pull({ components })`, or `tinfra cache pull components.ts`, downloads and verifies components into a cache that all your projects share. A component with the same files is stored once, and every use checks the files again.
 
-- **In CI:** run `tinfra cache pull components.ts` while online, keep the cache directory between jobs, and set `TINFRA_OFFLINE=1` (or pass `--offline`) afterwards. Offline, only `componentSources.local` is read; anything else missing fails with `offline-missing`.
+- **In CI:** run `tinfra cache pull components.ts` while online, keep the cache directory between jobs, and set `TINFRA_OFFLINE=1` (or pass `--offline`) afterwards. Offline, only `componentSources.local` is read; anything else missing fails with `offline_missing`.
 - **Where:** `TINFRA_CACHE_DIR` (absolute), else `$XDG_CACHE_HOME/tinfra`, else `~/.cache/tinfra`; entries are under `components/v1`. It must be on a local filesystem: locking is not reliable on network shares.
 - **Cleaning:** `tinfra cache list`, `verify` (exits 1 on an invalid entry), `remove <digest|id@version>` and `prune --older-than <days>`. Entries in use are kept and reported.
 

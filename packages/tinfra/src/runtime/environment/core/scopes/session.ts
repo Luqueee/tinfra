@@ -1,5 +1,5 @@
 import { Effect, Exit, Scope } from 'effect';
-import { TinfraError } from '../../../resources';
+import { TinfraError } from '../../../errors';
 import { acquire, attach, scopedPlan } from '../hosting';
 import type { ScopedPlan } from '../hosting';
 import { attempt, closeLifetime, own, run, SessionError } from '../lifetime';

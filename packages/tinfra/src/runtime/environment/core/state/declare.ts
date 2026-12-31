@@ -1,4 +1,4 @@
-import { TinfraError } from '../../../resources';
+import { TinfraError } from '../../../errors';
 import type { Importer, Plugin } from '../../../resources';
 import { isResource } from './environment';
 import { clientOf } from '../../clients';

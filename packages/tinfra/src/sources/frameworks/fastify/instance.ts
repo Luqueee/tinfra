@@ -67,17 +67,17 @@ function loggerOption(property: ts.ObjectLiteralElementLike): boolean {
 
 function factoryOptions(call: ts.CallExpression): void {
   if (call.arguments.length > 1)
-    throw sourceError('INVALID_ROUTE', call, 'Unsupported Fastify factory options');
+    throw sourceError('invalid_route', call, 'Unsupported Fastify factory options');
   const options = call.arguments[0];
   if (!options) return;
   if (!ts.isObjectLiteralExpression(options))
-    throw sourceError('INVALID_ROUTE', options, 'Fastify options must be literal');
+    throw sourceError('invalid_route', options, 'Fastify options must be literal');
   for (const property of options.properties) {
     if (!loggerOption(property))
-      throw sourceError('INVALID_ROUTE', property, 'Unsupported Fastify option');
+      throw sourceError('invalid_route', property, 'Unsupported Fastify option');
   }
   if (options.properties.length > 1)
-    throw sourceError('INVALID_ROUTE', options, 'Duplicate Fastify option');
+    throw sourceError('invalid_route', options, 'Duplicate Fastify option');
 }
 function factoryVariable(
   project: SourceProject,
@@ -105,14 +105,14 @@ export function factory(project: SourceProject): ts.Identifier {
     for (const variable of statement.declarationList.declarations) {
       const instance = factoryVariable(project, variable);
       if (instance && selected)
-        throw sourceError('INVALID_ROUTE', instance, 'Multiple Fastify instances are ambiguous');
+        throw sourceError('invalid_route', instance, 'Multiple Fastify instances are ambiguous');
       if (instance) selected = instance;
     }
   }
   if (selected) return selected;
   throw new SourceError(
     'fastify',
-    'INVALID_SOURCE_ENTRY',
+    'invalid_source_entry',
     'Could not find a top-level Fastify instance',
   );
 }

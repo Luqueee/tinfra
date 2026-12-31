@@ -34,7 +34,7 @@ function collector() {
 }
 
 function storeFailure(component: string) {
-  return { code: 'store-unavailable', reason: 'Cannot write to the store', component } as const;
+  return { code: 'store_unavailable', reason: 'Cannot write to the store', component } as const;
 }
 
 function fillInputs(
@@ -61,9 +61,9 @@ function download(installation: Installation, descriptor: PackedDescriptor) {
   const details = { component: trusted.id, file };
   return Effect.gen(function* () {
     if (size > limits.archiveBytes)
-      return yield* fail('limit-exceeded', 'Component archive is too large', details);
+      return yield* fail('limit_exceeded', 'Component archive is too large', details);
     const exceeded = () =>
-      componentError('archive-invalid', 'Archive does not match its descriptor', details);
+      componentError('archive_invalid', 'Archive does not match its descriptor', details);
     const { chunks, sink } = collector();
     yield* settled({ ...storeFailure(trusted.id), file }, (signal) => {
       emit('fetching', { file, bytes: size });

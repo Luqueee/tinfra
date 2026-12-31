@@ -44,7 +44,7 @@ describe('jsdelivr', () => {
     ];
     for (const name of rejected)
       await expect(source.fetch({ name }, context()), name).rejects.toMatchObject({
-        code: 'input-failed',
+        code: 'input_failed',
       });
   });
 

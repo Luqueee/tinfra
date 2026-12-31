@@ -1,3 +1,4 @@
+import { tagError, TinfraError } from '../../../runtime/errors';
 import type { JsonValue } from '../json-schema';
 
 export interface DiscoveredSchema {
@@ -22,12 +23,17 @@ export interface DiscoveredOperation {
   readonly body?: DiscoveredSchema;
   readonly responses: readonly (DiscoveredSchema & { readonly status: number })[];
 }
-export class ContractAssemblyError extends Error {
+export class ContractAssemblyError extends TinfraError {
+  static {
+    tagError(this, 'ContractAssemblyError');
+  }
+
+  declare readonly code: 'invalid_contract';
   override readonly name = 'ContractAssemblyError';
   constructor(
     message: string,
     readonly operation: string | undefined,
   ) {
-    super(message);
+    super('invalid_contract', message);
   }
 }

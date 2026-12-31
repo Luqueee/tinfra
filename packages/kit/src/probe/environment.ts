@@ -42,7 +42,7 @@ function serviceResource(
   const { ready } = binding;
   if (ready.type === 'exec')
     throw new ProjectError(
-      'bad-ready',
+      'bad_ready',
       `${binding.name}: a service cannot use an exec check`,
       'Validate the manifest first',
     );
@@ -63,7 +63,7 @@ function containerResource(
   const { ready, build, image } = binding;
   if (ready?.type === 'started')
     throw new ProjectError(
-      'bad-ready',
+      'bad_ready',
       `${binding.name}: a container cannot use a started check`,
       'Validate the manifest first',
     );
@@ -87,7 +87,7 @@ function containerResource(
     });
   if (image === undefined)
     throw new ProjectError(
-      'image-or-build',
+      'image_or_build',
       `${binding.name}: a container needs an image or a build`,
       'Validate the manifest first',
     );

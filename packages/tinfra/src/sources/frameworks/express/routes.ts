@@ -116,7 +116,7 @@ function rootRouter(project: ExpressProject, routers: Routers): Router {
   if (!first || roots.length !== 1)
     throw new SourceError(
       'express',
-      'UNRESOLVED_APP',
+      'unresolved_app',
       'Expected one express() application in the entry',
     );
   return first[1];
@@ -129,18 +129,18 @@ function routePath(call: ts.CallExpression): string {
     !ts.isStringLiteral(argument) ||
     !parseRoutePattern(argument.text, { trailingSlash: true })
   )
-    throw sourceError('UNRESOLVED_ROUTE', call, 'Expected a supported literal route pattern');
+    throw sourceError('unresolved_route', call, 'Expected a supported literal route pattern');
   return argument.text.replace(/\/$/, '');
 }
 
 function handlerFor(project: ExpressProject, call: ts.CallExpression): ExpressHandler {
   const argument = call.arguments[1];
   if (!argument || call.arguments.length !== 2)
-    throw sourceError('UNRESOLVED_HANDLER', call, 'Expected one handler without route middleware');
+    throw sourceError('unresolved_handler', call, 'Expected one handler without route middleware');
   if (ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) return argument;
   const declaration = declarationOf(project.checker, argument);
   if (declaration && ts.isFunctionDeclaration(declaration)) return declaration;
-  throw sourceError('UNRESOLVED_HANDLER', argument, 'Could not resolve a function handler');
+  throw sourceError('unresolved_handler', argument, 'Could not resolve a function handler');
 }
 
 function jsonMiddleware(project: ExpressProject, call: ts.CallExpression): boolean {
@@ -162,7 +162,7 @@ function matchPost(
 ): ExpressRoute {
   const handler = handlerFor(project, call);
   if (handler.asteriskToken)
-    throw sourceError('UNRESOLVED_HANDLER', call, 'Generator handlers are unsupported');
+    throw sourceError('unresolved_handler', call, 'Generator handlers are unsupported');
   return { registration: call, handler, jsonParser };
 }
 
@@ -180,7 +180,7 @@ function mount(scan: Scan, call: ts.CallExpression, prefix: string, jsonParser: 
   if (mounted && scan.wanted !== mounted && !scan.wanted.startsWith(`${mounted}/`)) return;
   const target = routerFor(scan.project, scan.routers, call.arguments[1]);
   if (!target || call.arguments.length !== 2 || scan.active.has(target))
-    throw sourceError('UNRESOLVED_MOUNT', call, 'Expected a static mount of a different router');
+    throw sourceError('unresolved_mount', call, 'Expected a static mount of a different router');
   walk(scan, target, mounted, jsonParser);
 }
 
@@ -200,7 +200,7 @@ function walk(scan: Scan, router: Router, prefix: string, jsonParser: boolean): 
       continue;
     }
     if (unsupportedCalls.has(method))
-      throw sourceError('UNRESOLVED_ROUTE', call, `Unsupported Express call ${method}`);
+      throw sourceError('unresolved_route', call, `Unsupported Express call ${method}`);
   }
   scan.active.delete(router);
 }
@@ -224,7 +224,7 @@ function scanMounted(
 
 export function selectRoute(project: ExpressProject, path: string, method: string): ExpressRoute {
   if (!parseRoutePattern(path))
-    throw new SourceError('express', 'UNRESOLVED_ROUTE', `Unsupported ${method} path: ${path}`);
+    throw new SourceError('express', 'unresolved_route', `Unsupported ${method} path: ${path}`);
   const routers = findRouters(project);
   attachCalls(project, routers);
   const matches = scanMounted(project, routers, { path, method });
@@ -232,7 +232,7 @@ export function selectRoute(project: ExpressProject, path: string, method: strin
   if (!route || matches.length !== 1)
     throw new SourceError(
       'express',
-      'UNRESOLVED_ROUTE',
+      'unresolved_route',
       `Expected one mounted ${method} ${path}, found ${matches.length}`,
     );
   return route;

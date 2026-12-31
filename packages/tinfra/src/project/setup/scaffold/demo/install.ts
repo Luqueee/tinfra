@@ -55,7 +55,7 @@ function run(
 
 function failed(message: string, cause?: unknown): ProjectError {
   const hint = 'Read the output of the package manager, then remove tinfra-demo and try again';
-  return new ProjectError('install-failed', message, hint, { cause });
+  return new ProjectError('install_failed', message, hint, { cause });
 }
 
 export async function install(

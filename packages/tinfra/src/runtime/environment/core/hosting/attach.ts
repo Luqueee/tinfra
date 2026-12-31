@@ -1,4 +1,4 @@
-import { TinfraError } from '../../../resources';
+import { TinfraError } from '../../../errors';
 import { select } from '../../../execution/graph';
 import type { Environment } from '../../../resources';
 import type { SessionOutputs } from '../../types';

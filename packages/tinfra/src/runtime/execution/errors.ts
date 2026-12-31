@@ -1,4 +1,4 @@
-import { TinfraError } from '../resources';
+import { tagError, TinfraError } from '../errors';
 
 /**
  * A resource failed while the session was running.
@@ -8,6 +8,11 @@ import { TinfraError } from '../resources';
  * the environment and `phase` the step that failed: `acquire`, `ready` or `release`.
  */
 export class ResourceError extends TinfraError {
+  static {
+    tagError(this, 'ResourceError');
+  }
+
+  declare readonly code: 'resource_failed';
   readonly cleanup: ResourceError[] = [];
   constructor(
     readonly id: string,

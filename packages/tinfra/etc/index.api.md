@@ -166,6 +166,7 @@ export interface SurvivalReport {
 /** What `survives` rejects with, after trying everything, when something broke. */
 export declare class Fragile extends TinfraError {
     readonly report: SurvivalReport;
+    readonly code: 'fragile';
     constructor(report: SurvivalReport);
 }
 
@@ -564,6 +565,38 @@ export interface TinfraTest<B extends Bindings, O extends object> extends Tinfra
 }
 
 /**
+ * The base of every error that Tinfra exports, with a stable machine-readable code and an optional
+ * original cause. Recognize one with `TinfraError.is`, or with `is` of its class.
+ *
+ * @remarks Codes of the environment include `resource_failed`, `dependency_cycle`, `timeout`,
+ * `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
+ * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
+ * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
+ * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`. Protocol,
+ * database and import errors use `http_status`, `http_validation`, `http_parse`, `grpc_status`,
+ * `constraint_violation`, `invalid_compose`, `invalid_contract` and `invalid_descriptor`;
+ * `SourceError`, `ProjectError` and `ComponentError` have several each.
+ */
+export declare class TinfraError extends Error {
+    readonly code: string;
+    /**
+     * Whether `value` is an error of this class, also one made by another installed copy of Tinfra.
+     * A subclass of your own recognizes only its own errors. Never throws, whatever was thrown.
+     * @param value - Anything, usually a caught value.
+     */
+    static is<T extends TinfraError>(this: {
+        readonly prototype: T;
+    }, value: unknown): value is T;
+    /**
+     * Creates an error with its code, message and standard error options.
+     * @param code - Stable snake_case identifier.
+     * @param message - Human-readable explanation.
+     * @param options - Standard error options, including the original cause.
+     */
+    constructor(code: string, message: string, options?: ErrorOptions);
+}
+
+/**
  * A resource failed while the session was running.
  *
  * `cause` is the original error from the provider. `cleanup` holds the failures of releasing what
@@ -573,12 +606,14 @@ export interface TinfraTest<B extends Bindings, O extends object> extends Tinfra
 export declare class ResourceError extends TinfraError {
     readonly id: string;
     readonly phase: 'acquire' | 'ready' | 'release';
+    readonly code: 'resource_failed';
     readonly cleanup: ResourceError[];
     constructor(id: string, phase: 'acquire' | 'ready' | 'release', cause: unknown);
 }
 
 /** The resources of an environment reference each other in a loop; `message` shows the loop. */
 export declare class CycleError extends TinfraError {
+    readonly code: 'dependency_cycle';
     constructor(path: readonly string[]);
 }
 
@@ -604,26 +639,6 @@ export declare class CycleError extends TinfraError {
  * ```
  */
 export declare function withSession<T>(environment: Environment, use: (session: Session) => Promise<T>, options?: SessionOptions): Promise<T>;
-
-/**
- * A Tinfra failure with a stable machine-readable code and an optional original cause.
- *
- * @remarks Codes include `resource_failed`, `dependency_cycle`, `timeout`, `unknown_binding`,
- * `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
- * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
- * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
- * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`.
- */
-export declare class TinfraError extends Error {
-    readonly code: string;
-    /**
-     * Creates an error with its code, message and standard error options.
-     * @param code - Stable snake_case identifier.
-     * @param message - Human-readable explanation.
-     * @param options - Standard error options, including the original cause.
-     */
-    constructor(code: string, message: string, options?: ErrorOptions);
-}
 
 /** A dependency on an output of another resource; created with {@link ref}. */
 export type Ref<K extends string = string> = ResourceRef<K> | BindingRef<K>;
@@ -721,7 +736,8 @@ export declare function template(strings: TemplateStringsArray, ...values: reado
 ## Referenced, not exported
 
 ````text
-export declare class HttpStatusError extends Error {
+export declare class HttpStatusError extends TinfraError {
+    readonly code: 'http_status';
     readonly response: Response;
     readonly data: unknown;
     constructor(response: Response, data?: unknown);
@@ -832,12 +848,14 @@ export interface HttpClient<TContract extends HttpContract = HttpContract> {
     };
 }
 
-export declare class HttpResponseParseError extends Error {
+export declare class HttpResponseParseError extends TinfraError {
+    readonly code: 'http_parse';
     readonly response: Response;
     constructor(response: Response, cause: unknown);
 }
 
-export declare class HttpValidationError extends Error {
+export declare class HttpValidationError extends TinfraError {
+    readonly code: 'http_validation';
     readonly phase: 'request' | 'response';
     readonly issues: readonly StandardSchemaV1.Issue[];
     constructor(phase: 'request' | 'response', issues: readonly StandardSchemaV1.Issue[]);

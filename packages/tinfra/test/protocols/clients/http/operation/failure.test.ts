@@ -1,3 +1,5 @@
+import { TinfraError as InstalledError } from 'tinfra';
+import { HttpValidationError as InstalledValidationError } from 'tinfra/protocols';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createOperationClient,
@@ -88,6 +90,8 @@ describe('a request with no response', () => {
     for (const cause of [node, bun])
       for (const call of faked(async () => Promise.reject(cause))) {
         const error = await thrown(call());
+        // Also for the copy of Tinfra that another package installed.
+        expect(InstalledError.is(error)).toBe(true);
         expect(error).toMatchObject({ name: 'TransportError', code, phase });
         expect(field(error, 'cause')).toBe(cause);
         expect(outcomeOf(error)).toEqual({ kind: 'transport', code, label: `transport ${code}` });
@@ -128,40 +132,6 @@ describe('a request with no response', () => {
     expect(requests).toBe(4);
   });
 
-  it('claims no network failure for a deadline that ran out before anything was sent', async () => {
-    let requests = 0;
-    let release: () => void = ignore;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    const slow = {
-      '~standard': {
-        version: 1 as const,
-        vendor: 'tinfra-test',
-        validate: async () => (await held, { value: {} }),
-      },
-    };
-    const client = createOperationClient({
-      baseUrl: 'http://api.test',
-      contract: {
-        order: {
-          method: 'POST',
-          path: '/orders',
-          input: { body: slow },
-          responses: { 201: text },
-        },
-      },
-      fetch: () => {
-        requests += 1;
-        return new Promise<Response>(ignore);
-      },
-    });
-    const error = await thrown(client.order.call({ body: {} }, { timeoutMs: 20 }));
-    expect(error).toMatchObject({ name: 'TimeoutError' });
-    expect(outcomeOf(error)).toBeUndefined();
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(requests).toBe(0);
-  });
-
   it('keeps the reason of an owner, also one that is itself a timeout', async () => {
     const client = createOperationClient({
       baseUrl: 'http://api.test',
@@ -174,6 +144,40 @@ describe('a request with no response', () => {
     expect(error).toBe(owner.reason);
     expect(outcomeOf(error)).toBeUndefined();
   });
+});
+
+it('claims no network failure for a deadline that ran out before anything was sent', async () => {
+  let requests = 0;
+  let release: () => void = ignore;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const slow = {
+    '~standard': {
+      version: 1 as const,
+      vendor: 'tinfra-test',
+      validate: async () => (await held, { value: {} }),
+    },
+  };
+  const client = createOperationClient({
+    baseUrl: 'http://api.test',
+    contract: {
+      order: {
+        method: 'POST',
+        path: '/orders',
+        input: { body: slow },
+        responses: { 201: text },
+      },
+    },
+    fetch: () => {
+      requests += 1;
+      return new Promise<Response>(ignore);
+    },
+  });
+  const error = await thrown(client.order.call({ body: {} }, { timeoutMs: 20 }));
+  expect(error).toMatchObject({ name: 'TimeoutError' });
+  expect(outcomeOf(error)).toBeUndefined();
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(requests).toBe(0);
 });
 
 const crashed = (status: number, failedDependency: boolean) => ({
@@ -262,7 +266,8 @@ describe('a body that fails with a foreign value', () => {
     const second = await thrown(client.read.result(at(503, 'good')));
     expect([outcomeOf(first), outcomeOf(second)]).toEqual([unclassified(200), crashed(503, true)]);
     for (const error of [first, second]) {
-      expect(error).toMatchObject({ name: 'ResponseError' });
+      expect(InstalledError.is(error)).toBe(true);
+      expect(error).toMatchObject({ name: 'ResponseError', code: 'http_response' });
       expect(field(error, 'cause') === cause).toBe(true);
     }
   });
@@ -284,6 +289,13 @@ describe('a body that fails with a foreign value', () => {
       expect(field(error, 'issues')).toEqual([{ message: 'mine' }]);
     }
   });
+});
+
+it('reads a failure of another installed copy as its own class', async () => {
+  const cause = new InstalledValidationError('response', [{ message: 'theirs' }]);
+  const { responseValidation } = await failingBody(cause).read.exchange(at(200, 'good'));
+  expect(responseValidation.ok ? undefined : responseValidation.error).toBe(cause);
+  expect(outcomeOf(cause)).toEqual(unclassified(200));
 });
 
 it('delivers invalid JSON bytes with a valid key, apart from a missing key', async () => {

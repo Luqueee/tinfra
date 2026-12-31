@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { TinfraError } from '../../../resources';
+import { TinfraError } from '../../../errors';
 import { attempt, disposeOf, own, SessionError } from '../lifetime';
 import { rank } from '../state';
 import type { ValueEntry } from '../state';

@@ -67,7 +67,8 @@ export interface NestletWorkspace {
 }
 
 /** The host cannot start a workspace: it lacks a capability the forwarded port needs. */
-export declare class NestletCapabilityError extends Error {
+export declare class NestletCapabilityError extends TinfraError {
+    readonly code: 'unsupported_capability';
     readonly capability: 'nat' | 'tcp_forward';
     constructor(capability: 'nat' | 'tcp_forward');
 }

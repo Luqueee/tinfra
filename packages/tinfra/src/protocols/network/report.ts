@@ -1,5 +1,5 @@
 import { inspect } from 'node:util';
-import { TinfraError } from '../../runtime/resources';
+import { tagError, TinfraError } from '../../runtime/errors';
 import type { SurvivalReport, SurvivalTry } from './model';
 import { FAULTS } from './wire';
 
@@ -10,6 +10,12 @@ const SHOWN = 8;
 
 /** What `survives` rejects with, after trying everything, when something broke. */
 export class Fragile extends TinfraError {
+  static {
+    tagError(this, 'Fragile');
+  }
+
+  declare readonly code: 'fragile';
+
   constructor(readonly report: SurvivalReport) {
     super('fragile', String(report));
     this.name = 'Fragile';

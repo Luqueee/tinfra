@@ -38,7 +38,7 @@ export async function current(file: string): Promise<string | undefined> {
 
 export function changed(file: string): ProjectError {
   return new ProjectError(
-    'file-changed',
+    'file_changed',
     `${file} changed after it was read, so nothing was written`,
     'Read the file again, check what changed and call write again',
   );
@@ -76,14 +76,14 @@ export const replace = (file: string, text: string, expected: string | undefined
 function invalid(manifest: Manifest): ProjectError | undefined {
   if (manifest.version !== 1)
     return new ProjectError(
-      'unsupported-version',
+      'unsupported_version',
       `Manifest version ${String(manifest.version)} is not supported`,
       'Build the manifest with plan() from the installed @tinfra/kit',
     );
   const problems = validate(manifest);
   return problems.length
     ? new ProjectError(
-        'invalid-manifest',
+        'invalid_manifest',
         problems.map((item) => `${item.code}: ${item.message}`).join('\n'),
         'Call validate(manifest), fix each problem following its hint and write again',
       )
@@ -99,7 +99,7 @@ function invalid(manifest: Manifest): ProjectError | undefined {
  * @param manifest - A valid manifest.
  * @param file - The configuration path.
  * @param options - `read`: the content the caller last saw, to refuse over a newer edit.
- * @throws {ProjectError} `invalid-manifest`, `unsupported-version` or `file-changed`.
+ * @throws {ProjectError} `invalid_manifest`, `unsupported_version` or `file_changed`.
  */
 export async function write(
   manifest: Manifest,

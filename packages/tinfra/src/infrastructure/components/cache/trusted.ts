@@ -29,7 +29,7 @@ function packed(component: Component, value: ComponentDescriptor, limits: Limits
   const { id, source } = component;
   const descriptor = parseDescriptor(serialize(value), limits);
   if (descriptor.manifest.id !== id)
-    throw componentError('declaration-invalid', 'The id differs from the descriptor', {
+    throw componentError('declaration_invalid', 'The id differs from the descriptor', {
       component: id,
     });
   return { id, source, manifest: descriptor.manifest, kind: 'archive', descriptor };
@@ -48,7 +48,7 @@ function declaredComponent(component: Component, lock: LockEntries | undefined, 
 function invalid<A>(component: Component, work: () => A) {
   return attempt(
     {
-      code: 'declaration-invalid',
+      code: 'declaration_invalid',
       reason: 'Invalid component declaration',
       component: component.id,
     },

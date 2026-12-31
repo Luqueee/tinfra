@@ -15,4 +15,4 @@ export {
   relationalClient,
   relationalSchemaSource,
 } from '../databases';
-export { relationalIsolation } from '../providers/isolation';
+export { relationalIsolation } from '../resources/providers/isolation';

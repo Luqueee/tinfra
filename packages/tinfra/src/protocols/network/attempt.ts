@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { stripVTControlCharacters } from 'node:util';
 import { Effect } from 'effect';
-import { TinfraError } from '../../runtime/resources';
+import { TinfraError } from '../../runtime/errors';
 import type { Script } from './model';
 import { repeated } from './wire';
 import type { Call, How, Wire } from './wire';

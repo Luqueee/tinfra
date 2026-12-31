@@ -55,7 +55,7 @@ export function loadProject(
 ): SourceProject {
   const root = realpathSync(input.root);
   const entryPath = rootedPath(root, input.entry);
-  if (!entryPath) throw error('INVALID_SOURCE_ENTRY', 'Entry must exist inside the source root');
+  if (!entryPath) throw error('invalid_source_entry', 'Entry must exist inside the source root');
   const options: ts.CompilerOptions = {
     allowJs: true,
     noLib: true,
@@ -66,7 +66,7 @@ export function loadProject(
   };
   const program = ts.createProgram([entryPath], options, sourceHost(root, options));
   const entry = program.getSourceFile(entryPath);
-  if (!entry) throw error('INVALID_SOURCE_ENTRY', 'Could not load the source entry');
+  if (!entry) throw error('invalid_source_entry', 'Could not load the source entry');
   return { root, entry, files: program.getSourceFiles(), checker: program.getTypeChecker() };
 }
 

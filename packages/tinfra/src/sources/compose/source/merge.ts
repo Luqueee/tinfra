@@ -112,12 +112,12 @@ export function parseSource(text: string, name: string): unknown {
   );
   const doc = parseDocument(text, { customTags, uniqueKeys: true });
   if (doc.errors.length)
-    throw new ComposeError(doc.errors.map((error) => ({ key: name, message: error.message })));
+    throw new ComposeError(doc.errors.map((error) => ({ path: [name], message: error.message })));
   try {
     return convert(doc.contents, doc, new Set());
   } catch (error) {
     throw new ComposeError([
-      { key: name, message: error instanceof Error ? error.message : String(error) },
+      { path: [name], message: error instanceof Error ? error.message : String(error) },
     ]);
   }
 }

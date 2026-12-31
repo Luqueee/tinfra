@@ -39,7 +39,7 @@ async function replaceable(session: Session, component: string) {
   } catch {
     // Reported below: whatever is there is not ours.
   }
-  throw componentError('file-mismatch', 'Refusing to replace a directory Tinfra did not build', {
+  throw componentError('file_mismatch', 'Refusing to replace a directory Tinfra did not build', {
     component,
   });
 }
@@ -84,7 +84,7 @@ async function prepareRoot(session: Session) {
 function buildComponent(session: Session, component: Declared, lock: LockEntries | undefined) {
   const { id } = component;
   const failure = {
-    code: 'output-missing',
+    code: 'output_missing',
     reason: 'Cannot write the output',
     component: id,
   } as const;
@@ -108,7 +108,7 @@ function buildComponent(session: Session, component: Declared, lock: LockEntries
 export function buildComponents(session: Session, components: readonly Declared[]) {
   return Effect.gen(function* () {
     const lock = yield* readLock(session.cwd);
-    if (!lock) return yield* fail('lock-missing', 'There is no components.lock');
+    if (!lock) return yield* fail('lock_missing', 'There is no components.lock');
     const results: BuiltComponent[] = [];
     for (const component of components) {
       results.push(yield* buildComponent(session, component, lock));

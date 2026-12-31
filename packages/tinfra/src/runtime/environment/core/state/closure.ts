@@ -1,4 +1,4 @@
-import { TinfraError } from '../../../resources';
+import { TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
 import type { State } from './entries';
 

@@ -1,4 +1,4 @@
-import { TinfraError } from '../../../resources';
+import { TinfraError } from '../../../errors';
 import { Effect, Exit, Result, Scope } from 'effect';
 import type { Bindings, Names, SessionOutputs, SessionScope } from '../../types';
 

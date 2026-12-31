@@ -299,11 +299,11 @@ describe('a caller without a terminal', () => {
   it('fails with answer-required and writes nothing when nothing can answer', async () => {
     const asking = await workspace(files);
     await expect(addProject({ cwd: asking.cwd, path: asking.folder })).rejects.toMatchObject({
-      code: 'answer-required',
+      code: 'answer_required',
     });
     const approving = await workspace({ Dockerfile: docker('80') });
     await expect(addProject({ cwd: approving.cwd, path: approving.folder })).rejects.toMatchObject({
-      code: 'answer-required',
+      code: 'answer_required',
     });
     await expect(readFile(asking.config)).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(readFile(approving.config)).rejects.toMatchObject({ code: 'ENOENT' });
@@ -312,7 +312,7 @@ describe('a caller without a terminal', () => {
   it('refuses an answer that is not one of the choices', async () => {
     const { cwd, folder, config } = await workspace(files);
     await expect(addProject({ cwd, path: folder, ask: async () => 'maybe' })).rejects.toMatchObject(
-      { code: 'answer-invalid' },
+      { code: 'answer_invalid' },
     );
     await expect(readFile(config)).rejects.toMatchObject({ code: 'ENOENT' });
   });

@@ -11,7 +11,7 @@ import { testcontainers } from '../../../../src/infrastructure/engines/testconta
 import { runContainerConformance } from '../../../../src/runtime/resources/containers';
 import type { ContainerRuntime } from '../../../../src/runtime/resources/containers';
 import { withSession } from '../../../../src/runtime/execution';
-import { container } from '../../../../src/runtime/providers';
+import { container } from '../../../../src/runtime/resources/providers';
 
 /**
  * Needs a Docker engine on Linux. Every port is chosen by the test and no fixed port is used, so

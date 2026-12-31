@@ -24,3 +24,17 @@ Every first-party component SHALL pass `conformance.component` from `tinfra/adap
 
 - **WHEN** a component works only because the build workspace has a package installed
 - **THEN** conformance fails
+
+### Requirement: Components are locked to a complete runtime closure
+
+`lock` SHALL record in `components.lock` a digest of each declaration, which covers its declared runtime packages, and the name, size and SHA-256 of every input. Build, verify and pack MUST use only locked inputs, and only `lock` SHALL change the file. A first-party component built from sources SHALL have a `recipe.json` that pins its toolchain and compiles them twice to the same bytes.
+
+#### Scenario: Lock drift
+
+- **WHEN** the declaration no longer matches `components.lock`
+- **THEN** build fails with `lock_drift` naming the component and leaves the lock unchanged
+
+#### Scenario: Compiled output drift
+
+- **WHEN** compiling a first-party component's committed sources with its pinned toolchain gives different bytes between two builds, or bytes other than the locked ones
+- **THEN** the release is not prepared and the lock is unchanged

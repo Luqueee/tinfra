@@ -1,4 +1,5 @@
-import { TinfraError, refsOf, repointDependencies } from '../../../resources';
+import { TinfraError } from '../../../errors';
+import { refsOf, repointDependencies } from '../../../resources';
 import { plan, select } from '../../../execution/graph';
 import type { Environment, IsolationScope, Resource } from '../../../resources';
 import { repoint } from '../state';

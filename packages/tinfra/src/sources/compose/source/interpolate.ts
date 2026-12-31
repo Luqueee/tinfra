@@ -20,7 +20,7 @@ function expand(
       if (value !== undefined && (value !== '' || operator === undefined)) return value;
       if (operator === ':-') return fallback ?? '';
       diagnostics.push({
-        key,
+        path: [key],
         message: operator === ':?' && fallback ? fallback : `undefined variable ${name}`,
       });
       return '';

@@ -354,7 +354,17 @@ The environment SHALL offer `bunTest` from `tinfra/bun-test`, a `Runner` over `b
 
 ### Requirement: Report failures with stable codes
 
-Failures raised by the environment SHALL be `TinfraError` values with a stable snake_case `code`, a human-readable message and, when there is one, the original error as `cause`. Codes include `resource_failed`, `dependency_cycle`, `timeout`, `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`, `missing_resource`, `missing_schema`, `migration_failed`, `missing_output` and `missing_binary`.
+Every error class that Tinfra exports SHALL extend `TinfraError` and carry a stable snake_case `code`, a human-readable message and, when there is one, the original error as `cause`. A class with data of its own SHALL keep it in typed properties. A wrong argument MAY fail with a plain `TypeError` or `RangeError`. Errors thrown by user code, a runner or a library SHALL reach the caller unchanged unless a requirement says that Tinfra wraps them.
+
+#### Scenario: Codes of the environment
+
+- **WHEN** composing, planning or starting an environment fails
+- **THEN** the `code` is one of `resource_failed`, `dependency_cycle`, `timeout`, `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`, `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`, `missing_binary` or another documented one
+
+#### Scenario: Codes of the other classes
+
+- **WHEN** a protocol, database or import error is thrown
+- **THEN** its `code` is `http_status`, `http_validation`, `http_parse`, `grpc_status`, `constraint_violation`, `invalid_compose`, `invalid_contract` or `invalid_descriptor`; `SourceError`, `ProjectError` and `ComponentError` have several each
 
 #### Scenario: Branch on the failure kind
 
@@ -387,9 +397,42 @@ Planning SHALL reject `fresh` on a borrowed resource, on a binding that is also 
 
 ## ADDED Requirements
 
+### Requirement: Recognize a Tinfra error without its class identity
+
+`TinfraError.is(value)` SHALL return whether `value` is an error of the Tinfra family, and the same method on a subclass SHALL do so for that class, narrowing the type in both cases. It SHALL work for an error created by another installed copy of Tinfra, SHALL NOT rely on `instanceof`, and SHALL return `false`, without throwing, for any other thrown value.
+
+#### Scenario: Two installed copies
+
+- **WHEN** one copy of Tinfra throws an `HttpStatusError` and another copy asks `TinfraError.is(error)` and `HttpStatusError.is(error)`
+- **THEN** both return `true`, while `ResourceError.is(error)` returns `false`
+
+#### Scenario: Something else was thrown
+
+- **WHEN** the value is `undefined`, a string, a plain `Error`, an object with a `code`, or a proxy that throws when read
+- **THEN** `TinfraError.is` returns `false`
+
+### Requirement: Report several problems as issues
+
+An error that collects several problems SHALL expose them as `issues`, each with a `message` and, when known, a `path`, in the shape of a Standard Schema issue. An error with a single cause SHALL NOT have `issues`. An issue that Tinfra writes SHALL NOT quote the rejected value; the message of a user's schema is kept as it is.
+
+#### Scenario: A response with two wrong fields
+
+- **WHEN** a response breaks its schema in `id` and in `lines[0].price`
+- **THEN** the `HttpValidationError` has code `http_validation` and two `issues` whose `path` names each field
+
+#### Scenario: A Compose file with two problems
+
+- **WHEN** a Compose file declares two unsupported keys
+- **THEN** the `ComposeError` has code `invalid_compose` and one issue for each, whose `path` starts with the service
+
 ### Requirement: Name composition by what it adds
 
 `use(plugin)` SHALL add plugins, `include(importer)` SHALL add imported resources and `include(prefix, project)` SHALL compose a project under a prefix. Collisions SHALL be rejected, never renamed. Local values SHALL keep `value(name, factory, options)` so the factory type reaches its options.
+
+#### Scenario: Give a project its own cleanup deadline
+
+- **WHEN** a caller derives a project with `tinfra.configure({ cleanupTimeoutMs: 90_000 })` and adds bindings to it
+- **THEN** the derived project shares 90,000 ms across its cleanup, while a second project built directly from `tinfra` keeps the default; neither declaration starts any resources
 
 #### Scenario: Import a Compose file
 
@@ -513,6 +556,11 @@ Public Tinfra duration inputs and outputs SHALL use milliseconds with explicit `
 ### Requirement: Deliver each release failure once
 
 `await using` SHALL suffice; `close()` SHALL stay optional and idempotent. Scope exit SHALL throw a release failure only if no `close()` call already delivered it. If the body fails too, `Keep the original error when cleanup also fails` applies. Release SHALL have one deadline, with a Tinfra default that the project MAY change; exceeding it SHALL fail the test or run.
+
+#### Scenario: Cleanup and process stop defaults
+
+- **WHEN** a project with no configured cleanup deadline releases several resources, including a process
+- **THEN** they share a deadline of 60,000 ms from the start of cleanup, not a new minute per resource; the process gets up to 10,000 ms to exit normally, subject to that deadline
 
 #### Scenario: Handle a failed close
 

@@ -115,7 +115,7 @@ return res.status(200).json({ email });`,
     }`,
     );
     const pending = importContract(directory);
-    await expect(pending).rejects.toMatchObject({ code: 'BODY_SCHEMA_UNKNOWN' });
+    await expect(pending).rejects.toMatchObject({ code: 'body_schema_unknown' });
     await expect(pending).rejects.toThrow(/validate-email\.mjs:\d+:\d+:/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -143,7 +143,7 @@ export async function validateEmail(req, res) {
   return res.status(200).json({ email });
 }`,
     );
-    await expect(importContract(directory)).rejects.toMatchObject({ code: 'UNSUPPORTED_HANDLER' });
+    await expect(importContract(directory)).rejects.toMatchObject({ code: 'unsupported_handler' });
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -188,31 +188,31 @@ it.each([
     'shadowed require',
     `const require = () => () => ({}); const express = require('express');`,
     `(req, res) => res.json({ status: 'ok' })`,
-    'UNRESOLVED_APP',
+    'unresolved_app',
   ],
   [
     'mutable require binding',
     `let express = require('express');`,
     `(req, res) => res.json({ status: 'ok' })`,
-    'UNRESOLVED_APP',
+    'unresolved_app',
   ],
   [
     'shadowed Date',
     `import express from 'express'; const Date = { now: () => 'wrong' };`,
     `(req, res) => res.json({ timestamp: Date.now() })`,
-    'RESPONSE_SCHEMA_UNKNOWN',
+    'response_schema_unknown',
   ],
   [
     'arbitrary call',
     `import express from 'express'; const clock = () => 1;`,
     `(req, res) => res.json({ timestamp: clock() })`,
-    'RESPONSE_SCHEMA_UNKNOWN',
+    'response_schema_unknown',
   ],
   [
     'implicit early rejection',
     `import express from 'express';`,
     `(req, res) => { const name = req.body.name; if (typeof name !== 'string') return res.json({ error: 'invalid' }); return res.status(200).json({ name }); }`,
-    'UNSUPPORTED_HANDLER',
+    'unsupported_handler',
   ],
 ])('analyzes or rejects %s without guessing', async (_name, imports, handler, error) => {
   const directory = mkdtempSync(join(workspace, '.express-source-'));

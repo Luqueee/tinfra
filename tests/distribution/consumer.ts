@@ -99,9 +99,7 @@ export type OpenApiEmitter = Assert<
 export type SourceShapes = Assert<
   Equal<Parameters<typeof importers.gin.load>[0], TinfraSources['gin']>
 >;
-export type DiscoveryErrors = Assert<
-  Equal<SourceError['kind'], 'express' | 'fastify' | 'fiber' | 'gin'>
->;
+export type DiscoveryErrors = Assert<Equal<SourceError['kind'], string>>;
 
 export type CodegenPublicFunctions = [Assert<Equal<typeof codegenGenerate, typeof generateClient>>];
 export type DiscoveryResult = Assert<
