@@ -101,7 +101,7 @@ test('starts with an empty table', async ({ db }) => {
 
 Tinfra runs the migration once on a template database. In this example, the migration creates an empty `users` table. Each copy starts with that table, so inserting Ana in one copy leaves the other empty.
 
-The table compares the results when the insert runs first. In the shared database, the migration runs at startup (`migrateOn: 'start'`) and the row remains in place between tests.
+The table compares the results when the insert runs first. With a shared database, Tinfra runs the migration at startup and the row remains in place between tests.
 
 | Database           | First test | Second test expects 0 users    |
 | ------------------ | ---------- | ------------------------------ |

@@ -123,7 +123,6 @@ it('migrates the server once it is ready, with the URL and its parts in the envi
       password: 'p@ss',
       database: 'shop',
       migrate: writeEnv(file),
-      migrateOn: 'start',
     });
     expect(order).toEqual(['run', 'ready']);
     const env: unknown = JSON.parse(await readFile(file, 'utf8'));
@@ -145,26 +144,29 @@ it('migrates the server once it is ready, with the URL and its parts in the envi
   }
 });
 
-it('does not migrate on start unless asked, and fails the resource when the migration fails', async () => {
+it('fails the resource when the migration fails', async () => {
+  const failure: unknown = await startMigrating({
+    migrate: [process.execPath, '-e', 'process.exit(5)'],
+  }).catch((e: unknown) => e);
+  if (!(failure instanceof ResourceError)) throw new Error('expected a ResourceError');
+  expect(failure.id).toBe('db');
+  expect(String(failure.cause)).toContain('exited with code 5');
+});
+
+const reused = { mounts: [{ type: 'bind' as const, source: '.', target: '/data' }] };
+
+it('runs a plain command on no data that a writable host path may bring from before', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'tinfra-migrate-'));
   const file = join(dir, 'env.json');
   try {
-    await startMigrating({ migrate: writeEnv(file) });
+    await expect(startMigrating({ migrate: writeEnv(file), container: reused })).rejects.toThrow(
+      "history: 'migrator'",
+    );
     await expect(readFile(file, 'utf8')).rejects.toThrow();
-    const failure: unknown = await startMigrating({
-      migrate: [process.execPath, '-e', 'process.exit(5)'],
-      migrateOn: 'start',
-    }).catch((e: unknown) => e);
-    if (!(failure instanceof ResourceError)) throw new Error('expected a ResourceError');
-    expect(failure.id).toBe('db');
-    expect(String(failure.cause)).toContain('exited with code 5');
+    const migrate = { command: writeEnv(file), history: 'migrator' as const };
+    await startMigrating({ migrate, container: reused });
+    expect(await readFile(file, 'utf8')).toContain('DATABASE_URL');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-});
-
-it("rejects migrateOn: 'start' without a migrate command", () => {
-  expect(() => postgres({ migrateOn: 'start' })).toThrow(
-    "migrateOn: 'start' needs a migrate command",
-  );
 });

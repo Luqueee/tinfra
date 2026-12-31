@@ -1,0 +1,134 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { TinfraError } from '../errors';
+
+/** Windows has no process groups: there the tree is ended with `taskkill`. */
+const grouped = process.platform !== 'win32';
+const interrupts = ['SIGINT', 'SIGTERM'] as const;
+
+const failure = (message: string, cause?: Error) =>
+  new TinfraError('migration_failed', message, cause && { cause });
+
+/** Only the code of a Node error: the error itself quotes the arguments, which may hold secrets. */
+function coded(error: unknown): Error & { readonly code: string } {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'unknown';
+  return Object.assign(new Error(code), { code });
+}
+
+/** A command that could not even be spawned: Node's message would quote what it was given. */
+export function unstartable(error: unknown): TinfraError {
+  const cause = coded(error);
+  return failure(`The migration command could not start (${cause.code})`, cause);
+}
+
+/** Signals the group of the command, and says whether anything was left in it. */
+function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch (error) {
+    if (coded(error).code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+/**
+ * The command has its own group, so a cancel reaches what a wrapper such as `npm run` started. The
+ * terminal no longer reaches it, so the interrupts of this process are passed on.
+ */
+function forwardInterrupts(pid: number): () => void {
+  const detach = interrupts.map((name) => {
+    const listener = () => {
+      signalGroup(pid, name);
+      // Nothing else listens: this listener replaced the default exit, so raise the signal again.
+      if (process.listenerCount(name) === 0) process.kill(process.pid, name);
+    };
+    // First, so that the `once` listeners of others are still there to be counted.
+    process.prependOnceListener(name, listener);
+    return () => void process.off(name, listener);
+  });
+  return () => detach.forEach((off) => off());
+}
+
+/** A spawned command and how it ends: `undefined` when it exits 0. */
+export function launch(
+  command: readonly string[],
+  env: Record<string, string>,
+  cwd: string | undefined,
+) {
+  const [program = '', ...args] = command;
+  const child: ChildProcess = spawn(program, args, {
+    cwd,
+    // No input: a command outside the terminal's group would hang on reading from it.
+    stdio: ['ignore', 'inherit', 'inherit'],
+    detached: grouped,
+    env: { ...process.env, ...env },
+  });
+  const ended = new Promise<TinfraError | undefined>((resolve) => {
+    child.on('error', (error) => resolve(unstartable(error)));
+    child.once('exit', (code, signal) => {
+      if (code === 0) return resolve(undefined);
+      const how = code === null ? `was ended by ${signal}` : `exited with code ${code}`;
+      resolve(failure(`Migration command ${how}`));
+    });
+  });
+  const { pid } = child;
+  const detach = grouped && pid !== undefined ? forwardInterrupts(pid) : () => {};
+  return { child, ended, detach };
+}
+
+/** Whether the whole group is gone by `until`; it looks at least once. */
+async function gone(pid: number, until: number): Promise<boolean> {
+  while (signalGroup(pid, 0)) {
+    if (performance.now() >= until) return false;
+    await sleep(20);
+  }
+  return true;
+}
+
+/** `SIGKILL` and the proof of it come out of the same budget, not out of one more wait. */
+async function stopGroup(pid: number, budgetMs: number): Promise<void> {
+  const deadline = performance.now() + budgetMs;
+  signalGroup(pid, 'SIGTERM');
+  if (await gone(pid, deadline - Math.min(budgetMs / 2, 1000))) return;
+  signalGroup(pid, 'SIGKILL');
+  if (await gone(pid, deadline)) return;
+  throw new TinfraError(
+    'timeout',
+    `The migration command was not confirmed stopped within ${budgetMs} ms`,
+  );
+}
+
+function stopTree(child: ChildProcess, pid: number, budgetMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const unstopped = (why: string) => {
+      child.kill();
+      reject(failure(`The migration command may still be running: taskkill ${why}`));
+    };
+    spawn('taskkill', ['/pid', String(pid), '/t', '/f'], {
+      stdio: 'ignore',
+      timeout: Math.max(budgetMs, 1),
+    })
+      .once('error', (error) => unstopped(`could not start (${coded(error).code})`))
+      .once('exit', (code, signal) =>
+        code === 0 ? resolve() : unstopped(`ended with ${signal ?? `code ${code}`}`),
+      );
+  });
+}
+
+/**
+ * Ends the command and everything it started within `budgetMs`: asks first, then kills (on Windows
+ * it kills at once), and waits for the end.
+ *
+ * @throws when the end is not confirmed.
+ */
+export async function stop(
+  { child, ended }: ReturnType<typeof launch>,
+  budgetMs: number,
+): Promise<void> {
+  const { pid } = child;
+  if (pid !== undefined)
+    await (grouped ? stopGroup(pid, budgetMs) : stopTree(child, pid, budgetMs));
+  await ended;
+}

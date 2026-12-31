@@ -1,6 +1,6 @@
 import type { Component } from '../components';
 import type { Ready } from '../../runtime/resources/providers';
-import type { Input, Resource } from '../../runtime/resources';
+import type { DatabasePreparation, Input, Resource } from '../../runtime/resources';
 import type { ContainerResourceSpec } from '../resources';
 
 /** When a component resource counts as ready; `tcp` (the default) and `http` use its `url` output. */
@@ -36,10 +36,13 @@ export interface ComponentEntryResult {
 }
 
 /** The options of {@link defineComponentResource}. */
-export interface ComponentResourceOptions<Output extends string> extends Pick<
-  ContainerResourceSpec<never, string>,
-  'relationalDriver' | 'keyValueDriver' | 'documentDriver' | 'isolation'
-> {
+export interface ComponentResourceOptions<Output extends string>
+  extends
+    Pick<
+      ContainerResourceSpec<never, string>,
+      'relationalDriver' | 'keyValueDriver' | 'documentDriver' | 'isolation'
+    >,
+    DatabasePreparation {
   /** Technology name, used in errors and as progress text. */
   readonly name: string;
   /** What `defineComponent` returned, with a declaration or a pack descriptor. */
@@ -56,8 +59,6 @@ export interface ComponentResourceOptions<Output extends string> extends Pick<
   readonly cwd?: string;
   /** Maximum time for acquisition and readiness, in milliseconds. */
   readonly timeoutMs?: number;
-  /** Command run on the host with DATABASE_URL (and its parts) before schema introspection. */
-  readonly migrate?: readonly string[];
 }
 
 /** What a component resource says about itself, without fetching or importing anything. */

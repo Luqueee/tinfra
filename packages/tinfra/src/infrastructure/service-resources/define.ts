@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { outline } from '../components';
 import type { ComponentOutline } from '../components';
-import { withCapabilities } from '../resources';
+import { preparationOf, withCapabilities } from '../resources';
 import type { ComponentResource, ComponentResourceConfig, ComponentResourceOptions } from './model';
 import { componentProvider } from './provider';
 
@@ -90,5 +90,5 @@ export function defineComponentResource<const Output extends string>(
     inputs,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
   };
-  return withCapabilities(resource, options, options.migrate);
+  return withCapabilities(resource, options, preparationOf(options));
 }

@@ -109,12 +109,13 @@ function drivers<Options, const Extra extends string>(
   if (spec.relationalDriver && spec.keyValueDriver)
     out.push('A spec offers either relationalDriver or keyValueDriver, not both');
   const migrate = first.migrate;
+  // Read loosely: a specification in JavaScript may declare anything.
+  const command: unknown = Reflect.get(Object(migrate), 'command') ?? migrate;
   if (
-    spec.relationalDriver &&
     migrate !== undefined &&
-    (!Array.isArray(migrate) || migrate.length === 0 || migrate.some((p) => typeof p !== 'string'))
+    (!Array.isArray(command) || command.length === 0 || command.some((p) => typeof p !== 'string'))
   )
-    out.push('build().migrate must be a non-empty array of strings');
+    out.push('build().migrate must be a non-empty array of strings, or { command, history }');
   return out;
 }
 

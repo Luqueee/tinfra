@@ -1,4 +1,5 @@
-export { migrationEnv, runMigration } from './migration';
+export { migrationEnv, refuseMigration, runMigration } from './migration';
+export type { DatabasePreparation } from './migration';
 export { isRow } from './schema';
 export type {
   ColumnSchema,

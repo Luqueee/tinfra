@@ -1,6 +1,14 @@
 export { acquire, openScopes, select, standaloneFailure } from './hosting';
 export type { Attachable } from './hosting';
-export { closeFailed, hostState, missingFor, onDemand, openChild, openSession } from './scopes';
+export {
+  closeFailed,
+  hostState,
+  missingFor,
+  onDemand,
+  openChild,
+  openSession,
+  planHost,
+} from './scopes';
 export type { Open } from './scopes';
 export {
   check,

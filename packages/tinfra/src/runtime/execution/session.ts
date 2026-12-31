@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Effect, Result, Semaphore } from 'effect';
-import { planGraph } from './graph';
+import { checkMigrations, planGraph } from './graph';
 import type { Graph } from './graph';
 import { combineFailures } from '../errors';
 import { checkTimerMs, cleanupDeadline, defaultCleanupTimeoutMs } from '../resources';
@@ -34,6 +34,9 @@ function release(state: State, { dependencies, concurrency, closing }: Plan) {
 
 /** What runs while a session is ready; the views of its local resources stay inside Tinfra. */
 type Use<T> = (session: Session, views: State['views']) => Promise<T>;
+
+/** `SessionOptions`, plus what only Tinfra's own hosts set. */
+export type HostedOptions = SessionOptions & { readonly migrationCwd?: string | undefined };
 
 async function run<T>(state: State, use: Use<T>, plan: Plan): Promise<T> {
   const body = Effect.gen(function* () {
@@ -89,7 +92,7 @@ function sessionResult<T>(outcome: Result.Result<T, unknown>, failures: Resource
   return outcome.success;
 }
 
-function createState(environment: Environment, options: SessionOptions) {
+function createState(environment: Environment, options: HostedOptions) {
   const concurrency = options.concurrency ?? 4;
   if (!Number.isInteger(concurrency) || concurrency < 1)
     throw new RangeError('Concurrency must be a positive integer');
@@ -112,6 +115,7 @@ function createState(environment: Environment, options: SessionOptions) {
     signal,
     controller,
     cleanupTimeoutMs,
+    migrationCwd: options.migrationCwd,
     capabilities: options.capabilities ?? {},
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
     closing: false,
@@ -123,10 +127,11 @@ function createState(environment: Environment, options: SessionOptions) {
 export async function runSession<T>(
   environment: Environment,
   use: Use<T>,
-  options: SessionOptions,
+  options: HostedOptions,
   closing: () => Deadline,
 ): Promise<T> {
   const graph = planGraph(environment);
+  checkMigrations(environment, graph.dependencies);
   const { state, concurrency } = createState(environment, options);
   return run(state, use, { ...graph, concurrency, closing });
 }

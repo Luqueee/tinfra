@@ -5,6 +5,7 @@ import type { Connection, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ConstraintViolation,
+  runMigration,
   runRelationalDriverConformance,
 } from '../../../../src/runtime/databases';
 import { mysqlDriver, mysqlIsolation } from '../../../../src/infrastructure/drivers/mysql';
@@ -136,9 +137,11 @@ describe('MySQL against a real server', () => {
          await c.end();
        })();`,
     ];
-    const isolation = mysqlIsolation(migrate);
+    const isolation = mysqlIsolation();
     const context = { session: randomUUID(), signal: signal() };
     const prepared = await isolation.prepare(outputs, context);
+    const template = isolation.templateUrl?.(prepared.outputs) ?? '';
+    await runMigration(migrate, template, { signal: signal(), cleanupTimeoutMs: 5000 });
     const fork = await isolation.fork(prepared.outputs, { scope: 'test', signal: signal() });
     const other = await isolation.fork(prepared.outputs, { scope: 'test', signal: signal() });
     expect(fork.outputs['url']).not.toBe(other.outputs['url']);

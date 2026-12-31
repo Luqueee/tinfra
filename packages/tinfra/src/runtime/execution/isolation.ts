@@ -1,11 +1,18 @@
 import { Effect } from 'effect';
+import { TinfraError } from '../errors';
+import { runMigration } from '../resources';
 import type { Fork, Resource } from '../resources';
+import { commandOf } from './graph';
+
+type Outputs = Readonly<Record<string, string>>;
 
 interface Context<E> {
   readonly session: string;
   readonly signal: AbortSignal;
   /** For a preparation that fails half way and has to undo it. */
   readonly cleanupTimeoutMs: number;
+  /** Where a declared migration runs; defaults to the working directory. */
+  readonly migrationCwd?: string | undefined;
   readonly failure: (cause: unknown) => E;
   /** Records how to remove the preparation when the session releases the resource. */
   readonly release: (step: (signal: AbortSignal) => unknown) => void;
@@ -16,11 +23,7 @@ interface Context<E> {
  * Prepares a resource for isolation once per session; the preparation, and any copy left, is removed
  * before the resource is released. Resources that are not isolated keep their outputs.
  */
-export function prepareIsolated<E>(
-  resource: Resource,
-  outputs: Readonly<Record<string, string>>,
-  context: Context<E>,
-) {
+function prepareIsolated<E>(resource: Resource, outputs: Outputs, context: Context<E>) {
   const { isolation } = resource;
   if (!isolation || resource.isolate === undefined) return Effect.succeed(outputs);
   const { session, signal, cleanupTimeoutMs } = context;
@@ -38,6 +41,34 @@ export function prepareIsolated<E>(
       ),
     ),
   ).pipe(Effect.map((prepared) => prepared.outputs));
+}
+
+/** The one place a declared migration runs: on the private template when isolated. */
+function migrate<E>(resource: Resource, outputs: Outputs, context: Context<E>) {
+  const { migrate: declared, isolate, isolation } = resource;
+  if (declared === undefined) return Effect.void;
+  const command = commandOf(declared);
+  const { signal, cleanupTimeoutMs, migrationCwd: cwd } = context;
+  const options = { signal, cleanupTimeoutMs, ...(cwd === undefined ? {} : { cwd }) };
+  // Uninterruptible: nothing is released while the command may still be writing.
+  return Effect.uninterruptible(
+    Effect.tryPromise({
+      try: async () => {
+        signal.throwIfAborted();
+        const url = isolate === undefined ? outputs['url'] : isolation?.templateUrl?.(outputs);
+        if (!url) throw new TinfraError('missing_output', 'There is no URL to migrate');
+        await runMigration(command, url, options);
+      },
+      catch: context.failure,
+    }),
+  );
+}
+
+/** Leaves a ready resource as its dependents and tests get it: copyable first, then migrated. */
+export function prepareTarget<E>(resource: Resource, outputs: Outputs, context: Context<E>) {
+  return prepareIsolated(resource, outputs, context).pipe(
+    Effect.tap((prepared) => migrate(resource, prepared, context)),
+  );
 }
 
 /** What the prepared resources say still exists: kept copies, and leftovers of dead workers. */

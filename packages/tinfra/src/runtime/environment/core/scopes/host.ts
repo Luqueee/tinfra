@@ -21,16 +21,20 @@ export function missingFor(state: State, names: readonly string[] | undefined) {
   return missingIn(plan.resources, plan.shared);
 }
 
-/** Acquires the resources of `names` (all of them by default) in this process; see `Tinfra.host`. */
-export async function hostState(
+/** What introspection, unlike a host of a test run, decides about its migrations. */
+type HostOptions = Pick<StartOptions, 'signal' | 'onProgress'> & {
+  readonly migrationCwd?: string | undefined;
+};
+
+async function acquireHost(
   state: State,
-  names: readonly string[] | undefined,
-  options: Pick<StartOptions, 'signal' | 'onProgress'>,
+  plan: ReturnType<typeof hostPlan>,
+  options: HostOptions,
 ): Promise<Host> {
-  const plan = hostPlan(state, names);
   const acquired = await acquire(plan.resources, plan.shared, {
     capabilities: state.capabilities,
     cleanupTimeoutMs: state.cleanupTimeoutMs,
+    migrationCwd: options.migrationCwd,
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
   });
@@ -45,4 +49,22 @@ export async function hostState(
           ...Object.fromEntries([...plan.deferred.keys()].map((name) => [name, {}])),
         };
   return { outputs, kept: acquired.kept, close, [Symbol.asyncDispose]: close };
+}
+
+/** Plans a host once: what is checked on `resources` is exactly what `acquire` starts. */
+export function planHost(state: State, names: readonly string[] | undefined) {
+  const plan = hostPlan(state, names);
+  return {
+    resources: plan.resources,
+    acquire: (options: HostOptions) => acquireHost(state, plan, options),
+  };
+}
+
+/** Acquires the resources of `names` (all of them by default) in this process; see `Tinfra.host`. */
+export async function hostState(
+  state: State,
+  names: readonly string[] | undefined,
+  options: HostOptions,
+): Promise<Host> {
+  return planHost(state, names).acquire(options);
 }

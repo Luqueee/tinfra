@@ -93,16 +93,16 @@ export declare const valkey: import("../index.js").ContainerResourceFactory<Redi
     readonly store: import("../../../runtime/index.js").KeyValueSource<import("../../../runtime/index.js").KeyValueConnection & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "select">> & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "publish" | "channels" | "subscribe">>>;
 }, "redis">;
 
-/** What a technology contributes to its container: environment, command, readiness and outputs. */
-export interface ContainerBuild<Extra extends string> {
+/**
+ * What a technology contributes to its container: environment, command, readiness, outputs and how
+ * its database is prepared. A new database on every container is `data: 'new'`; a writable bind of
+ * the user takes that back.
+ */
+export interface ContainerBuild<Extra extends string> extends DatabasePreparation {
     readonly env?: Readonly<Record<string, string>>;
     readonly command?: readonly string[];
     /** The command carries what the outputs promise, such as a password: it cannot be replaced. */
     readonly commandRequired?: true;
-    /** Command run on the host with DATABASE_URL (and its parts) before schema introspection. */
-    readonly migrate?: readonly string[];
-    /** Also run `migrate` once the server is ready, for a service that uses it as it is. */
-    readonly migrateOnStart?: true;
     /** Mandatory: a resource is never handed to a test before it answers. */
     readonly ready: Ready;
     /** One function per derived output, from the published address. */
@@ -115,23 +115,20 @@ export interface MysqlOptions {
     readonly database?: string;
     /** Password of the `root` account. Defaults to `tinfra`: the container only listens on 127.0.0.1 and lives for one session. */
     readonly password?: string;
-    /** Command applying migrations on the host with the connection URL in `DATABASE_URL`. */
-    readonly migrate?: readonly string[];
     /**
-     * When to run `migrate`: `introspect` (the default) leaves the server empty until introspection or
-     * an isolated copy needs it; `start` also migrates the server itself once it is ready, so a
-     * service that uses it directly finds the schema.
+     * Command applying migrations on the host, with the database in `DATABASE_URL`. It runs once on
+     * each new server, before anything depends on it; an isolated binding runs it on the template of
+     * the copies instead. With a writable host path mounted, declare `{ command, history: 'migrator' }`.
      */
-    readonly migrateOn?: 'introspect' | 'start';
+    readonly migrate?: NonNullable<DatabasePreparation['migrate']>;
 }
 
 /**
  * A MySQL 8 server in a container, ready when it answers over TCP.
  *
- * @remarks Needs the `containers` capability. Data lives and dies with the session. The account
- * is `root`, the only one that may create the databases that `isolate` needs. Migrations run
- * during explicit introspection and on the template of an isolated binding, and with
- * `migrateOn: 'start'` on the server itself once it is ready.
+ * @remarks Needs the `containers` capability. Data lives and dies with the session, unless a
+ * writable host path is mounted, which leaves its provenance uncertain for `migrate`. The account
+ * is `root`, the only one that may create the databases that `isolate` needs.
  *
  * @param options - Database, root password, migration command and `container`, how it runs.
  * @returns A resource with the outputs `url` (credentials are URL-encoded), `host`, `port` and `address`.
@@ -153,22 +150,19 @@ export interface PostgresOptions {
     readonly user?: string;
     /** Defaults to `tinfra`: the container only listens on 127.0.0.1 and lives for one session. */
     readonly password?: string;
-    /** Command applying migrations on the host with the connection URL in `DATABASE_URL`. */
-    readonly migrate?: readonly string[];
     /**
-     * When to run `migrate`: `introspect` (the default) leaves the server empty until introspection or
-     * an isolated copy needs it; `start` also migrates the server itself once it is ready, so a
-     * service that uses it directly finds the schema.
+     * Command applying migrations on the host, with the database in `DATABASE_URL`. It runs once on
+     * each new server, before anything depends on it; an isolated binding runs it on the template of
+     * the copies instead. With a writable host path mounted, declare `{ command, history: 'migrator' }`.
      */
-    readonly migrateOn?: 'introspect' | 'start';
+    readonly migrate?: NonNullable<DatabasePreparation['migrate']>;
 }
 
 /**
  * A PostgreSQL server in a container, ready when it accepts TCP connections.
  *
- * @remarks Needs the `containers` capability. Data lives and dies with the session. Migrations
- * run during explicit introspection and on the template of an isolated binding; with
- * `migrateOn: 'start'` they also run on the server once it is ready.
+ * @remarks Needs the `containers` capability. Data lives and dies with the session, unless a
+ * writable host path is mounted, which leaves its provenance uncertain for `migrate`.
  *
  * @param options - Database credentials, migration command and `container`, how it runs.
  * @returns A resource with the outputs `url` (credentials are URL-encoded), `host`, `port` and `address`.
@@ -883,11 +877,11 @@ export interface ContainerResourceSpec<Options, Extra extends string, Protocol e
     readonly documentDriver?: DocumentDriver;
     /**
      * Gives each test or test file a private copy of the resource, for `bind(..., { isolate })`.
+     * With `migrate`, its port also says where the template is, through `templateUrl`.
      *
-     * @param migrate - The migration command of the build, run once on the template of the session.
      * @returns The isolation port of the resource.
      */
-    isolation?(migrate: readonly string[] | undefined): Isolation;
+    isolation?(): Isolation;
 }
 
 /** The one endpoint of a container resource; its default value is the `url` output. */
@@ -1304,6 +1298,25 @@ export interface KeyValueSource<C extends KeyValueConnection = KeyValueConnectio
     }): Promise<KeyValueClient<C>>;
 }
 
+/** What a resource declares about preparing its database before anything depends on it. */
+export interface DatabasePreparation {
+    /**
+     * A command that brings the database to its current schema, run on the host, with no shell, once
+     * on each new database that Tinfra owns. With `history: 'migrator'` the command may also run on
+     * data that can outlive the resource: it owns the history, the locking and the safe replay of what
+     * it applies. Tinfra does not check that it does.
+     */
+    readonly migrate?: readonly string[] | {
+        readonly command: readonly string[];
+        readonly history: 'migrator';
+    };
+    /**
+     * What the author of the resource guarantees about its data: `'new'`, a new disposable database
+     * on every acquisition; `'retained'`, data that can outlive it. Without it the data is uncertain.
+     */
+    readonly data?: 'new' | 'retained';
+}
+
 /**
  * Typed access to the rows of a database, generated from its schema. For assertions on persisted
  * state and for inserting fixtures; there is no update or delete.
@@ -1356,11 +1369,6 @@ export interface RelationalClient<S extends DatabaseSchema> extends AsyncDisposa
  * (databases) offer it.
  */
 export interface SchemaSource {
-    /**
-     * Command that brings the database to its current schema, run on this machine with the
-     * connection URL in `DATABASE_URL`, after the resource is ready and before it is read.
-     */
-    readonly migrate?: readonly string[];
     /**
      * Reads the schema of the running resource.
      *
@@ -1765,6 +1773,77 @@ export interface ContainerRuntime {
     }): Promise<void>;
 }
 
+/** How long a private copy of a resource lives: for one test, or for every test of one file. */
+export type IsolationScope = 'suite' | 'test';
+
+/** What a resource that can isolate itself receives when it prepares for a session. */
+export interface IsolationContext {
+    /** Unique id of this session; prefix whatever is created with it, so leftovers can be found. */
+    readonly session: string;
+    readonly signal: AbortSignal;
+}
+
+/** A private copy of a resource's outputs, owned by one scope. */
+export interface Fork {
+    /** The outputs the scope sees for this resource; they replace the shared ones. */
+    readonly outputs: Readonly<Record<string, string>>;
+    /** Removes the copy; called when the scope closes, even if a test failed. */
+    release(options: {
+        readonly signal: AbortSignal;
+    }): Promise<void>;
+    /**
+     * On a copy: describes how to reach it (a connection URL, say), without any I/O. Called instead
+     * of `release` when its scope failed and the binding asked for `keep`.
+     */
+    keep?(): string;
+    /**
+     * On what `prepare` returned: describes every copy that still exists, such as the ones kept
+     * after a failure, so the host can list them before it releases the session.
+     */
+    kept?(): Promise<readonly string[]>;
+}
+
+/**
+ * How a resource that holds data gives each test or file its own private copy, so the user writes
+ * and maintains nothing. The resource is shared by the whole session; this port makes the copies.
+ *
+ * @remarks `prepare` runs once, in the process that acquires the resource; `fork` runs in the
+ * process that runs the tests, from the outputs `prepare` returned, so those must be plain strings.
+ */
+export interface Isolation {
+    /** Whether copies offer `keep`; required by `bind(..., { keep })`. */
+    readonly keeps?: true;
+    /**
+     * Gets the resource ready to be copied, once per session, and returns the outputs every fork
+     * starts from (the shared outputs plus whatever the copies need).
+     *
+     * @param outputs - The outputs of the acquired resource.
+     * @param context - The session id and a cancellation signal.
+     * @returns The outputs for forks, and `release`, which removes the preparation and any copy left.
+     */
+    prepare(outputs: Readonly<Record<string, string>>, context: IsolationContext): Promise<Fork>;
+    /**
+     * The URL of the private template that `prepare` just made, where a declared migration runs before
+     * anything copies it. Without it, an isolated binding cannot declare `migrate`.
+     *
+     * @param prepared - What `prepare` returned as `outputs`.
+     * @returns The URL of a new database of this session and binding: never that of the shared server,
+     * of a copy or of another binding.
+     */
+    templateUrl?(prepared: Readonly<Record<string, string>>): string;
+    /**
+     * Makes one private copy.
+     *
+     * @param outputs - What `prepare` returned.
+     * @param context - The scope the copy lives in and a cancellation signal.
+     * @returns The outputs of the copy and how to remove it.
+     */
+    fork(outputs: Readonly<Record<string, string>>, context: {
+        readonly scope: IsolationScope;
+        readonly signal: AbortSignal;
+    }): Promise<Fork>;
+}
+
 /** What a resource can wait for without reading its outputs; see {@link Resource.dependsOn}. */
 export type Dependency = Handle | Resource;
 
@@ -1843,68 +1922,6 @@ export interface Provider<Config, Outputs extends Record<string, string>, View =
     } : unknown)>;
 }
 
-/** How long a private copy of a resource lives: for one test, or for every test of one file. */
-export type IsolationScope = 'suite' | 'test';
-
-/** What a resource that can isolate itself receives when it prepares for a session. */
-export interface IsolationContext {
-    /** Unique id of this session; prefix whatever is created with it, so leftovers can be found. */
-    readonly session: string;
-    readonly signal: AbortSignal;
-}
-
-/** A private copy of a resource's outputs, owned by one scope. */
-export interface Fork {
-    /** The outputs the scope sees for this resource; they replace the shared ones. */
-    readonly outputs: Readonly<Record<string, string>>;
-    /** Removes the copy; called when the scope closes, even if a test failed. */
-    release(options: {
-        readonly signal: AbortSignal;
-    }): Promise<void>;
-    /**
-     * On a copy: describes how to reach it (a connection URL, say), without any I/O. Called instead
-     * of `release` when its scope failed and the binding asked for `keep`.
-     */
-    keep?(): string;
-    /**
-     * On what `prepare` returned: describes every copy that still exists, such as the ones kept
-     * after a failure, so the host can list them before it releases the session.
-     */
-    kept?(): Promise<readonly string[]>;
-}
-
-/**
- * How a resource that holds data gives each test or file its own private copy, so the user writes
- * and maintains nothing. The resource is shared by the whole session; this port makes the copies.
- *
- * @remarks `prepare` runs once, in the process that acquires the resource; `fork` runs in the
- * process that runs the tests, from the outputs `prepare` returned, so those must be plain strings.
- */
-export interface Isolation {
-    /** Whether copies offer `keep`; required by `bind(..., { keep })`. */
-    readonly keeps?: true;
-    /**
-     * Gets the resource ready to be copied, once per session, and returns the outputs every fork
-     * starts from (the shared outputs plus whatever the copies need).
-     *
-     * @param outputs - The outputs of the acquired resource.
-     * @param context - The session id and a cancellation signal.
-     * @returns The outputs for forks, and `release`, which removes the preparation and any copy left.
-     */
-    prepare(outputs: Readonly<Record<string, string>>, context: IsolationContext): Promise<Fork>;
-    /**
-     * Makes one private copy.
-     *
-     * @param outputs - What `prepare` returned.
-     * @param context - The scope the copy lives in and a cancellation signal.
-     * @returns The outputs of the copy and how to remove it.
-     */
-    fork(outputs: Readonly<Record<string, string>>, context: {
-        readonly scope: IsolationScope;
-        readonly signal: AbortSignal;
-    }): Promise<Fork>;
-}
-
 /** What a generator plans and checks against; planning must not acquire resources. */
 export interface GeneratorContext {
     readonly cwd: string;
@@ -1946,7 +1963,7 @@ export interface Requirement {
 }
 
 /** Something an environment needs, described: an immutable value, not a running thing. */
-export interface Resource<Outputs extends Record<string, string> = Record<string, string>, Config = unknown, View = unknown> {
+export interface Resource<Outputs extends Record<string, string> = Record<string, string>, Config = unknown, View = unknown> extends DatabasePreparation {
     readonly kind: string;
     /** A declared `View`, an object, needs a provider marked `local`, whose leases carry it. */
     readonly provider: Provider<Config, Outputs, View> & ([View] extends [object] ? {

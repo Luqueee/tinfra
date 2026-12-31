@@ -191,12 +191,14 @@ export interface Running<B extends Bindings> {
   /**
    * Reads the schema of a database resource and writes it as `<dir>/<name>/schema.ts`.
    *
-   * Starts the resource, runs its migration, reads its catalog and releases it; compilation never does.
+   * Starts the resource, which migrates a new database as any start does, reads its catalog and
+   * releases it; compilation never does. A declared migration on data that may not be new, or on a
+   * borrowed database, is rejected before anything starts.
    *
    * @param name - A bound resource that offers a schema, such as `postgres({ migrate })`.
    * @param options - Where to write, `check` to only compare, and cancellation.
    * @returns The file, the schema, and `stale` when `check` found the file missing or different.
-   * @throws If the binding offers no schema, the migration fails, or the resource fails to start.
+   * @throws If the binding offers no schema, a migration may not run, or the resource fails to start.
    * @example
    * ```ts
    * const { stale } = await t.introspect('db', { dir: '.tinfra', check: true });

@@ -348,6 +348,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **2C3b, 2026-12-31.** The maintainer approved the four generated reports for `tinfra`, `tinfra/adapters`, `tinfra/project` and `tinfra/resources` (fingerprint `c59960c5c98375b5`). No new importable names. The installed package emitted portable project declarations in both resolution modes. In the editor, HTTP completed `admin` and `url`, gRPC only `inventory`, for a primary or named client as applicable. A client asking for a specific protocol requires explicit metadata, including on an external replacement. CI and Preview packages passed on `08efe2ea`.
 
+**2D1, 2026-12-31.** The maintainer approved the four reports for `tinfra`, `tinfra/resources`, `tinfra/adapters` and `tinfra/project`, including the portable revision (`061af78010fd82d6`) that writes the migration union directly instead of requiring a private type. The command belongs to preparation, never to introspection or a second job. A writable host mount removes the assumption that a new container means new data. The maintainer approved forwarding interrupts to the migration's process group, with Effect retaining ownership of its lifetime. The separate startup deadline signal for promise-based providers was also approved for 2D2.
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks

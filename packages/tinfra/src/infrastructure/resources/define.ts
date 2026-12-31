@@ -1,12 +1,8 @@
 import { container } from '../../runtime/resources/providers';
-import {
-  documentSource,
-  keyValueSource,
-  relationalSchemaSource,
-  runMigration,
-} from '../../runtime/databases';
+import { documentSource, keyValueSource, relationalSchemaSource } from '../../runtime/databases';
 import type { ContainerOptions } from '../../runtime/resources/providers';
 import type {
+  DatabasePreparation,
   DocumentDriver,
   KeyValueConnection,
   KeyValueDriver,
@@ -15,7 +11,7 @@ import type {
 } from '../../runtime/databases';
 import type { Isolation, Resource } from '../../runtime/resources';
 import type { IsolationFact, Written } from './facts';
-import { checkOverrides, checkPlacement, derived } from './overrides';
+import { checkOverrides, checkPlacement, derived, preparationOf } from './overrides';
 import type { ContainerBuild, ContainerOverrides } from './overrides';
 
 export type { ContainerBuild, ContainerOverrides };
@@ -67,11 +63,11 @@ export interface ContainerResourceSpec<
   readonly documentDriver?: DocumentDriver;
   /**
    * Gives each test or test file a private copy of the resource, for `bind(..., { isolate })`.
+   * With `migrate`, its port also says where the template is, through `templateUrl`.
    *
-   * @param migrate - The migration command of the build, run once on the template of the session.
    * @returns The isolation port of the resource.
    */
-  isolation?(migrate: readonly string[] | undefined): Isolation;
+  isolation?(): Isolation;
 }
 
 /** The one endpoint of a container resource; its default value is the `url` output. */
@@ -149,37 +145,27 @@ export type ResourceCapabilities = Pick<
 >;
 
 /**
- * Adds to a resource what its drivers offer; the single rule of every resource factory.
+ * Adds to a resource what its drivers offer and how its database is prepared; the single rule of
+ * every resource factory.
  *
  * @param base - The resource without them.
  * @param capabilities - The drivers and isolation of the technology.
- * @param migrate - The migration command, run before introspection and on isolation templates.
+ * @param preparation - Its migration and what is known about its data.
  */
 export function withCapabilities<R extends Resource>(
   base: R,
   capabilities: ResourceCapabilities,
-  migrate: readonly string[] | undefined,
+  preparation: DatabasePreparation = {},
 ): R {
   const { relationalDriver, keyValueDriver, documentDriver } = capabilities;
+  const prepared = { ...base, ...preparation };
   const isolated = capabilities.isolation
-    ? { ...base, isolation: capabilities.isolation(migrate) }
-    : base;
+    ? { ...prepared, isolation: capabilities.isolation() }
+    : prepared;
   const keyed = keyValueDriver ? { ...isolated, store: keyValueSource(keyValueDriver) } : isolated;
   const resource = documentDriver ? { ...keyed, documents: documentSource(documentDriver) } : keyed;
   if (!relationalDriver) return resource;
-  return {
-    ...resource,
-    schema: relationalSchemaSource(relationalDriver, migrate === undefined ? {} : { migrate }),
-  };
-}
-
-/** Runs the migration command on the host against the server that just became ready. */
-function migrateOnReady(command: readonly string[]): NonNullable<ContainerOptions['afterReady']> {
-  return async (outputs, { signal }) => {
-    const url = outputs['url'];
-    if (url === undefined) throw new Error('migrateOnStart needs the url output');
-    await runMigration(command, url, signal);
-  };
+  return { ...resource, schema: relationalSchemaSource(relationalDriver) };
 }
 
 /**
@@ -248,11 +234,8 @@ export function defineContainerResource<
     if (options) checkPlacement(spec.name, options);
     const over = options?.container ?? {};
     const own = spec.build(options, over.port ?? spec.defaultPort);
-    const base = container({
-      ...compose(spec, over, own),
-      ...(own.migrate && own.migrateOnStart ? { afterReady: migrateOnReady(own.migrate) } : {}),
-    });
-    return withCapabilities(base, spec, own.migrate);
+    const base = container(compose(spec, over, own));
+    return withCapabilities(base, spec, preparationOf(own, over.mounts));
   };
   return Object.assign(make, { spec });
 }

@@ -143,7 +143,9 @@ tinfra introspect <name> [--check]
 
 `introspect` reads the catalog of database binding `<name>` and writes `.tinfra/<name>/schema.ts`. The generated schema describes the database as it exists at inspection time. It doesn't apply changes to the database.
 
-For a database Tinfra creates, the configured `migrate` command runs before inspection. An [`external`](/guides/resources#borrow-what-already-runs) binding has no schema to read, so `introspect` rejects it. If you give a borrowed resource a schema source of its own, `introspect` reads it but refuses to run a migration on it: migrate it yourself first.
+On a new disposable database, Tinfra runs `migrate` once before reading the schema. `--check` compares the result without writing the schema file. It can still run the migration on that disposable database.
+
+If the data might already exist, both forms of `introspect` refuse a configured migration, even with `history: 'migrator'`. Use a disposable database instead. An [`external`](/guides/resources#borrow-what-already-runs) binding has no schema source. Tinfra can read a borrowed resource that supplies its own schema source, but only if it has no migration.
 
 ```text title="Output"
 [success] Wrote …/.tinfra/db/schema.ts

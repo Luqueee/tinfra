@@ -1,6 +1,8 @@
 import { mysqlDriver, mysqlIsolation } from '../../drivers/mysql';
 import type { Address } from '../../../runtime/resources/providers';
 import { defineContainerResource } from '../define';
+import { refuseMigrateOn } from '../overrides';
+import type { DatabasePreparation } from '../../../runtime/databases';
 
 /** Options specific to MySQL. */
 export interface MysqlOptions {
@@ -8,23 +10,20 @@ export interface MysqlOptions {
   readonly database?: string;
   /** Password of the `root` account. Defaults to `tinfra`: the container only listens on 127.0.0.1 and lives for one session. */
   readonly password?: string;
-  /** Command applying migrations on the host with the connection URL in `DATABASE_URL`. */
-  readonly migrate?: readonly string[];
   /**
-   * When to run `migrate`: `introspect` (the default) leaves the server empty until introspection or
-   * an isolated copy needs it; `start` also migrates the server itself once it is ready, so a
-   * service that uses it directly finds the schema.
+   * Command applying migrations on the host, with the database in `DATABASE_URL`. It runs once on
+   * each new server, before anything depends on it; an isolated binding runs it on the template of
+   * the copies instead. With a writable host path mounted, declare `{ command, history: 'migrator' }`.
    */
-  readonly migrateOn?: 'introspect' | 'start';
+  readonly migrate?: NonNullable<DatabasePreparation['migrate']>;
 }
 
 /**
  * A MySQL 8 server in a container, ready when it answers over TCP.
  *
- * @remarks Needs the `containers` capability. Data lives and dies with the session. The account
- * is `root`, the only one that may create the databases that `isolate` needs. Migrations run
- * during explicit introspection and on the template of an isolated binding, and with
- * `migrateOn: 'start'` on the server itself once it is ready.
+ * @remarks Needs the `containers` capability. Data lives and dies with the session, unless a
+ * writable host path is mounted, which leaves its provenance uncertain for `migrate`. The account
+ * is `root`, the only one that may create the databases that `isolate` needs.
  *
  * @param options - Database, root password, migration command and `container`, how it runs.
  * @returns A resource with the outputs `url` (credentials are URL-encoded), `host`, `port` and `address`.
@@ -49,14 +48,13 @@ export const mysql = defineContainerResource({
   relationalDriver: mysqlDriver,
   isolation: mysqlIsolation,
   build: (options: MysqlOptions = {}, serverPort: number) => {
-    if (options.migrateOn === 'start' && options.migrate === undefined)
-      throw new Error("migrateOn: 'start' needs a migrate command");
+    refuseMigrateOn('mysql', options);
     const { database = 'app', password = 'tinfra' } = options;
     const [p, d] = [password, database].map(encodeURIComponent);
     return {
       env: { MYSQL_ROOT_PASSWORD: password, MYSQL_DATABASE: database },
       ...(options.migrate === undefined ? {} : { migrate: options.migrate }),
-      ...(options.migrateOn === 'start' ? { migrateOnStart: true as const } : {}),
+      data: 'new' as const, // The image keeps its data in a volume that lives with the container.
       // -h forces TCP: the temporary server of the image's init phase only listens on a socket.
       ready: {
         type: 'exec',

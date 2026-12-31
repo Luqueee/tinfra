@@ -47,6 +47,14 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 
 export type PostgresDriverExports = [typeof drivers.postgres, typeof drivers.postgresIsolation];
 export type MysqlDriverExports = [typeof drivers.mysql, typeof drivers.mysqlIsolation];
+export const initialize: MysqlOptions = { migrate: ['./initialize'] };
+export const resume: MysqlOptions = {
+  migrate: { command: ['./migrate'], history: 'migrator' },
+};
+// @ts-expect-error a migration command is not evidence that replaying it is safe
+export const unsafe: MysqlOptions = { migrate: { command: ['./migrate'] } };
+// @ts-expect-error startup now owns preparation
+export const twice: MysqlOptions = { migrate: ['./migrate'], migrateOn: 'start' };
 export type KeyValueExports = [
   typeof defineKeyValueDriver,
   typeof drivers.keyValueClient,

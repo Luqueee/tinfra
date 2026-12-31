@@ -96,12 +96,13 @@ describe('a component resource declaration', () => {
     ).not.toThrow();
   });
 
-  it('offers what its drivers offer, with the migration', () => {
-    const made = resource(declared(), {
-      relationalDriver: postgresDriver,
-      migrate: ['true'],
-    });
+  it('offers what its drivers offer, and says only what its author said about its data', () => {
+    const migrate = ['true'];
+    const made = resource(declared(), { relationalDriver: postgresDriver, migrate });
     expect(made.schema).toBeDefined();
+    expect(made.migrate).toBe(migrate);
+    expect(made).not.toHaveProperty('data');
+    expect(resource(declared(), { data: 'retained' }).data).toBe('retained');
   });
 });
 
@@ -125,7 +126,9 @@ it('runs the synchronous migration against the component before its driver reads
   // A synchronous child of the migration: it connects while its parent is blocked.
   const script = `require('node:child_process').execFileSync(process.execPath, ['-e', 'fetch(process.env.DATABASE_URL + "/set/migrated")'])`;
   const migrate = [process.execPath, '-e', script];
-  const app = tinfra.bind('db', resource(component, { relationalDriver, migrate }));
+  // The author vouches for it: every instance of the component starts with no data.
+  const engine = resource(component, { relationalDriver, migrate, data: 'new' });
+  const app = tinfra.bind('db', engine);
   const result = await app.introspect('db', { dir: join(root, 'schema') });
   expect(result.schema).toEqual(schema);
 }, 30_000);

@@ -58,11 +58,6 @@ export interface RelationalClient<S extends DatabaseSchema> extends AsyncDisposa
  */
 export interface SchemaSource {
   /**
-   * Command that brings the database to its current schema, run on this machine with the
-   * connection URL in `DATABASE_URL`, after the resource is ready and before it is read.
-   */
-  readonly migrate?: readonly string[];
-  /**
    * Reads the schema of the running resource.
    *
    * @param outputs - The outputs of the acquired resource, such as `url`.

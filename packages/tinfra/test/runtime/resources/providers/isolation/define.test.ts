@@ -4,10 +4,11 @@ import type { IsolatingSpec } from '../../../../../src/runtime/databases/relatio
 
 const server = 'fake://user:secret@host/app';
 const context = { session: 'aaaa-bbbb-cccc-dddd', signal: new AbortController().signal };
-const prefix = 'tinfra_aaaabbbbccccdddd_';
+/** The names of one preparation: the session and a part of its own. */
+const template = /^tinfra_aaaabbbbccccdddd_[0-9a-f]{8}_template$/;
 
 /** A technology that keeps its databases in a set and records what it was asked to do. */
-function technology(options: { unsupported?: string } = {}) {
+function technology(options: { unsupported?: string; broken?: boolean } = {}) {
   const databases = new Set<string>(['app', 'tinfra_other_session_x']);
   const log = { connects: [] as string[], closes: 0, calls: [] as string[] };
   const spec: IsolatingSpec<null> = {
@@ -31,6 +32,7 @@ function technology(options: { unsupported?: string } = {}) {
       createTemplate: async (_a, name) => {
         log.calls.push(`create ${name}`);
         databases.add(name);
+        if (options.broken) throw new Error('disk full');
       },
       copy: async (_a, from, to) => {
         log.calls.push(`copy ${from} ${to}`);
@@ -50,9 +52,10 @@ it('prepares one template, copies it per fork and drops only its own databases w
   const { spec, databases, log } = technology();
   const isolation = drivers.relationalIsolation(spec);
   const prepared = await isolation.prepare({ url: server }, context);
-  expect(prepared.outputs).toEqual({ url: server, template: `${prefix}template` });
+  const named: unknown = expect.stringMatching(template);
+  expect(prepared.outputs).toEqual({ url: server, template: named });
   const copy = await isolation.fork(prepared.outputs, { scope: 'test', signal: context.signal });
-  expect(copy.outputs['url']).toMatch(/\/tinfra_aaaabbbbccccdddd_[0-9a-f]{12}$/);
+  expect(copy.outputs['url']).toMatch(/\/tinfra_aaaabbbbccccdddd_[0-9a-f]{8}_[0-9a-f]{12}$/);
   expect(copy.outputs).not.toHaveProperty('template');
   expect(await prepared.kept?.()).toEqual([copy.outputs['url']]);
   await prepared.release({ signal: context.signal });
@@ -61,25 +64,30 @@ it('prepares one template, copies it per fork and drops only its own databases w
   expect(log.closes).toBe(log.connects.length);
 });
 
-it('drops the half-built template and reports migration_failed when the migration fails', async () => {
-  const { spec, databases } = technology();
-  const failing = drivers.relationalIsolation(spec, [process.execPath, '-e', 'process.exit(2)']);
-  await expect(failing.prepare({ url: server }, context)).rejects.toMatchObject({
-    code: 'migration_failed',
-  });
-  expect(databases.has(`${prefix}template`)).toBe(false);
+it('removes a half-built template and reports why it failed', async () => {
+  const { spec, databases } = technology({ broken: true });
+  await expect(drivers.relationalIsolation(spec).prepare({ url: server }, context)).rejects.toThrow(
+    'disk full',
+  );
+  expect([...databases]).toEqual(['app', 'tinfra_other_session_x']);
 });
 
-it('runs the migration against the template, never against the shared database', async () => {
+it('gives the migration the private template, never the shared database or a copy', async () => {
   const { spec } = technology();
-  const command = [
-    process.execPath,
-    '-e',
-    `process.exit(new URL(process.env.DATABASE_URL).pathname === '/${prefix}template' ? 0 : 3)`,
-  ];
-  await expect(
-    drivers.relationalIsolation(spec, command).prepare({ url: server }, context),
-  ).resolves.toBeDefined();
+  const isolation = drivers.relationalIsolation(spec);
+  const [first, second] = await Promise.all([
+    isolation.prepare({ url: server }, context),
+    isolation.prepare({ url: server }, context),
+  ]);
+  const url = isolation.templateUrl?.(first.outputs);
+  expect(url).toBe(`fake://user:secret@host/${first.outputs['template']}`);
+  expect(url).not.toBe(server);
+  // Two bindings on one server each have their own, so releasing one leaves the other.
+  expect(isolation.templateUrl?.(second.outputs)).not.toBe(url);
+  await first.release({ signal: context.signal });
+  const copy = await isolation.fork(second.outputs, { scope: 'test', signal: context.signal });
+  expect(copy.outputs['url']).toBeDefined();
+  expect(() => isolation.templateUrl?.({ url: server })).toThrow('did not prepare');
 });
 
 it('creates nothing when the technology refuses the server, and never leaks the URL', async () => {
