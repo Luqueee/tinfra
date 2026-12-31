@@ -115,6 +115,8 @@ For a collection with a schema, `insert` returns the validated read representati
 
 Choose a schema that accepts its own output. A default for a missing field works. You can also convert `Binary` to `Buffer` if storing the result preserves the same bytes and subtype. Adding one to a counter on every validation does not work: the value you read would differ from the value you stored. Tinfra rejects that insert before writing. MongoDB returns `_id` first, so avoid relying on the order of the fields you pass to `insert`.
 
+MongoDB compares the order of fields when matching a whole embedded document. For example, `{ a: 1, b: 2 }` and `{ b: 2, a: 1 }` do not match. A schema can sort those fields into a consistent order, but reversing them on every validation makes the insert fail.
+
 If your schema returns `_id`, keep its type and value. For example, changing `42` to `"42"` would make a filter using the returned ID miss the document. Tinfra rejects the insert instead.
 
 ## Client methods and limits

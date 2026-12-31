@@ -78,6 +78,19 @@ With `collections`, names SHALL be the declared keys, with no fallback to dynami
 - **THEN** the insert fails before writing, including when a MongoDB schema accepts only `Buffer` and BSON returns `Binary`
 - **AND** a schema that accepts both forms can still store the document; the driver does not discard binary subtypes or turn UUIDs into plain buffers
 
+#### Scenario: An otherwise stable schema changes a decoded field
+
+- **WHEN** a schema accepts its own output but increments a field only after the storage codec converts bytes to a binary value
+- **THEN** the typed collection checks the validated read result against the predicted stored form before insertion and refuses the change without writing
+- **AND** a conversion back to bytes is allowed when the same codec preserves the stored value, including its binary subtype
+
+#### Scenario: The order of fields in an embedded document changes
+
+- **WHEN** repeated validation reverses the fields of an embedded document, including one inside an array
+- **THEN** the typed collection and prepared client reject the insert before writing, even if the same names still have the same values
+- **AND** a stable normalization of that order is allowed; top-level field order alone does not determine payload equality
+- **AND** within a subdocument, the order compared is that of a `Map`'s entries in iteration order, and of a class instance's own enumerable string-keyed fields, not its private ones
+
 ### Requirement: Implement a document driver as a port
 
 A document technology SHALL be supplied as a driver whose `connect(outputs, { database, signal })` returns a connection with `find`, `count` and `insert`, which closes once however often it is disposed. A connection failure SHALL NOT include the URL or credentials. A conformance suite, `conformance.document` from `tinfra/adapters`, SHALL check the port for any driver.

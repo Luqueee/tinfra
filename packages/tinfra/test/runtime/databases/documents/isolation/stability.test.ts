@@ -1,0 +1,221 @@
+import { Binary } from 'mongodb';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { documentClient } from '../../../../../src/runtime/databases/documents/client';
+import { openCollections } from '../../../../../src/runtime/databases/documents/collections';
+import type { CollectionDriver } from '../../../../../src/runtime/databases/documents/driver';
+import { misuse } from '../../support';
+import { bsonCollections, bsonDocuments } from '../bson';
+import { memoryCollections } from '../memory-collections';
+import { cycles, reverseInPlace, reversed, reversing, stable } from './reordering';
+
+type Fields = Record<string, unknown>;
+interface Nested {
+  nested: Fields;
+}
+interface Listed {
+  list: Fields[];
+}
+interface Stored {
+  readonly db: AsyncDisposable;
+  readonly rows: () => readonly unknown[];
+}
+type Open = (things: z.ZodType) => Promise<Stored>;
+
+interface Memory {
+  readonly driver: CollectionDriver;
+  readonly collections: ReadonlyMap<string, readonly unknown[]>;
+}
+
+const collections = (memory: Memory): Open => {
+  return async (things) => {
+    const db = await openCollections(
+      memory.driver,
+      {},
+      { database: 'app', collections: { things }, signal: new AbortController().signal },
+    );
+    return { db, rows: () => memory.collections.get('things') ?? [] };
+  };
+};
+
+const published: Open = async (things) => {
+  const { driver, collections: stored } = bsonDocuments();
+  const db = await documentClient(driver, {}, { database: 'app', collections: { things } });
+  return { db, rows: () => stored.get('things') ?? [] };
+};
+
+const client: [string, Open] = ['the document client', published];
+const codecCollections: [string, Open] = [
+  'the collections with a codec',
+  async (things) => collections(bsonCollections())(things),
+];
+const plainCollections: [string, Open] = [
+  'the collections without a codec',
+  async (things) => collections(memoryCollections(true, true))(things),
+];
+const withCodec = [client, codecCollections];
+const internal = [codecCollections, plainCollections];
+const every = [client, ...internal];
+
+const nested = () => ({ a: 1, b: 2 });
+
+/** Each validation turns the keys of a nested document around. */
+const reordering: [string, z.ZodType, () => Fields][] = [
+  [
+    'answering another',
+    z.custom<Nested>().transform((v) => ({ ...v, nested: reversed(v.nested) })),
+    () => ({ nested: nested() }),
+  ],
+  [
+    'writing into it',
+    z.custom<Nested>().superRefine((v) => {
+      reverseInPlace(v.nested);
+    }),
+    () => ({ nested: nested() }),
+  ],
+  [
+    'inside an array',
+    z.custom<Listed>().transform((v) => ({ ...v, list: v.list.map(reversed) })),
+    () => ({ list: [nested()] }),
+  ],
+  [
+    'writing inside an array',
+    z.custom<Listed>().superRefine((v) => v.list.forEach(reverseInPlace)),
+    () => ({ list: [nested()] }),
+  ],
+];
+
+describe.each(every)('the order of nested keys for %s', (_route, open) => {
+  it.each(reordering)('refuses a schema that changes it %s', async (_name, things, made) => {
+    const { db, rows } = await open(things);
+    await using _ = db;
+    await expect(Promise.resolve(misuse(db, 'insert', 'things', made()))).rejects.toThrow(
+      'has to describe the stored document',
+    );
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('accepts a schema that orders them the same every time, and moves top-level keys', async () => {
+    // The schema order differs from the input at both levels, and the `_id` is stripped.
+    const things = z.object({
+      n: z.number(),
+      nested: z.object({ a: z.number(), b: z.number() }),
+    });
+    const { db, rows } = await open(things);
+    await using _ = db;
+    await misuse(db, 'insert', 'things', { nested: { b: 2, a: 1 }, n: 1 });
+    expect(rows()).toHaveLength(1);
+    expect(JSON.stringify(rows()[0])).toContain('"nested":{"a":1,"b":2}');
+  });
+
+  it('accepts a schema that turns the top-level keys around', async () => {
+    const { db, rows } = await open(z.custom<Fields>().transform(reversed));
+    await using _ = db;
+    await misuse(db, 'insert', 'things', { n: 1, m: 2 });
+    expect(rows()).toHaveLength(1);
+  });
+});
+
+/** Counts up only once BSON gave the bytes back. */
+interface Blobbed {
+  n: number;
+  blob: unknown;
+}
+const later: [string, z.ZodType][] = [
+  [
+    'answering another',
+    z.custom<Blobbed>().transform((v) => (v.blob instanceof Binary ? { ...v, n: v.n + 1 } : v)),
+  ],
+  [
+    'writing into it',
+    z.custom<Blobbed>().superRefine((v) => {
+      if (v.blob instanceof Binary) v.n += 1;
+    }),
+  ],
+];
+
+describe.each(withCodec)(
+  'a schema that reads the stored form as another document, %s',
+  (_r, open) => {
+    it.each(later)('is refused before writing when %s', async (_name, things) => {
+      const { db, rows } = await open(things);
+      await using _ = db;
+      await expect(
+        Promise.resolve(misuse(db, 'insert', 'things', { n: 1, blob: Buffer.from('a') })),
+      ).rejects.toThrow('has to describe the stored document');
+      expect(rows()).toHaveLength(0);
+    });
+
+    it('is accepted when both forms are stored the same, subtype included', async () => {
+      const things = z.object({
+        blob: z
+          .union([z.instanceof(Buffer), z.instanceof(Binary)])
+          .transform((v) => (v instanceof Binary ? Buffer.from(v.buffer) : v)),
+        kept: z.custom<Binary>((v) => v instanceof Binary && v.sub_type === 5),
+      });
+      const { db, rows } = await open(things);
+      await using _ = db;
+      const kept = new Binary(Buffer.from('b'), 5);
+      await misuse(db, 'insert', 'things', { blob: Buffer.from('a'), kept });
+      expect(rows()).toMatchObject([{ kept }]);
+    });
+  },
+);
+
+const shared = () => {
+  const memory = new SharedArrayBuffer(4);
+  new Uint8Array(memory).set([1, 2, 3, 4]);
+  return memory;
+};
+
+// The snapshot holds its own shared memory: equal bytes in another one have to count as equal.
+describe('shared memory that no validation writes into', () => {
+  it.each([
+    ['on its own', shared],
+    ['under a Uint8Array', () => new Uint8Array(shared(), 1, 2)],
+    ['under a DataView', () => new DataView(shared(), 1, 2)],
+  ])('is accepted %s', async (_name, made) => {
+    const { db, rows } = await collections(memoryCollections(true, true))(z.custom<Fields>());
+    await using _ = db;
+    await misuse(db, 'insert', 'things', { value: made() });
+    expect(rows()).toHaveLength(1);
+  });
+});
+
+describe.each(internal)('the order inside maps and classes for %s', (_route, open) => {
+  it.each(reversing)('refuses a schema that %s', async (_name, things, made) => {
+    const { db, rows } = await open(things);
+    await using _ = db;
+    await expect(Promise.resolve(misuse(db, 'insert', 'things', made()))).rejects.toThrow(
+      'has to describe the stored document',
+    );
+    expect(rows()).toHaveLength(0);
+  });
+});
+
+// The client validates what the database reads back, which holds no map or class of the schema.
+describe('the order inside maps and classes for the document client', () => {
+  it.each(reversing)('keeps the first order of a schema that %s', async (_name, things, made) => {
+    const { db, rows } = await published(things);
+    await using _ = db;
+    await misuse(db, 'insert', 'things', made());
+    expect(JSON.stringify(rows())).toContain(JSON.stringify(made()).slice(1, -1));
+  });
+});
+
+describe.each(every)('a stable map or class for %s', (_route, open) => {
+  it.each(stable)('is accepted when the schema %s', async (_name, things, made) => {
+    const { db, rows } = await open(things);
+    await using _ = db;
+    await misuse(db, 'insert', 'things', made());
+    expect(rows()).toHaveLength(1);
+  });
+});
+
+it('ends the comparison of a map and a class instance in a cycle', async () => {
+  const [, open] = plainCollections;
+  const { db, rows } = await open(z.custom<Fields>());
+  await using _ = db;
+  await misuse(db, 'insert', 'things', cycles());
+  expect(rows()).toHaveLength(1);
+});

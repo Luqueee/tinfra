@@ -37,6 +37,66 @@ function identified(output: unknown, id: unknown, collection: string): Document 
 }
 
 /**
+ * Whether two equal values hold the fields of their objects and the entries of their maps in the
+ * same order, which is the one a codec writes them in.
+ */
+// `open` holds the objects being walked, which ends a cycle.
+function sameOrder(a: unknown, b: unknown, open: Set<object>): boolean {
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return true;
+  // The bytes of a view are a binary payload, not fields of a document.
+  if (ArrayBuffer.isView(a) || open.has(a)) return true;
+  open.add(a);
+  const same =
+    a instanceof Map && b instanceof Map ? sameEntries(a, b, open) : sameKeys(a, b, open);
+  open.delete(a);
+  return same;
+}
+
+function sameKeys(a: object, b: object, open: Set<object>) {
+  const others = Object.keys(b);
+  return Object.keys(a).every(
+    (key, index) =>
+      key === others[index] && sameOrder(Reflect.get(a, key), Reflect.get(b, key), open),
+  );
+}
+
+// The maps are equal, so only the order in which they give their entries is left to compare.
+function sameEntries(
+  a: ReadonlyMap<unknown, unknown>,
+  b: ReadonlyMap<unknown, unknown>,
+  open: Set<object>,
+) {
+  const others = b.entries();
+  for (const [key, value] of a) {
+    const next = others.next();
+    if (next.done) return false;
+    const [otherKey, other] = next.value;
+    // A key that is an object is equal by value: the one it is compared with can be its copy.
+    if (key !== otherKey && !isDeepStrictEqual(key, otherKey)) return false;
+    if (!sameOrder(key, otherKey, open) || !sameOrder(value, other, open)) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether two documents are stored the same: equal, and with their nested fields and map entries in
+ * the same order, which a database keeps and compares. The order of the top-level keys does not
+ * count.
+ */
+export const sameDocument = (a: Document, b: Document) => {
+  if (!isDeepStrictEqual(a, b)) return false;
+  const open = new Set<object>();
+  return Object.keys(a).every((key) => sameOrder(a[key], b[key], open));
+};
+
+/**
+ * Whether a schema that answered `view` for `stored` keeps it: as it is, or in another form, as
+ * `Buffer` for `Binary`, that `encode` stores the same.
+ */
+export const keeps = (stored: Document, view: Document, encode: (view: Document) => Document) =>
+  sameDocument(view, stored) || sameDocument(encode(view), stored);
+
+/**
  * Tells, after a schema had the document of `id`, whether it wrote into it: the bytes of an identity
  * can change under the same object.
  */
@@ -147,20 +207,30 @@ const checkStable = (
 ) =>
   Effect.gen(function* () {
     const before = yield* snapshot(collection, candidate);
-    const kept = unwritten(candidate['_id']);
     const again = yield* validated(schema, candidate, `The stored document of ${collection}`).pipe(
       Effect.mapError(unreadable(collection)),
     );
     // A read validates what the database gives back: once more only if it has another form.
     const form = yield* step(() => connection.stored?.(candidate));
-    if (form && !isDeepStrictEqual(form, candidate))
-      yield* readOne(schema, collection, form).pipe(Effect.mapError(unreadable(collection)));
-    const after = yield* snapshot(collection, candidate);
+    if (form && !sameDocument(form, candidate)) {
+      // The schema gets a copy: what it writes into it cannot reach `form`.
+      const given = yield* step(() => {
+        const copy = isolated(form);
+        checkDocument(copy);
+        return copy;
+      });
+      const view = yield* readOne(schema, collection, given).pipe(
+        Effect.mapError(unreadable(collection)),
+      );
+      yield* step(() => {
+        if (!keeps(form, view, (other) => connection.stored?.(other) ?? other))
+          throw new DatabaseError({ message: unstable(collection) });
+      });
+    }
     yield* step(() => {
       if (
-        !kept() ||
-        !isDeepStrictEqual(after, before) ||
-        !isDeepStrictEqual(identified(again, candidate['_id'], collection), candidate)
+        !sameDocument(candidate, before) ||
+        !sameDocument(identified(again, candidate['_id'], collection), candidate)
       )
         throw new DatabaseError({ message: unstable(collection) });
     });

@@ -121,7 +121,7 @@ describe.each(routes)('a document that BSON gives back to $route in another form
 });
 
 describe('the stored form and the schema', () => {
-  it('writes the original bytes when a schema of the collections writes into the view', async () => {
+  it('refuses a schema of the collections that writes into the view, and keeps the input', async () => {
     const scribbling = z.custom<Buffer | Binary>().superRefine((given) => {
       if (given instanceof Binary) given.buffer.fill(0);
     });
@@ -135,8 +135,32 @@ describe('the stored form and the schema', () => {
         signal: signal(),
       },
     );
-    await db.insert('things', { value: Buffer.from('a') });
-    expect(stored.get('things')).toMatchObject([{ value: new Binary(Buffer.from('a')) }]);
+    const given = { value: Buffer.from('a') };
+    await expect(db.insert('things', given)).rejects.toThrow('has to describe the stored document');
+    expect(stored.get('things') ?? []).toHaveLength(0);
+    expect(given).toStrictEqual({ value: Buffer.from('a') });
+  });
+
+  it('keeps bytes and subtype when a schema of the collections reads another form', async () => {
+    const value = z
+      .union([z.instanceof(Buffer), z.instanceof(Binary)])
+      .transform((given) => (given instanceof Binary ? Buffer.from(given.buffer) : given));
+    const subtyped = z.custom<Binary>((given) => given instanceof Binary && given.sub_type === 5);
+    const { driver, collections: stored } = bsonCollections();
+    await using db = await openCollections(
+      driver,
+      {},
+      {
+        database: 'app',
+        collections: { things: z.object({ value, kept: subtyped }) },
+        signal: signal(),
+      },
+    );
+    const given = { value: Buffer.from('a'), kept: new Binary(Buffer.from('b'), 5) };
+    await db.insert('things', given);
+    expect(stored.get('things')).toMatchObject([
+      { value: new Binary(Buffer.from('a')), kept: given.kept },
+    ]);
   });
 
   it('inserts a document whose schema refuses the written bytes beside an _id', async () => {
