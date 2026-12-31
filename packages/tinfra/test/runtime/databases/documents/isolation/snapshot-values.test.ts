@@ -77,7 +77,13 @@ describe('the views over one buffer', () => {
     const views = Array.from({ length: 64 }, (_, i) => new Uint8Array(memory, i * 1024, 1024));
     const copy = cloned(views);
     if (!Array.isArray(copy)) throw new Error('Not the views');
-    const buffers = new Set(copy.map((view: unknown) => ArrayBuffer.isView(view) && view.buffer));
+    const buffers = new Set<ArrayBufferLike>();
+    const places = copy.map((view: unknown) => {
+      if (!(view instanceof Uint8Array)) throw new Error('Not a Uint8Array');
+      buffers.add(view.buffer);
+      return [view.byteOffset, view.length];
+    });
+    expect(places).toStrictEqual(Array.from({ length: 64 }, (_, i) => [i * 1024, 1024]));
     expect(buffers.size).toBe(1);
     expect(buffers.has(memory)).toBe(false);
   });
