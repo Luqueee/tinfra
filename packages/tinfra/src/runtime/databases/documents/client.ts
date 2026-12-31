@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Effect, Exit, Scope } from 'effect';
 import type { DocumentClient, DocumentSchemas } from '../model';
@@ -6,6 +7,7 @@ import { DatabaseError } from '../relational/errors';
 import { attempt, open, refuse, settle, step } from '../relational/open';
 import { checkCollection } from './collections';
 import type { Document, DocumentConnection, DocumentDriver, DocumentFilter } from './driver';
+import { isolated } from './isolated';
 import { unreadable } from './validation';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -70,6 +72,45 @@ const read = async (
     ? Promise.all(found.map((item) => validate(schema, item, `A document of ${collection}`)))
     : found;
 
+/** Whether a schema answered another `_id`; one that leaves it out changes nothing. */
+const changes = (id: unknown, kept: unknown) => id !== undefined && !isDeepStrictEqual(id, kept);
+
+/**
+ * Prepares a write and checks, before it, that the schema kept the `_id` and that a read gives the
+ * stored document, or another form of it that would be stored the same way.
+ */
+const checked = (
+  connection: Connection & Required<Pick<Connection, 'prepare'>>,
+  schema: StandardSchemaV1,
+  collection: string,
+  { given, input }: { readonly given: unknown; readonly input: Document },
+) =>
+  Effect.gen(function* () {
+    const refuseBecause = (reason: string) => Effect.fail(unreadable(collection)(reason));
+    if (given !== undefined && changes(input['_id'], given))
+      return yield* refuseBecause('It changes _id');
+    // An `_id` the caller gave is written, also when the schema leaves it out of its output.
+    const kept =
+      given === undefined || input['_id'] !== undefined ? input : { ...input, _id: given };
+    const { document, stored } = yield* step(() => connection.prepare(kept));
+    // The schema gets a copy: what it writes into it cannot reach `stored`.
+    const view = yield* attempt(() =>
+      validate(schema, isolated(stored), `A document of ${collection}`),
+    ).pipe(Effect.mapError(unreadable(collection)));
+    if (changes(view['_id'], stored['_id'])) return yield* refuseBecause('It changes _id');
+    // A schema can leave out the `_id`, and the view it gives stays without it.
+    if (!isDeepStrictEqual({ ...view, _id: stored['_id'] }, stored)) {
+      // Another form of the same document, as `Buffer` for `Binary`, has to be stored the same.
+      const again = yield* step(() => connection.prepare({ ...view, _id: document['_id'] }).stored);
+      if (!isDeepStrictEqual(again, stored)) return yield* refuseBecause('It changes the document');
+    }
+    return { document, view };
+  });
+
+const prepares = (
+  connection: Connection,
+): connection is Connection & Required<Pick<Connection, 'prepare'>> => !!connection.prepare;
+
 /** Validates and writes one document, and gives it as the client reads it. */
 const inserting = (
   connection: Connection,
@@ -78,18 +119,26 @@ const inserting = (
   document: Document,
 ) =>
   Effect.gen(function* () {
+    // Only a driver that predicts the read has its inserts checked, on a copy of the document.
+    const checking = schema && prepares(connection) ? connection : undefined;
     const input = schema
-      ? yield* attempt(() => validate(schema, document, `The document for ${collection}`))
+      ? yield* attempt(() =>
+          validate(
+            schema,
+            checking ? isolated(document) : document,
+            `The document for ${collection}`,
+          ),
+        )
       : document;
     yield* checkDocument(input);
-    const prepared = schema && (yield* step(() => connection.prepare?.(input)));
-    if (schema && prepared) {
-      // The view is validated before the write, so nothing can reject a document once stored.
-      const view = yield* attempt(() =>
-        validate(schema, prepared.stored, `A document of ${collection}`),
-      ).pipe(Effect.mapError(unreadable(collection)));
+    if (schema && checking) {
+      // Everything is checked before the write, so nothing can reject a document once stored.
+      const prepared = yield* checked(checking, schema, collection, {
+        given: document['_id'],
+        input,
+      });
       yield* attempt(() => connection.insert(collection, prepared.document));
-      return view;
+      return prepared.view;
     }
     const stored = yield* attempt(() => connection.insert(collection, input));
     const [item] = yield* attempt(() => read(schema, collection, [stored]));

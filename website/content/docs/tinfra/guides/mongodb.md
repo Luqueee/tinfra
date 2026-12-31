@@ -113,6 +113,10 @@ Omit an optional field rather than passing `undefined` if your schema rejects `n
 
 For a collection with a schema, `insert` returns the validated read representation after MongoDB confirms the write. If your schema accepts both `Buffer` and `Binary` unchanged, you get `Binary` from both `insert` and `get`. The check uses the BSON codec. It cannot predict changes made by the server or a custom `toBSON` method that returns different results on successive calls.
 
+Choose a schema that accepts its own output. A default for a missing field works. You can also convert `Binary` to `Buffer` if storing the result preserves the same bytes and subtype. Adding one to a counter on every validation does not work: the value you read would differ from the value you stored. Tinfra rejects that insert before writing. MongoDB returns `_id` first, so avoid relying on the order of the fields you pass to `insert`.
+
+If your schema returns `_id`, keep its type and value. For example, changing `42` to `"42"` would make a filter using the returned ID miss the document. Tinfra rejects the insert instead.
+
 ## Client methods and limits
 
 | Method                         | Returns                                        |
@@ -124,5 +128,5 @@ For a collection with a schema, `insert` returns the validated read representati
 
 - There is no update, delete or aggregation, and Tinfra runs no migrations.
 - A filter compares top-level fields by equality with a string, number, boolean or `null`. Operators and dotted paths are rejected.
-- A generated `_id` comes back as a hex string, and you can filter by that string.
+- A generated `_id` comes back as a hex string, and you can filter by that string. A 24-digit hexadecimal filter matches both a string and the corresponding `ObjectId`. Avoid using both for different documents in the same collection.
 - Only a server that Tinfra starts has a client. An `external` MongoDB belongs to you and has none: connect with your own driver.

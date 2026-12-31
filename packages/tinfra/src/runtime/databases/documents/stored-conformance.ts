@@ -1,6 +1,22 @@
 import { deepStrictEqual, ok } from 'node:assert/strict';
 import type { CollectionConnection, DocumentConnection } from './driver';
 
+function objectsOf(value: unknown, found = new Set<object>()): Set<object> {
+  if (typeof value !== 'object' || value === null || found.has(value)) return found;
+  found.add(value);
+  for (const item of Object.values(value)) objectsOf(item, found);
+  return found;
+}
+
+/** No object of `view`, however deep, is one of the others. */
+function sharesNothing(view: unknown, others: readonly unknown[], message: string) {
+  const taken = new Set(others.flatMap((other) => [...objectsOf(other)]));
+  ok(
+    [...objectsOf(view)].every((value) => !taken.has(value)),
+    message,
+  );
+}
+
 /** What `prepare` shows is what a read gives after inserting its document, and nothing before. */
 async function preparesWhatItReads(connection: DocumentConnection, collection: string) {
   const given = { nested: { list: [1, null] }, gone: undefined };
@@ -8,9 +24,14 @@ async function preparesWhatItReads(connection: DocumentConnection, collection: s
   const prepared = connection.prepare?.(given);
   if (!prepared) return;
   const { document, stored } = prepared;
-  ok(
-    stored['nested'] !== given.nested && stored['nested'] !== document['nested'],
+  sharesNothing(
+    stored,
+    [given, document],
     'The stored view shares a value with what will be written',
+  );
+  ok(
+    document['_id'] !== undefined,
+    'insert has to be given a document with its _id already assigned',
   );
   deepStrictEqual(given, before);
   deepStrictEqual(await connection.count(collection, {}), 0);
@@ -24,7 +45,7 @@ async function givesStoredForm(connection: CollectionConnection, collection: str
   const before = structuredClone(given);
   const form = connection.stored?.(given);
   if (!form) return;
-  ok(form['nested'] !== given.nested, 'stored() shares a value with the document it was given');
+  sharesNothing(form, [given], 'stored() shares a value with the document it was given');
   deepStrictEqual(given, before);
   deepStrictEqual(await connection.count(collection, {}), 0);
   await connection.insert(collection, given);

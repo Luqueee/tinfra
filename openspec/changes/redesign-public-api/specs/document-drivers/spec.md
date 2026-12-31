@@ -94,6 +94,25 @@ A document technology SHALL be supplied as a driver whose `connect(outputs, { da
 - **WHEN** the MongoDB driver's conformance test starts a MongoDB container with a root user
 - **THEN** the driver passes the same suite as the in-memory driver of the tests
 
+#### Scenario: A schema changes the identity of a prepared document
+
+- **WHEN** a schema returns a different `_id` for the stored view, or mutates that identity in place
+- **THEN** the insert fails before writing, including when a numeric identity becomes a string after decoding a binary field
+- **AND** the published client compares against the driver's public read representation, including its hexadecimal rendering of MongoDB `ObjectId`; the internal typed client preserves the exact identity
+
+#### Scenario: Validate a prepared write as the server will return it
+
+- **WHEN** a schema depends on field order, applies defaults or changes a value on every validation
+- **THEN** the MongoDB preview puts `_id` first as on read, and a prepared insert rejects a transformation that keeps changing its output, without modifying caller data
+- **AND** a payload transformation that gives the same stored form under the same identity remains valid, including a binary conversion that preserves the subtype
+- **AND** stable defaults and schemas that omit undeclared fields remain supported; drivers without preparation keep their existing contract
+
+#### Scenario: A driver only appears to prepare a write
+
+- **WHEN** the driver defers identity assignment until insertion or shares a nested mutable value between the write and the read view
+- **THEN** the document conformance suite rejects it even if simple round trips pass
+- **AND** `prepare` remains optional, with both `document` and `stored` required and readonly in its result
+
 ## ADDED Requirements
 
 ### Requirement: Preserve exact identity through the document port

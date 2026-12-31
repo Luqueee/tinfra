@@ -5,6 +5,7 @@ import { isFields } from '../schema';
 import { DatabaseError } from '../relational/errors';
 import { step, validated } from '../relational/open';
 import type { CollectionConnection, Document } from './driver';
+import { isolated } from './isolated';
 
 export const isScalarId = (value: unknown) =>
   typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
@@ -21,6 +22,9 @@ function checkDocument(document: unknown): asserts document is Document {
     throw new DatabaseError({ message: `A document field cannot start with "$": ${operator}` });
 }
 
+const changesId = (collection: string) =>
+  new DatabaseError({ message: `The schema of ${collection} changes _id` });
+
 /** The output of a schema under the identity of its document, which the schema cannot change. */
 function identified(output: unknown, id: unknown, collection: string): Document {
   if (!isFields(output))
@@ -29,7 +33,16 @@ function identified(output: unknown, id: unknown, collection: string): Document 
     });
   if (output['_id'] === undefined) return { ...output, _id: id };
   if (isDeepStrictEqual(output['_id'], id)) return output;
-  throw new DatabaseError({ message: `The schema of ${collection} changes _id` });
+  throw changesId(collection);
+}
+
+/**
+ * Tells, after a schema had the document of `id`, whether it wrote into it: the bytes of an identity
+ * can change under the same object.
+ */
+function unwritten(id: unknown) {
+  const before = isolated(id);
+  return () => isDeepStrictEqual(id, before);
 }
 
 /** Validates a stored document once. */
@@ -37,12 +50,20 @@ export const readOne = (
   schema: StandardSchemaV1 | undefined,
   collection: string,
   stored: Document,
-) =>
-  schema
-    ? validated(schema, stored, `A document of ${collection}`).pipe(
-        Effect.flatMap((output) => step(() => identified(output, stored['_id'], collection))),
-      )
-    : Effect.succeed(stored);
+) => {
+  if (!schema) return Effect.succeed(stored);
+  // Taken before the schema gets the document, which it can write into.
+  const id = stored['_id'];
+  const kept = unwritten(id);
+  return validated(schema, stored, `A document of ${collection}`).pipe(
+    Effect.flatMap((output) =>
+      step(() => {
+        if (!kept()) throw changesId(collection);
+        return identified(output, id, collection);
+      }),
+    ),
+  );
+};
 
 /** What the schema is given: the document, without an `_id` that is there but `undefined`. */
 function inputOf(document: unknown) {
@@ -62,7 +83,9 @@ function candidateOf(
   if (given !== undefined && output['_id'] !== undefined) identified(output, given, collection);
   const identity = given !== undefined ? given : (output['_id'] ?? connection.newIdentity());
   checkIdentity(connection, identity, `The _id of a document of ${collection}`);
-  return { ...output, _id: identity };
+  // `_id` first, as a database gives it back: a schema that looks at the order sees what a read will.
+  const { _id: _, ...fields } = output;
+  return { _id: identity, ...fields };
 }
 
 /**
@@ -77,9 +100,11 @@ export const prepare = (
 ) =>
   Effect.gen(function* () {
     const { given, input } = yield* step(() => inputOf(document));
+    const kept = unwritten(given);
     const output = schema
       ? yield* validated(schema, input, `The document for ${collection}`)
       : input;
+    if (!kept()) return yield* Effect.fail(changesId(collection));
     const candidate = yield* step(() => candidateOf(connection, collection, given, output));
     if (schema) yield* checkStable(connection, schema, collection, candidate);
     return candidate;
@@ -115,6 +140,7 @@ const checkStable = (
 ) =>
   Effect.gen(function* () {
     const before = yield* snapshot(collection, candidate);
+    const kept = unwritten(candidate['_id']);
     const again = yield* validated(schema, candidate, `The stored document of ${collection}`).pipe(
       Effect.mapError(unreadable(collection)),
     );
@@ -125,6 +151,7 @@ const checkStable = (
     const after = yield* snapshot(collection, candidate);
     yield* step(() => {
       if (
+        !kept() ||
         !isDeepStrictEqual(after, before) ||
         !isDeepStrictEqual(identified(again, candidate['_id'], collection), candidate)
       )

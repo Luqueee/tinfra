@@ -84,7 +84,9 @@ function connection(mongo: Mongo, client: MongoClient, database: string): Docume
     },
     prepare(document) {
       // `insertOne` keeps an `_id` it is given: what is validated is what gets written.
-      const written = { ...document, _id: document['_id'] ?? new mongo.ObjectId() };
+      // MongoDB keeps `_id` first: validate the order that a read gives.
+      const { _id, ...fields } = document;
+      const written = { _id: _id ?? new mongo.ObjectId(), ...fields };
       return {
         document: written,
         stored: plain(mongo, decoded(mongo, client.db(database), written)),
