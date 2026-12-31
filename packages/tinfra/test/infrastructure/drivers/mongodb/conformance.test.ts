@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { Binary, MongoClient, UUID } from 'mongodb';
+import { Binary, MongoClient, ObjectId, UUID } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { documentClient, runDocumentDriverConformance } from '../../../../src/runtime/databases';
 import { mongoDriver } from '../../../../src/infrastructure/drivers/mongodb';
+import { mongoCollections } from '../../../../src/infrastructure/drivers/mongodb/driver';
+import { misuse } from '../../../runtime/databases/support';
+import { openCollections } from '../../../../src/runtime/databases/documents/collections';
 
 /** One driver against a real MongoDB started with Docker, with a root user, so it needs Docker. */
 const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
@@ -154,6 +157,128 @@ function storedIdentities(outputs: Record<string, string>) {
   });
 }
 
+/** Accepts a document only when its `_id`, if it has one, comes first, as the server gives it. */
+const idFirst = z
+  .custom<Record<string, unknown>>()
+  .refine((given) => !('_id' in given) || Object.keys(given)[0] === '_id', '_id is not first');
+
+/** Registers the tests of the `_id` a schema sees and of the one a client gives. */
+function identityAndOrder(outputs: Record<string, string>) {
+  const typed = (things: z.ZodType) =>
+    documentClient(mongoDriver, outputs, { database: 'tinfra_order', collections: { things } });
+
+  it('reads what an order-sensitive schema accepted, on both clients', async () => {
+    await using client = await typed(idFirst);
+    const made = await client.insert('things', { n: 1 });
+    await client.insert('things', { _id: 'given', n: 2 });
+    expect(JSON.stringify(made)).toMatch(/^\{"_id":/);
+    expect(await client.find('things')).toHaveLength(2);
+    await using db = await openCollections(mongoCollections, outputs, {
+      database: 'tinfra_order',
+      collections: { others: idFirst },
+      signal: new AbortController().signal,
+    });
+    await db.insert('others', { n: 1 });
+    await db.insert('others', { _id: 'given', n: 2 });
+    expect(await db.find('others')).toHaveLength(2);
+  });
+
+  it('refuses before writing an _id the schema turns into a string on read', async () => {
+    const things = z
+      .custom<Record<string, unknown>>()
+      .transform((given) =>
+        given['blob'] instanceof Binary ? { ...given, _id: String(given['_id']) } : given,
+      );
+    await using client = await documentClient(mongoDriver, outputs, {
+      database: 'tinfra_rewrite',
+      collections: { things },
+    });
+    await expect(client.insert('things', { _id: 42, blob: Buffer.from([1]) })).rejects.toThrow(
+      'has to describe the stored document',
+    );
+    expect(await client.count('things')).toBe(0);
+  });
+
+  it.each<[string, () => ObjectId | undefined]>([
+    ['an ObjectId', () => new ObjectId()],
+    ['a generated _id', () => undefined],
+  ])('gives %s as a string that get finds', async (name, make) => {
+    await using client = await documentClient(mongoDriver, outputs, {
+      database: 'tinfra_public',
+      collections: {
+        [name]: z.object({
+          _id: z.union([z.string(), z.instanceof(ObjectId)]).optional(),
+          n: z.number(),
+        }),
+      },
+    });
+    const id = make();
+    const inserted = await client.insert(name, id === undefined ? { n: 1 } : { _id: id, n: 1 });
+    expect(inserted['_id']).toMatch(/^[0-9a-f]{24}$/);
+    expect(await client.get(name, { _id: String(inserted['_id']) })).toStrictEqual(inserted);
+  });
+
+  it('refuses a schema that writes into the bytes of an ObjectId', async () => {
+    const things = z.custom<Record<string, unknown>>().superRefine((given) => {
+      if (given['_id'] instanceof ObjectId) given['_id'].id[0] = 255;
+    });
+    await using db = await openCollections(mongoCollections, outputs, {
+      database: 'tinfra_bytes',
+      collections: { things },
+      signal: new AbortController().signal,
+    });
+    await expect(db.insert('things', { _id: new ObjectId() })).rejects.toThrow('changes _id');
+    expect(await db.count('things')).toBe(0);
+    await db.insert('things', { _id: 'a' });
+    const client = new MongoClient(outputs['url'] ?? '');
+    try {
+      await client.db('tinfra_bytes').collection('things').insertOne({ n: 1 });
+      await expect(db.find('things')).rejects.toThrow('changes _id');
+    } finally {
+      await client.close();
+    }
+  });
+}
+
+/** Registers the tests of what a prepared insert accepts and writes. */
+function preparedInserts(outputs: Record<string, string>) {
+  it('accepts stored bytes given as a Buffer, and refuses a schema that counts up', async () => {
+    const value = z
+      .union([z.instanceof(Buffer), z.instanceof(Binary)])
+      .transform((given) => (given instanceof Binary ? Buffer.from(given.buffer) : given));
+    await using client = await documentClient(mongoDriver, outputs, {
+      database: 'tinfra_roundtrip',
+      collections: {
+        bytes: z.object({ value }),
+        counts: z.object({ n: z.number().transform((n) => n + 1) }),
+      },
+    });
+    await expect(client.insert('bytes', { value: Buffer.from('a') })).resolves.toStrictEqual({
+      value: Buffer.from('a'),
+    });
+    await expect(client.insert('counts', { n: 1 })).rejects.toThrow('describe the stored document');
+    expect(await client.count('counts')).toBe(0);
+  });
+
+  it('writes the given _id that the schema leaves out of its output', async () => {
+    await using client = await documentClient(mongoDriver, outputs, {
+      database: 'tinfra_given',
+      collections: { things: z.object({ n: z.number() }) },
+    });
+    await misuse(client, 'insert', 'things', { _id: 42, n: 1 });
+    await expect(client.get('things', { _id: 42 })).resolves.toStrictEqual({ n: 1 });
+  });
+
+  it('inserts under a UUID the schema keeps', async () => {
+    await using client = await documentClient(mongoDriver, outputs, {
+      database: 'tinfra_uuid',
+      collections: { things: z.object({ _id: z.instanceof(Binary), n: z.number() }) },
+    });
+    const inserted = await client.insert('things', { _id: new UUID(), n: 1 });
+    expect(await client.find('things')).toStrictEqual([inserted]);
+  });
+}
+
 describe('MongoDB against a real server', () => {
   const outputs: Record<string, string> = {};
   let container = '';
@@ -203,6 +328,11 @@ describe('MongoDB against a real server', () => {
     await client.insert('bots', { name: 'a' });
     expect(await client.count('bots', { name: 'a' })).toBe(1);
     await expect(client.insert('bots', {})).rejects.toThrow('name is required');
+  });
+
+  describe('the identity and order a schema relies on', () => {
+    identityAndOrder(outputs);
+    preparedInserts(outputs);
   });
 
   describe('what the typed client would read back', () => {
