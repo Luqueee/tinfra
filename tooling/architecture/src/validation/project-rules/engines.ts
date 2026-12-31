@@ -138,7 +138,7 @@ async function engineDiagnostics(root: string, layout: Mirrored): Promise<Diagno
   const dir = `${layout.source}/engines`;
   const results: Diagnostic[] = [];
   for (const engine of await children(root, dir)) {
-    if (infra && (engine === 'build' || engine === 'compose')) continue;
+    if (infra && (engine === 'engine-api' || engine === 'compose')) continue;
     const engineDir = `${dir}/${engine}`;
     const names = {
       required: engineFiles.required.map((name) => (name === 'ENGINE' ? engine : name)),

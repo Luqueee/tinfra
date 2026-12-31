@@ -28,6 +28,8 @@ const report = await net.survives({
   },
 });
 expectTypeOf(report).toEqualTypeOf<SurvivalReport>();
+expectTypeOf(report.durationMs).toEqualTypeOf<number>();
+expectTypeOf(report).not.toHaveProperty('seconds');
 
 // Or each variant.
 await net.survives({

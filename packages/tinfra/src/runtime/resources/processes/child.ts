@@ -3,6 +3,7 @@ import { appendFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
 import { Effect } from 'effect';
+import { defaultStopTimeoutMs } from '..';
 import type { ProcessConfig } from './model';
 
 /** How the supervised command ended; `code` is `null` when a signal ended it or it never started. */
@@ -213,10 +214,12 @@ function running(child: OwnedChild): boolean {
   }
 }
 
-function gone(child: OwnedChild) {
+function gone(child: OwnedChild, waitMs: number, signal?: AbortSignal) {
   return Effect.promise(async () => {
-    for (let waited = 0; waited < 1000; waited += 20) {
+    const until = performance.now() + waitMs;
+    while (performance.now() < until) {
       if (!running(child)) return true;
+      if (signal?.aborted) break;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     return !running(child);
@@ -224,10 +227,11 @@ function gone(child: OwnedChild) {
 }
 
 /**
- * Stops the process and its group: `SIGTERM`, then `SIGKILL` for what is left. It also closes the
- * output pipe, which a descendant that left the group would keep open, and with it this process.
+ * Stops the process and its group: `SIGTERM`, then `SIGKILL` for what is left after the grace, or
+ * as soon as `signal` aborts. It also closes the output pipe, which a descendant that left the group
+ * would keep open, and with it this process.
  */
-export function stopService(child: OwnedChild) {
+export function stopService(child: OwnedChild, signal?: AbortSignal) {
   return Effect.gen(function* () {
     if (child.process.pid === undefined) {
       yield* Effect.promise(() => child.closed);
@@ -235,9 +239,9 @@ export function stopService(child: OwnedChild) {
     }
     if (running(child)) {
       yield* Effect.try({ try: () => sendSignal(child, 'SIGTERM'), catch: (error) => error });
-      if (!(yield* gone(child))) {
+      if (!(yield* gone(child, defaultStopTimeoutMs, signal))) {
         yield* Effect.try({ try: () => sendSignal(child, 'SIGKILL'), catch: (error) => error });
-        if (!(yield* gone(child)))
+        if (!(yield* gone(child, 1000)))
           yield* Effect.fail(new Error(`Service ${child.process.pid} did not exit after SIGKILL`));
       }
       if (!grouped) yield* Effect.promise(() => child.closed);

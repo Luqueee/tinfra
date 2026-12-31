@@ -74,12 +74,13 @@ describe.each(engines)('container host options on the %s engine', (_name, create
           {
             app: container({
               image,
-              command: ['sleep', '300'],
+              // Exits on the stop signal, so its removal does not wait out the grace.
+              command: ['sh', '-c', 'trap "exit 0" TERM; while :; do sleep 0.1; done'],
               binds: { [join(dir, 'seed')]: '/mnt/seed:ro' },
               volumes: ['/vol'],
               capDrop: ['ALL'],
               capAdd: ['NET_BIND_SERVICE'],
-              stopTimeout: 7,
+              stopTimeoutMs: 7_000,
               ready: { type: 'exec', command: ['true'], timeoutMs: minute },
             }),
           },
@@ -129,6 +130,8 @@ describe.each(engines)('container host options on the %s engine', (_name, create
             image,
             network: 'host',
             port,
+            // `httpd` as the first process ignores the stop signal, and it holds nothing.
+            stopTimeoutMs: 0,
             command: [
               'sh',
               '-c',

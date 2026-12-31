@@ -12,6 +12,7 @@ const docker = vi.hoisted(() => ({
   execStart: vi.fn(),
   execInspect: vi.fn(),
   logs: vi.fn(),
+  stop: vi.fn(),
   remove: vi.fn(),
   list: vi.fn(),
 }));
@@ -25,6 +26,7 @@ function Docker() {
       inspect: docker.inspect,
       exec: docker.exec,
       logs: docker.logs,
+      stop: docker.stop,
       remove: docker.remove,
     }),
     listContainers: docker.list,
@@ -54,6 +56,7 @@ beforeEach(() => {
   );
   docker.execInspect.mockResolvedValue({ ExitCode: 7 });
   docker.logs.mockResolvedValue(Buffer.concat([frame(1, 'out'), frame(2, 'err')]));
+  docker.stop.mockResolvedValue(undefined);
   docker.remove.mockResolvedValue(undefined);
   docker.list.mockResolvedValue([{ Id: 'id' }]);
 });
@@ -79,6 +82,7 @@ it('maps Docker options, demultiplexes output, and filters labels', async () => 
     Env: ['PASSWORD=secret'],
     Labels: { app: 'test' },
     Cmd: ['sleep', '60'],
+    StopTimeout: 10,
     ExposedPorts: { '80/tcp': {} },
     HostConfig: { PortBindings: { '80/tcp': [{ HostIp: '127.0.0.1', HostPort: '' }] } },
   });
@@ -89,6 +93,8 @@ it('maps Docker options, demultiplexes output, and filters labels', async () => 
   expect(docker.list).toHaveBeenCalledWith({ all: true, filters: { label: ['app=test'] } });
   for (const statusCode of [404, 409]) {
     docker.remove.mockRejectedValue({ statusCode });
+    // 409 is a removal under way, over once the container is gone.
+    docker.inspect.mockRejectedValue({ statusCode: 404 });
     await container.remove({ signal });
   }
   expect(docker.remove).toHaveBeenCalledWith({ force: true, v: true });
@@ -170,7 +176,7 @@ it('maps the host network, capabilities, anonymous volumes and stop timeout', as
       capDrop: ['ALL'],
       capAdd: ['SYS_ADMIN', 'SYS_CHROOT'],
       volumes: ['/data'],
-      stopTimeout: 30,
+      stopTimeoutMs: 30_000,
       binds: { '/etc/a.conf': '/etc/b.conf:ro' },
     },
     { signal },

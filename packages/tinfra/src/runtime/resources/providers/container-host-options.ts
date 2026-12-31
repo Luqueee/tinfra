@@ -1,11 +1,12 @@
 import { isAbsolute, resolve } from 'node:path';
 import { stat } from 'node:fs/promises';
+import { stopTimeoutOf } from '../containers';
 import type { ContainerSpec } from '../containers';
 import type { ContainerOptions } from './container-options';
 
 type HostOptions = Pick<
   ContainerOptions,
-  'binds' | 'volumes' | 'network' | 'hostPort' | 'capAdd' | 'capDrop' | 'stopTimeout'
+  'binds' | 'volumes' | 'network' | 'hostPort' | 'capAdd' | 'capDrop' | 'stopTimeoutMs'
 >;
 
 const capability = /^(?!CAP_)[A-Z][A-Z0-9_]*$/;
@@ -48,9 +49,7 @@ export function checkHostOptions(options: HostOptions): void {
   checkNetwork(options);
   checkCapabilities('capAdd', options.capAdd);
   checkCapabilities('capDrop', options.capDrop);
-  const { stopTimeout } = options;
-  if (stopTimeout !== undefined && (!Number.isInteger(stopTimeout) || stopTimeout < 0))
-    throw new Error(`stopTimeout ${stopTimeout} must be an integer of seconds from 0`);
+  stopTimeoutOf(options.stopTimeoutMs);
   checkMounts(options);
 }
 

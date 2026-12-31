@@ -1,4 +1,4 @@
-import { assert, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type {
   ContainerRuntime,
   ContainerSpec,
@@ -53,7 +53,7 @@ function fake(options: { published?: Record<number, number>; exits?: number[] } 
     build: async () => 'built',
     listByLabel: async () => [],
     list: async () => [],
-    removeAll: async () => {},
+    removeAll: async (ids) => void removed.push(...ids),
   };
   return { runtime, specs, removed };
 }
@@ -162,10 +162,7 @@ describe('container', () => {
 describe('the removal of a container', () => {
   it('bounds the removal of a container that did not start properly with the project deadline', async () => {
     const { runtime } = fake({ published: {} });
-    const hanging: ContainerRuntime = {
-      ...runtime,
-      run: async (...args) => ({ ...(await runtime.run(...args)), remove: () => never }),
-    };
+    const hanging: ContainerRuntime = { ...runtime, removeAll: () => never };
     const error = await failure(
       withSession({ db: db() }, async () => {}, {
         capabilities: { containers: hanging },
@@ -173,15 +170,16 @@ describe('the removal of a container', () => {
       }),
     );
     expect(error.phase).toBe('acquire');
-    const { cause } = error;
-    assert(cause instanceof AggregateError);
-    expect(cause.errors).toHaveLength(2);
-    expect(String(cause.errors[0])).toContain('did not publish port 5432');
-    expect(cause.cause).toBe(cause.errors[0]);
-    expect(cause.errors[1]).toMatchObject({
-      code: 'timeout',
-      message: 'The container of "db" was not released within 100 ms',
-    });
+    expect(String(error.cause)).toContain('did not publish port 5432');
+    expect(error.cleanup).toMatchObject([
+      {
+        phase: 'release',
+        cause: {
+          code: 'timeout',
+          message: 'The container of "db" was not released within 100 ms',
+        },
+      },
+    ]);
   });
 
   it('asks the engine to remove the container even when the deadline is already over', async () => {
@@ -206,6 +204,6 @@ describe('the removal of a container', () => {
       },
     );
     await lease.release({ signal: AbortSignal.abort() });
-    expect(aborted).toEqual([false]);
+    expect(aborted).toEqual([true]);
   });
 });

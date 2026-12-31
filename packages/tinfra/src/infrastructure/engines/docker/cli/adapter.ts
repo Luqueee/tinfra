@@ -26,6 +26,13 @@ function lineSink(onLine: ((line: string) => void) | undefined) {
   };
 }
 
+/** Rejections of commands whose process never existed. */
+const unlaunched = new WeakSet<Error>();
+
+export function neverLaunched(error: unknown): boolean {
+  return error instanceof Error && unlaunched.has(error);
+}
+
 /** Runs a command; `onLine` receives its output (standard output and error) line by line as it runs. */
 export function command(
   binary: string,
@@ -52,7 +59,10 @@ export function command(
       child.kill();
     };
     signal?.addEventListener('abort', abort, { once: true });
-    child.once('error', reject);
+    child.once('error', (error) => {
+      if (child.pid === undefined) unlaunched.add(error);
+      reject(error);
+    });
     child.once('close', (code) => {
       out.flush();
       err.flush();

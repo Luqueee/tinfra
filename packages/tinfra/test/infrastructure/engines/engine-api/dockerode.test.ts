@@ -3,8 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildWithClient } from '../../../../src/infrastructure/engines/build';
-import type { BuildClient } from '../../../../src/infrastructure/engines/build';
+import { buildWithClient } from '../../../../src/infrastructure/engines/engine-api';
+import type { BuildClient } from '../../../../src/infrastructure/engines/engine-api';
 
 const directories: string[] = [];
 afterEach(async () => {

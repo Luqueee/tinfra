@@ -9,20 +9,42 @@ import type {
 } from '../../../../runtime/resources/containers';
 import {
   buildFailure,
+  failStart,
   imageTag,
+  stopAndRemove,
+  stopSeconds,
+  untilGone,
   validateHostPorts,
 } from '../../../../runtime/resources/containers';
-import { checked, command } from './adapter';
+import { checked, command, neverLaunched } from './adapter';
 
 export interface CliRuntimeOptions {
   readonly binary?: string;
 }
 
+const missing = /no such (container|object)/i;
+
+function refused({ code, stderr }: { readonly code: number; readonly stderr: string }) {
+  return new Error(stderr || `Docker exited with code ${code}`);
+}
+
+async function exists(binary: string, id: string): Promise<boolean> {
+  const result = await command(binary, ['container', 'inspect', '--format', '{{.Id}}', id]);
+  if (result.code !== 0 && !missing.test(result.stderr)) throw refused(result);
+  return result.code === 0;
+}
+
+/** Kills and removes; resolves once the container is gone, also when someone else removes it. */
 async function remove(binary: string, id: string, signal?: AbortSignal): Promise<void> {
   const result = await command(binary, ['rm', '-f', '-v', id], signal);
-  if (result.code !== 0 && !result.stderr.includes('No such container')) {
-    throw new Error(result.stderr || `Docker exited with code ${result.code}`);
-  }
+  if (result.code === 0 || missing.test(result.stderr)) return;
+  if (!result.stderr.includes('is already in progress')) throw refused(result);
+  await untilGone(() => exists(binary, id), refused(result));
+}
+
+async function stop(binary: string, id: string, seconds: number, signal: AbortSignal) {
+  const result = await command(binary, ['stop', '-t', String(seconds), id], signal);
+  if (result.code !== 0 && !missing.test(result.stderr)) throw refused(result);
 }
 
 function flags(flag: string, entries: Record<string, string> | undefined, join: string): string[] {
@@ -34,7 +56,7 @@ function sandboxArguments(spec: ContainerSpec): string[] {
   if (spec.network) args.push(`--network=${spec.network}`);
   for (const capability of spec.capDrop ?? []) args.push('--cap-drop', capability);
   for (const capability of spec.capAdd ?? []) args.push('--cap-add', capability);
-  if (spec.stopTimeout !== undefined) args.push('--stop-timeout', String(spec.stopTimeout));
+  args.push('--stop-timeout', String(stopSeconds(spec.stopTimeoutMs)));
   return args;
 }
 
@@ -70,6 +92,7 @@ function running(
   binary: string,
   id: string,
   ports: Readonly<Record<number, number>>,
+  seconds: number,
 ): RunningContainer {
   return {
     id,
@@ -88,10 +111,21 @@ function running(
         throw new Error(result.stderr || `Docker exited with code ${result.code}`);
       return result.stdout + result.stderr;
     },
-    async remove({ signal }) {
-      await remove(binary, id, signal);
-    },
+    remove: ({ signal }) =>
+      stopAndRemove(
+        {
+          stop: (cancel) => stop(binary, id, seconds, cancel),
+          remove: () => remove(binary, id),
+        },
+        signal,
+      ),
   };
+}
+
+function runFailure(spec: ContainerSpec, cause: unknown): Error {
+  const ports = Object.values(spec.hostPorts ?? {});
+  const detail = ports.length ? ` on host port(s) ${ports.join(', ')}` : '';
+  return new Error(`Docker run failed for image ${spec.image}${detail}`, { cause });
 }
 
 async function run(
@@ -101,20 +135,23 @@ async function run(
 ): Promise<RunningContainer> {
   signal.throwIfAborted();
   validateHostPorts(spec);
+  const seconds = stopSeconds(spec.stopTimeoutMs);
   const name = `tinfra-${randomUUID()}`;
+  let created = false;
   try {
     // Let Docker finish creating before cleanup, so abort cannot race daemon-side creation.
     const id = (await checked(binary, runArguments(spec, name))).trim();
+    created = true;
     signal.throwIfAborted();
     const ports = await mappedPorts(binary, id, spec.ports, signal);
     signal.throwIfAborted();
-    return running(binary, id, ports);
+    return running(binary, id, ports, seconds);
   } catch (error) {
-    await remove(binary, name);
-    if (signal.aborted) throw signal.reason;
-    const ports = Object.values(spec.hostPorts ?? {});
-    const detail = ports.length ? ` on host port(s) ${ports.join(', ')}` : '';
-    throw new Error(`Docker run failed for image ${spec.image}${detail}`, { cause: error });
+    // A client that never ran created nothing: nothing to remove, nor to add to its error.
+    if (!created && neverLaunched(error)) throw error;
+    return failStart(signal.aborted ? signal.reason : runFailure(spec, error), () =>
+      remove(binary, name),
+    );
   }
 }
 

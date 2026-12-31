@@ -86,7 +86,8 @@ export interface SurvivalTry {
 export interface SurvivalReport {
   readonly tries: readonly SurvivalTry[];
   readonly broken: readonly SurvivalTry[];
-  readonly seconds: number;
+  /** How long it all took, in whole milliseconds. */
+  readonly durationMs: number;
   /** Pass it to `survives` to repeat the same small changes. Absent when there were none. */
   readonly seed?: number;
   toString(): string;

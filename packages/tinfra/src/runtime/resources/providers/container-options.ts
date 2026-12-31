@@ -50,8 +50,11 @@ interface ContainerCommon<Extra extends string> {
   readonly capAdd?: readonly string[];
   /** Linux capabilities to drop (`ALL`); applied before `capAdd`, so `ALL` plus a few is a whitelist. */
   readonly capDrop?: readonly string[];
-  /** Seconds the container gets to stop after SIGTERM before it is killed; an integer from 0. */
-  readonly stopTimeout?: number;
+  /**
+   * Milliseconds the container gets to stop after its stop signal before it is killed; an integer
+   * from 0, default 10 000. An engine that takes whole seconds rounds up.
+   */
+  readonly stopTimeoutMs?: number;
   /** Environment of the container; values may be references to other resources. */
   readonly env?: Readonly<Record<string, Input>>;
   /** Overrides the image command. */

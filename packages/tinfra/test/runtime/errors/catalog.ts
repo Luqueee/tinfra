@@ -24,7 +24,11 @@ const failed = { status, headers: {}, trailers: {}, error: new Error('rpc') };
 export const catalog = [
   [ResourceError, 'resource_failed', () => new ResourceError('db', 'acquire', 'no')],
   [CycleError, 'dependency_cycle', () => new CycleError(['a', 'b', 'a'])],
-  [Fragile, 'fragile', () => new Fragile(createReport([], { usedUp: false, seconds: 0, seed: 1 }))],
+  [
+    Fragile,
+    'fragile',
+    () => new Fragile(createReport([], { usedUp: false, durationMs: 0, seed: 1 })),
+  ],
   [HttpStatusError, 'http_status', () => new HttpStatusError(new Response(null, { status: 409 }))],
   [HttpValidationError, 'http_validation', () => new HttpValidationError('response', [])],
   [HttpResponseParseError, 'http_parse', () => new HttpResponseParseError(new Response(), 'bad')],

@@ -78,6 +78,8 @@ describe('Docker CLI runtime', () => {
       '127.0.0.1::80',
       '-e',
       'KEY=$(touch bad)',
+      '--stop-timeout',
+      '10',
       'image',
       'arg; echo bad',
     ]);
@@ -85,7 +87,9 @@ describe('Docker CLI runtime', () => {
       ['port', 'container-id', '80/tcp'],
       ['exec', 'container-id', 'false'],
       ['logs', 'container-id'],
+      ['stop', '-t', '10', 'container-id'],
       ['rm', '-f', '-v', 'container-id'],
+      ['stop', '-t', '10', 'container-id'],
       ['rm', '-f', '-v', 'container-id'],
     ]);
     await expect(runtime.listByLabel({ key: 'owner', value: 'a b' })).rejects.toThrow(
@@ -158,7 +162,7 @@ describe('Docker CLI runtime host options', () => {
         capDrop: ['ALL'],
         capAdd: ['SYS_ADMIN'],
         volumes: ['/data'],
-        stopTimeout: 30,
+        stopTimeoutMs: 30_000,
         binds: { '/etc/a.conf': '/etc/b.conf:ro' },
       },
       { signal: new AbortController().signal },

@@ -1,12 +1,20 @@
 import { createServer, type Server } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runContainerConformance } from '../../../../src/runtime/resources/containers';
 import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/resources/containers';
 
 /** Which of the host options the fake runtime pretends not to know. */
-type Ignored = 'binds' | 'readOnly' | 'volumes' | 'capabilities' | 'network' | 'hostPorts';
+type Ignored =
+  | 'binds'
+  | 'readOnly'
+  | 'volumes'
+  | 'capabilities'
+  | 'network'
+  | 'hostPorts'
+  | 'grace'
+  | 'deadline';
 
 const defaultCapabilities = 'a80425fb';
 
@@ -42,6 +50,12 @@ async function execOf(spec: ContainerSpec, ignored: Ignores, command: readonly s
   };
   const key = command[2]?.includes('/mnt/seed') ? 'write seed' : command.slice(0, 2).join(' ');
   return (await answers[key]?.()) ?? null;
+}
+
+/** A cooperative process behind the writable bind of the graceful stop check. */
+async function writeOut(spec: ContainerSpec, name: string, text: string): Promise<void> {
+  const out = Object.entries(spec.binds ?? {}).find(([, to]) => to === '/mnt/out');
+  if (out) await writeFile(join(out[0], name), text);
 }
 
 /** What a platform refuses before it creates a container. */
@@ -102,6 +116,7 @@ function fake(
         throw signal.reason;
       }
       await listenOnHost(spec, ignored, listeners, options.stranger ?? false);
+      await writeOut(spec, 'ready', 'ready\n');
       return {
         id,
         host: '127.0.0.1',
@@ -120,7 +135,10 @@ function fake(
         async logs() {
           return '';
         },
-        async remove() {
+        async remove(release) {
+          if (!honours(ignored, 'deadline')) release.signal.throwIfAborted();
+          if (!release.signal.aborted && honours(ignored, 'grace'))
+            await writeOut(spec, 'stopped', 'flushed\n');
           containers.delete(id);
           for (const listener of listeners) {
             listeners.delete(listener);
@@ -197,15 +215,20 @@ describe('container conformance', () => {
     ['capabilities', 'Expected only NET_BIND_SERVICE'],
     ['network', 'not on the host network'],
     ['hostPorts', 'Ports on the host network were accepted'],
+    ['grace', 'removed before it could stop by itself'],
+    ['deadline', 'conformance deadline'],
   ] as const)(
     'catches a runtime that ignores %s',
     async (ignoredOption, message) => {
       const checks = runContainerConformance(fake(1, { ignored: [ignoredOption] }));
-      const check = checks.find(({ name }) =>
-        ignoredOption === 'network' || ignoredOption === 'hostPorts'
-          ? name === 'host network'
-          : name === 'binds, anonymous volumes and capabilities',
-      );
+      const of: Partial<Record<Ignored, string>> = {
+        network: 'host network',
+        hostPorts: 'host network',
+        grace: 'removal stops gracefully, or at once when aborted',
+        deadline: 'removal stops gracefully, or at once when aborted',
+      };
+      const name = of[ignoredOption] ?? 'binds, anonymous volumes and capabilities';
+      const check = checks.find((candidate) => candidate.name === name);
       if (!check) throw new Error('Missing check');
       await expect(check.run()).rejects.toThrow(message);
     },

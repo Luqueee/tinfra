@@ -1,8 +1,6 @@
 import { Effect } from 'effect';
 import { TinfraError } from '../errors';
-
-/** The longest delay a timer of Node or Bun takes: a longer one fires at once. */
-export const maxTimerMs = 2_147_483_647;
+import { maxTimerMs } from './containers';
 
 /** The deadline of a whole cleanup, unless the project configures another. */
 export const defaultCleanupTimeoutMs = 60_000;

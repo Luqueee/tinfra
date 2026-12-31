@@ -5,13 +5,20 @@ import type {
   ContainerSpec,
   RunningContainer,
 } from '../../../../runtime/resources/containers';
-import { imageTag, validateHostPorts } from '../../../../runtime/resources/containers';
+import {
+  failStart,
+  imageTag,
+  stopAndRemove,
+  stopSeconds,
+  validateHostPorts,
+} from '../../../../runtime/resources/containers';
 import type { DockerClient } from './client';
 
 function running(
   client: DockerClient,
   id: string,
   ports: Readonly<Record<number, number>>,
+  seconds: number,
 ): RunningContainer {
   return {
     id,
@@ -34,9 +41,14 @@ function running(
       }
     },
     async remove({ signal }) {
-      signal.throwIfAborted();
       try {
-        await client.remove(id);
+        await stopAndRemove(
+          {
+            stop: (cancel) => client.stop(id, seconds, cancel),
+            remove: () => client.remove(id),
+          },
+          signal,
+        );
       } catch (cause) {
         throw new Error('Docker remove failed', { cause });
       }
@@ -51,6 +63,12 @@ async function ensureImage(client: DockerClient, spec: ContainerSpec, signal: Ab
   if (!exists) await client.pull(spec.image, signal);
 }
 
+function runFailure(spec: ContainerSpec, cause: unknown): Error {
+  const ports = Object.values(spec.hostPorts ?? {});
+  const detail = ports.length ? ` on host port(s) ${ports.join(', ')}` : '';
+  return new Error(`Docker run failed for image ${spec.image}${detail}`, { cause });
+}
+
 async function run(
   client: DockerClient,
   spec: ContainerSpec,
@@ -58,6 +76,7 @@ async function run(
 ): Promise<RunningContainer> {
   signal.throwIfAborted();
   validateHostPorts(spec);
+  const seconds = stopSeconds(spec.stopTimeoutMs);
   const name = `tinfra-${randomUUID()}`;
   let id: string | undefined;
   let creating = false;
@@ -71,17 +90,12 @@ async function run(
     signal.throwIfAborted();
     const ports = await client.ports(id, spec.ports);
     signal.throwIfAborted();
-    return running(client, id, ports);
+    return running(client, id, ports, seconds);
   } catch (cause) {
-    if (creating) await client.remove(id ?? name);
-    if (signal.aborted) throw signal.reason;
-    const ports = Object.values(spec.hostPorts ?? {});
-    throw new Error(
-      ports.length
-        ? `Docker run failed for image ${spec.image} on host port(s) ${ports.join(', ')}`
-        : `Docker run failed for image ${spec.image}`,
-      { cause },
-    );
+    const failure: unknown = signal.aborted ? signal.reason : runFailure(spec, cause);
+    return failStart(failure, async () => {
+      if (creating) await client.remove(id ?? name);
+    });
   }
 }
 

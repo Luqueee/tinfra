@@ -1,5 +1,6 @@
 import type { GenericContainer, WaitStrategy } from 'testcontainers';
 import type { ContainerSpec } from '../../../../runtime/resources/containers';
+import { stopSeconds } from '../../../../runtime/resources/containers';
 import type { TestcontainersLibrary } from './model';
 
 /** Tinfra waits for readiness itself, so the library must not wait for ports that may never listen. */
@@ -18,7 +19,7 @@ const noWait: WaitStrategy = {
  */
 export function loopbackContainer(
   lib: TestcontainersLibrary,
-  spec: Pick<ContainerSpec, 'image' | 'volumes' | 'stopTimeout'>,
+  spec: Pick<ContainerSpec, 'image' | 'volumes' | 'stopTimeoutMs'>,
 ): GenericContainer {
   class Loopback extends lib.GenericContainer {
     constructor() {
@@ -26,7 +27,7 @@ export function loopbackContainer(
       // The library has no setter for these; they go in the create request, as `docker run` does.
       if (spec.volumes)
         this.createOpts.Volumes = Object.fromEntries(spec.volumes.map((path) => [path, {}]));
-      if (spec.stopTimeout !== undefined) this.createOpts.StopTimeout = spec.stopTimeout;
+      this.createOpts.StopTimeout = stopSeconds(spec.stopTimeoutMs);
     }
     override withExposedPorts(...ports: Parameters<GenericContainer['withExposedPorts']>): this {
       super.withExposedPorts(...ports);

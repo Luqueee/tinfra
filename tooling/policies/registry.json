@@ -97,7 +97,7 @@
         "tinfra/sources/core/selection",
         "tinfra/sources/core/sources",
         "tinfra/sources/core/fingerprint",
-        "tinfra/infrastructure/engines/build",
+        "tinfra/infrastructure/engines/engine-api",
         "tinfra/infrastructure/engines/docker/reaper",
         "tinfra/infrastructure/engines",
         "tinfra/infrastructure/engines/docker",
@@ -702,7 +702,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime/resources/containers",
       "entryPoints": ["packages/tinfra/src/runtime/resources/containers/index.ts"],
-      "allowedModules": [],
+      "allowedModules": ["tinfra/runtime/errors"],
       "effectExecution": true
     },
     {
@@ -1230,10 +1230,10 @@
       "pure": true
     },
     {
-      "id": "tinfra/infrastructure/engines/build",
+      "id": "tinfra/infrastructure/engines/engine-api",
       "package": "tinfra",
-      "path": "packages/tinfra/src/infrastructure/engines/build",
-      "entryPoints": ["packages/tinfra/src/infrastructure/engines/build/index.ts"],
+      "path": "packages/tinfra/src/infrastructure/engines/engine-api",
+      "entryPoints": ["packages/tinfra/src/infrastructure/engines/engine-api/index.ts"],
       "allowedModules": ["tinfra/runtime/resources/containers"]
     },
     {
@@ -1280,7 +1280,7 @@
       "path": "packages/tinfra/src/infrastructure/engines/docker/api",
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/docker/api/index.ts"],
       "allowedModules": [
-        "tinfra/infrastructure/engines/build",
+        "tinfra/infrastructure/engines/engine-api",
         "tinfra/runtime/resources/containers"
       ],
       "effectExecution": true
@@ -1309,7 +1309,7 @@
       "path": "packages/tinfra/src/infrastructure/engines/testcontainers/api",
       "entryPoints": ["packages/tinfra/src/infrastructure/engines/testcontainers/api/index.ts"],
       "allowedModules": [
-        "tinfra/infrastructure/engines/build",
+        "tinfra/infrastructure/engines/engine-api",
         "tinfra/runtime/resources/containers"
       ],
       "effectExecution": true

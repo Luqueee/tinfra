@@ -2,7 +2,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect, Exit, Result, Scope } from 'effect';
-import { currentOwner, formatOwner } from '../../../../runtime/resources/containers';
+import { combineFailures } from '../../../../runtime/resources';
+import { currentOwner, formatOwner, stopAndRemove } from '../../../../runtime/resources/containers';
 import type { Topology } from '../../../../sources/compose/topology';
 import { argumentsFor, command, override, portNumber } from './cli';
 import { composeReaper } from './reaper';
@@ -11,7 +12,7 @@ export interface Running {
   readonly files: readonly string[];
   readonly project: string;
   readonly scope: Scope.Closeable;
-  readonly cleanupError: () => unknown;
+  readonly state: Cleanup;
 }
 
 function attempt<A>(operation: () => Promise<A>) {
@@ -27,30 +28,35 @@ async function run<A, E>(effect: Effect.Effect<A, E>, signal?: AbortSignal): Pro
 interface Cleanup {
   files: string[];
   started: boolean;
-  error?: unknown;
+  /** The deadline of an ordinary release; without it the stack is removed with no grace. */
+  release?: AbortSignal;
+  /** What could not be removed. */
+  readonly failures: unknown[];
 }
 
-function cleanup(path: string, project: string, topology: Topology, state: Cleanup) {
-  return attempt(async () => {
-    const result = await Effect.runPromise(
-      Effect.result(
-        state.started
-          ? command(
-              argumentsFor(project, state.files, ['down', '-v', '--remove-orphans']),
-              topology,
-            )
-          : Effect.succeed(''),
-      ),
+/** Stops in dependency order with the grace each service declares, then removes the project. */
+async function remove(project: string, topology: Topology, state: Cleanup): Promise<void> {
+  const compose = (args: string[], signal?: AbortSignal) =>
+    run(command(argumentsFor(project, state.files, args), topology), signal);
+  const down = () => compose(['down', '-v', '--remove-orphans', '-t', '0']);
+  if (!state.release) await down();
+  else
+    await stopAndRemove(
+      { stop: (signal) => compose(['stop'], signal), remove: down },
+      state.release,
     );
-    await rm(path, { recursive: true, force: true });
-    if (Result.isFailure(result)) throw result.failure;
-  }).pipe(
-    Effect.catch((error) =>
-      Effect.sync(() => {
-        state.error = error;
-      }),
-    ),
-  );
+}
+
+/** Removes the stack and then its files; each failure is kept, whatever its value. */
+function cleanup(path: string, project: string, topology: Topology, state: Cleanup) {
+  const failed = (operation: () => Promise<unknown>) =>
+    attempt(operation).pipe(
+      Effect.catch((error) => Effect.sync(() => void state.failures.push(error))),
+    );
+  return Effect.gen(function* () {
+    if (state.started) yield* failed(() => remove(project, topology, state));
+    yield* failed(() => rm(path, { recursive: true, force: true }));
+  });
 }
 
 export async function start(
@@ -60,7 +66,7 @@ export async function start(
 ): Promise<Running> {
   const scope = await Effect.runPromise(Scope.make());
   const project = `tinfra-${session.toLowerCase().replace(/[^a-z0-9_-]/g, '-')}`;
-  const state: Cleanup = { files: [], started: false };
+  const state: Cleanup = { files: [], started: false, failures: [] };
   const program = Effect.gen(function* () {
     const dir = yield* Effect.acquireRelease(
       attempt(() => mkdtemp(join(tmpdir(), 'tinfra-compose-'))),
@@ -81,21 +87,23 @@ export async function start(
       argumentsFor(project, state.files, ['up', '-d', '--wait', '--quiet-pull']),
       topology,
     );
-    return { files: state.files, project, scope, cleanupError: () => state.error };
+    return { files: state.files, project, scope, state };
   }).pipe(Effect.provideService(Scope.Scope, scope));
   try {
     return await run(program, signal);
   } catch (error) {
     await Effect.runPromise(Scope.close(scope, Exit.void));
-    if (state.error) throw state.error;
-    throw error;
+    const failure: unknown = signal.aborted ? signal.reason : error;
+    throw combineFailures([failure, ...state.failures]);
   }
 }
 
-export async function stop(running: Running): Promise<void> {
+/** Stops the stack; without `signal`, or once it aborts, with no grace. */
+export async function stop(running: Running, signal?: AbortSignal): Promise<void> {
+  if (signal) running.state.release = signal;
   await Effect.runPromise(Scope.close(running.scope, Exit.void));
-  const error = running.cleanupError();
-  if (error) throw error;
+  const { failures } = running.state;
+  if (failures.length > 0) throw combineFailures(failures, 'Failed removing the Compose stack');
 }
 
 export async function outputs(

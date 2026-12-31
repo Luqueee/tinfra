@@ -68,6 +68,7 @@ vi.mock('testcontainers', () => {
       state.started && !state.removed ? [{ Id: 'id', Labels: state.labels }] : [],
     getContainer: () => ({
       logs: async () => Buffer.from([1, 0, 0, 0, 0, 0, 0, 2, 111, 107]),
+      stop: async () => {},
       remove: async () => {
         state.removed = true;
       },

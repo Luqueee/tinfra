@@ -1,7 +1,9 @@
 import { external } from '../../../src/infrastructure';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import type { Bindings, Tinfra, ScopeKind, ValueOptions } from '../../../src/runtime/environment';
+import { combineFailures } from '../../../src/runtime/resources';
+import type { Resource } from '../../../src/runtime/resources';
 
 function untyped(t: Tinfra<Bindings>): {
   value(
@@ -134,3 +136,53 @@ describe('scopes', () => {
     expect(log).toEqual(['dispose /tmp/x']);
   });
 });
+
+/** A resource whose start waits to be cancelled and then cannot undo what it did. */
+function unremovable(left: Error, starting: () => void): Resource {
+  return {
+    kind: 'test',
+    config: {},
+    inputs: {},
+    provider: {
+      kind: 'test',
+      ownership: 'owned',
+      outputs: [],
+      acquire: (_config, _inputs, { signal }) =>
+        new Promise<never>((_, reject) => {
+          signal.addEventListener('abort', () => reject(combineFailures([signal.reason, left])), {
+            once: true,
+          });
+          starting();
+        }),
+    },
+  };
+}
+
+type Execute = (resource: Resource, signal: AbortSignal) => Promise<unknown>;
+
+const executions: [string, Execute][] = [
+  ['start', (resource, signal) => tinfra.bind('db', resource).start(['db'], { signal })],
+  [
+    'run',
+    (resource, signal) => tinfra.bind('db', resource).run({ needs: ['db'], signal }, () => {}),
+  ],
+];
+
+it.each(executions)(
+  'gives the cancellation reason once, then what its start left, in %s',
+  async (_name, execute) => {
+    const controller = new AbortController();
+    const reason = new Error('cancelled');
+    const left = new Error('still there');
+    const resource = unremovable(left, () => controller.abort(reason));
+    const error = await execute(resource, controller.signal).then(
+      () => undefined,
+      (failure: unknown) => failure,
+    );
+    assert(error instanceof AggregateError);
+    expect(error.errors).toEqual([
+      reason,
+      expect.objectContaining({ phase: 'release', cause: left }),
+    ]);
+  },
+);

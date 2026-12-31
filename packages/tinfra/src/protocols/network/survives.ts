@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { Effect, Option } from 'effect';
+import { Clock, Effect, Option } from 'effect';
 import { TinfraError } from '../../runtime/errors';
 import { runAttempt } from './attempt';
 import type { Outcome, Stage, Variant } from './attempt';
@@ -169,7 +169,7 @@ const refusesExample = (stage: Stage) =>
  */
 export const survive = (wire: Wire, script: Script, services: readonly string[]) =>
   Effect.gen(function* () {
-    const start = performance.now();
+    const began = yield* Clock.monotonicTimeNanos;
     const patience = script.patience ?? PATIENCE_MS;
     const stage: Stage = {
       wire,
@@ -199,8 +199,9 @@ export const survive = (wire: Wire, script: Script, services: readonly string[])
     const changed = yield* tryChanges(stage, seed, quietFrom(CHANGE_QUIET_MS), triedBy);
     const usedUp =
       changed.some(({ result }) => result === 'refused') && (yield* refusesExample(stage));
+    const elapsed = (yield* Clock.monotonicTimeNanos) - began;
     const report = createReport([...tries, ...changed], {
-      seconds: (performance.now() - start) / 1000,
+      durationMs: Math.round(Number(elapsed) / 1e6),
       ...(changed.length > 0 && { seed }),
       usedUp,
     });

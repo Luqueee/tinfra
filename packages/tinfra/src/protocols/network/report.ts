@@ -22,7 +22,7 @@ export class Fragile extends TinfraError {
   }
 }
 
-interface Facts extends Pick<SurvivalReport, 'seconds' | 'seed'> {
+interface Facts extends Pick<SurvivalReport, 'durationMs' | 'seed'> {
   /** After the small changes, the application refused even the example. */
   readonly usedUp: boolean;
 }
@@ -59,7 +59,7 @@ function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): M
 const ofResult = (tries: readonly SurvivalTry[], result: SurvivalTry['result']) =>
   tries.filter((one) => one.result === result);
 
-function render({ tries, broken, seconds, seed }: SurvivalReport, usedUp: boolean): string {
+function render({ tries, broken, durationMs, seed }: SurvivalReport, usedUp: boolean): string {
   const skipped = ofResult(tries, 'skipped').length;
   const missed = ofResult(tries, 'missed').length;
   const done = ofResult(tries, 'passed').length + broken.length;
@@ -67,7 +67,7 @@ function render({ tries, broken, seconds, seed }: SurvivalReport, usedUp: boolea
     broken.length > 0
       ? `Breaks in ${broken.length} of ${done} tries`
       : `Survives all ${done} tries`;
-  const lines = [`${title}  ${seconds.toFixed(1)}s`, '', ...table(tries), ''];
+  const lines = [`${title}  ${(durationMs / 1000).toFixed(1)}s`, '', ...table(tries), ''];
   if (seed !== undefined) lines.push(...summarizeChanges(tries, seed), '');
   lines.push(...explain(broken));
   if (usedUp) {

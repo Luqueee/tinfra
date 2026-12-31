@@ -55,6 +55,17 @@ it('accepts engines and resources with the standard shape', async () => {
   expect(await rules(good)).toEqual([]);
 });
 
+it('distinguishes the shared engine API from a transport missing its engine factory', async () => {
+  const engines = `${p}/src/infrastructure/engines`;
+  expect(
+    await rules({
+      [`${engines}/engine-api/index.ts`]: '',
+      [`${engines}/engine-api/removal.ts`]: '',
+      [`${engines}/build/index.ts`]: '',
+    }),
+  ).toEqual([`ENGINE-001 ${engines}/build`]);
+});
+
 it('accepts the private browser engines alongside standard engines', async () => {
   expect(await rules({ ...good, ...browser })).toEqual([]);
 });

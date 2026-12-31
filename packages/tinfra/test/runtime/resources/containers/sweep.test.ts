@@ -10,7 +10,10 @@ function runtimeWith(labelled: readonly { id: string; value: string }[], removed
     build: async () => 'built',
     listByLabel: async () => [],
     list: async () => labelled,
-    removeAll: async (ids) => void removed.push(...ids),
+    removeAll: async (ids) => {
+      if (ids.length === 0) throw new Error('Nothing to remove');
+      removed.push(...ids);
+    },
   };
   return runtime;
 }

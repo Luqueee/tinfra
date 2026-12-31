@@ -1,5 +1,5 @@
 import { Data, Effect } from 'effect';
-import { TinfraError } from '../errors';
+import { listedFailures, TinfraError } from '../errors';
 import { mapRefs, refTarget } from '../resources';
 import type {
   AcquireContext,
@@ -30,6 +30,8 @@ export interface State {
   readonly outputs: Record<string, Outputs>;
   readonly failures: Promise<never>[];
   readonly cleanup: ResourceFailure[];
+  /** Rejections already split into `cleanup`: one start shared by resources rejects each of them. */
+  readonly split: Set<unknown>;
   readonly prepared: Fork[];
   /** What has to be released, in acquisition order. */
   readonly held: Map<string, Releases>;
@@ -83,6 +85,19 @@ function resolvedInputs(state: State, resource: Resource): Outputs {
   return inputs;
 }
 
+/**
+ * A start that failed. What the provider could not undo is listed as a release that failed, not
+ * inside the failure, so it stays with the session even when this failure loses to another one.
+ */
+function startFailure(id: string, phase: 'acquire' | 'ready', error: unknown, state: State) {
+  const [cause, ...left] = listedFailures(error);
+  if (!state.split.has(error))
+    for (const failure of left)
+      state.cleanup.push(new ResourceFailure({ id, phase: 'release', cause: failure }));
+  if (left.length > 0) state.split.add(error);
+  return new ResourceFailure({ id, phase, cause });
+}
+
 /** Calls the provider, and records how to release the lease before anything else can happen. */
 function lease(id: string, resource: Resource, state: State) {
   return Effect.uninterruptible(
@@ -93,7 +108,7 @@ function lease(id: string, resource: Resource, state: State) {
           resolvedInputs(state, resource),
           acquireContext(id, state),
         ),
-      catch: (cause) => new ResourceFailure({ id, phase: 'acquire', cause }),
+      catch: (error) => startFailure(id, 'acquire', error, state),
     }).pipe(
       Effect.tap((item) =>
         Effect.sync(() => {
@@ -122,7 +137,7 @@ function waitReady(id: string, state: State, item: Lease<Outputs>) {
     Effect.mapError((cause) =>
       cause instanceof ResourceError || cause instanceof ResourceFailure
         ? cause
-        : new ResourceFailure({ id, phase: 'ready', cause }),
+        : startFailure(id, 'ready', cause, state),
     ),
   );
 }
@@ -140,7 +155,7 @@ function acquire(id: string, state: State) {
       session: state.id,
       signal: state.signal,
       cleanupTimeoutMs: state.cleanupTimeoutMs,
-      failure: (cause) => new ResourceFailure({ id, phase: 'ready', cause }),
+      failure: (error) => startFailure(id, 'ready', error, state),
       release: (step) => state.held.get(id)?.unshift(step),
       register: (prepared) => state.prepared.push(prepared),
     });

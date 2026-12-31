@@ -68,7 +68,7 @@ describe('container host options', () => {
           capDrop: ['ALL'],
           capAdd: ['SYS_ADMIN'],
           volumes: ['/data'],
-          stopTimeout: 30,
+          stopTimeoutMs: 30_000,
           ready: exec,
         }),
       },
@@ -79,7 +79,7 @@ describe('container host options', () => {
       capDrop: ['ALL'],
       capAdd: ['SYS_ADMIN'],
       volumes: ['/data'],
-      stopTimeout: 30,
+      stopTimeoutMs: 30_000,
     });
   });
 
@@ -125,8 +125,8 @@ describe('container host options', () => {
     expect(call({ capDrop: ['--privileged'] })).toThrow('capability name');
     expect(call({ capAdd: ['CAP_NET_ADMIN'] })).toThrow('capability name');
     expect(call({ capDrop: ['CAP_CHOWN'] })).toThrow('capability name');
-    expect(call({ stopTimeout: -1 })).toThrow('stopTimeout');
-    expect(call({ stopTimeout: 1.5 })).toThrow('stopTimeout');
+    for (const stopTimeoutMs of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648])
+      expect(call({ stopTimeoutMs })).toThrow('stopTimeoutMs');
     expect(call({ volumes: ['data'] })).toThrow('absolute path');
     expect(call({ volumes: ['/data:/x'] })).toThrow('absolute path');
     expect(call({ binds: { '/a': 'relative' } })).toThrow('absolute path');

@@ -1,6 +1,11 @@
 import { join } from 'node:path';
 import { holdComponent, residentLaunch } from '../components';
-import { createStateDirectory, removeStateDirectory } from '../../runtime/resources/containers';
+import {
+  createStateDirectory,
+  failStart,
+  removeStateDirectory,
+} from '../../runtime/resources/containers';
+import { combineFailures } from '../../runtime/resources';
 import { settle, spawnPrivate, stopService } from '../../runtime/resources/processes';
 import type { AcquireContext, Lease, Provider } from '../../runtime/resources';
 import { launcherScript } from './launcher';
@@ -9,18 +14,22 @@ import { protocolVersion, readReplies } from './protocol';
 import { awaitReady } from './ready';
 import type { Starting } from './ready';
 
-type Step = () => Promise<void>;
+type Step = (deadline?: AbortSignal) => Promise<void>;
 
 /** Undo steps, run newest first and once, even when one of them fails. */
 function cleanup() {
   const steps: Step[] = [];
   let done: Promise<void> | undefined;
-  const run = async () => {
+  const run = async (deadline?: AbortSignal) => {
     const failed: unknown[] = [];
-    for (const step of steps.toReversed()) await step().catch((error) => failed.push(error));
-    if (failed.length > 0) throw new AggregateError(failed, 'Component cleanup failed');
+    for (const step of steps.toReversed())
+      await step(deadline).catch((error) => failed.push(error));
+    if (failed.length > 0) throw combineFailures(failed, 'Component cleanup failed');
   };
-  return { add: (step: Step) => steps.push(step), run: () => (done ??= run()) };
+  return {
+    add: (step: Step) => steps.push(step),
+    run: (deadline?: AbortSignal) => (done ??= run(deadline)),
+  };
 }
 
 type Cleanup = ReturnType<typeof cleanup>;
@@ -58,7 +67,8 @@ async function start(
       inputs,
     }),
   });
-  const stop = () => settle(stopService(child), new AbortController().signal);
+  const stop: Step = (deadline) =>
+    settle(stopService(child, deadline), new AbortController().signal);
   undo.add(stop);
   return { child, stop, replies: readReplies(child.reply) };
 }
@@ -107,7 +117,7 @@ function leaseOf<Outputs extends Record<string, string>>(
       }
       held?.();
     },
-    release: () => undo.run(),
+    release: ({ signal }) => undo.run(signal),
   };
 }
 
@@ -144,8 +154,7 @@ export function componentProvider<Output extends string>(
         const redact = (text: string) => redacted(text, values);
         return leaseOf({ config, names, child, replies, stop, redact }, outputs, undo);
       } catch (error) {
-        await undo.run().catch((failure: unknown) => context.report(String(failure), 'detail'));
-        throw error;
+        return failStart(error, () => undo.run());
       }
     },
   };

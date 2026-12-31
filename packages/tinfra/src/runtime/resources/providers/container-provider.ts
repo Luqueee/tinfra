@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { Effect, Result } from 'effect';
 import { cleanupDeadline, cleanupTimeoutOf, combineFailures } from '..';
-import { currentOwner, formatOwner, ownerLabel } from '../containers';
+import { currentOwner, formatOwner, ownerLabel, stopSeconds } from '../containers';
 import type { ContainerRuntime, ContainerSpec, RunningContainer } from '../containers';
 import type { AcquireContext, Lease, Provider } from '..';
 import type { Address, ContainerOptions } from './container-options';
@@ -44,10 +44,7 @@ function lease(
       if (Result.isFailure(outcome)) throw outcome.failure;
       await details.options.afterReady?.(outputs, { signal });
     },
-    async release({ signal }) {
-      // An engine does not start a removal with an aborted signal, and the container must go anyway.
-      await running.remove({ signal: signal.aborted ? new AbortController().signal : signal });
-    },
+    release: ({ signal }) => running.remove({ signal }),
   };
   return result;
 }
@@ -80,6 +77,16 @@ function published(
   return lease(running, { options, name: details.name }, address, outputs);
 }
 
+/** Says when the engine cannot take the grace as asked. */
+function reportStopGrace(stopTimeoutMs: number | undefined, context: AcquireContext) {
+  if (stopTimeoutMs === undefined || stopTimeoutMs % 1000 === 0) return;
+  const seconds = stopSeconds(stopTimeoutMs);
+  context.report(
+    `Stop grace ${stopTimeoutMs} ms: an engine that takes whole seconds uses ${seconds} s`,
+    'detail',
+  );
+}
+
 function startContainer(
   runtime: ContainerRuntime,
   spec: ContainerSpec,
@@ -87,6 +94,7 @@ function startContainer(
   context: AcquireContext,
 ) {
   const { signal } = context;
+  reportStopGrace(options.stopTimeoutMs, context);
   let cleanupFailure: { cause: unknown } | undefined;
   let transferred = false;
   const program = Effect.scoped(
@@ -98,7 +106,8 @@ function startContainer(
             ? Effect.void
             : Effect.suspend(() => {
                 const rollback = cleanupDeadline(cleanupTimeoutOf(context));
-                const removed = () => container.remove({ signal: rollback.signal });
+                // A start that failed gets no grace: what this run got is removed at once.
+                const removed = () => runtime.removeAll([container.id], rollback);
                 return rollback.run(`The container of "${context.id}"`, removed);
               }).pipe(
                 Effect.catch((cause) =>
@@ -153,14 +162,14 @@ function hostSpec(
   options: ContainerOptions,
   binds: ContainerSpec['binds'],
 ): Partial<ContainerSpec> {
-  const { network, volumes, capAdd, capDrop, stopTimeout } = options;
+  const { network, volumes, capAdd, capDrop, stopTimeoutMs } = options;
   return {
     ...(network === undefined ? {} : { network }),
     ...(binds === undefined ? {} : { binds }),
     ...(volumes === undefined ? {} : { volumes }),
     ...(capAdd === undefined ? {} : { capAdd }),
     ...(capDrop === undefined ? {} : { capDrop }),
-    ...(stopTimeout === undefined ? {} : { stopTimeout }),
+    ...(stopTimeoutMs === undefined ? {} : { stopTimeoutMs }),
   };
 }
 

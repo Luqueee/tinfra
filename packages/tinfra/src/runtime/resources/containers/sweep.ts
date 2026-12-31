@@ -25,7 +25,7 @@ export async function reapOrphans(
     const owner = parseOwner(value);
     if (owner && (await isGone(owner))) orphans.push(id);
   }
-  await runtime.removeAll(orphans, options);
+  if (orphans.length > 0) await runtime.removeAll(orphans, options);
   return orphans;
 }
 
