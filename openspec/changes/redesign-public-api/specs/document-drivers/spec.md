@@ -107,6 +107,14 @@ A document technology SHALL be supplied as a driver whose `connect(outputs, { da
 - **AND** a payload transformation that gives the same stored form under the same identity remains valid, including a binary conversion that preserves the subtype
 - **AND** stable defaults and schemas that omit undeclared fields remain supported; drivers without preparation keep their existing contract
 
+#### Scenario: A schema writes to shared memory
+
+- **WHEN** a prepared insert validates a shared buffer or a view backed by shared memory
+- **THEN** the schema cannot change the caller's bytes through the copy, whether validation succeeds or fails
+- **AND** the internal collection still validates original values, but changing shared bytes during its stability check cannot change the earlier snapshot
+- **AND** the copy does not guarantee aliasing between separate `SharedArrayBuffer` objects over one memory, or growth; currently each gets its own copy at a fixed size
+- **AND** for a driver without `prepare`, the client makes no copy before validation
+
 #### Scenario: A driver only appears to prepare a write
 
 - **WHEN** the driver defers identity assignment until insertion or shares a nested mutable value between the write and the read view

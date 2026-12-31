@@ -109,6 +109,10 @@ DatabaseError: The document for users does not match its schema: name: Invalid i
 
 The schema must also accept what MongoDB returns. For example, MongoDB reads a Node.js `Buffer` back as BSON `Binary`. A schema that only accepts `Buffer` now rejects the insert **before writing**. To store bytes, accept both representations or use `Binary` for both. Tinfra keeps binary subtypes, including UUIDs.
 
+When a schema validates a prepared insert, such as with the MongoDB driver, it works on a copy. Writing to a typed array backed by `SharedArrayBuffer` in that copy does not change the bytes you passed to `insert`, even if validation fails. For a custom driver without `prepare`, the client gives the schema your values without making this copy.
+
+The copy protects bytes, not every memory relationship. Views of the same `SharedArrayBuffer` object can share one copy, but two objects over the same memory, such as two separate `structuredClone` results, are copied separately. The copy of a growable buffer has a fixed size: the size the buffer had when copied. Do not write a schema that relies on seeing a write through another view or on the buffer growing.
+
 Omit an optional field rather than passing `undefined` if your schema rejects `null`. The MongoDB client can read an explicit `undefined` back as `null`.
 
 For a collection with a schema, `insert` returns the validated read representation after MongoDB confirms the write. If your schema accepts both `Buffer` and `Binary` unchanged, you get `Binary` from both `insert` and `get`. The check uses the BSON codec. It cannot predict changes made by the server or a custom `toBSON` method that returns different results on successive calls.
