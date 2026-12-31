@@ -138,7 +138,7 @@ export declare const postgresIsolation: (command?: readonly string[]) => Isolati
  * await using client = await drivers.keyValueClient(drivers.redis, { url: 'redis://127.0.0.1:6379' });
  * ```
  */
-export declare const redisDriver: import("../../../runtime/index.js").KeyValueDriver;
+export declare const redisDriver: import("../../../runtime/index.js").KeyValueDriver<import("../../../runtime/index.js").KeyValueConnection & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "select">> & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "publish" | "channels" | "subscribe">>>;
 
 /**
  * The rules every container resource must follow, as a list of violations (empty when it conforms).
@@ -199,8 +199,12 @@ export interface ContainerResourceSpec<Options, Extra extends string> {
     isolation?(migrate: readonly string[] | undefined): Isolation;
 }
 
-/** The function `defineContainerResource` returns: call it to describe the resource. */
-export type ContainerResourceFactory<Options, Extra extends string> = ((options?: Options & ContainerOverrides) => Resource<ContainerOutputs<Extra>>) & {
+/**
+ * The function `defineContainerResource` returns: call it to describe the resource.
+ *
+ * @typeParam Offers - What the resource offers besides its outputs, such as its key-value client.
+ */
+export type ContainerResourceFactory<Options, Extra extends string, Offers = unknown> = ((options?: Options & ContainerOverrides) => Offers & Resource<ContainerOutputs<Extra>>) & {
     readonly spec: ContainerResourceSpec<Options, Extra>;
 };
 
@@ -229,6 +233,12 @@ export type ContainerResourceFactory<Options, Extra extends string> = ((options?
  * tinfra.bind('cache', redis({ image: 'redis:7.2', hostPort: 6380 }));
  * ```
  */
+export declare function defineContainerResource<Options, const Extra extends string, Connection extends KeyValueConnection = KeyValueConnection>(spec: ContainerResourceSpec<Options, Extra> & {
+    readonly keyValueDriver: KeyValueDriver<Connection>;
+}): ContainerResourceFactory<Options, Extra, {
+    readonly store: KeyValueSource<Connection>;
+}>;
+
 export declare function defineContainerResource<Options, const Extra extends string>(spec: ContainerResourceSpec<Options, Extra>): ContainerResourceFactory<Options, Extra>;
 
 export declare const runComponentResourceConformance: typeof Suite.runComponentResourceConformance;
@@ -577,18 +587,6 @@ export interface DocumentDriver {
  */
 export declare function documentSource(driver: DocumentDriver): DocumentSource;
 
-/**
- * Opens typed access to a key-value store through its driver.
- *
- * @param driver - The technology of the store.
- * @param outputs - The outputs of the acquired resource, such as `url`.
- * @returns A connected client; disposing it closes the connection.
- * @throws If the driver cannot connect; the message is the driver's.
- * @remarks Keys, values, patterns, limits, database numbers and lifetimes are checked here, before
- * the driver is called.
- */
-export declare function keyValueClient(driver: KeyValueDriver, outputs: Readonly<Record<string, string>>): Promise<KeyValueClient>;
-
 /** One check of the conformance suite. */
 export interface KeyValueConformanceCheck {
     readonly name: string;
@@ -597,10 +595,41 @@ export interface KeyValueConformanceCheck {
 }
 
 /**
- * Messages from the channels of a subscription, read with `for await`. Iterate it once; disposing it
- * ends the iteration and releases its connection.
+ * Opens typed access to a key-value store through its driver.
+ *
+ * @param driver - The technology of the store.
+ * @param outputs - The outputs of the acquired resource, such as `url`.
+ * @param options - `signal` is the owner's: aborting it closes the client and everything it opened,
+ * and what was waiting rejects with its reason.
+ * @returns A connected client that offers what the driver can do; disposing it closes the connection.
+ * @throws If the driver cannot connect; the message is the driver's.
+ * @remarks Keys, values, patterns, limits, database numbers and lifetimes are checked here, before
+ * the driver is called.
  */
-export interface Subscription extends AsyncIterable<ChannelMessage>, AsyncDisposable {
+export declare function keyValueClient<C extends KeyValueConnection>(driver: KeyValueDriver<C>, outputs: Readonly<Record<string, string>>, options?: {
+    readonly signal?: AbortSignal;
+}): Promise<KeyValueClient<C>>;
+
+/**
+ * Messages from the channels of a subscription. `receive` and one `for await` take them from the
+ * same queue, in the order they arrived, one reader at a time; disposing it ends both and releases
+ * its connection.
+ */
+export interface Subscription<M = string> extends AsyncIterable<Delivery<M>>, AsyncDisposable {
+    /**
+     * The next message.
+     *
+     * @param options - `timeoutMs` bounds the wait for a message to arrive (not its validation);
+     * `signal` cancels this read. A read that is cancelled or times out takes nothing.
+     * @returns The oldest message nobody has taken yet.
+     * @throws The reason of `signal`, or an error with code `timeout`, `subscription_busy`,
+     * `subscription_closed`, `subscription_overflow`, `subscription_disconnected` or
+     * `message_invalid`; the last three end the subscription.
+     */
+    receive(options: {
+        readonly timeoutMs: number;
+        readonly signal?: AbortSignal;
+    }): Promise<Delivery<M>>;
 }
 
 /** One open connection to a key-value store; disposing it closes the connection. */
@@ -615,7 +644,7 @@ export interface KeyValueConnection extends AsyncDisposable {
     exists(key: string): Promise<boolean>;
     /** The keys that match a glob pattern (`*` and `?`): every one, or the first `limit` when given. */
     scan(pattern: string, limit?: number): Promise<readonly string[]>;
-    /** The seconds left of a key; `-1` when it exists without a lifetime and `-2` when it does not exist. */
+    /** The milliseconds left of a key; `-1` when it exists without a lifetime and `-2` when it does not exist. */
     ttl(key: string): Promise<number>;
     /**
      * Makes the commands of this connection act on numbered logical database `database`. Absent when
@@ -629,17 +658,26 @@ export interface KeyValueConnection extends AsyncDisposable {
     /** The active channels that match a glob pattern. Absent when the store has no publish/subscribe. */
     channels?(pattern: string): Promise<readonly string[]>;
     /**
-     * Subscribes to channels or glob patterns; resolves once the store confirms, so a message
-     * published next is delivered. Absent when the store has no publish/subscribe.
+     * Subscribes to channels or glob patterns on a connection of its own and calls `onMessage` for
+     * each message; resolves once the store confirms, so a message published next is delivered. It
+     * calls `onFailure` if that connection is lost, and never subscribes again on its own. Absent
+     * when the store has no publish/subscribe.
+     *
+     * @returns `close` releases the subscriber; it is called once.
      */
-    subscribe?: (channels: readonly string[]) => Promise<Subscription>;
+    subscribe?(channels: readonly string[], onMessage: (message: ChannelMessage) => void, onFailure: (error: Error) => void): Promise<{
+        readonly close: () => Promise<void>;
+    }>;
 }
 
 /**
  * How Tinfra talks to one key-value store. A technology is a value that implements this port; the
  * client imports no technology, so a driver can live outside this repository.
+ *
+ * @typeParam C - The connection it opens. The optional commands it declares as present are the ones
+ * the client offers in its type.
  */
-export interface KeyValueDriver {
+export interface KeyValueDriver<C extends KeyValueConnection = KeyValueConnection> {
     /**
      * Opens a connection to a running store.
      *
@@ -650,35 +688,49 @@ export interface KeyValueDriver {
      */
     connect(outputs: Readonly<Record<string, string>>, options: {
         readonly signal: AbortSignal;
-    }): Promise<KeyValueConnection>;
+    }): Promise<C>;
 }
 
-/** How a resource that holds keys offers its {@link KeyValueClient}. */
-export interface KeyValueSource {
+/**
+ * How a resource that holds keys offers its {@link KeyValueClient}.
+ *
+ * @typeParam C - The connection of its driver, which decides what the client offers.
+ */
+export interface KeyValueSource<C extends KeyValueConnection = KeyValueConnection> {
     /**
      * Opens access to the running resource; see `Tinfra.bind` with `store`.
      *
      * @param outputs - The outputs of the acquired resource, such as `url`.
+     * @param options - `signal` is the owner's: aborting it closes the client and everything it opened.
      * @returns The client; the scope that holds it disposes it.
      */
-    client(outputs: Readonly<Record<string, string>>): Promise<KeyValueClient>;
+    client(outputs: Readonly<Record<string, string>>, options?: {
+        readonly signal?: AbortSignal;
+    }): Promise<KeyValueClient<C>>;
 }
 
 /**
- * The {@link KeyValueSource} of a resource whose store is reached through `driver`.
+ * The key-value client of a container resource that uses `driver`.
  *
  * @param driver - The technology of the store.
  * @returns A source for `Resource.store`.
  */
-export declare function keyValueSource(driver: KeyValueDriver): KeyValueSource;
+export declare function keyValueSource<C extends KeyValueConnection>(driver: KeyValueDriver<C>): KeyValueSource<C>;
 
 /**
  * Turns the spec of a technology into the driver the client uses.
  *
  * @typeParam Conn - The native connection of the technology.
- * @param spec - What the technology provides.
+ * @param spec - What the technology provides. Its `select`, and `publish` with `channels` and
+ * `subscribe`, decide what the client of the driver offers.
  * @returns A driver whose connections delegate to the spec and close once.
  */
+export declare function defineKeyValueDriver<Conn>(spec: KeyValueDriverSpec<Conn> & SpecWithSelect<Conn> & SpecWithPubsub<Conn>): KeyValueDriver<Numbered & Publishing>;
+
+export declare function defineKeyValueDriver<Conn>(spec: KeyValueDriverSpec<Conn> & SpecWithPubsub<Conn>): KeyValueDriver<Publishing>;
+
+export declare function defineKeyValueDriver<Conn>(spec: KeyValueDriverSpec<Conn> & SpecWithSelect<Conn>): KeyValueDriver<Numbered>;
+
 export declare function defineKeyValueDriver<Conn>(spec: KeyValueDriverSpec<Conn>): KeyValueDriver;
 
 /**
@@ -713,7 +765,7 @@ export interface KeyValueDriverSpec<Conn> {
     exists(connection: Conn, key: string): Promise<boolean>;
     /** The keys matching a glob pattern: every one, or the first `limit` when given. */
     scan(connection: Conn, pattern: string, limit?: number): Promise<readonly string[]>;
-    /** The seconds left of a key; `-1` when it has no lifetime and `-2` when it does not exist. */
+    /** The milliseconds left of a key; `-1` when it has no lifetime and `-2` when it does not exist. */
     ttl(connection: Conn, key: string): Promise<number>;
     /** Switches the connection to a numbered logical database. Omit when the technology has none. */
     select?: (connection: Conn, database: number) => Promise<void>;
@@ -724,11 +776,12 @@ export interface KeyValueDriverSpec<Conn> {
     /**
      * Subscribes to channels or glob patterns on a connection of its own (a subscriber cannot run
      * other commands) and calls `onMessage` for each message; resolves once the store confirms.
-     * Omit when the technology has no publish/subscribe.
+     * Call `onFailure` if that connection is lost, and do not subscribe again: messages published
+     * meanwhile are gone. Omit when the technology has no publish/subscribe.
      *
      * @returns `close` releases the subscriber's connection; Tinfra calls it once.
      */
-    subscribe?: (connection: Conn, channels: readonly string[], onMessage: (message: ChannelMessage) => void) => Promise<{
+    subscribe?: (connection: Conn, channels: readonly string[], onMessage: (message: ChannelMessage) => void, onFailure: (error: Error) => void) => Promise<{
         readonly close: () => Promise<void>;
     }>;
 }
@@ -1965,17 +2018,17 @@ export interface KeyValueConformanceOptions {
     readonly outputs: Readonly<Record<string, string>>;
     /** Every key the suite touches starts with it, and the suite removes them; use one nobody else uses. */
     readonly prefix: string;
-    /** Set to `false` for a technology without publish/subscribe, which skips those checks. Default `true`. */
+    /** Set to `false` for a technology without publish/subscribe: the suite checks it offers none. Default `true`. */
     readonly pubsub?: boolean;
-    /** Set to `false` for a technology without numbered databases, which skips those checks. Default `true`. */
+    /** Set to `false` for a technology without numbered databases: the suite checks it offers none. Default `true`. */
     readonly databases?: boolean;
 }
 
 /**
  * The checks every {@link KeyValueDriver} must pass: values of any shape, missing keys, overwrite,
- * delete, pattern scans, lifetimes, numbered databases (unless `databases: false`),
- * publish/subscribe (unless `pubsub: false`), a connection attempt that is already cancelled, and a
- * connection that closes twice.
+ * delete, pattern scans, lifetimes in milliseconds, numbered databases and publish/subscribe (or,
+ * with `databases: false` or `pubsub: false`, that it offers none), a connection attempt that is
+ * already cancelled, and a connection that closes twice.
  *
  * @param driver - The driver under test.
  * @param options - A running store and a key prefix the suite may use and clean.
@@ -1990,25 +2043,31 @@ export declare function runKeyValueDriverConformance(driver: KeyValueDriver, opt
 
 /** The options of a write. */
 export interface SetOptions {
-    /** The key expires after this many seconds; a whole number of at least 1. */
-    readonly ttlSeconds?: number;
+    /** The key expires after this many milliseconds; a whole number of at least 1. */
+    readonly ttlMs?: number;
 }
 
-/** One message received on a channel. */
-export interface ChannelMessage {
+type Delivery<M> = {
     /** The channel it was published to. */
     readonly channel: string;
-    readonly message: string;
-}
+    /** What was published, or what the `json` schema of the subscription made of it. */
+    readonly message: M;
+};
+
+/** One message received on a channel. */
+export type ChannelMessage<M = string> = Delivery<M>;
 
 /**
  * Typed access to the keys of a key-value store, for assertions and fixtures. It offers no command
  * outside this list, no schema and no pipeline.
  *
+ * @typeParam C - The connection of the driver: `database` is offered only when it has `select`, and
+ * `publish`, `channels` and `subscribe` only when it has all three. Every command when omitted.
+ *
  * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
  * resources that Tinfra itself starts offer one, so a borrowed store is never written.
  */
-export interface KeyValueClient extends AsyncDisposable {
+export type KeyValueClient<C extends KeyValueConnection = Required<KeyValueConnection>> = AsyncDisposable & {
     /**
      * The value of a key.
      *
@@ -2021,10 +2080,10 @@ export interface KeyValueClient extends AsyncDisposable {
      *
      * @param key - A non-empty string.
      * @param value - A string.
-     * @param options - `ttlSeconds` makes the key expire; a whole number of at least 1.
+     * @param options - `ttlMs` makes the key expire; a whole number of at least 1.
      */
     set(key: string, value: string, options?: {
-        readonly ttlSeconds?: number;
+        readonly ttlMs?: number;
     }): Promise<void>;
     /**
      * Removes a key.
@@ -2064,28 +2123,29 @@ export interface KeyValueClient extends AsyncDisposable {
      * The time left before a key expires.
      *
      * @param key - A non-empty string.
-     * @returns The seconds left; `null` when the key exists and never expires; `undefined` when the key does not exist.
+     * @returns The milliseconds left; `null` when the key exists and never expires; `undefined` when the key does not exist.
      */
     ttl(key: string): Promise<number | null | undefined>;
+} & (C extends Required<Pick<KeyValueConnection, 'select'>> ? {
     /**
-     * A client for one of the numbered logical databases of the same store, such as Redis `SELECT`.
-     * The commands of the returned client act on that database; this client keeps its own.
+     * A client for one of the numbered logical databases of the same store, such as Redis
+     * `SELECT`. The commands of the returned client act on that database; this client keeps its own.
      *
      * @param database - A whole number of at least 0; the store decides which ones exist.
-     * @returns A client on that database. Calls with the same number share one connection while any
-     * of them is open; disposing one releases only that caller, and the connection closes when the
-     * last one is disposed (the next call opens a new one). Disposing this client closes them all,
-     * so one `await using` covers every database client it made.
-     * @throws If the number is invalid, the store refuses it, or the store has no numbered databases.
+     * @returns A client on that database. Calls with the same number share one connection while
+     * any of them is open; disposing one releases only that caller, and the connection closes when
+     * the last one is disposed (the next call opens a new one). Disposing this client closes them
+     * all, so one `await using` covers every database client it made.
+     * @throws If the number is invalid or the store refuses it.
      */
-    database(database: number): Promise<KeyValueClient>;
+    database(database: number): Promise<KeyValueClient<C>>;
+} : unknown) & (C extends Required<Pick<KeyValueConnection, 'publish' | 'channels' | 'subscribe'>> ? {
     /**
      * Publishes a message to a channel.
      *
      * @param channel - A non-empty string.
      * @param message - A string.
      * @returns How many subscribers received it; 0 when nobody listens (the message is not kept).
-     * @throws If the store has no publish/subscribe.
      */
     publish(channel: string, message: string): Promise<number>;
     /**
@@ -2093,19 +2153,38 @@ export interface KeyValueClient extends AsyncDisposable {
      * does not create a channel in this list.
      *
      * @param pattern - `*` and `?` wildcards; every channel when omitted.
-     * @throws If the store has no publish/subscribe.
      */
     channels(pattern?: string): Promise<readonly string[]>;
     /**
      * Receives the messages of channels or glob patterns. It resolves once the store confirms the
-     * subscription, so what is published next is delivered; delivery is at most once.
+     * subscription, so what is published next is delivered; delivery is at most once, and a
+     * message that matches a channel and a pattern arrives once for each.
      *
      * @param channels - Channel names or patterns (`*`, `?`, `[...]`); at least one.
-     * @returns Messages to read with `for await`, once. `await using` (or disposing the client) ends it.
-     * @throws If the store has no publish/subscribe, or a reader falls 10 000 messages behind.
+     * @returns The messages, read with `receive` or one `for await`. `await using` (or disposing
+     * the client) ends it.
+     * @throws If a reader falls 10 000 messages behind or the connection is lost, the reads fail.
      */
     subscribe(channels: readonly string[]): Promise<Subscription>;
-}
+    /**
+     * Like `subscribe(channels)`, reading every message as JSON.
+     *
+     * @param options - `json` is a Standard Schema: each message is parsed and validated as it is
+     * read, and one that fails ends the subscription with code `message_invalid`.
+     */
+    subscribe<S extends StandardSchemaV1>(channels: readonly string[], options: {
+        readonly json: S;
+    }): Promise<Subscription<StandardSchemaV1.InferOutput<S>>>;
+} : unknown);
+
+/** A connection that has numbered databases, publish/subscribe, or both. */
+type Numbered = KeyValueConnection & Required<Pick<KeyValueConnection, 'select'>>;
+
+type Publishing = KeyValueConnection & Required<Pick<KeyValueConnection, 'publish' | 'channels' | 'subscribe'>>;
+
+type SpecWithSelect<Conn> = Required<Pick<KeyValueDriverSpec<Conn>, 'select'>>;
+
+type SpecWithPubsub<Conn> = Required<Pick<KeyValueDriverSpec<Conn>, 'publish' | 'channels' | 'subscribe'>>;
 
 /**
  * Typed access to the rows of a database, generated from its schema. For assertions on persisted
