@@ -9,6 +9,7 @@ import type {
   Get,
   Names,
   Runner,
+  Requested,
   RunnerTest,
   Scope,
   Selected,
@@ -17,9 +18,9 @@ import type {
   TestContext,
 } from '../types';
 
-export async function runScoped<B extends Bindings, N extends Names<B>>(
-  open: () => Promise<Scope<B, N>>,
-  fn: (values: Scope<B, N>['values']) => unknown,
+export async function runScoped<B extends Bindings, N extends Names<B>, V>(
+  open: () => Promise<Scope<B, N, 'test', V>>,
+  fn: (values: V) => unknown,
   name: string,
 ) {
   let cleanupError: unknown;
@@ -137,7 +138,7 @@ export function createTest<B extends Bindings, O extends object>(
     <const N extends readonly Names<B>[]>(
       name: string,
       options: TinfraTestOptions<N, O> | ((values: never, context: TestContext) => unknown),
-      fn?: (values: Selected<B, N[number]>, context: TestContext) => unknown,
+      fn?: (values: Requested<Selected<B, N[number]>, N>, context: TestContext) => unknown,
     ) => {
       if (typeof options === 'function') {
         const body = (context?: Partial<TestContext>) =>

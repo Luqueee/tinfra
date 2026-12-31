@@ -1,5 +1,5 @@
 import type { onDemand } from '../core';
-import type { Bindings, Get, Names, Running, Selected } from '../types';
+import type { Bindings, Get, Names, Requested, Running, Selected } from '../types';
 import { closeFailed } from '../core';
 import { useOf } from './create';
 
@@ -98,10 +98,10 @@ async function open<B extends Bindings>(
 }
 
 /** The values of `needs` by name; `Running` gives them their types. */
-function selected<B extends Bindings, K extends Names<B>>(
-  names: readonly K[],
+function selected<B extends Bindings, N extends readonly Names<B>[]>(
+  names: N,
   got: readonly unknown[],
-): Selected<B, K>;
+): Requested<Selected<B, N[number]>, N>;
 function selected(names: readonly string[], got: readonly unknown[]) {
   return Object.freeze(Object.fromEntries(names.map((name, index) => [name, got[index]])));
 }
@@ -142,7 +142,7 @@ export function startOf<B extends Bindings>(create: Create): Running<B>['start']
     readonly signal?: AbortSignal;
   }) => {
     const { got, get, close } = await started<B>(create, options);
-    const values = selected<B, N[number]>(options.needs, got);
+    const values = selected<B, N>(options.needs, got);
     return { values, get, close, [Symbol.asyncDispose]: close };
   };
 }
@@ -152,7 +152,7 @@ export function runOf<B extends Bindings>(create: Create): Running<B>['run'] {
   return async <const N extends readonly Names<B>[], R>(
     options: { readonly needs: N; readonly signal?: AbortSignal },
     fn: (
-      values: Selected<B, N[number]>,
+      values: Requested<Selected<B, N[number]>, N>,
       context: { readonly get: Get<B>; readonly signal: AbortSignal },
     ) => R,
   ): Promise<Awaited<R>> => {
@@ -160,7 +160,7 @@ export function runOf<B extends Bindings>(create: Create): Running<B>['run'] {
     stack.watch(noop);
     let result: Awaited<R>;
     try {
-      const values = selected<B, N[number]>(options.needs, stack.got);
+      const values = selected<B, N>(options.needs, stack.got);
       const context = { get: stack.get, signal: stack.signal };
       result = await stack.guard(() => Promise.race([fn(values, context), stack.interrupted]));
     } catch (error) {

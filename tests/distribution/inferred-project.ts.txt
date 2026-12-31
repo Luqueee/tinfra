@@ -67,6 +67,14 @@ export const ran = await project.run({ needs: ['api', 'db'] }, async (values, { 
   other: await get('other'),
   pair: await get(['cache', 'api', 'cache']),
 }));
+// Helpers over a list they do not know: their results still have a name to declare.
+export const startWith = <const N extends readonly ('api' | 'db')[]>(needs: N) =>
+  project.start({ needs });
+export const sessionWith = <const N extends readonly ('api' | 'db')[]>(needs: N) =>
+  project.runtime.session(needs);
+export const testWith = <const N extends readonly ('api' | 'db')[]>(needs: N) => suite.test(needs);
+export const runWith = <const N extends readonly ('api' | 'db')[]>(needs: N) =>
+  project.run({ needs }, (values) => values);
 export const alone = await open(postgres(), { plugins: [docker()] });
 export const aloneUrl: string = alone.url;
 export const net = await open(network({ services: { billing: () => new Response('ok') } }));

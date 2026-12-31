@@ -1,4 +1,12 @@
-import type { Bindings, Host, Names, Selected, SessionScope, StartOptions } from './bindings';
+import type {
+  Bindings,
+  Host,
+  Names,
+  Requested,
+  Selected,
+  SessionScope,
+  StartOptions,
+} from './bindings';
 import type { IntrospectOptions, IntrospectResult } from '../introspect';
 import type { Runner, TestContext } from './adapter';
 
@@ -35,7 +43,7 @@ export interface TinfraRegister<B extends Bindings, O extends object> {
   <const N extends readonly Names<B>[]>(
     name: string,
     options: TinfraTestOptions<N, O>,
-    fn: (values: Selected<B, N[number]>, context: TestContext) => unknown,
+    fn: (values: Requested<Selected<B, N[number]>, N>, context: TestContext) => unknown,
   ): void;
   /** Infer the callback bindings with `tinfra test`, or use the standalone `use` helper. */
   (name: string, fn: (values: TestBindings<B>, context: TestContext) => unknown): void;
@@ -78,8 +86,11 @@ export interface Running<B extends Bindings> {
     options: Selection<N>,
   ): Promise<
     AsyncDisposable & {
-      /** The bindings named in `needs`; what they need is not included. */
-      readonly values: Selected<B, N[number]>;
+      /**
+       * The bindings named in `needs`; what they need is not included. A name that the type of
+       * `needs` does not guarantee is optional.
+       */
+      readonly values: Requested<Selected<B, N[number]>, N>;
       /**
        * Acquires, on first ask, any binding of the project: one, or a tuple of them in the order
        * and with the repeats asked, typed per name.
@@ -114,7 +125,7 @@ export interface Running<B extends Bindings> {
   run<const N extends readonly Names<B>[], R>(
     options: Selection<N>,
     fn: (
-      values: Selected<B, N[number]>,
+      values: Requested<Selected<B, N[number]>, N>,
       context: { readonly get: Get<B>; readonly signal: AbortSignal },
     ) => R,
   ): Promise<Awaited<R>>;
@@ -166,7 +177,7 @@ export interface Running<B extends Bindings> {
     session<const N extends readonly Names<B>[]>(
       names: N,
       options?: StartOptions,
-    ): Promise<SessionScope<B, N[number]>>;
+    ): Promise<SessionScope<B, N[number], Requested<Selected<B, N[number], 'session'>, N>>>;
   };
   /**
    * Connects the project to a test runner and returns its `test` function.

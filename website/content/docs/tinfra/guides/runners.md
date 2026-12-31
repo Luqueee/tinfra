@@ -120,6 +120,8 @@ http://localhost:4000
 
 The response is the address the service received. To read the same binding in the script, call `await env.get('inventory')`. For several bindings, `await env.get(['inventory', 'api'])` returns them in that order and reuses the running service. With `needs: []`, nothing starts until the first `get`.
 
+With `needs: ['api']`, TypeScript knows `env.values.api` is present. If you build the list at runtime, `api` might be missing. Check `env.values.api` before reading its URL, or call `await env.get('api')` if you need the service either way.
+
 Finish all requests before the script leaves the `await using` scope. Tinfra stops the API then, but leaves the external inventory alone. If you manage the lifetime by hand, call `await env.close()`.
 
 If a single function owns the work, use `run` instead. It closes the project before returning the result, even if the function throws:

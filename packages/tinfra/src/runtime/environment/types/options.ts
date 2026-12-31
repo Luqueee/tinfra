@@ -1,5 +1,26 @@
 import type { GeneratorCapability, IsolationScope, MissingBinary, Resource } from '../../resources';
 import type { ServiceSource } from '../config';
+import type { ScopeKind } from './bindings';
+
+/** Options of a value binding. */
+export interface ValueOptions<
+  Kind extends ScopeKind,
+  Needs extends readonly string[],
+  Value = unknown,
+> {
+  /** When the factory runs and how long its value lives. */
+  readonly scope: Kind;
+  /**
+   * Bindings the factory reads. It receives exactly these, so dependencies are explicit and never
+   * inferred from the function. Defaults to none.
+   */
+  readonly needs?: Needs;
+  /**
+   * Cleans the value up when its scope closes, even if the test failed. It replaces the value's own
+   * `[Symbol.asyncDispose]` / `[Symbol.dispose]`, which is still used when this is omitted.
+   */
+  readonly dispose?: (value: NoInfer<Value>) => void | Promise<void>;
+}
 
 type SourceOptions =
   | { readonly source?: ServiceSource; readonly openapi?: never }

@@ -32,6 +32,8 @@ import type {
   Handles,
   Names,
   Overrides,
+  Requested,
+  Selected,
   ScopeKind,
   StartOptions,
   ValueBinding,
@@ -58,7 +60,9 @@ import { createTest, runOf, startOf } from './runner';
 import type { TinfraTest, Runner } from './types';
 
 /** `plain`, typed as the session of the names it was opened with. */
-function sessionScope<B extends Bindings, K extends Names<B>>(open: Open): SessionScope<B, K>;
+function sessionScope<B extends Bindings, N extends readonly Names<B>[]>(
+  open: Open,
+): SessionScope<B, N[number], Requested<Selected<B, N[number], 'session'>, N>>;
 function sessionScope(open: Open) {
   return plain(open);
 }
@@ -132,11 +136,11 @@ class Root<B extends Bindings> implements Tinfra<B> {
   value<
     const Name extends string,
     const S extends ScopeKind,
-    const Needs extends readonly (keyof Values<B, S> & string)[],
-    V,
+    const Needs extends readonly (keyof Values<B, S> & string)[] = [],
+    V = unknown,
   >(
     name: Name,
-    factory: (values: Pick<Values<B, S>, Needs[number] & keyof Values<B, S>>) => V | Promise<V>,
+    factory: (values: Requested<Values<B, S>, Needs>) => V | Promise<V>,
     options: ValueOptions<S, Needs, Awaited<V>>,
   ): Root<B & { readonly [K in Name]: ValueBinding<Awaited<V>, S> }>;
   value(name: string, factory: unknown, options: ValueOptions<ScopeKind, readonly string[]>) {
@@ -187,7 +191,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return {
       host: (names, options = {}) => hostState(this.#state, names, options),
       session: async <const N extends readonly Names<B>[]>(names: N, options?: StartOptions) =>
-        sessionScope<B, N[number]>(
+        sessionScope<B, N>(
           await openSession(sessionState(this.#state, this), names, options ?? {}),
         ),
     };

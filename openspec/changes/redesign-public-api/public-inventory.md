@@ -4,6 +4,8 @@ The maintainer approved this list. The inventory gate in `bun run check:api` rea
 
 Block 2C adds `open` and removes `StackHandle`, `StackOptions`, `StackUse` and `UseBindings` from the pending list. Scripts use `start({ needs })`, `env.values`, `env.get` and `run`. The runner's `withSession` and `SessionOutputs` remain pending until phase 3.
 
+Wave 2.5 adds **`Requested`** as an importable type from `tinfra` so consumers can emit declarations for generic selections. It distinguishes guaranteed bindings from those a dynamic `needs` list may omit. It is new, not one of the baseline names counted below.
+
 **Baseline:** the API reports of [06b6487a](https://github.com/tinfra-dev/tinfra/commit/06b6487ab83e8139a8309ded2b0b21c71f4c37d6), 657 name and entry pairs. They had not changed on `main` at 8956adbf.
 
 ## Summary

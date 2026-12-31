@@ -121,26 +121,6 @@ export type Values<B extends Bindings, S extends ScopeKind = 'test'> = {
   ]: ValueOf<B[K], S>;
 };
 
-/** Options of a value binding. */
-export interface ValueOptions<
-  Kind extends ScopeKind,
-  Needs extends readonly string[],
-  Value = unknown,
-> {
-  /** When the factory runs and how long its value lives. */
-  readonly scope: Kind;
-  /**
-   * Bindings the factory reads. It receives exactly these, so dependencies are explicit and never
-   * inferred from the function. Defaults to none.
-   */
-  readonly needs?: Needs;
-  /**
-   * Cleans the value up when its scope closes, even if the test failed. It replaces the value's own
-   * `[Symbol.asyncDispose]` / `[Symbol.dispose]`, which is still used when this is omitted.
-   */
-  readonly dispose?: (value: NoInfer<Value>) => void | Promise<void>;
-}
-
 /** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
 export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
@@ -184,17 +164,30 @@ export type Selected<B extends Bindings, N extends string, S extends ScopeKind =
   readonly [K in N & keyof B]: ValueOf<B[K], S>;
 };
 
-/** What replaces a local resource has to hand out the same view. */
-type LocalResource<View> = Resource<Record<string, string>, unknown, View>;
+type IsUnion<T, Whole = T> = T extends unknown ? ([Whole] extends [T] ? false : true) : never;
+type One<Name> = IsUnion<Name> extends true ? never : Name;
+/** The names a list certainly holds: a position with a single name, before or after any rest. */
+type Certain<N> = N extends readonly [infer Head, ...infer Rest]
+  ? One<Head> | Certain<Rest>
+  : N extends readonly [...infer Rest, infer Last]
+    ? One<Last> | Certain<Rest>
+    : never;
 
-/** What `Tinfra.with` accepts: a new definition for any name already bound. */
-export type Overrides<B extends Bindings> = {
-  readonly [K in Names<B>]?: B[K] extends { readonly view: infer View }
-    ? LocalResource<View> | ((handles: Handles<B>) => LocalResource<View>)
-    : B[K] extends ResourceBinding<Record<string, string>>
-      ? Resource | ((handles: Handles<B>) => Resource)
-      : (values: Values<B>) => unknown;
-};
+/**
+ * `V` as the list `N` asks for it: required where a name is certainly asked, optional where it may
+ * be. A union of lists gives one member per list, where what only the others ask for is absent.
+ */
+export type Requested<
+  V,
+  N extends readonly string[],
+  All extends string = N[number],
+> = N extends unknown
+  ? Flat<
+      Partial<Pick<V, N[number] & keyof V>> &
+        Pick<V, Certain<N> & keyof V> & { readonly [K in Exclude<All, N[number]>]?: never }
+    >
+  : never;
+type Flat<T> = { [K in keyof T]: T[K] } & {};
 
 declare const none: unique symbol;
 
@@ -210,11 +203,12 @@ export interface Scope<
   B extends Bindings,
   N extends string,
   S extends ScopeKind = 'test',
+  V = Selected<B, N, S>,
 > extends AsyncDisposable {
   /** Which level this is. */
   readonly kind: S;
   /** The requested bindings that exist at this level or an enclosing one. */
-  readonly values: Selected<B, N, S>;
+  readonly values: V;
   /**
    * Closes the open scopes inside this one, then releases what this one opened, in reverse order.
    * Calling it again returns the same result. If several cleanups fail, the errors are aggregated.
@@ -225,7 +219,11 @@ export interface Scope<
 }
 
 /** The longest-lived scope, opened with `Tinfra.runtime.session`: one per run. */
-export interface SessionScope<B extends Bindings, N extends string> extends Scope<B, N, 'session'> {
+export interface SessionScope<
+  B extends Bindings,
+  N extends string,
+  V = Selected<B, N, 'session'>,
+> extends Scope<B, N, 'session', V> {
   /**
    * Opens the scope of one test file inside this session. It builds only the `suite` values and
    * reuses what the session shares.
@@ -239,7 +237,9 @@ export interface SessionScope<B extends Bindings, N extends string> extends Scop
    * const suite = await session.suite(['db', 'users']);
    * ```
    */
-  suite<const M extends readonly Names<B>[]>(names: M): Promise<SuiteScope<B, M[number]>>;
+  suite<const M extends readonly Names<B>[]>(
+    names: M,
+  ): Promise<SuiteScope<B, M[number], Requested<Selected<B, M[number], 'suite'>, M>>>;
   /**
    * Opens the scope of one test directly inside this session; every `test` value is built fresh.
    *
@@ -247,11 +247,17 @@ export interface SessionScope<B extends Bindings, N extends string> extends Scop
    * @returns The test scope; close it when the test ends.
    * @throws Like {@link SessionScope.suite}, and if a `suite` value is needed: only a suite opens it.
    */
-  test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number]>>;
+  test<const M extends readonly Names<B>[]>(
+    names: M,
+  ): Promise<Scope<B, M[number], 'test', Requested<Selected<B, M[number]>, M>>>;
 }
 
 /** The scope of one test file, opened with `SessionScope.suite`. */
-export interface SuiteScope<B extends Bindings, N extends string> extends Scope<B, N, 'suite'> {
+export interface SuiteScope<
+  B extends Bindings,
+  N extends string,
+  V = Selected<B, N, 'suite'>,
+> extends Scope<B, N, 'suite', V> {
   /**
    * Opens the scope of one test: every `test` value is built fresh and released with it.
    *
@@ -263,5 +269,7 @@ export interface SuiteScope<B extends Bindings, N extends string> extends Scope<
    * const test = await suite.test(['user']);
    * ```
    */
-  test<const M extends readonly Names<B>[]>(names: M): Promise<Scope<B, M[number]>>;
+  test<const M extends readonly Names<B>[]>(
+    names: M,
+  ): Promise<Scope<B, M[number], 'test', Requested<Selected<B, M[number]>, M>>>;
 }
