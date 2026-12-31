@@ -108,7 +108,7 @@ it('exposes only explicit direct web service execution metadata', () => {
   expect(project.webBinding('site')).toMatchObject({
     command: ['bun', 'run', 'dev', '[protected]'],
     cwd: '/project/site',
-    listen: { port: 3000 },
+    port: 3000,
     driver: 'playwright',
   });
   expect(project.webBinding('site')).not.toHaveProperty('env');
