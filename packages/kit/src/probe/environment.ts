@@ -96,10 +96,10 @@ function containerResource(
 
 function databaseResource(binding: Extract<Binding, { kind: 'database' }>): Resource {
   const image = binding.container?.image;
-  const container = image === undefined ? {} : { container: { image } };
-  if (binding.engine === 'redis') return redis(container);
+  const overrides = image === undefined ? {} : { container: { image } };
+  if (binding.engine === 'redis') return redis(overrides);
   return postgres({
-    ...container,
+    ...overrides,
     ...(binding.database === undefined ? {} : { database: binding.database }),
   });
 }

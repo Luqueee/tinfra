@@ -1,5 +1,4 @@
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import type { ContainerRuntime, ContainerSpec } from '../../../../src/runtime/resources/containers';
 import { withSession } from '../../../../src/runtime/execution';
@@ -84,7 +83,9 @@ describe('container endpoints', () => {
       response.end();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const { port } = server.address() as AddressInfo;
+    const address = server.address();
+    if (address === null || typeof address === 'string') throw new Error('No server port');
+    const { port } = address;
     const { runtime } = platform({ 8080: port, 50051: 1 });
     const api = container({
       image: 'x',
@@ -99,6 +100,8 @@ describe('container endpoints', () => {
     expect(asked).toEqual(['/health']);
   });
 });
+
+const declaring = (endpoints: object) => call({ endpoints, ready: exec });
 
 /** What `container()` throws for options that the types forbid. */
 function rejection(options: object): unknown {
@@ -129,10 +132,9 @@ describe('container endpoint declarations', () => {
     ['local absolute path', { ready: { type: 'http', path: '//elsewhere' } }],
     ['stopTimeoutMs', { stopTimeoutMs: -1 }],
   ])('refuses as invalid_options: %s', (message, options) => {
-    expect(rejection({ ready: exec, ...options })).toMatchObject({
-      code: 'invalid_options',
-      message: expect.stringContaining(message),
-    });
+    const error = rejection({ ready: exec, ...options });
+    expect(error).toMatchObject({ code: 'invalid_options' });
+    expect(String(error)).toContain(message);
   });
 
   it('never picks a port when several could be meant', () => {
@@ -161,16 +163,15 @@ describe('container endpoint declarations', () => {
   });
 
   it('rejects endpoints no engine should receive', () => {
-    const endpoints = (value: object) => call({ endpoints: value, ready: exec });
-    expect(endpoints({ url: { port: 1 } })).toThrow('needs a protocol');
-    expect(endpoints({ url: { protocol: 'http', port: 0 } })).toThrow('from 1 to 65535');
-    expect(endpoints({ url: { ...http, hostPort: 1.5 } })).toThrow('from 1 to 65535');
-    expect(endpoints({ url: { ...http, host: 'x' } })).toThrow('does not take "host"');
-    expect(endpoints({ client: http })).toThrow('reserved');
-    expect(endpoints({ a: { ...http, hostPort: 1000 }, b: { ...http, hostPort: 1001 } })).toThrow(
+    expect(declaring({ url: { port: 1 } })).toThrow('needs a protocol');
+    expect(declaring({ url: { protocol: 'http', port: 0 } })).toThrow('from 1 to 65535');
+    expect(declaring({ url: { ...http, hostPort: 1.5 } })).toThrow('from 1 to 65535');
+    expect(declaring({ url: { ...http, host: 'x' } })).toThrow('does not take "host"');
+    expect(declaring({ client: http })).toThrow('reserved');
+    expect(declaring({ a: { ...http, hostPort: 1000 }, b: { ...http, hostPort: 1001 } })).toThrow(
       'different host ports',
     );
-    expect(endpoints({ a: { ...http, hostPort: 1000 }, b: { ...grpc, hostPort: 1000 } })).toThrow(
+    expect(declaring({ a: { ...http, hostPort: 1000 }, b: { ...grpc, hostPort: 1000 } })).toThrow(
       'two container ports',
     );
   });

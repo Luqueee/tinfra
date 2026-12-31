@@ -8,41 +8,51 @@ export interface Address {
   readonly port: number;
 }
 
-/** One address the container listens on, under the name of its output. */
-export interface Endpoint {
-  /** What is spoken there, such as `http`, `grpc` or `tcp`: clients and readiness select by it. */
-  readonly protocol: string;
-  /** Port inside the container, published on a random host port of 127.0.0.1. */
-  readonly port: number;
-  /**
-   * Fixed host port.
-   *
-   * @remarks Pinned ports collide when sessions run together; random ports avoid this. Not
-   * allowed with `network: 'host'`, where `port` is already the host's.
-   */
-  readonly hostPort?: number;
-}
+/**
+ * The named endpoints of a container, each one an output. The shape of one is written here and not
+ * named: a consumer's inferred type could not refer to a name this package does not export.
+ */
+export type Endpoints = Readonly<
+  Record<
+    string,
+    {
+      /** What is spoken there, such as `http`, `grpc` or `tcp`: probes select by it. */
+      readonly protocol: string;
+      /** Port inside the container, published on a random host port of 127.0.0.1. */
+      readonly port: number;
+      /**
+       * Fixed host port.
+       *
+       * @remarks Pinned ports collide when sessions run together; random ports avoid this. Not
+       * allowed with `network: 'host'`, where `port` is already the host's.
+       */
+      readonly hostPort?: number;
+    }
+  >
+>;
 
-/** The named endpoints of a container. */
-export type Endpoints = Readonly<Record<string, Endpoint>>;
+/** The names of the declared endpoints; none without them. */
+type EndpointName<E> = E extends Endpoints ? keyof E & string : never;
 
 /** The endpoint names an HTTP probe can use; a protocol known only as text is checked when run. */
-type HttpEndpoint<E extends Endpoints> = {
-  [K in keyof E]: string extends E[K]['protocol']
-    ? K
-    : E[K]['protocol'] extends 'http' | 'https'
-      ? K
-      : never;
-}[keyof E] &
-  string;
+type HttpEndpoint<E> = E extends Endpoints
+  ? {
+      [K in keyof E]: string extends E[K]['protocol']
+        ? K
+        : E[K]['protocol'] extends 'http' | 'https'
+          ? K
+          : never;
+    }[keyof E] &
+      string
+  : never;
 
 /** A readiness probe that can name the endpoint it connects to. */
-type ContainerReady<E extends Endpoints> =
+type ContainerReady<E> =
   | Extract<Ready, { type: 'exec' }>
-  | (Extract<Ready, { type: 'tcp' }> & { readonly endpoint?: keyof E & string })
+  | (Extract<Ready, { type: 'tcp' }> & { readonly endpoint?: EndpointName<E> })
   | (Extract<Ready, { type: 'http' }> & { readonly endpoint?: HttpEndpoint<E> });
 
-interface ContainerCommon<Extra extends string, E extends Endpoints> {
+interface ContainerCommon<Extra extends string, E extends Endpoints | undefined> {
   /** Image pull policy for `image`; defaults to `missing`. Not allowed with `build`. */
   readonly pull?: ContainerSpec['pull'];
   /**
@@ -85,7 +95,7 @@ interface ContainerCommon<Extra extends string, E extends Endpoints> {
    * Readiness probe; defaults to TCP with a 30 second timeout on the only declared port. With
    * several, name one in `ready.endpoint`.
    */
-  readonly ready?: ContainerReady<NoInfer<E>>;
+  readonly ready?: NoInfer<ContainerReady<E>>;
   /**
    * Work to do once the probe passes and before anything depends on the container: migrations, a
    * seed. A failure fails the resource, with the container removed.
@@ -107,7 +117,7 @@ interface ContainerCommon<Extra extends string, E extends Endpoints> {
  */
 export type ContainerOptions<
   Extra extends string = string,
-  E extends Endpoints = Endpoints,
+  E extends Endpoints | undefined = Endpoints | undefined,
 > = ContainerCommon<Extra, E> &
   (
     | {
@@ -129,5 +139,5 @@ export type ContainerOptions<
 /** The outputs of a container resource: one per endpoint and per key of `expose`. */
 export type ContainerOutputs<
   Extra extends string = string,
-  E extends Endpoints = Record<never, never>,
-> = { readonly [K in (keyof E & string) | Extra]: string };
+  E extends Endpoints | undefined = undefined,
+> = { readonly [K in EndpointName<E> | Extra]: string };

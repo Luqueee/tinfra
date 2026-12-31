@@ -105,12 +105,17 @@ export function service(options: ServiceOptions) {
   return build(options);
 }
 
-/** The `listen` of a service, split into what its config keeps and the reference to resolve. */
-function listening(options: ServiceOptions) {
+/** Rejects what only JavaScript can still say about the port: the old option and the internal key. */
+function checkRetired(options: ServiceOptions): void {
   if (Reflect.get(options, 'port') !== undefined)
     throw invalidListen('A service takes no `port`; use `listen: { port }`');
   if (Object.hasOwn(options.env ?? {}, portInput))
     throw invalidListen('`env` names a variable that no process can have');
+}
+
+/** The `listen` of a service, split into what its config keeps and the reference to resolve. */
+function listening(options: ServiceOptions) {
+  checkRetired(options);
   const { listen, ready } = options;
   if (listen === undefined) return undefined;
   checkListen(listen);

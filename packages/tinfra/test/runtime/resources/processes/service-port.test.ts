@@ -207,16 +207,17 @@ describe('a service with a fixed port', () => {
   });
 });
 
+/** Declares what JavaScript, or a config assembled from data, can pass despite the types. */
+const declare = (extra: object) => () => {
+  const options: ServiceOptions & { readonly ready: { readonly type: 'tcp' } } = Object.assign(
+    { command: [process.execPath, '-e', ''], ready: { type: 'tcp' as const } },
+    extra,
+  );
+  service(options);
+};
+
 describe('fixed-port validation and cancellation before spawn', () => {
   it('rejects invalid and ambiguous declarations', () => {
-    const declare = (extra: object) => () => {
-      // What JavaScript, or a config assembled from data, can pass despite the types.
-      const options: ServiceOptions & { readonly ready: { readonly type: 'tcp' } } = Object.assign(
-        { command: [process.execPath, '-e', ''], ready: { type: 'tcp' as const } },
-        extra,
-      );
-      service(options);
-    };
     for (const port of [0, -1, 65536, 1.5, NaN, '8080'])
       expect(declare({ listen: { port } })).toThrow();
     for (const listening of [

@@ -11,7 +11,7 @@ import {
 import { ref } from '../../../src/runtime/resources';
 
 /** What a call from JavaScript does: no type stops it. */
-const unchecked = (factory: (options?: never) => unknown, options: object) => () =>
+const unchecked = (factory: (options?: never) => unknown, options: object) => (): unknown =>
   Reflect.apply(factory, undefined, [options]);
 
 const message = (run: () => unknown): string => {

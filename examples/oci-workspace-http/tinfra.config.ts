@@ -24,7 +24,7 @@ function application() {
   return service({
     command: [command, 'serve-http'],
     env,
-    port,
+    listen: { port },
     ready: { type: 'http', path: '/health' },
   });
 }

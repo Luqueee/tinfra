@@ -10,6 +10,10 @@ const unchecked = (...bindings: object[]): unknown =>
   Reflect.apply(validate, undefined, [{ version: 2, bindings }]);
 const tcp = (port: number) => ({ protocol: 'tcp', port });
 const listening = { url: tcp(5000) };
+const listeningOn = (listen: object) =>
+  unchecked({ kind: 'service', name: 'web', command: ['x'], ready: health, listen });
+const codesOfBox = (spec: object) => codes(plan().container('c', { image: 'x', ...spec }));
+const pinned = (port: number, hostPort: number) => ({ protocol: 'tcp', port, hostPort });
 
 const valid = plan()
   .database('db', { engine: 'postgres', database: 'shop' })
@@ -52,15 +56,13 @@ describe('validate', () => {
   });
 
   it('rejects a listen that names nothing or a bad port', () => {
-    const web = (listen: object) =>
-      unchecked({ kind: 'service', name: 'web', command: ['x'], ready: health, listen });
     for (const [listen, code] of [
       [{}, 'bad-listen'],
       [{ port: 70_000 }, 'bad-port'],
       [{ env: 'A-B' }, 'bad-env-name'],
       [{ env: 'PORT', host: 'x' }, 'unknown-field'],
     ] as const)
-      expect(web(listen)).toEqual([expect.objectContaining({ code })]);
+      expect(listeningOn(listen)).toEqual([expect.objectContaining({ code })]);
   });
 
   it('gives every problem a code, what is wrong and what to change', () => {
@@ -131,9 +133,8 @@ describe('validate binding fields', () => {
       expect(codes(plan().service('a', { ...base, cwd })), cwd).toEqual(['absolute-path']);
     for (const cwd of ['../other', 'a/../../b', '..\\other'])
       expect(codes(plan().service('a', { ...base, cwd })), cwd).toEqual(['path-escape']);
-    expect(
-      codes(plan().container('c', { build: { context: '.', dockerfile: '../Dockerfile' } })),
-    ).toEqual(['path-escape']);
+    const build = { context: '.', dockerfile: '../Dockerfile' };
+    expect(codes(plan().container('c', { build, endpoints: listening }))).toEqual(['path-escape']);
     expect(codes(plan().service('a', { ...base, cwd: 'services\\api' }))).toEqual([]);
   });
 
@@ -162,34 +163,34 @@ describe('validate binding fields', () => {
 
 describe('validate container endpoints', () => {
   const two = { api: { protocol: 'http', port: 80 }, admin: tcp(81) };
-  const box = (spec: object) => codes(plan().container('c', { image: 'x', ...spec }));
 
   it('needs an endpoint for the default check, and takes an exec check without one', () => {
-    expect(box({})).toEqual(['bad-ready']);
-    expect(box({ ready: { type: 'exec', command: ['ok'] } })).toEqual([]);
+    expect(codesOfBox({})).toEqual(['bad-ready']);
+    expect(codesOfBox({ ready: { type: 'exec', command: ['ok'] } })).toEqual([]);
   });
 
   it('asks which endpoint to check when several ports can answer', () => {
-    expect(box({ endpoints: two })).toEqual(['bad-ready']);
-    expect(box({ endpoints: two, ready: { type: 'tcp', endpoint: 'admin' } })).toEqual([]);
-    expect(box({ endpoints: two, ready: { type: 'http', path: '/' } })).toEqual([]);
+    expect(codesOfBox({ endpoints: two })).toEqual(['bad-ready']);
+    expect(codesOfBox({ endpoints: two, ready: { type: 'tcp', endpoint: 'admin' } })).toEqual([]);
+    expect(codesOfBox({ endpoints: two, ready: { type: 'http', path: '/' } })).toEqual([]);
     const onTcp = { type: 'http', path: '/', endpoint: 'admin' };
-    expect(box({ endpoints: two, ready: onTcp })).toEqual(['bad-ready']);
+    expect(codesOfBox({ endpoints: two, ready: onTcp })).toEqual(['bad-ready']);
   });
 
   it('builds an output from one port only', () => {
     const checked = { endpoints: two, ready: { type: 'tcp', endpoint: 'api' } };
-    expect(box({ ...checked, expose: { admin: 'tcp://{address}' } })).toEqual([]);
-    expect(box({ ...checked, expose: { dsn: '{address}' } })).toEqual(['bad-expose']);
+    expect(codesOfBox({ ...checked, expose: { admin: 'tcp://{address}' } })).toEqual([]);
+    expect(codesOfBox({ ...checked, expose: { dsn: '{address}' } })).toEqual(['bad-expose']);
   });
 
   it('rejects host ports no engine can publish', () => {
-    const pinned = (port: number, hostPort: number) => ({ protocol: 'tcp', port, hostPort });
     for (const endpoints of [
       { a: pinned(80, 9000), b: pinned(81, 9000) },
       { a: pinned(80, 9000), b: pinned(80, 9001) },
     ])
-      expect(box({ endpoints, ready: { type: 'tcp', endpoint: 'a' } })).toContain('bad-endpoint');
+      expect(codesOfBox({ endpoints, ready: { type: 'tcp', endpoint: 'a' } })).toContain(
+        'bad-endpoint',
+      );
   });
 
   it('gives only the declared outputs to a ref, with no implicit host or port', () => {

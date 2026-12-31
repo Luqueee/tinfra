@@ -40,8 +40,9 @@ describe('the catalog', () => {
   });
 });
 
+const probe = (port: number) => ({ type: 'exec' as const, command: ['ping', String(port)] });
+
 describe('checkResourceSpec', () => {
-  const probe = (port: number) => ({ type: 'exec' as const, command: ['ping', String(port)] });
   const expose = { url: () => 'probe://x' };
   const base = {
     name: 'probe',

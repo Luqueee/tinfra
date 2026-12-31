@@ -67,9 +67,9 @@ type Container = Extract<Binding, { kind: 'container' }>;
 
 function listen(item: Service['listen']): Pair {
   if (item === undefined) return undefined;
-  const env = item.env === undefined ? undefined : `env: ${quote(item.env)}`;
+  const variable = item.env === undefined ? undefined : `env: ${quote(item.env)}`;
   const port = item.port === undefined ? undefined : `port: ${item.port}`;
-  return ['listen', inline([env, port])];
+  return ['listen', inline([variable, port])];
 }
 
 function endpoints(record: Container['endpoints'], context: Context): Pair {

@@ -38,6 +38,11 @@ function checkListenPort(port: unknown): void {
     throw invalidListen('`listen.port` takes a number or a reference to a `port` output');
 }
 
+function checkListenEnv(env: unknown): void {
+  if (typeof env !== 'string' || !variableName.test(env))
+    throw invalidListen('`listen.env` must be the name of an environment variable');
+}
+
 /** Rejects a `listen` that the types would reject too, or that names no usable variable or port. */
 export function checkListen(listen: unknown): void {
   if (typeof listen !== 'object' || listen === null || Array.isArray(listen))
@@ -48,8 +53,7 @@ export function checkListen(listen: unknown): void {
   const port: unknown = Reflect.get(listen, 'port');
   if (env === undefined && port === undefined)
     throw invalidListen('`listen` needs `env` or `port`');
-  if (env !== undefined && (typeof env !== 'string' || !variableName.test(env)))
-    throw invalidListen('`listen.env` must be the name of an environment variable');
+  if (env !== undefined) checkListenEnv(env);
   if (port !== undefined) checkListenPort(port);
 }
 

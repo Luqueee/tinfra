@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -110,8 +111,8 @@ describe('data no type has checked', () => {
   ])('is refused as %s before anything is written or started: %j', async (code, binding) => {
     const data = { version: 2, bindings: [binding] };
     const probed: unknown = await Reflect.apply(probe, undefined, [data, { confirm: true }]);
-    const problems: unknown = expect.arrayContaining([expect.objectContaining({ code })]);
-    expect(probed).toMatchObject({ ok: false, problems });
+    const expected: unknown = expect.arrayContaining([expect.objectContaining({ code })]);
+    expect(probed).toMatchObject({ ok: false, problems: expected });
     const dir = await mkdtemp(join(tmpdir(), 'kit-probe-'));
     await expect(
       Reflect.apply(write, undefined, [data, join(dir, 'tinfra.config.ts')]),
@@ -204,5 +205,31 @@ describe('what goes wrong', () => {
     expect(found?.code).toBe('deadline');
     const pid = Number(await readFile(pidFile, 'utf8'));
     expect(() => process.kill(pid, 0)).toThrow();
+  });
+});
+
+/** A port that was free a moment ago. */
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('No TCP port');
+  await new Promise((resolve) => server.close(resolve));
+  return address.port;
+}
+
+describe('a service on a fixed port', () => {
+  it('gets the values of env as written, even the ones that look like a placeholder', async () => {
+    const seen = join(await mkdtemp(join(tmpdir(), 'kit-probe-')), 'seen');
+    const port = await freePort();
+    const script = `require('node:fs').writeFileSync(${JSON.stringify(seen)}, process.env.PORT); require('node:http').createServer((_, r) => r.end('ok')).listen(${port}, '127.0.0.1')`;
+    const declared = manifest.plan().service('api', {
+      command: node(script),
+      listen: { port },
+      env: { PORT: '{port}' },
+      ready: tcp(10_000),
+    });
+    expect(await run(declared)).toEqual({ ok: true, ready: ['api'] });
+    expect(await readFile(seen, 'utf8')).toBe('{port}');
   });
 });

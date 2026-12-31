@@ -143,10 +143,11 @@ export declare const redisDriver: import("../../../runtime/index.js").KeyValueDr
 /**
  * The rules every container resource must follow, as a list of violations (empty when it conforms).
  *
- * Checks that the name and default image are well formed (the image tag pinned, never `latest`), that
- * `build` is pure and works without options, that readiness is declared, that the outputs match the
- * `expose` functions and return text, and that every override of {@link ContainerOverrides} is honoured
- * with one merge rule. It starts nothing and needs no Docker.
+ * Checks that the name, protocol and default image are well formed (the image tag pinned, never
+ * `latest`), that `build` is pure and works without options, that readiness is declared with a
+ * non-empty command when it is `exec`, that the `expose` functions return text under free names,
+ * and that every setting of {@link ContainerOverrides} is honoured with one merge rule. It starts
+ * nothing and needs no Docker.
  *
  * @param spec - The technology under test, usually the `spec` of a resource factory.
  * @returns One message per violated rule.
@@ -161,19 +162,27 @@ export declare function checkResourceSpec<Options, const Extra extends string>(s
  * The contract of a containerized technology: its defaults and a pure function from its own options.
  *
  * @typeParam Options - The options specific to the technology, all of them optional.
- * @typeParam Extra - Names of the extra outputs (for example `url`).
+ * @typeParam Extra - Names of the derived outputs (for example `url`).
+ * @typeParam Protocol - The protocol of the endpoint the server listens on.
  */
-export interface ContainerResourceSpec<Options, Extra extends string> {
+export interface ContainerResourceSpec<Options, Extra extends string, Protocol extends string = string> {
     /** Stable lowercase name, unique in the catalog. */
     readonly name: string;
     /** Image used unless the user overrides it; its tag must be pinned, never `latest`. */
     readonly defaultImage: string;
     /** Port the server listens on inside the image, unless the user overrides it. */
     readonly defaultPort: number;
-    /** Names of the extra outputs; must match the keys of `build().expose`. */
-    readonly outputs: readonly Extra[];
-    /** Pure and deterministic: no I/O, the same result for the same options. */
-    build(options?: Options): ContainerBuild<Extra>;
+    /** The protocol of that port, such as `postgres`; the resource declares it as the endpoint `url`. */
+    readonly protocol: Protocol;
+    /** Environment names the outputs depend on that `build` does not set; `container.env` cannot either. */
+    readonly protectedEnv?: readonly string[];
+    /**
+     * Pure and deterministic: no I/O, the same result for the same arguments.
+     *
+     * @param options - The options of the technology.
+     * @param port - The port the server is expected on; a probe that names a port uses this one.
+     */
+    build(options: Options | undefined, port: number): ContainerBuild<Extra>;
     /**
      * The database technology: lets Tinfra read the schema and open a typed client. Only databases a
      * resource starts offer it, so the client never reaches a borrowed database.
@@ -204,42 +213,48 @@ export interface ContainerResourceSpec<Options, Extra extends string> {
  *
  * @typeParam Offers - What the resource offers besides its outputs, such as its key-value client.
  */
-export type ContainerResourceFactory<Options, Extra extends string, Offers = unknown> = ((options?: Options & ContainerOverrides) => Offers & Resource<ContainerOutputs<Extra>>) & {
-    readonly spec: ContainerResourceSpec<Options, Extra>;
+export type ContainerResourceFactory<Options, Extra extends string, Offers = unknown, Protocol extends string = string> = ((options?: Options & {
+    readonly container?: ContainerOverrides;
+}) => Offers & Described<Extra, Protocol>) & {
+    readonly spec: ContainerResourceSpec<Options, Extra, Protocol>;
 };
 
 /**
- * Turns the spec of a technology into a resource factory that also accepts {@link ContainerOverrides}.
+ * Turns the spec of a technology into a resource factory. Its options are the technology's plus
+ * `container`, the {@link ContainerOverrides} of how it runs.
  *
  * @typeParam Options - The options specific to the technology.
- * @typeParam Extra - Names of the extra outputs.
- * @param spec - The technology: defaults, outputs and a pure `build`.
- * @returns A function from options to a `Resource`, carrying `spec` so conformance checks can read it.
- * @throws When an output is named `host`, `port` or `address` (reserved).
+ * @typeParam Extra - Names of the derived outputs.
+ * @param spec - The technology: defaults, endpoint protocol and a pure `build`.
+ * @returns A function from options to a `Resource` with the outputs `url`, `host`, `port`,
+ * `address` and those of `build().expose`, carrying `spec` so conformance checks can read it.
+ * @throws When an output is named `host`, `port` or `address` (reserved), a container setting sits
+ * next to the technology's options, or `container` would be dropped or contradicts them.
  * @remarks Merge rule, one for every technology: the user's value replaces the default; `env`
- * merges key by key. Run `checkResourceSpec` on every new spec.
+ * merges key by key, and cannot change what the technology owns. Run `checkResourceSpec` on every
+ * new spec.
  * @example
  * ```ts
  * export const redis = defineContainerResource({
  *   name: 'redis',
  *   defaultImage: 'redis:7',
  *   defaultPort: 6379,
- *   outputs: ['url'],
- *   build: () => ({
- *     ready: { type: 'exec', command: ['redis-cli', 'ping'] },
+ *   protocol: 'redis',
+ *   build: (_options, port) => ({
+ *     ready: { type: 'exec', command: ['redis-cli', '-p', String(port), 'ping'] },
  *     expose: { url: ({ host, port }) => `redis://${host}:${port}` },
  *   }),
  * });
- * tinfra.bind('cache', redis({ image: 'redis:7.2', hostPort: 6380 }));
+ * tinfra.bind('cache', redis({ container: { image: 'redis:7.2', hostPort: 6380 } }));
  * ```
  */
-export declare function defineContainerResource<Options, const Extra extends string, Connection extends KeyValueConnection = KeyValueConnection>(spec: ContainerResourceSpec<Options, Extra> & {
+export declare function defineContainerResource<Options, const Extra extends string, const Protocol extends string, Connection extends KeyValueConnection = KeyValueConnection>(spec: ContainerResourceSpec<Options, Extra, Protocol> & {
     readonly keyValueDriver: KeyValueDriver<Connection>;
 }): ContainerResourceFactory<Options, Extra, {
     readonly store: KeyValueSource<Connection>;
-}>;
+}, Protocol>;
 
-export declare function defineContainerResource<Options, const Extra extends string>(spec: ContainerResourceSpec<Options, Extra>): ContainerResourceFactory<Options, Extra>;
+export declare function defineContainerResource<Options, const Extra extends string, const Protocol extends string>(spec: ContainerResourceSpec<Options, Extra, Protocol>): ContainerResourceFactory<Options, Extra, unknown, Protocol>;
 
 export declare const runComponentResourceConformance: typeof Suite.runComponentResourceConformance;
 
@@ -1100,16 +1115,20 @@ export interface ContainerSpec {
     /** Overrides the image command. */
     readonly command?: readonly string[];
     /**
-     * Paths of the host to mount, keyed by absolute host path, with the absolute path each gets inside
-     * the container; a path ending in `:ro` is mounted read-only. A host path that does not exist is
-     * the caller's to reject: engines differ on whether they create it.
+     * Host paths bound into the container, and container paths backed by an anonymous volume that is
+     * created with the container and deleted with it. Targets are absolute, unique and without `:`,
+     * and a bind source is absolute. A source that does not exist is the caller's to reject: engines
+     * differ on whether they create it.
      */
-    readonly binds?: Readonly<Record<string, string>>;
-    /**
-     * Container paths backed by an anonymous volume, created with the container and deleted with it.
-     * They give a path writable storage that is neither the image layer nor a host path.
-     */
-    readonly volumes?: readonly string[];
+    readonly mounts?: readonly ({
+        readonly type: 'bind';
+        readonly source: string;
+        readonly target: string;
+        readonly readOnly?: boolean;
+    } | {
+        readonly type: 'volume';
+        readonly target: string;
+    })[];
     /**
      * `host` shares the network namespace of the host: nothing is published, `ports` must be empty
      * and the container listens on the host's own ports. Absent, the container has its own network.
@@ -1618,17 +1637,29 @@ export interface NpmRegistryOptions {
     readonly headers?: Readonly<Record<string, string>>;
 }
 
+/** The one endpoint of a container resource; its default value is the `url` output. */
+type Listener<Protocol extends string> = Readonly<Record<'url', {
+    readonly protocol: Protocol;
+    readonly port: number;
+    readonly hostPort?: number;
+}>>;
+
+type Derived = keyof typeof derived;
+
+/** A container resource as a factory describes it: its outputs and its declaration. */
+type Described<Extra extends string, Protocol extends string> = Resource<ContainerOutputs<Extra | Derived, Listener<Protocol>>, ContainerOptions<Extra | Derived, Listener<Protocol>>>;
+
 /**
- * Options every container resource accepts next to its own; what the user passes wins over the
- * defaults of the technology.
+ * What the `container` option of a container resource can change; what the user passes wins over
+ * the defaults of the technology.
  *
- * @remarks Only `ready.timeoutMs` can be changed: the readiness probe itself belongs to the technology.
+ * @remarks Only `ready.timeoutMs` of the readiness can be changed: the probe itself belongs to the
+ * technology. There is no `network`: a fixed probe on the host network could answer for a server of
+ * the host.
  */
-export interface ContainerOverrides {
+export interface ContainerOverrides extends Pick<ContainerOptions, 'pull' | 'env' | 'command' | 'mounts' | 'capAdd' | 'capDrop' | 'stopTimeoutMs'> {
     /** Image to run instead of the default one. */
     readonly image?: string;
-    /** Image pull policy; defaults to `missing`. */
-    readonly pull?: ContainerOptions['pull'];
     /** Port the server listens on inside the image, when it is not the default one. */
     readonly port?: number;
     /**
@@ -1636,10 +1667,6 @@ export interface ContainerOverrides {
      * run in parallel; a fixed port collides when two sessions start at once.
      */
     readonly hostPort?: number;
-    /** Extra environment, merged over the technology's; the user's value wins for a repeated key. */
-    readonly env?: Readonly<Record<string, Input>>;
-    /** Replaces the command of the image (and any command the technology sets). */
-    readonly command?: readonly string[];
     /** Longer or shorter wait for the server to become ready. */
     readonly ready?: {
         readonly timeoutMs?: number;
@@ -1650,15 +1677,27 @@ export interface ContainerOverrides {
 export interface ContainerBuild<Extra extends string> {
     readonly env?: Readonly<Record<string, string>>;
     readonly command?: readonly string[];
+    /** The command carries what the outputs promise, such as a password: it cannot be replaced. */
+    readonly commandRequired?: true;
     /** Command run on the host with DATABASE_URL (and its parts) before schema introspection. */
     readonly migrate?: readonly string[];
     /** Also run `migrate` once the server is ready, for a service that uses it as it is. */
     readonly migrateOnStart?: true;
     /** Mandatory: a resource is never handed to a test before it answers. */
     readonly ready: Ready;
-    /** One function per extra output, from the published address. */
+    /** One function per derived output, from the published address. */
     readonly expose: Readonly<Record<Extra, (address: Address) => string>>;
 }
+
+/**
+ * The outputs every specialized resource derives from its published address, next to its own; a
+ * technology cannot declare them.
+ */
+export declare const derived: {
+    host: (address: Address) => string;
+    port: (address: Address) => string;
+    address: (address: Address) => string;
+};
 
 /** The component resource under test. */
 export interface ComponentResourceConformanceOptions {
@@ -2559,25 +2598,58 @@ export interface Address {
     readonly port: number;
 }
 
-interface ContainerCommon<Extra extends string> {
-    /** Image pull policy for `image`; defaults to `missing`. Not allowed with `build`. */
-    readonly pull?: ContainerSpec['pull'];
+/**
+ * The named endpoints of a container, each one an output. The shape of one is written here and not
+ * named: a consumer's inferred type could not refer to a name this package does not export.
+ */
+export type Endpoints = Readonly<Record<string, {
+    /** What is spoken there, such as `http`, `grpc` or `tcp`: probes select by it. */
+    readonly protocol: string;
+    /** Port inside the container, published on a random host port of 127.0.0.1. */
+    readonly port: number;
     /**
-     * Container port to publish on 127.0.0.1; it becomes the `port` and `address` outputs. With
-     * `network: 'host'` nothing is published: it is the port the container listens on at 127.0.0.1.
-     */
-    readonly port?: number;
-    /**
-     * Host port for `port`; requires `port` to be set.
+     * Fixed host port.
      *
      * @remarks Pinned ports collide when sessions run together; random ports avoid this. Not
      * allowed with `network: 'host'`, where `port` is already the host's.
      */
     readonly hostPort?: number;
+}>>;
+
+/** The names of the declared endpoints; none without them. */
+type EndpointName<E> = E extends Endpoints ? keyof E & string : never;
+
+/** The endpoint names an HTTP probe can use; a protocol known only as text is checked when run. */
+type HttpEndpoint<E> = E extends Endpoints ? {
+    [K in keyof E]: string extends E[K]['protocol'] ? K : E[K]['protocol'] extends 'http' | 'https' ? K : never;
+}[keyof E] & string : never;
+
+/** A readiness probe that can name the endpoint it connects to. */
+type ContainerReady<E> = Extract<Ready, {
+    type: 'exec';
+}> | (Extract<Ready, {
+    type: 'tcp';
+}> & {
+    readonly endpoint?: EndpointName<E>;
+}) | (Extract<Ready, {
+    type: 'http';
+}> & {
+    readonly endpoint?: HttpEndpoint<E>;
+});
+
+interface ContainerCommon<Extra extends string, E extends Endpoints | undefined> {
+    /** Image pull policy for `image`; defaults to `missing`. Not allowed with `build`. */
+    readonly pull?: ContainerSpec['pull'];
+    /**
+     * The addresses the container listens on, by name. Each name is an output: a URL for `http` and
+     * `https`, `host:port` for other protocols, unless `expose` builds it. A container without
+     * endpoints has none of these and needs an `exec` probe.
+     */
+    readonly endpoints?: E;
     /**
      * `host` runs the container in the network namespace of the host, for a process that must reach
      * a listener on the host's 127.0.0.1 or listen on a fixed host port. Absent, the container has
-     * its own network and `port` is published on a random host port.
+     * its own network and the ports of its endpoints are published on random host ports.
      *
      * @remarks Only on a Linux Docker engine, where the host is the machine; Docker Desktop's host
      * is a virtual machine. The container shares every host port, so concurrent sessions collide on
@@ -2585,18 +2657,12 @@ interface ContainerCommon<Extra extends string> {
      */
     readonly network?: 'host';
     /**
-     * Host files or directories to mount, keyed by host path, with the container path each gets;
-     * a container path ending in `:ro` mounts read-only. Both must be absolute, except that a
-     * relative host path is resolved against the working directory. A host path that does not
-     * exist fails the resource before the container is created: Docker would create it as a
-     * root-owned directory.
+     * Host paths to bind and container paths that get an anonymous volume. Targets are absolute,
+     * unique and without `:`. A relative bind source is resolved against the working directory, and a
+     * source that does not exist fails the resource before the container is created: Docker would
+     * create it as a root-owned directory. A volume lives and dies with the container.
      */
-    readonly binds?: Readonly<Record<string, string>>;
-    /**
-     * Container paths that get an anonymous volume: writable storage that lives and dies with the
-     * container, for an image that declares a data directory the project does not want to keep.
-     */
-    readonly volumes?: readonly string[];
+    readonly mounts?: ContainerSpec['mounts'];
     /** Linux capabilities to add, by name without `CAP_` (`SYS_ADMIN`). */
     readonly capAdd?: readonly string[];
     /** Linux capabilities to drop (`ALL`); applied before `capAdd`, so `ALL` plus a few is a whitelist. */
@@ -2610,8 +2676,11 @@ interface ContainerCommon<Extra extends string> {
     readonly env?: Readonly<Record<string, Input>>;
     /** Overrides the image command. */
     readonly command?: readonly string[];
-    /** Readiness probe; defaults to TCP with a 30 second timeout. */
-    readonly ready?: Ready;
+    /**
+     * Readiness probe; defaults to TCP with a 30 second timeout on the only declared port. With
+     * several, name one in `ready.endpoint`.
+     */
+    readonly ready?: NoInfer<ContainerReady<E>>;
     /**
      * Work to do once the probe passes and before anything depends on the container: migrations, a
      * seed. A failure fails the resource, with the container removed.
@@ -2619,7 +2688,10 @@ interface ContainerCommon<Extra extends string> {
     readonly afterReady?: (outputs: Readonly<Record<string, string>>, context: {
         readonly signal: AbortSignal;
     }) => Promise<void>;
-    /** Extra outputs derived from the published address, such as a connection URL. */
+    /**
+     * Outputs built from a published address, such as a connection URL. A key named after an endpoint
+     * replaces the value of that output; any other needs a single published port.
+     */
     readonly expose?: Readonly<Record<Extra, (address: Address) => string>>;
 }
 
@@ -2627,7 +2699,7 @@ interface ContainerCommon<Extra extends string> {
  * What a container resource runs: an image that exists, or one the project builds from its own
  * Dockerfile; exactly one of `image` and `build`.
  */
-export type ContainerOptions<Extra extends string = string> = ContainerCommon<Extra> & ({
+export type ContainerOptions<Extra extends string = string, E extends Endpoints | undefined = Endpoints | undefined> = ContainerCommon<Extra, E> & ({
     /** Image reference, pulled when it is not present. */
     readonly image: string;
     readonly build?: never;
@@ -2641,16 +2713,9 @@ export type ContainerOptions<Extra extends string = string> = ContainerCommon<Ex
     readonly image?: never;
 });
 
-/** The outputs of a container resource: the built-in ones plus the keys of `expose`. */
-export type ContainerOutputs<Extra extends string = string> = {
-    /** Where the published port is reachable. */
-    readonly host: string;
-    /** The published host port, as a string. */
-    readonly port: string;
-    /** `host:port`. */
-    readonly address: string;
-} & {
-    readonly [K in Extra]: string;
+/** The outputs of a container resource: one per endpoint and per key of `expose`. */
+export type ContainerOutputs<Extra extends string = string, E extends Endpoints | undefined = undefined> = {
+    readonly [K in EndpointName<E> | Extra]: string;
 };
 
 /** A readiness check; HTTP accepts any 2xx unless a status is specified. */

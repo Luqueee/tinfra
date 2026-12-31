@@ -325,7 +325,12 @@ describe('fixed start plan probes', () => {
       `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`,
     ];
     for (const spec of [
-      { command, listen: { port: 4173 }, env: { PORT: '{port}' }, ready: { type: 'tcp' } as const },
+      {
+        command,
+        listen: { env: 'PORT', port: 4173 },
+        env: { PORT: '{port}' },
+        ready: { type: 'tcp' } as const,
+      },
       { command, listen: { port: 4173 }, ready: { type: 'started' } as const },
     ]) {
       const declared = manifest.plan().service('web', spec);

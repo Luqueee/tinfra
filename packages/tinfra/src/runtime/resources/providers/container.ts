@@ -52,7 +52,7 @@ import { checkDeclaration } from './container-host-options';
  */
 export function container<
   const Extra extends string = never,
-  const E extends Endpoints = Record<never, never>,
+  const E extends Endpoints | undefined = undefined,
 >(
   options: ContainerOptions<Extra, E>,
 ): Resource<ContainerOutputs<Extra, E>, ContainerOptions<Extra, E>>;

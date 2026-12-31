@@ -2,7 +2,7 @@ import { isAbsolute, posix, resolve } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { stopTimeoutOf } from '../containers';
 import type { ContainerSpec } from '../containers';
-import type { Address, ContainerOptions } from './container-options';
+import type { Address, ContainerOptions, Endpoints } from './container-options';
 import { checkReady, invalid } from './readiness';
 
 const accepted = [
@@ -40,15 +40,18 @@ function onlyKeys(value: object, keys: readonly string[], what: string): void {
   if (unknown.length > 0) invalid(`${what} does not take ${unknown.join(', ')}`);
 }
 
-/** What callers without types can get wrong, checked before anything reads into the options. */
-function checkShapes(options: ContainerOptions): void {
-  const { build, env, endpoints, expose = {}, ready, mounts, afterReady } = options;
+function checkObjects({ build, env, endpoints, expose, ready }: ContainerOptions): void {
   for (const [name, value] of Object.entries({ build, env, endpoints, expose, ready }))
     if (value !== undefined && !isRecord(value)) invalid(`"${name}" must be an object`);
+}
+
+function checkLists({ mounts, command, capAdd, capDrop }: ContainerOptions): void {
   if (mounts !== undefined && !Array.isArray(mounts)) invalid('"mounts" must be a list');
-  const { command, capAdd, capDrop } = options;
   for (const [name, value] of Object.entries({ command, capAdd, capDrop }))
     if (value !== undefined && !isStrings(value)) invalid(`"${name}" must be a list of strings`);
+}
+
+function checkFunctions({ expose, afterReady }: ContainerOptions): void {
   const functions = { ...expose, ...(afterReady === undefined ? {} : { afterReady }) };
   for (const [name, value] of Object.entries(functions))
     if (typeof value !== 'function') invalid(`"${name}" must be a function`);
@@ -71,27 +74,37 @@ function checkCapabilities(flag: string, names: readonly string[] | undefined): 
       invalid(`${flag} "${name}" must be a capability name without "CAP_", such as SYS_ADMIN`);
 }
 
+type Mount = NonNullable<ContainerOptions['mounts']>[number];
+
+function checkBind({ source, readOnly }: Extract<Mount, { type: 'bind' }>): void {
+  if (typeof source !== 'string' || source === '' || source.includes('\0'))
+    invalid('A bind mount needs a source, a path of the host');
+  if (readOnly !== undefined && typeof readOnly !== 'boolean') invalid('readOnly is true or false');
+}
+
+function checkMount(mount: Mount): void {
+  const type: unknown = mount?.type;
+  if (type !== 'bind' && type !== 'volume')
+    invalid('Each of "mounts" has the type "bind" or "volume"');
+  const bind = mount.type === 'bind' ? ['source', 'readOnly'] : [];
+  onlyKeys(mount, ['type', 'target', ...bind], `A ${type} mount`);
+  if (mount.type === 'bind') checkBind(mount);
+}
+
+/** The target as the engines read it: "/data/" and "/tmp/../data" are "/data". */
+function targetOf({ target }: Mount): string {
+  if (typeof target !== 'string' || !target.startsWith('/') || /[:\0]/.test(target))
+    invalid('A mount target must be an absolute path without ":" or NUL');
+  const path = posix.resolve(target);
+  if (path === '/') invalid('A mount cannot cover the root of the container');
+  return path;
+}
+
 function checkMounts({ mounts = [] }: ContainerOptions): void {
   const targets = new Set<string>();
   for (const mount of mounts) {
-    const type: unknown = mount?.type;
-    if (type !== 'bind' && type !== 'volume')
-      invalid('Each of "mounts" has the type "bind" or "volume"');
-    const bind = mount.type === 'bind' ? ['source', 'readOnly'] : [];
-    onlyKeys(mount, ['type', 'target', ...bind], `A ${type} mount`);
-    if (mount.type === 'bind') {
-      const { source, readOnly } = mount;
-      if (typeof source !== 'string' || source === '' || source.includes('\0'))
-        invalid('A bind mount needs a source, a path of the host');
-      if (readOnly !== undefined && typeof readOnly !== 'boolean')
-        invalid('readOnly is true or false');
-    }
-    const { target } = mount;
-    if (typeof target !== 'string' || !target.startsWith('/') || /[:\0]/.test(target))
-      invalid('A mount target must be an absolute path without ":" or NUL');
-    // As the engines read it: "/data/" and "/tmp/../data" are "/data".
-    const path = posix.resolve(target);
-    if (path === '/') invalid('A mount cannot cover the root of the container');
+    checkMount(mount);
+    const path = targetOf(mount);
     if (targets.has(path)) invalid(`Container path "${path}" is mounted twice`);
     targets.add(path);
   }
@@ -102,19 +115,25 @@ function checkPort(port: unknown, what: string): void {
     invalid(`${what} must be an integer from 1 to 65535`);
 }
 
+function checkEndpoint(name: string, endpoint: Endpoints[string]): void {
+  if (!isRecord(endpoint)) invalid(`Endpoint "${name}" must be an object`);
+  if (typeof endpoint.protocol !== 'string' || !protocol.test(endpoint.protocol))
+    invalid(`Endpoint "${name}" needs a protocol in lower case, such as "http" or "tcp"`);
+  onlyKeys(endpoint, ['protocol', 'port', 'hostPort'], `Endpoint "${name}"`);
+  checkPort(endpoint.port, `The port of endpoint "${name}"`);
+  if (endpoint.hostPort !== undefined)
+    checkPort(endpoint.hostPort, `The hostPort of endpoint "${name}"`);
+}
+
+/** Each endpoint on its own, and the pinned host ports against each other. */
 function checkEndpoints({ endpoints = {}, network }: ContainerOptions): void {
   const asked = new Map<number, number>();
   const taken = new Map<number, number>();
   for (const [name, endpoint] of Object.entries(endpoints)) {
-    if (!isRecord(endpoint)) invalid(`Endpoint "${name}" must be an object`);
-    if (typeof endpoint.protocol !== 'string' || !protocol.test(endpoint.protocol))
-      invalid(`Endpoint "${name}" needs a protocol in lower case, such as "http" or "tcp"`);
-    onlyKeys(endpoint, ['protocol', 'port', 'hostPort'], `Endpoint "${name}"`);
+    checkEndpoint(name, endpoint);
     const { port, hostPort } = endpoint;
-    checkPort(port, `The port of endpoint "${name}"`);
     if (hostPort === undefined) continue;
     if (network === 'host') invalid(`Endpoint "${name}" cannot set hostPort with network "host"`);
-    checkPort(hostPort, `The hostPort of endpoint "${name}"`);
     if ((asked.get(port) ?? hostPort) !== hostPort)
       invalid(`Endpoints on container port ${port} ask for different host ports`);
     if ((taken.get(hostPort) ?? port) !== port)
@@ -143,7 +162,10 @@ function checkOutputs({ endpoints = {}, expose = {} }: ContainerOptions): void {
 export function checkDeclaration(options: ContainerOptions): void {
   if (!isRecord(options)) invalid('container() takes an object of options');
   onlyKeys(options, accepted, 'container()');
-  checkShapes(options);
+  // What callers without types can get wrong, before anything reads into the options.
+  checkObjects(options);
+  checkLists(options);
+  checkFunctions(options);
   checkImage(options);
   if (options.network !== undefined && options.network !== 'host')
     invalid('Unsupported network: only "host"');
