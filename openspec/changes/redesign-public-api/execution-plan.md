@@ -242,7 +242,7 @@ Each step needs its own authorization. Nothing of the redesign enters `main` bef
 
 ## Progress
 
-**Current state: wave 2 closed on `878a858d`; wave 2.5 is authorized for stabilization only. Stop before wave 3.** [#314](https://github.com/tinfra-dev/tinfra/pull/314) records the integrated run: all 13 declaration consumers and all ten trial projects plus `create demo` passed. The 863 installed files matched their builds. The [push gate](https://github.com/tinfra-dev/tinfra/actions/runs/52980033076/job/164040752931) passed.
+**Current state: wave 2.5 closed on `6846a415`. Wave 2.6 is authorized only for the three stabilization cases below. Stop before wave 3.** [#318](https://github.com/tinfra-dev/tinfra/pull/318) records the joint run and [passing gate](https://github.com/tinfra-dev/tinfra/actions/runs/52989602880/job/164071100430). Wave 2 closed on `878a858d` in [#314](https://github.com/tinfra-dev/tinfra/pull/314).
 
 States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
 
@@ -304,6 +304,14 @@ B6 and D12 share a connection acquisition path and ship together. The four PRs t
 The maintainer approved the correlated selection, the importable `Requested` type, the `index` and `project` reports and the snapshot boundary for schema-checked documents. No new dependencies, runtime exports, module edges or policy exceptions. The snapshot does not test private class state. Two separate pre-existing observations are not fixed here: an unacknowledged `SUBSCRIBE` can retain its connection, and MongoDB may read back `Buffer` as `Binary` after a successful write.
 
 **Closing gate:** [#318](https://github.com/tinfra-dev/tinfra/pull/318) records the exact shared merge commit, its CI and the joint `verify:fast`, `test:distribution` and `test:preview` results. A failed gate keeps wave 2.5 open. Stop here even on success. Wave 3 needs separate authorization.
+
+### Wave 2.6 — Stabilization
+
+Reproduce each failure on `6846a415` before correcting it. Each branch has an independent PR against `redesign/0.12`. Use the same sequential merges and joint installed-package gate as above. Report unrelated observations separately, without expanding this wave.
+
+- `redesign/26-redis`: close unconfirmed channel and pattern subscriptions. Compare with `GET` and check Redis, Valkey and Dragonfly.
+- `redesign/26-bson`: check document compatibility with BSON before insertion. Cover binary subtypes and the actual MongoDB round trip.
+- `redesign/26-migration`: revisit B7 with a group that accepts `SIGTERM` but refuses both the probe and `SIGKILL`. Keep the original deadline and distinguish injected evidence from a native macOS run.
 
 ### Lane records
 
