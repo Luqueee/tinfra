@@ -1,8 +1,5 @@
-import type { Plugin } from '../../resources';
-import type { Bindings, Overrides } from './bindings';
-
-/** How a project is derived from another without adding a binding. */
-export interface TinfraDerivation<B extends Bindings, Description> {
+/** How a project is derived from another without changing a binding. */
+export interface TinfraDerivation<Description> {
   /**
    * The same project with other settings; this one is unchanged. Every project derived from the
    * result keeps them, and `include` keeps those of the project that includes.
@@ -19,22 +16,6 @@ export interface TinfraDerivation<B extends Bindings, Description> {
    * ```
    */
   configure(settings: { readonly cleanupTimeoutMs?: number }): Description;
-  /**
-   * A child that explicitly redefines bindings, and optionally capabilities, by name. The parent is
-   * unchanged, and every dependent follows the redefinition because references are by name.
-   *
-   * @param overrides - New definitions by name: a resource or factory for a resource, a factory for
-   * a value (its scope and `needs` are kept). The new resource is not required to have the same
-   * outputs in the types; a missing output is reported when it is planned, naming the binding.
-   * @param options - `plugins` replace capabilities in the child.
-   * @returns The child.
-   * @throws If a name is not bound, or the definition does not fit the kind of binding.
-   * @example
-   * ```ts
-   * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
-   * ```
-   */
-  with(overrides: Overrides<B>, options?: { readonly plugins?: readonly Plugin[] }): Description;
   /**
    * Passes this description to `fn` and returns its result, so helpers that each add bindings read in
    * application order. Each step is checked against the previous result, like `step2(step1(t))`.

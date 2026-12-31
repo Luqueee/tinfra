@@ -7,7 +7,7 @@ import { acquire } from '../hosting';
 import type { Acquired, ScopedPlan } from '../hosting';
 import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
-import { attemptOwned, disposeOf, own } from '../lifetime';
+import { attemptOwned, own, ownClients } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import { rank } from '../state';
 import type { State } from '../state';
@@ -27,7 +27,7 @@ export function withClients(
       const resource = resources[name];
       if (
         entry?.kind !== 'resource' ||
-        !entry.client ||
+        !entry.clients ||
         entry.clientScope === 'test' ||
         entry.isolate ||
         !resource
@@ -35,20 +35,8 @@ export function withClients(
         all.set(name, ownOutputs);
         continue;
       }
-      const clientFactory = entry.client;
-      const client = yield* own(
-        lifetime,
-        attemptOwned(lifetime, (signal) =>
-          clientFactory(ownOutputs, resource, {
-            signal,
-            outputRoot: state.outputRoot ?? '.tinfra',
-            ...(state.outputProject === undefined ? {} : { outputProject: state.outputProject }),
-          }),
-        ),
-        disposeOf,
-        { what: `The client of "${name}"`, scope: clients },
-      );
-      all.set(name, { ...ownOutputs, client });
+      const request = { name, resource, outputs: ownOutputs, clients: entry.clients };
+      all.set(name, yield* ownClients(lifetime, { ...request, state, scope: clients }));
     }
     return all;
   });
@@ -131,28 +119,22 @@ function testClient(parts: ForkParts, name: string, clients: Scope.Scope) {
     if (
       entry?.kind !== 'resource' ||
       entry.clientScope !== 'test' ||
-      !entry.client ||
+      !entry.clients ||
       !resource ||
       !outputs ||
       parts.testClients?.has(name)
     )
       return;
-    const clientFactory = entry.client;
-    const client = yield* own(
-      parts.lifetime,
-      attemptOwned(parts.lifetime, (signal) =>
-        clientFactory(outputs, resource, {
-          signal,
-          outputRoot: parts.state.outputRoot ?? '.tinfra',
-          ...(parts.state.outputProject === undefined
-            ? {}
-            : { outputProject: parts.state.outputProject }),
-        }),
-      ),
-      disposeOf,
-      { what: `The client of "${name}"`, interruptible: true, scope: clients },
-    );
-    parts.all.set(name, { ...outputs, client });
+    const view = yield* ownClients(parts.lifetime, {
+      name,
+      resource,
+      outputs,
+      clients: entry.clients,
+      state: parts.state,
+      scope: clients,
+      interruptible: true,
+    });
+    parts.all.set(name, view);
     parts.testClients?.add(name);
   });
 }

@@ -1,12 +1,9 @@
-import type { HttpClient } from '../../protocols/clients/http';
-import type { HttpContract } from '../../protocols/contracts/http';
 import { TinfraError } from '../errors';
 import { cleanLeftovers } from './clean';
-import type { RelationalClient, DatabaseSchema } from '../databases';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';
 import { hostState, missingFor, onDemand, openSession, sessionState } from './core';
 import { plain, standalone, testFiles } from './scope-object';
-import type { ClientOptions, Generated, KeyedClient, KeyedClientOf } from './clients';
+import type { ClientOptions } from './clients';
 import {
   check,
   configure,
@@ -32,10 +29,9 @@ import {
 import type {
   Bindings,
   BoundResource,
-  ClientBinding,
   Handles,
   Names,
-  OutputsOf,
+  Overrides,
   ScopeKind,
   StartOptions,
   ValueBinding,
@@ -44,7 +40,18 @@ import type {
   SessionScope,
   Running,
 } from './types';
-import type { BindingOptions, FactoryBindingOptions, Tinfra, WebBindingMetadata } from './types';
+import type {
+  Admitted,
+  BindingOptions,
+  BindOptions,
+  Bound,
+  Rechecked,
+  Replaced,
+  Reserved,
+  Suggested,
+  Tinfra,
+  WebBindingMetadata,
+} from './types';
 import { introspectWithHost, schemaOf } from './introspect';
 import type { IntrospectOptions, IntrospectResult } from './introspect';
 import { createTest, runOf, startOf } from './runner';
@@ -76,51 +83,16 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return inheritOutput(this, new Root<B>(withPlugin(this.#state, plugin)));
   }
 
-  // Each overload is one kind of client that `options` declares; at run time they are all one entry.
+  // The types say what the options make of the binding; at run time they are all one entry.
   bind<const Name extends string, R extends Resource>(
-    name: Name,
+    name: Name & Reserved<R>,
     definition: R | ((handles: Handles<B>) => R),
-    options?: BindingOptions,
   ): Root<B & { readonly [K in Name]: BoundResource<R> }>;
-  bind<
-    const Name extends string,
-    R extends Resource<{ readonly url: string }>,
-    C extends HttpContract,
-  >(
-    name: Name,
+  bind<const Name extends string, R extends Resource, const O extends BindOptions>(
+    name: Name & Reserved<R>,
     definition: R | ((handles: Handles<B>) => R),
-    options: BindingOptions & { readonly contract: C },
-  ): Root<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, HttpClient<C>> }>;
-  bind<const Name extends string, R extends Resource<{ readonly url: string }>, Client>(
-    name: Name,
-    definition: R | ((handles: Handles<B>) => R),
-    options: BindingOptions & { readonly contract: Generated<Client> },
-  ): Root<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, Client> }>;
-  bind<
-    const Name extends string,
-    R extends Resource,
-    Client,
-    const S extends 'test' | undefined = undefined,
-  >(
-    name: Name,
-    definition: R | ((handles: Handles<B>) => R),
-    options: FactoryBindingOptions<Client> & { readonly clientScope?: S },
-  ): Root<
-    B & {
-      readonly [K in Name]: ClientBinding<OutputsOf<R>, Client> &
-        (S extends 'test' ? { readonly clientScope: 'test' } : unknown);
-    }
-  >;
-  bind<const Name extends string, R extends Resource, const S extends DatabaseSchema>(
-    name: Name,
-    definition: R | ((handles: Handles<B>) => R),
-    options: BindingOptions & { readonly schema: S },
-  ): Root<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, RelationalClient<S>> }>;
-  bind<const Name extends string, R extends Resource, const O extends BindingOptions & KeyedClient>(
-    name: Name,
-    definition: R | ((handles: Handles<B>) => R),
-    options: O,
-  ): Root<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, KeyedClientOf<O>> }>;
+    options: O & Suggested<R> & Admitted<R, O>,
+  ): Root<B & { readonly [K in Name]: Bound<R, O> }>;
   bind(name: string, definition: unknown, options?: ClientOptions & BindingOptions) {
     check(this.#state, name, 'session', []);
     const entries = new Map(this.#state.entries);
@@ -171,11 +143,15 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return inheritOutput(this, new Root(declareValue(this.#state, name, factory, options)));
   }
 
+  with<const V extends Overrides<B>>(
+    overrides: V & Rechecked<B, V>,
+    options?: { readonly plugins?: readonly Plugin[] },
+  ): Root<Replaced<B, V>>;
   with(
     overrides: Readonly<Record<string, unknown>>,
     options: { readonly plugins?: readonly Plugin[] } = {},
-  ): Root<B> {
-    return inheritOutput(this, new Root<B>(override(this.#state, overrides, options.plugins)));
+  ) {
+    return inheritOutput(this, new Root(override(this.#state, overrides, options.plugins)));
   }
 
   pipe<R>(fn: (self: this) => R): R {

@@ -215,10 +215,11 @@ export interface Resource<
   readonly config: Config;
   /** Values handed to the provider; a {@link Ref} (alone or inside a {@link Template}) makes this resource depend on another one. */
   readonly inputs: Readonly<Record<string, Input>>;
+  /** The protocol spoken at the outputs that have a known one; client factories select by it. */
+  readonly endpoints?: Readonly<Record<string, { readonly protocol: string }>>;
   /**
    * Resources that must be ready before this one starts, even though it reads none of their
-   * outputs. A {@link Handle} points at whatever is bound under a name; a resource points at that
-   * exact object.
+   * outputs: a {@link Handle} points at whatever is bound under a name, a resource at that object.
    */
   readonly dependsOn?: readonly Dependency[];
   /** A local generator capability; planning it must not acquire this resource. */

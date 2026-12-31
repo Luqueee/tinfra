@@ -1,3 +1,4 @@
+import type { Dependency, Input, Ref, Requirement } from '..';
 import type { Ready } from '../providers';
 
 /** Readiness for a service that announces or is given a loopback port. */
@@ -55,3 +56,57 @@ export interface ProcessConfig {
 
 /** How to run a command to completion. */
 export type JobConfig = Omit<ProcessConfig, 'ready' | 'listen' | 'log'>;
+
+export interface ServiceOptions {
+  /**
+   * Executable and arguments; no shell is involved. Every `{port}` is replaced by a free loopback
+   * port chosen for this run, and then the process does not need to announce one.
+   */
+  readonly command: readonly string[];
+  /** Working directory; defaults to the current one. */
+  readonly cwd?: string;
+  /** Environment of the process; values may be references to other resources and are never rewritten. */
+  readonly env?: Readonly<Record<string, Input>>;
+  /**
+   * How a process that does not take `{port}` gets its loopback port, for HTTP/TCP readiness. `env`
+   * names the variable that receives it; without `port` it is a free one. `port` is a number
+   * (1–65535) or a `ref` to the `port` of a {@link port} resource, which gives the same port to
+   * whoever else needs it first; it must be free before the process starts, and another process can
+   * bind it after the check. Cannot be combined with `{port}`, and `env` must not give the variable
+   * another value.
+   */
+  readonly listen?:
+    | { readonly env: string; readonly port?: number | Ref<'port'> }
+    | { readonly env?: never; readonly port: number | Ref<'port'> };
+  /**
+   * Resources that must be ready before this one starts, besides the ones its `env` references.
+   * Use it when the order matters but no value passes between them.
+   */
+  readonly dependsOn?: readonly Dependency[];
+  /**
+   * Executables the process needs on the host. Before any resource of the session starts, each one
+   * is looked up in the `PATH` the process gets (its `env.PATH` when that is a literal string, else
+   * this process's) and every missing one is reported at once, with its `hint`, as a
+   * `TinfraError` with code `missing_binary`. A `bin` with a path separator is checked as a path.
+   * `tinfra doctor` runs only this check. On Windows `PATHEXT` is honoured.
+   */
+  readonly requires?: readonly Requirement[];
+  /**
+   * Files written before the process starts, into a private directory that `{dir}` stands for in
+   * `command`, `env`, the contents and the socket path, and that is removed when the process stops.
+   * Names are relative to it; the files are readable by the owner only. Needs `ready: { type: 'socket' }`.
+   */
+  readonly files?: Readonly<Record<string, string>>;
+  /**
+   * Probe the announced or given URL (30 seconds by default), `started` for a process with no port,
+   * or `socket` for one that listens on a Unix domain socket.
+   */
+  readonly ready: PortReady | StartedReady | SocketReady;
+  /**
+   * What is spoken at `url`, so that typed client factories can use it; `listen` alone says
+   * nothing about it. Needs HTTP or TCP readiness.
+   */
+  readonly endpoints?: { readonly url: { readonly protocol: string } };
+  /** Watches the process: its output line by line and the port it was given. */
+  readonly observe?: ServiceObserver;
+}

@@ -1,23 +1,25 @@
-import type { RelationalClient, DatabaseSchema } from '../../databases';
 import type { Importer, Plugin, Resource } from '../../resources';
-import type { HttpClient } from '../../../protocols/clients/http';
-import type { HttpCredentials } from '../../../protocols/clients/http';
-import type { HttpContract } from '../../../protocols/contracts/http';
-import type { Generated, KeyedClient, KeyedClientOf } from '../clients';
+import type {
+  Admitted,
+  BindOptions,
+  Bound,
+  Rechecked,
+  Replaced,
+  Reserved,
+  Suggested,
+} from './admission';
 import type {
   Bindings,
   BoundResource,
-  ClientBinding,
   Handles,
   NoBindings,
-  NoLocalClient,
-  OutputsOf,
+  Overrides,
   ScopeKind,
   ValueBinding,
   ValueOptions,
   Values,
 } from './bindings';
-import type { BindingOptions, FactoryBindingOptions, TinfraInspection } from './options';
+import type { TinfraInspection } from './options';
 import type { TinfraTesting, Running } from './runner';
 import type { TinfraDerivation } from './derivation';
 
@@ -42,7 +44,7 @@ import type { TinfraDerivation } from './derivation';
  * ```
  */
 export interface Tinfra<B extends Bindings = NoBindings>
-  extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<B, Tinfra<B>> {
+  extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<Tinfra<B>> {
   /**
    * Registers a platform capability, such as where containers run.
    *
@@ -52,115 +54,68 @@ export interface Tinfra<B extends Bindings = NoBindings>
    */
   use(plugin: Plugin): Tinfra<B>;
   /**
-   * Declares a resource under a name.
+   * Declares a resource under a name, optionally with the typed clients the test receives.
    *
    * @param name - Unique in this scope; it is the key of the resource in `start` results and errors.
    * @param definition - The resource, or a factory that receives the handles of the resources bound
    * before it. A factory is where `ref(handle, 'output')` dependencies are written; it runs when
    * a session opens, so keep it a pure description.
-   * @param options - Optional deadline for acquiring the resource and waiting for readiness, and
-   * `isolate: 'test' | 'suite'` to give each test, or each test file, a private copy of a resource that
-   * holds data (for example a PostgreSQL database). Its owned dependents start in the same scope.
-   * `keep: 'on-failure'` (needs `isolate`) keeps the copy of a failed test and reports where it is;
-   * `with` keeps all of these binding options.
-   * @returns A new `Tinfra` that knows the name and the resource's outputs.
+   * @param options - What the test receives and how long the resource lives:
+   *
+   * - `client`: the primary client, `(outputs, { signal }) => Promise<Client>`. Its siblings build
+   *   it from what the resource declares instead: `contract` (with optional `credentials`), `schema`
+   *   for typed reads of a database, `store: true` for a key-value store and
+   *   `documents: { database, collections? }` for a document database. At most one of them.
+   * - `clients`: more client factories, each under its alias in `clients`. A factory that states an
+   *   `endpoint` needs a resource that offers it, `url` when it names none.
+   * - `clientScope: 'test'`: every client is built per test.
+   * - `isolate: 'test' | 'suite'` gives each test, or each test file, a private copy of a resource
+   *   that holds data; its owned dependents start in the same scope. `keep: 'on-failure'` (needs
+   *   `isolate`) keeps the copy of a failed test. `fresh` starts a new instance instead.
+   * - `timeoutMs`, `expect`, `source` and `openapi`.
+   *
+   * `with` keeps all of them and asks them of the replacement.
+   * @returns A new `Tinfra` that knows the name, the resource's outputs and the clients.
    * @throws If the name is already bound; redefine it in a child with `Tinfra.with`. Using the binding
-   * later fails with `isolation_unsupported` if the resource cannot isolate itself or is borrowed.
+   * later fails if the resource cannot satisfy an option, before anything starts.
    * A value cannot depend on a binding that changes in a shorter scope.
    * @example
    * ```ts
-   * tinfra.bind('db', postgres()).bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'url') } }));
+   * tinfra
+   *   .bind('db', postgres(), { schema, isolate: 'test' })
+   *   .bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'url') } }), { contract });
    * ```
    */
   bind<const Name extends string, R extends Resource>(
-    name: Name,
+    name: Name & Reserved<R>,
     definition: R | ((handles: Handles<B>) => R),
-    options?: BindingOptions,
   ): Tinfra<B & { readonly [K in Name]: BoundResource<R> }>;
+  // Required here: next to `undefined`, a variable of a union type is inferred as one of its members.
+  bind<const Name extends string, R extends Resource, const O extends BindOptions>(
+    name: Name & Reserved<R>,
+    definition: R | ((handles: Handles<B>) => R),
+    options: O & Suggested<R> & Admitted<R, O>,
+  ): Tinfra<B & { readonly [K in Name]: Bound<R, O> }>;
   /**
-   * Declares a service whose HTTP API is described by a contract: the test gets `{ url, client }`.
+   * A child that explicitly redefines bindings, and optionally capabilities, by name. The parent is
+   * unchanged, and every dependent follows the redefinition because references are by name.
    *
-   * @typeParam R - The resource; it must expose a `url` output, as `service` does.
-   * @typeParam C - The contract, for example from `http.define`.
-   * @param name - Unique in this scope.
-   * @param definition - The resource, or a factory that receives the handles of earlier resources.
-   * @param options - `contract` and optional `timeoutMs` deadline; `with` keeps both.
-   * @returns A new `Tinfra` whose `name` yields `{ url, client }`, the client typed by the contract.
-   * @throws If the name is already bound.
+   * @param overrides - New definitions by name: a resource or factory for a resource, a factory for
+   * a value (its scope and `needs` are kept). A resource binding keeps its clients and options and
+   * takes the outputs of the replacement, which must satisfy them. It need not keep every output:
+   * one that another binding still reads is reported when it is planned, naming the binding.
+   * @param options - `plugins` replace capabilities in the child.
+   * @returns The child.
+   * @throws If a name is not bound, or the definition does not fit the kind of binding.
    * @example
    * ```ts
-   * tinfra.bind('api', service({ command: ['./api'], ready: { type: 'http', path: '/health' } }), { contract });
+   * const staging = t.with({ db: external({ url: process.env.DATABASE_URL ?? '' }) });
    * ```
    */
-  bind<
-    const Name extends string,
-    R extends Resource<{ readonly url: string }>,
-    C extends HttpContract,
-  >(
-    name: Name,
-    definition: R | ((handles: Handles<B>) => R),
-    options: BindingOptions & {
-      readonly contract: C;
-      readonly credentials?: HttpCredentials;
-    } & NoLocalClient<R>,
-  ): Tinfra<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, HttpClient<C>> }>;
-  /**
-   * Declares a service using a generated contract.
-   * @param name - Unique binding name.
-   * @param definition - Resource or resource factory.
-   * @param options - Generated contract and optional source and deadline.
-   * @returns A project whose binding includes the generated client.
-   * @throws If the name is already bound.
-   */
-  bind<const Name extends string, R extends Resource<{ readonly url: string }>, Client>(
-    name: Name,
-    definition: R | ((handles: Handles<B>) => R),
-    options: BindingOptions & {
-      readonly contract: Generated<Client>;
-      readonly credentials?: HttpCredentials;
-    } & NoLocalClient<R>,
-  ): Tinfra<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, Client> }>;
-  bind<
-    const Name extends string,
-    R extends Resource,
-    Client,
-    const S extends 'test' | undefined = undefined,
-  >(
-    name: Name,
-    definition: R | ((handles: Handles<B>) => R),
-    options: FactoryBindingOptions<Client> & { readonly clientScope?: S } & NoLocalClient<R>,
-  ): Tinfra<
-    B & {
-      readonly [K in Name]: ClientBinding<OutputsOf<R>, Client> &
-        (S extends 'test' ? { readonly clientScope: 'test' } : unknown);
-    }
-  >;
-  /**
-   * Declares a database whose generated schema types the read access: the test gets `{ url, client }`.
-   *
-   * @typeParam S - The `schema` that `tinfra introspect` generated.
-   * @param name - Unique in this scope.
-   * @param definition - A resource that offers a client, such as `postgres()`.
-   * @param options - `schema` and optional `timeoutMs` deadline; `with` keeps both.
-   * @returns A new `Tinfra` whose `name` yields `{ url, client }`, a `RelationalClient<S>` for assertions.
-   * @throws If the name is already bound, or at session start if the resource offers no client.
-   * @example
-   * ```ts
-   * tinfra.bind('db', postgres(), { schema });
-   * // test: await db.client.get('users', 1), db.client.find('users', { name: 'Ana' })
-   * ```
-   */
-  bind<const Name extends string, R extends Resource, const S extends DatabaseSchema>(
-    name: Name,
-    definition: R | ((handles: Handles<B>) => R),
-    options: BindingOptions & { readonly schema: S } & NoLocalClient<R>,
-  ): Tinfra<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, RelationalClient<S>> }>;
-  /** Declares a key-value store (`store: true`) or a document database (`documents: { database, collections? }`) whose typed client the test receives: `{ url, client }`. */
-  bind<const Name extends string, R extends Resource, const O extends BindingOptions & KeyedClient>(
-    name: Name,
-    definition: R | ((handles: Handles<B>) => R),
-    options: O & NoLocalClient<R>,
-  ): Tinfra<B & { readonly [K in Name]: ClientBinding<OutputsOf<R>, KeyedClientOf<O>> }>;
+  with<const V extends Overrides<B>>(
+    overrides: V & Rechecked<B, V>,
+    options?: { readonly plugins?: readonly Plugin[] },
+  ): Tinfra<Replaced<B, V>>;
   /**
    * Declares a value built in the test process: a database helper, a generated client, a fake clock.
    *

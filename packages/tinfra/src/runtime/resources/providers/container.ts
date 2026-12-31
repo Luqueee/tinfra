@@ -55,7 +55,11 @@ export function container<
   const E extends Endpoints | undefined = undefined,
 >(
   options: ContainerOptions<Extra, E>,
-): Resource<ContainerOutputs<Extra, E>, ContainerOptions<Extra, E>>;
+): Omit<Resource<ContainerOutputs<Extra, E>, ContainerOptions<Extra, E>>, 'endpoints'> & {
+  readonly endpoints: { readonly [K in keyof E & string]: E[K & keyof E] };
+  readonly provider: { readonly ownership: 'owned' };
+  readonly isolation?: never;
+};
 export function container(options: ContainerOptions): Resource {
   checkDeclaration(options);
   return {
@@ -63,5 +67,6 @@ export function container(options: ContainerOptions): Resource {
     provider: provider(options),
     config: options,
     inputs: options.env ?? {},
+    endpoints: options.endpoints ?? {},
   };
 }

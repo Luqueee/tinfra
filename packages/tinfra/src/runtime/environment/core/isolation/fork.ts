@@ -1,6 +1,6 @@
 import { Effect, Scope } from 'effect';
 import type { Environment, Resource } from '../../../resources';
-import { attempt, attemptOwned, disposeOf, own } from '../lifetime';
+import { attempt, own, ownClients } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import type { State } from '../state';
 import type { ScopeKind } from '../../types';
@@ -34,7 +34,7 @@ function forkOne(parts: ForkParts, name: string, resource: Resource, copies: Sco
     const entry = parts.state.entries.get(name);
     const { isolation } = resource;
     if (entry?.kind !== 'resource' || !entry.isolate || !isolation) return;
-    const { isolate, client: clientFactory } = entry;
+    const { isolate, clients } = entry;
     if (!forksHere(isolate, parts.kind, parts.parent)) return;
     const shared = parts.outputs[name];
     if (!shared) throw new Error(`Missing shared outputs for isolated binding "${name}"`);
@@ -52,25 +52,20 @@ function forkOne(parts: ForkParts, name: string, resource: Resource, copies: Sco
         settle(value, deadline.signal, { name, failed: lifetime.failed, keep: entry.keep }),
       { what: `The copy of "${name}"`, scope },
     );
-    const client =
-      clientFactory && entry.clientScope !== 'test'
-        ? yield* own(
-            lifetime,
-            attemptOwned(lifetime, (signal) =>
-              clientFactory(copy.outputs, resource, {
-                signal,
-                outputRoot: parts.state.outputRoot ?? '.tinfra',
-                ...(parts.state.outputProject === undefined
-                  ? {}
-                  : { outputProject: parts.state.outputProject }),
-              }),
-            ),
-            disposeOf,
-            { what: `The client of "${name}"`, scope },
-          )
-        : undefined;
+    // The clients of the copy close together, before the copy goes.
+    const view =
+      clients && entry.clientScope !== 'test'
+        ? yield* ownClients(lifetime, {
+            name,
+            resource,
+            outputs: copy.outputs,
+            clients,
+            state: parts.state,
+            scope: yield* Scope.fork(scope, 'parallel'),
+          })
+        : copy.outputs;
     parts.outputs[name] = copy.outputs;
-    all.set(name, client ? { ...copy.outputs, client } : copy.outputs);
+    all.set(name, view);
   });
 }
 

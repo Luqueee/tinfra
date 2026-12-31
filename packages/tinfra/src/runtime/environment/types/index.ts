@@ -24,13 +24,17 @@ export type {
   Values,
   ViewOf,
 } from './bindings';
+export type {
+  Admitted,
+  BindOptions,
+  Bound,
+  Rechecked,
+  Replaced,
+  Reserved,
+  Suggested,
+} from './admission';
 export type { Deadline } from '../../resources';
 export type { Tinfra } from './model';
-export type {
-  BindingOptions,
-  FactoryBindingOptions,
-  SourceBinding,
-  WebBindingMetadata,
-} from './options';
+export type { BindingOptions, SourceBinding, WebBindingMetadata } from './options';
 export type { Runner, RunnerTest, TestContext } from './adapter';
 export type { TinfraRegister, TinfraTest, TinfraTestOptions, Running, Get } from './runner';

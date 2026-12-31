@@ -5,7 +5,7 @@ import {
   relationalSchemaSource,
   runMigration,
 } from '../../runtime/databases';
-import type { ContainerOptions, ContainerOutputs } from '../../runtime/resources/providers';
+import type { ContainerOptions } from '../../runtime/resources/providers';
 import type {
   DocumentDriver,
   KeyValueConnection,
@@ -14,6 +14,7 @@ import type {
   RelationalDriver,
 } from '../../runtime/databases';
 import type { Isolation, Resource } from '../../runtime/resources';
+import type { IsolationFact, Written } from './facts';
 import { checkOverrides, checkPlacement, derived } from './overrides';
 import type { ContainerBuild, ContainerOverrides } from './overrides';
 
@@ -80,10 +81,9 @@ type Listener<Protocol extends string> = Readonly<
 
 type Derived = keyof typeof derived;
 
-/** A container resource as a factory describes it: its outputs and its declaration. */
-type Described<Extra extends string, Protocol extends string> = Resource<
-  ContainerOutputs<Extra | Derived, Listener<Protocol>>,
-  ContainerOptions<Extra | Derived, Listener<Protocol>>
+type Described<Extra extends string, Protocol extends string> = Omit<
+  ReturnType<typeof container<Extra | Derived, Listener<Protocol>>>,
+  'isolation' // A technology may isolate its copies, unlike a bare container: its spec says.
 >;
 
 /**
@@ -215,24 +215,28 @@ export function defineContainerResource<
   Options,
   const Extra extends string,
   const Protocol extends string,
+  S = unknown,
   Connection extends KeyValueConnection = KeyValueConnection,
 >(
-  spec: ContainerResourceSpec<Options, Extra, Protocol> & {
-    readonly keyValueDriver: KeyValueDriver<Connection>;
-  },
+  spec: Written<S, ContainerResourceSpec<never, string>> &
+    ContainerResourceSpec<Options, Extra, Protocol> & {
+      readonly keyValueDriver: KeyValueDriver<Connection>;
+    },
 ): ContainerResourceFactory<
   Options,
   Extra,
-  { readonly store: KeyValueSource<Connection> },
+  IsolationFact<S> & { readonly store: KeyValueSource<Connection> },
   Protocol
 >;
 export function defineContainerResource<
   Options,
   const Extra extends string,
   const Protocol extends string,
+  S = unknown,
 >(
-  spec: ContainerResourceSpec<Options, Extra, Protocol>,
-): ContainerResourceFactory<Options, Extra, unknown, Protocol>;
+  spec: Written<S, ContainerResourceSpec<never, string>> &
+    ContainerResourceSpec<Options, Extra, Protocol>,
+): ContainerResourceFactory<Options, Extra, IsolationFact<S>, Protocol>;
 export function defineContainerResource<
   Options,
   const Extra extends string,

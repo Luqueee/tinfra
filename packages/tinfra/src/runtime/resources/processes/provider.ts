@@ -103,7 +103,9 @@ export function lease<O extends { readonly log: string }>(
   };
 }
 
-export const processProvider: Provider<ProcessConfig, { url: string; log: string }> = {
+export const processProvider: Provider<ProcessConfig, { url: string; log: string }> & {
+  readonly ownership: 'owned';
+} = {
   kind: 'process',
   ownership: 'owned',
   outputs: ['url', 'log'],
@@ -121,7 +123,9 @@ export const processProvider: Provider<ProcessConfig, { url: string; log: string
 };
 
 /** A process that never listens: no `url`, ready once it has stayed alive. */
-export const startedProvider: Provider<ProcessConfig, { log: string }> = {
+export const startedProvider: Provider<ProcessConfig, { log: string }> & {
+  readonly ownership: 'owned';
+} = {
   kind: 'process',
   ownership: 'owned',
   outputs: ['log'],
@@ -145,7 +149,9 @@ function describeExit({ code, signal, startError }: ExitStatus): string {
  * Runs a command to completion: ready when it exits 0, failed when it exits any other way. The
  * resource keeps no process afterwards, so releasing it only removes its log.
  */
-export const jobProvider: Provider<JobConfig, { log: string }> = {
+export const jobProvider: Provider<JobConfig, { log: string }> & {
+  readonly ownership: 'owned';
+} = {
   kind: 'job',
   ownership: 'owned',
   outputs: ['log'],

@@ -1,5 +1,6 @@
 import { TinfraError } from '../../../errors';
 import type { GeneratorCapability, Handle } from '../../../resources';
+import type { BoundClient } from '../../clients';
 import type { Entry, State } from './entries';
 import { configuredOutput } from './settings';
 
@@ -21,18 +22,21 @@ function prefixed(generator: GeneratorCapability, prefix: string): GeneratorCapa
   };
 }
 
+/** The factory with the output folder of the including project. */
+function rooted(create: BoundClient['create'], outputRoot: string): BoundClient['create'] {
+  return (outputs, resource, { signal }) => create(outputs, resource, { signal, outputRoot });
+}
+
 function renamed(entry: Entry, prefix: string, outputRoot: string): Entry {
   const own = `${prefix}-`;
   if (entry.kind === 'resource') {
-    const client = entry.client;
+    const clients = entry.clients?.map((client) => ({
+      ...client,
+      create: rooted(client.create, outputRoot),
+    }));
     return {
       ...entry,
-      ...(client
-        ? {
-            client: (outputs, resource, { signal }) =>
-              client(outputs, resource, { signal, outputRoot }),
-          }
-        : {}),
+      ...(clients ? { clients } : {}),
       ...(entry.directResource?.generator
         ? {
             directResource: {

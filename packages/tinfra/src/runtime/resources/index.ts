@@ -8,6 +8,7 @@ export {
 export type { Deadline } from './duration';
 export { defaultStopTimeoutMs, maxTimerMs } from './containers';
 export { combineFailures } from '../errors';
+export { checkEndpointMetadata, isProtocol } from './endpoint';
 export { blameCaller } from './diagnostic';
 export type { CheckFinding, Diagnostic } from './diagnostic';
 export { missingBinaries, requireBinaries } from './requirements';

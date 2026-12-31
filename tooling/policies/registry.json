@@ -951,7 +951,8 @@
         "tinfra/protocols/clients/http/validation",
         "tinfra/runtime/databases",
         "tinfra/runtime/environment/clients/manifest",
-        "tinfra/runtime/resources"
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
       ]
     },
     {

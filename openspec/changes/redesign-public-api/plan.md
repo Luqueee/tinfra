@@ -666,6 +666,19 @@ The seed job depends on the private database and runs once in **that scope**. A 
 
 **Endpoint and client contract.** Preserve literal endpoint names and protocols at definition time. Resolution yields consumer-specific addresses, not synthetic empty strings. The protocol is a capability, not a guess from a URL scheme or a TCP health probe. TLS policy stays explicit. A single compatible `url` convention keeps existing primary-client tests stable; when absent, name the endpoint. Do not select by insertion order.
 
+**Uniform endpoint metadata (approved 2026-12-31).** A provider describes a subset of its real output names with `endpoints`. Processes and borrowed resources use the same map as containers. A process takes its port from `listen`, argv or its own startup announcement, not a second port in that map. `external` exposes only the supplied strings and never probes or takes ownership. Recheck the factory's requirement on the replacement in `with`.
+
+```ts
+const endpoints = { url: { protocol: 'http' } } as const;
+const api = service({
+  command: ['./api'],
+  listen: { env: 'PORT' },
+  ready: { type: 'tcp' },
+  endpoints,
+});
+const replacement = external({ url: 'http://127.0.0.1:8080' }, { endpoints });
+```
+
 ```ts
 const shop = container({
   image: 'shop:1.0',

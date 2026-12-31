@@ -346,11 +346,13 @@ Outside `tinfra test`, use `test('creates an order', async ({ use }) => { … })
 
 In a script, two requests for services that depend on the same database wait for one database startup, even when they arrive together. Independent services can start in parallel. Asking for a second Compose service or workspace later in the same run reuses the project or connection. If a service dies after startup, the run fails rather than handing out its old address. A failed job may already have written data, so asking for it again does not run it a second time.
 
+A binding can have a primary `client` and a map of `clients`. Adding `clients: { admin: makeAdmin }` exposes `api.clients.admin` without changing `api.client`. With only named clients, there is no primary. Factories describe a required endpoint with `endpoint: { protocol: 'http', name: 'admin' }`; omitting `name` selects `url` only if it supports the protocol. A service or borrowed resource can declare `endpoints: { url: { protocol: 'http' } }`. Tinfra checks those declarations again on `with` and never guesses a protocol from a URL. See [two clients on one service](https://tinfra.dev/guides/projects/#attach-two-clients-to-one-service).
+
 For a factory client that must not be shared between tests, bind it with
 `{ clientScope: 'test', client: async (outputs, { signal }) => ... }`. The
 resource still lives in its usual scope; each test creates and disposes its own
-client. Session and suite values expose the resource outputs, but not the
-test-scoped client. Factories must honor `signal` and clean up any partially
+primary and named clients. Session and suite values expose the resource outputs, but not the
+test-scoped clients. Factories must honor `signal` and clean up any partially
 acquired resources when cancelled. Returned clients can implement
 `Symbol.asyncDispose` or `Symbol.dispose` for cleanup.
 Client factories also receive `outputRoot`: the effective generated-artifact directory, relative to
@@ -374,9 +376,9 @@ resources wait for. `postgres({ migrate, migrateOn: 'start' })` (and `mysql`) ru
 server itself once it is ready; the command gets `DATABASE_URL`, `DATABASE_HOST`/`_PORT`/`_USER`/`_PASSWORD`/`_NAME`
 and, for PostgreSQL, `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`.
 
-`port()` picks a free loopback port before anything that needs it starts, as its `port` output. Pass `ref(reserved,
-'port')` to the `env` of every resource that must know it and as the `port` of the service that listens on it, so
-a resource that starts earlier can be configured with a port the service has not bound yet.
+`port()` picks a free loopback port but does not reserve the socket. For example, give an earlier resource
+`env: { APP_PORT: ref(reserved, 'port') }` and the service `listen: { env: 'PORT', port: ref(reserved, 'port') }`.
+If something else has taken the port by then, startup fails instead of silently choosing another port.
 
 </details>
 
