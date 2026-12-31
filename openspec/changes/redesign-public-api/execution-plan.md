@@ -39,8 +39,9 @@ Most phases have a **core**, which lives in its own folders, and an **integratio
 graph TD
   W0[Wave 0: canonical sync, #284, shared branch] --> P1[1 Public entries]
   P1 --> C[1C Internal contracts]
-  C --> P2[2 Environment]
   C --> K4[4K HTTP core]
+  K4 --> E[1E Shared error family]
+  E --> P2[2 Environment]
   C --> K6[6K Checks core]
   C --> K8[8K and 9K Data cores]
   P2 --> P3[3 Runners]
@@ -67,12 +68,12 @@ graph TD
   P11 --> R
   I8 --> R
   classDef critical stroke-width:4px
-  class W0,P1,C,P2,P3,I6,P11,R critical
+  class W0,P1,C,K4,E,P2,P3,I6,P11,R critical
 ```
 
-**Critical path** (thick border): wave 0 → 1 → 1C → 2 → 3 → 6 → 11 → candidate. A delay there delays 0.12. The branch 4I → 5 → 6 is almost as tight.
+**Critical path** (thick border): wave 0 → 1 → 1C → 4K → 1E → 2 → 3 → 6 → 11 → candidate. A delay there delays 0.12. The branch 4I → 5 → 6 is almost as tight.
 
-The order comes from reading imports, file limits and the text of the phases. No block has been compiled on its own. If one needs something that is missing here, correct the diagram before continuing.
+The order comes from imports, file limits and the phases. If a block needs something missing here, correct the diagram before continuing.
 
 ## Internal contracts
 
@@ -120,7 +121,7 @@ The paths are under `packages/tinfra/src`. Each lane also owns the tests and gui
 | 1    | 1A Inventory and `effect` gates, consumer proof                  | B           | 1.1                                 | Wave 0                               |
 | 1    | 1B Move the public entries                                       | A           | 1.2, 1.3                            | Wave 0; merges after 1A              |
 | 1    | 1C Internal contracts                                            | Coordinator | None; C1–C7                         | 1B                                   |
-| 2    | 1E Shared error family                                           | Coordinator | C7                                  | 4K                                   |
+| 2    | 1E Shared error family and known transport phase                 | Coordinator | C7 and C3                           | 4K                                   |
 | 2    | 2 Environment                                                    | A           | 2.1–2.6                             | 1E and the approved cleanup deadline |
 | 2    | 4K Contracts, HTTP client, TypeSpec source                       | B           | 4.1, 4.2 and 4.5, without bindings  | 1C                                   |
 | 2    | 6K Classification, budget, `eventually`, idempotency engine      | C           | 6.1, 6.3 and 6.4, without protocols | 1C and the approved limits           |
@@ -275,6 +276,10 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **8K, rows, SQL and documents.** PostgreSQL and MySQL run one parameterized statement per call. Only a driver that checks named rows gets that result type. MySQL refuses an insert before writing if it could not identify the row it would need to return. MongoDB tests distinguish a generated ID from a string with the same spelling. A connector that ignores cancellation must still close once; cancelling during validation cannot turn into a successful read. Real PostgreSQL, MySQL and MongoDB, independent drivers and type tests passed. Block 8I still has to connect the new clients, exercise the private copy and validate generation from installed packages.
 
+**4K, clients and TypeSpec.** A `.tsp` entry needs an explicit `typespec` source. The adapter runs the compiler on every check and generation; the default timeout stopped a hung compiler at 60.1 s. The HTTP client distinguishes a confirmed transport failure from a response that lost its body. The latter keeps the observed status. The tests cover real refused, lost, stalled and interrupted responses on Bun and Node, invalid JSON with a valid key, and a schema that finishes after the deadline without issuing a request. DNS codes were injected. Bindings, generated consumers and application-level fault campaigns still require 4I and 6I.
+
+**1E, errors.** The seven reports change no exported names. The adapters report only reorders declarations. `TinfraError.is` narrows to the base, and the guard on each class narrows to its own data across installed copies. The C3 transport error keeps the known `phase` for P08 without changing `Outcome`. Do not infer the result of a write from a lost connection. `TinfraError.diagnose` is the separate, bounded projection of phase 6, not a way to re-create a local exception.
+
 ### Measurements
 
 0.11.0 from npm against the packages of `79ae9ea3`, the last commit of wave 1, Node 26.15.0 and Bun 1.5.0, one Linux machine with no other load. Medians in fresh processes, installed with npm; pnpm and Bun installs give the same numbers within 4%. `vitest` and `@typespec/*` were not installed.
@@ -299,8 +304,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 | 2026-12-30 | The maintainer approved the public API, its reports and the internal contracts, with three conditions: the count of added types, no accepted errors in the consumer proof, and a runner with a host and several workers in C4. The three are met |
 | 2026-12-30 | #293 and #294 merged with the full CI                                                                                                                                                                                                            |
 | 2026-12-31 | #295 merged. On `79ae9ea3`, the full CI, `test:distribution` and `test:preview` pass, and every installed file equals its build. Wave 1 finished                                                                                                 |
-
-**Wave 2, 2026-12-31.** The maintainer authorized the wave and approved the TypeSpec reports. #297 and #298 merged after the full CI. The HTTP client distinguishes transport failure before a response from an interrupted body after a status was received.
+| 2026-12-31 | Wave 2 authorized. #297 merged with the approved TypeSpec reports. The maintainer approved the measured limits, the shared error family and module layout, its seven API reports, and `tinfra.configure` for project settings.                   |
+| 2026-12-31 | #298 merged at `51174315`. The HTTP client distinguishes transport failure before a response from an interrupted body after a status was received.                                                                                               |
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

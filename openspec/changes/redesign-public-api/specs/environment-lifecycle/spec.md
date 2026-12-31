@@ -429,6 +429,11 @@ An error that collects several problems SHALL expose them as `issues`, each with
 
 `use(plugin)` SHALL add plugins, `include(importer)` SHALL add imported resources and `include(prefix, project)` SHALL compose a project under a prefix. Collisions SHALL be rejected, never renamed. Local values SHALL keep `value(name, factory, options)` so the factory type reaches its options.
 
+#### Scenario: Give a project its own cleanup deadline
+
+- **WHEN** a caller derives a project with `tinfra.configure({ cleanupTimeoutMs: 90_000 })` and adds bindings to it
+- **THEN** the derived project shares 90,000 ms across its cleanup, while a second project built directly from `tinfra` keeps the default; neither declaration starts any resources
+
 #### Scenario: Import a Compose file
 
 - **WHEN** a project calls `include(compose(files))` and `include('billing', child)`

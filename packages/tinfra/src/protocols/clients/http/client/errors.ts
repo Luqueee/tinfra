@@ -22,8 +22,7 @@ export class HttpStatusError extends TinfraError {
 
 // What Node (on the cause of its `TypeError`) and Bun (on the `TypeError` itself) report when a
 // request got no response. Anything else is not told apart.
-/** How far a request without a response is known to have got. */
-type Phase = 'dns' | 'connect' | 'before_response';
+type Phase = NonNullable<TransportError['phase']>;
 
 // A reset or an expired header timeout says nothing about what the other side read.
 const nativeFailures = new Map<unknown, readonly [TransportCode, Phase]>([
@@ -45,7 +44,7 @@ export function transportError(
   subject: string,
   phase: Phase,
 ): TransportError {
-  return Object.assign(new Error(`${subject}: transport ${code}`, { cause }), {
+  return Object.assign(new TinfraError(code, `${subject}: transport ${code}`, { cause }), {
     name: 'TransportError',
     code,
     cause,
@@ -58,21 +57,12 @@ function codeOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null && 'code' in value ? value.code : undefined;
 }
 
-/** `instanceof` for a thrown value, whose traps must not replace it with an error of their own. */
-export function isA<T>(value: unknown, type: abstract new (...args: never[]) => T): value is T {
-  try {
-    return value instanceof type;
-  } catch {
-    return false;
-  }
-}
-
 function nativeFailure(error: unknown) {
-  if (!isA(error, TypeError)) return undefined;
   try {
+    if (!(error instanceof TypeError)) return undefined;
     return nativeFailures.get(codeOf(error) ?? codeOf(error.cause));
   } catch {
-    // A getter of a custom fetch: what it threw stays what the call fails with.
+    // A trap or getter of a custom fetch: what it threw stays what the call fails with.
     return undefined;
   }
 }
@@ -110,8 +100,8 @@ export function classify(error: unknown, outcome: Outcome): boolean {
 export type ResponseFailure = HttpValidationError | HttpResponseParseError | HttpStatusError;
 
 function renewed(error: ResponseFailure, response: Response): ResponseFailure {
-  if (isA(error, HttpStatusError)) return new HttpStatusError(response);
-  if (isA(error, HttpResponseParseError)) return new HttpResponseParseError(response, error);
+  if (HttpStatusError.is(error)) return new HttpStatusError(response);
+  if (HttpResponseParseError.is(error)) return new HttpResponseParseError(response, error);
   return new HttpValidationError('response', error.issues);
 }
 
@@ -137,7 +127,8 @@ export function responseError(
   outcome: Outcome,
   subject: string,
 ): Error & Classified {
-  return Object.assign(new Error(`${subject}: ${outcome.label}: the response failed`, { cause }), {
+  const message = `${subject}: ${outcome.label}: the response failed`;
+  return Object.assign(new TinfraError('http_response', message, { cause }), {
     name: 'ResponseError',
     '~outcome': outcome,
   });

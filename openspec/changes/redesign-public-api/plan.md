@@ -156,6 +156,7 @@ export default project;
 
 This adapts [Go checkout](../../../examples/go-checkout/tinfra.config.ts) to a built binary and a managed proxy instead of the example's `drop-reply` process. Both services must see the **same test copy**. For independent databases, bind `catalogDb` and `ordersDb` separately, point each service at its own `ref`, and connect Orders to Catalog via its endpoint. The graph, not declaration order or test destructuring, determines startup. A `dependsOn` edge expresses ordering without a value. Cycles remain invalid; `port()` can choose a number early, not reserve a socket exclusively.
 
+- `tinfra.configure({ cleanupTimeoutMs: 90_000 })` returns a new project with one cleanup deadline. The original object and its descendants keep their own settings. The same method accepts the optional project limits in R2; it never grants permissions. With defaults, start directly at `tinfra.use(...)` or `tinfra.bind(...)`.
 - `use(plugin)` installs a scoped capability on a new builder. `include(compose(files))` incorporates an importer without renaming its resources; `include(prefix, project)` prefixes a distinct project. `pipe(step)` composes typed steps. A duplicate in the same scope fails. `with(overrides, { plugins })` derives a child; re-resolve references by logical name, recompute its type and recheck ownership, grants and outputs. Never reuse a displaced factory's disposer or authorization.
 - `bind(name, definition | (handles => definition), options?)` accumulates a literal key and actual outputs plus an inferred client. Schema, migration, database and collection semantics belong to the relevant capability. A generic client factory consumes matching outputs and lifecycle context without adding protocol-specific binding overloads. Shared concerns include isolation, freshness, retention, readiness and source. Connection creation can be lazy.
 - `ref(handle, key)` is symbolic and statically restricted to valid outputs; `template` composes symbolic values. Only acquired bindings contain real URLs. `ref(net, 'billing')` selects the named proxy address; `net.url.billing` is its acquired view, not a second upstream. An `external` replacement borrows an endpoint, never its lifecycle.
@@ -1406,11 +1407,12 @@ The maintainer approved these rules after the follow-up labs. They are design de
 | R5  | The proxy streams both ways. A fault needs `when` or a route no other scenario uses; otherwise nothing is injected and the check is `incomplete`. WebSocket, other upgrades and HTTP/2 are refused with a clear error in 1.0. | Two calls with the same data cannot be told apart. An abandoned upload can reach the service in part. Process memory is lower, not constant. |
 
 ```ts
-export const project = tinfra({ limits: { maxScenarios: 50, timeoutMs: 60_000 } }).bind(
-  'billing',
-  external({ url }),
-  { allow: { faults: ['createInvoice'] }, limits: { maxInjections: 5 } },
-);
+export const project = tinfra
+  .configure({ limits: { maxScenarios: 50, timeoutMs: 60_000 } })
+  .bind('billing', external({ url }), {
+    allow: { faults: ['createInvoice'] },
+    limits: { maxInjections: 5 },
+  });
 ```
 
 `when` receives a read-only view of the request, typed by the operation when there is one, and the scenario's `id`. `FaultRequest` in the examples is an illustrative name for the untyped view: method, path, query, headers and a bounded copy of the body as `unknown`. The body keeps flowing while the copy is taken. Only faults that act before forwarding wait for the decision.
