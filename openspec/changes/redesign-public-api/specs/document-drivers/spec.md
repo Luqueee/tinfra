@@ -64,8 +64,9 @@ With `collections`, names SHALL be the declared keys, with no fallback to dynami
 #### Scenario: A schema changes a document in place
 
 - **WHEN** a schema increments a nested field on each validation and returns the same object it received
-- **THEN** Tinfra compares the candidate after the second validation with an independent snapshot taken before it, checks the typed result too, detects the change and writes nothing
-- **AND** the schema and driver receive the original values, not the snapshots; the comparison does not cover private class state or closed-over variables
+- **THEN** Tinfra compares independent snapshots taken before and after the second validation, checks the typed result too, detects the change and writes nothing
+- **AND** each snapshot captures the values of enumerable fields, including those read through getters, rather than evaluating both copies after validation
+- **AND** the schema and driver receive the original values, not the snapshots; the comparison does not inspect private class state or closed-over variables
 
 #### Scenario: An output that cannot be copied
 
@@ -119,6 +120,14 @@ A document technology SHALL be supplied as a driver whose `connect(outputs, { da
 - **THEN** the MongoDB preview puts `_id` first as on read, and a prepared insert rejects a transformation that keeps changing its output, without modifying caller data
 - **AND** a payload transformation that gives the same stored form under the same identity remains valid, including a binary conversion that preserves the subtype
 - **AND** stable defaults and schemas that omit undeclared fields remain supported; drivers without preparation keep their existing contract
+
+#### Scenario: A schema writes to shared memory
+
+- **WHEN** a prepared insert validates a shared buffer or a view backed by shared memory
+- **THEN** the schema cannot change the caller's bytes through the copy, whether validation succeeds or fails
+- **AND** the internal collection still validates original values, but changing shared bytes during its stability check cannot change the earlier snapshot
+- **AND** the copy does not guarantee aliasing between separate `SharedArrayBuffer` objects over one memory, or growth; currently each gets its own copy at a fixed size
+- **AND** for a driver without `prepare`, the client makes no copy before validation
 
 #### Scenario: A driver only appears to prepare a write
 
