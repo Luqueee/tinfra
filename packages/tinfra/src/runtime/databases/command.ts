@@ -85,26 +85,53 @@ export function launch(
   return { child, ended, detach };
 }
 
-/** Whether the whole group is gone by `until`; it looks at least once. */
-async function gone(left: () => boolean, until: number): Promise<boolean> {
+/**
+ * Looks until `until` for the whole group to be gone: when the look that found it so came back, or
+ * `undefined`. It looks at least once, and never again once it woke at or after `deadline`.
+ */
+async function gone(
+  left: () => boolean,
+  until: number,
+  deadline: number,
+): Promise<number | undefined> {
   while (left()) {
     const rest = until - performance.now();
-    if (rest <= 0) return false;
+    if (rest <= 0) return undefined;
     await sleep(Math.min(20, rest));
+    if (performance.now() >= deadline) return undefined;
   }
-  return true;
+  return performance.now();
 }
 
-/** `SIGKILL` and the proof of it come out of the same budget, not out of one more wait. */
+/**
+ * `SIGKILL`: when it found no group, or its refusal, which is thrown if `final` once the call came
+ * back.
+ */
+function killGroup(pid: number, final: () => boolean): { goneAt?: number; denied?: Error } {
+  try {
+    return signalGroup(pid, 'SIGKILL') ? {} : { goneAt: performance.now() };
+  } catch (error) {
+    if (final()) throw error;
+    return { denied: refusalOf(error) };
+  }
+}
+
+/**
+ * `SIGKILL` and the proof of it come out of the same budget, not out of one more wait. The budget is
+ * [start, start + `budgetMs`): a group found gone later was not confirmed stopped within it.
+ */
 export async function stopGroup(pid: number, budgetMs: number): Promise<void> {
   const deadline = performance.now() + budgetMs;
+  const inTime = () => performance.now() < deadline;
   let refused: Error | undefined;
   // A process group exiting on macOS can refuse both a probe and SIGKILL. Only its disappearance
   // confirms cleanup.
   const probe = () => {
-    refused = undefined;
     try {
-      return signalGroup(pid, 0);
+      const left = signalGroup(pid, 0);
+      // A group found gone says nothing against the refusal before it.
+      if (left) refused = undefined;
+      return left;
     } catch (error) {
       refused = refusalOf(error);
       return true;
@@ -112,18 +139,15 @@ export async function stopGroup(pid: number, budgetMs: number): Promise<void> {
   };
   // A signal that finds no group leaves nothing to wait for, nor to kill.
   if (!signalGroup(pid, 'SIGTERM')) return;
-  if (await gone(probe, deadline - Math.min(budgetMs / 2, 1000))) return;
-  let looking = true;
+  let goneAt = await gone(probe, deadline - Math.min(budgetMs / 2, 1000), deadline);
   let denied: Error | undefined;
-  try {
-    if (!signalGroup(pid, 'SIGKILL')) return;
-  } catch (error) {
-    if (!refused) throw error;
-    denied = refusalOf(error);
-    // With no time left it stays unconfirmed: a later look is not part of the budget.
-    looking = performance.now() < deadline;
+  if (goneAt === undefined) {
+    // With time left, a refusal that the probe did not share is a real one.
+    ({ goneAt, denied } = killGroup(pid, () => !refused && inTime()));
+    // With no time left there is no other look: it would not be part of the budget.
+    if (goneAt === undefined && inTime()) goneAt = await gone(probe, deadline, deadline);
   }
-  if (looking && (await gone(probe, deadline))) return;
+  if (goneAt !== undefined && goneAt < deadline) return;
   // A later probe that was taken proves the group is there, not that the refused kill reached it.
   const cause = refused ?? denied;
   throw new TinfraError(

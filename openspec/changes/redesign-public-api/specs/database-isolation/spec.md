@@ -43,6 +43,19 @@ For an isolated binding, the host SHALL prepare one fresh private template per s
 - **THEN** confirmation that the group disappeared within the remaining cleanup budget leaves only the original cancellation
 - **AND** if the end cannot be confirmed, even when no time remains, the cancellation stays first and the cleanup failure retains the permission error without extending the deadline
 
+#### Scenario: The probe succeeds but escalation is refused
+
+- **WHEN** a process group accepts `SIGTERM`, a status probe succeeds and `SIGKILL` returns `EPERM`
+- **THEN** with time remaining the refusal is reported immediately; with no time remaining cleanup reports an unconfirmed stop with the permission error as its cause
+- **AND** cancellation stays first, and a refused initial termination is still a signal failure
+
+#### Scenario: Evidence arrives too late
+
+- **WHEN** a group accepts termination but its disappearance is first observed at or after the cleanup deadline, even because a timer or signal call returned late
+- **THEN** the stop is not confirmed within budget; sending a final stop signal does not extend the deadline and a late timer wake does not trigger another probe
+- **AND** a confirmation received before the deadline counts even when the caller resumes later
+- **AND** a zero budget permits immediate attempts but no wait; an initial termination that finds no group needs no cleanup
+
 #### Scenario: A copy is kept for diagnosis
 
 - **WHEN** a failed test keeps a copy under `keep: 'on-failure'`

@@ -242,7 +242,7 @@ Each step needs its own authorization. Nothing of the redesign enters `main` bef
 
 ## Progress
 
-**Current state: wave 2.5 closed on `6846a415`. Wave 2.6 is authorized only for the three stabilization cases below. Stop before wave 3.** [#318](https://github.com/tinfra-dev/tinfra/pull/318) records the joint run and [passing gate](https://github.com/tinfra-dev/tinfra/actions/runs/52989602880/job/164071100430). Wave 2 closed on `878a858d` in [#314](https://github.com/tinfra-dev/tinfra/pull/314).
+**Current state: wave 2.6 remains open pending independent macOS verification. Redis is closed. Stop before wave 3.** Wave 2.5 closed on `6846a415`; [#318](https://github.com/tinfra-dev/tinfra/pull/318) records the joint run and [passing gate](https://github.com/tinfra-dev/tinfra/actions/runs/52989602880/job/164071100430). Wave 2 closed on `878a858d` in [#314](https://github.com/tinfra-dev/tinfra/pull/314).
 
 States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
 
@@ -313,13 +313,24 @@ Reproduce each failure on `6846a415` before correcting it. Each branch has an in
 - `redesign/26-bson`: check document compatibility with BSON before insertion. Cover binary subtypes and the actual MongoDB round trip.
 - `redesign/26-migration`: revisit B7 with a group that accepts `SIGTERM` but refuses both the probe and `SIGKILL`. Keep the original deadline and distinguish injected evidence from a native macOS run.
 
-**Wave 2.6 results.** [#321](https://github.com/tinfra-dev/tinfra/pull/321) is the closing record for the integrated commit, installed-package checks, previews and CI. The next wave needs separate approval.
+**First integration.** [#321](https://github.com/tinfra-dev/tinfra/pull/321) records `6c11da78`, installed-package checks, previews and CI. The next wave needs separate approval.
 
 - [#319](https://github.com/tinfra-dev/tinfra/pull/319): six failures before the fix, 21 migration tests passing under Bun and Node on Linux. An accepted termination followed by two permission errors is not proof of a stopped group. Keep the cancellation and the time limit. With no time left report an unconfirmed stop with the permission error as cause. The signal sequence was injected; the native macOS arm64 run with Bun 1.5.0 is still required.
 - [#320](https://github.com/tinfra-dev/tinfra/pull/320): seven failures before the fix, 12 socket tests passing. The connection owns each subscriber from before connection through release, even during handover. All seven proxy cases on each of Redis, Valkey and Dragonfly ended with no connections or listeners left.
 - [#321](https://github.com/tinfra-dev/tinfra/pull/321): eleven failing codec cases in memory and four on MongoDB across both clients before the fix. All 186 focused Bun tests passed. The approved optional `prepare` operation gives the published client an independent read view and the exact document to write with the same identity. A schema-checked MongoDB insert returns the validated view after confirmation. No global `promoteBuffers`: that would erase binary subtypes and UUIDs. Keep each client's existing treatment of `undefined`.
 
 **Outside this wave.** Schema compatibility does not guarantee lossless BSON conversion. A permissive schema may admit an overflowing integer, an invalid date, a dropped symbol or a set converted to an empty object. A server may replace a top-level zero timestamp. Non-deterministic getters, validators and `toBSON` methods can also disagree between calls. These cases are not a promise of round-trip equality or an authorization to change serialization.
+
+**Independent macOS review of `6c11da78`.** Redis, Valkey and Dragonfly: 27/27 cases, 54/54 connections released and no residual subscriptions. Do not reopen #320. The first five zero-budget migration runs passed, but 21 of 50 further runs failed. In 22 of 50 instrumented runs the probe succeeded before the refused kill. A separate 40 ms run accepted a first confirmation after 81 ms.
+
+Continue wave 2.6 in two independent PRs against `redesign/0.12`, grouped by shared implementation. Reproduce each failure before fixing it. Run the same review and installed-package gates, then wait for a new independent macOS arm64 run on the integrated commit. Docker host networking and late log reads are outside this review.
+
+- `redesign/26-signals`: cover both probe outcomes before a refused escalation and reject confirmations outside the cleanup budget. Preserve the cancellation, the permission error and the existing immediate refusal when a successful probe precedes a denied kill with time left.
+- `redesign/26-documents`: protect identity through validation, reproduce MongoDB field order, reject unstable prepared writes without mutating caller data and strengthen driver conformance and type tests. Preserve the published client's identity normalization and the internal client's exact comparisons.
+
+**Second integration, still in review.** [#322](https://github.com/tinfra-dev/tinfra/pull/322) merged as `b41f7e33`. The installed clients on Node and Bun with MongoDB 7.0.50 previously stored `42`, returned `"42"` and missed on lookup. Both now reject the altered identity without a write. The same check rejected unstable counters and an incompatible field order, left the input untouched and accepted a stable control. A schema can omit `_id` from its published output without losing an explicit identity in storage. The published scalar filter still cannot disambiguate a hexadecimal string from its matching `ObjectId` or filter a UUID. The typed internal client keeps exact identities and, unlike the published prepared path, passes original values to validators. Code that changes private state or data reached through accessors is not isolated.
+
+The signals follow-up reproduced the deadline bug on Linux with a 40 ms budget, a child exiting after 57 ms and a delayed observation at 86 ms. The result changed from success to an unconfirmed stop. Both probe outcomes before `EPERM` are covered by injection. The 35 signal and migration tests passed under Bun and Node, and 50 repetitions passed under Bun. Linux does not establish how often macOS refuses the signal. Preserve the final commit, joint checks and native verification instructions in the signals PR; do not mark this wave closed on CI results alone.
 
 ### Lane records
 

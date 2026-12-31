@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -304,6 +304,34 @@ it.each(['SIGTERM', 'SIGKILL'])('fails at once when %s is refused', async (refus
   const sent = fakeGroup('SIGKILL', (signal) => signal === refused);
   await expect(stopGroup(4321, 100)).rejects.toMatchObject({ code: 'EPERM' });
   expect(sent.at(-1)).toBe(refused);
+});
+
+// The leader is not a child of this process, so it can be reaped while this one cannot run; with
+// no reaper it stays, and the answer is the same. It ends by itself if the test never learns its id.
+it('does not take a group that ended while it could not look for one stopped in time', async () => {
+  // Asked to end, it takes longer than the budget: a look in time can never find it gone.
+  const asked = `${file}.asked`;
+  const work = `${write('String(process.pid)')};setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(asked)})) setTimeout(() => process.exit(), 60) }, 5);setTimeout(() => process.exit(), 10_000)`;
+  spawnSync(process.execPath, [
+    '-e',
+    `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(work)}], { detached: true, stdio: 'ignore' }).unref()`,
+  ]);
+  const pid = await started();
+  // The one process stands for its group and is asked through a file, so the same runs where there
+  // are no process groups or signals to handle.
+  const kill = process.kill.bind(process);
+  vi.spyOn(process, 'kill').mockImplementation((to, signal) => {
+    if (signal !== 'SIGTERM') return kill(Math.abs(to), signal);
+    writeFileSync(asked, '');
+    return true;
+  });
+  try {
+    const run = stopGroup(pid, 40);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    await expect(run).rejects.toMatchObject({ code: 'timeout' });
+  } finally {
+    end(pid);
+  }
 });
 
 it('starts nothing once aborted', async () => {
