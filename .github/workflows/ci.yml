@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # A group keeps one pending run and drops the rest: only pull request runs may replace each other.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -26,10 +27,29 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       go_wasm: ${{ steps.scope.outputs.go_wasm }}
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # What the pull request jobs test: its merge commit, which GitHub does not report once the run is over.
+      - name: Read the tested tree
+        id: tree
+        shell: bash
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$tree" > "$RUNNER_TEMP/tested-tree"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      # A push with the same tree reuses this run if it passes, see ci-reuse.sh.
+      - name: Record the tested tree
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/tested-tree
+          overwrite: true
+          retention-days: 7
       - name: Select verification scope
         id: scope
         shell: bash
@@ -42,6 +62,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          TREE: ${{ steps.tree.outputs.tree }}
         run: |
           scope=full
           go_wasm=true
@@ -66,11 +87,35 @@ jobs:
                 scope=$(GO_WASM="$go_wasm" bash "$RUNNER_TEMP/ci-green-scope.sh" "$RUNNER_TEMP/ci-scope.sh" "$HEAD") || scope=full
                 if [[ "$scope" != texts ]]; then scope=full; fi
               fi
+              # Running all the jobs of a push again by hand reuses nothing.
+              if [[ "$scope" == full && "$EVENT" == push && "$GITHUB_RUN_ATTEMPT" == 1 ]] &&
+                 git show "$BASE:tooling/architecture/src/validation/project-rules/ci-reuse.sh" > "$RUNNER_TEMP/ci-reuse.sh"; then
+                case "$(bash "$RUNNER_TEMP/ci-reuse.sh" "$TREE" < "$RUNNER_TEMP/changed-paths")" in
+                  all) scope=reused go_wasm=false ;;
+                  checks) scope=reused ;;
+                esac
+              fi
             fi
           fi
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           echo "go_wasm=$go_wasm" >> "$GITHUB_OUTPUT"
           echo "Verification scope: $scope (go-wasm: $go_wasm)"
+      # Shadow mode: this plan is only published, `scope` and `go_wasm` still decide what runs.
+      - name: Plan the jobs (shadow mode)
+        id: plan
+        if: github.event_name != 'schedule'
+        continue-on-error: true
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git show "$BASE:tooling/architecture/src/validation/project-rules/ci-plan.sh" > "$RUNNER_TEMP/ci-plan.sh"; then
+            echo "::notice::The base commit has no planner"
+            exit 0
+          fi
+          plan=$(bash "$RUNNER_TEMP/ci-plan.sh" < "$RUNNER_TEMP/changed-paths")
+          printf '```\n%s\n```\n' "$plan" >> "$GITHUB_STEP_SUMMARY"
+          { echo 'plan<<END_OF_PLAN'; grep -v '^unknown' <<< "$plan"; echo END_OF_PLAN; } >> "$GITHUB_OUTPUT"
 
   verify:
     name: verify
@@ -106,7 +151,8 @@ jobs:
         run: bun test tooling/architecture --timeout=30000
         env:
           CI: 'false'
-      - if: needs.scope.outputs.scope == 'full'
+      - name: Run unit tests
+        if: needs.scope.outputs.scope == 'full'
         run: >-
           bun test
           --parallel=$(( $(nproc) / 2 > 0 ? $(nproc) / 2 : 1 ))
@@ -331,7 +377,8 @@ jobs:
   go-wasm-package:
     name: go-wasm package
     needs: scope
-    if: needs.scope.outputs.scope == 'full' && needs.scope.outputs.go_wasm == 'true'
+    # `reused`: a pull request passed the other jobs on this tree, maybe without these.
+    if: contains(fromJSON('["full", "reused"]'), needs.scope.outputs.scope) && needs.scope.outputs.go_wasm == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -367,17 +414,18 @@ jobs:
     name: go-wasm (${{ matrix.os }}, Go ${{ matrix.go }})
     needs: go-wasm-package
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
         go: ['1.27.4']
         include:
           - os: ubuntu-24.04
             go: '1.25.0'
+          # One Windows job for both: its `npm install` costs more than everything else.
           - os: windows-2025
-            go: '1.25.0'
+            go: '1.25.0 and 1.27.4'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -386,12 +434,95 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: '1.5.0'
+      - if: runner.os == 'Windows'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.25.0'
+          cache: false
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: echo "TINFRA_GO_125=$(go env GOROOT)/bin" >> "$GITHUB_ENV"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ matrix.go }}
+          go-version: ${{ runner.os == 'Windows' && '1.27.4' || matrix.go }}
           cache: false
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: echo "TINFRA_GO_127=$(go env GOROOT)/bin" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
           name: tinfra-go-wasm
           path: ${{ runner.temp }}/go-wasm
-      - run: bun tooling/distribution/src/consumer/go-wasm/smoke.ts "${{ runner.temp }}/go-wasm/tinfra.tgz"
+      - name: Install the tarball and run the consumers
+        shell: bash
+        # Windows: `npm install` is slow on `C:`, so work on the runner's `D:` drive.
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          npm_config_cache: ${{ runner.temp }}/npm-cache
+        run: >-
+          bun tooling/distribution/src/consumer/go-wasm/smoke.ts "$RUNNER_TEMP/go-wasm/tinfra.tgz"
+          ${TINFRA_GO_125:+"$TINFRA_GO_125" "$TINFRA_GO_127"}
+
+  # One result for the whole run: a job may be skipped only when `scope` says that it is not needed.
+  gate:
+    name: gate
+    needs: [scope, verify, browser, integration, analyzer, distribution, go-wasm-package, go-wasm]
+    # Always, even in a cancelled run: GitHub takes a skipped required check as passed.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the result of every job
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          result=$(jq -r '
+            .scope.outputs.scope as $scope | .scope.outputs.go_wasm as $go_wasm
+            | ($scope == "full") as $full
+            | (($full or $scope == "reused") and $go_wasm == "true") as $wasm
+            | {
+                verify: ($full or $scope == "texts"),
+                browser: $full, integration: $full, analyzer: $full, distribution: $full,
+                "go-wasm-package": $wasm, "go-wasm": $wasm
+              } as $needed
+            | [
+                (select($scope | IN("full", "texts", "docs", "reused") | not) | "unknown scope: \($scope)"),
+                (select($go_wasm | IN("true", "false") | not) | "unknown go_wasm: \($go_wasm)"),
+                (to_entries[]
+                  | select(.value.result != "success")
+                  | select((.value.result == "skipped" and $needed[.key] == false) | not)
+                  | "\(.key): \(.value.result)")
+              ]
+            | if . == [] then "passed" else .[] end' <<< "$NEEDS")
+          echo "$result"
+          [[ "$result" == passed ]]
+
+  # Shadow mode: fails when a job failed that the plan would have skipped. Only a failed run starts it.
+  plan-check:
+    name: plan check
+    needs: [scope, verify, browser, integration, analyzer, distribution, go-wasm-package, go-wasm]
+    # A job that ran out of time counts as cancelled.
+    if: >-
+      !cancelled() && needs.scope.outputs.plan != ''
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Compare the failed jobs with the plan
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.scope.outputs.plan }}
+        run: |
+          printf '%s\n' "$PLAN" > "$RUNNER_TEMP/plan"
+          gh api -H 'Accept: application/vnd.github.raw' \
+            "repos/$GITHUB_REPOSITORY/contents/tooling/architecture/src/validation/project-rules/ci-plan-check.sh?ref=$BASE" \
+            > "$RUNNER_TEMP/ci-plan-check.sh"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" |
+            bash "$RUNNER_TEMP/ci-plan-check.sh" "$RUNNER_TEMP/plan"

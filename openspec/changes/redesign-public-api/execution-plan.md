@@ -242,35 +242,36 @@ Each step needs its own authorization. Nothing of the redesign enters `main` bef
 
 ## Progress
 
-**Current state: waves 0 and 1 are finished. Wave 2 is authorized and in progress. Stop after its joint tests.**
+**Current state: all wave 2 blocks are merged. Stop at wave 2.** Its closing gate is the joint run on the merge of the CI sync into `redesign/0.12`. Check the run and its PR for the exact SHA and results. A failed gate keeps wave 2 open. Wave 3 needs separate authorization.
 
 States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
 
-| Wave | Block                                     | State       | PR                                                    | Notes                                    |
-| ---- | ----------------------------------------- | ----------- | ----------------------------------------------------- | ---------------------------------------- |
-| 0    | Sync of two canonical requirements        | merged      | [#291](https://github.com/tinfra-dev/tinfra/pull/291) |                                          |
-| 0    | Overlapping requirements and this plan    | merged      | [#284](https://github.com/tinfra-dev/tinfra/pull/284) |                                          |
-| 0    | Branch `redesign/0.12`                    | merged      |                                                       | Created at `8e535608`                    |
-| 1    | Protection, CI and previews of the branch | merged      | [#292](https://github.com/tinfra-dev/tinfra/pull/292) | Ruleset active                           |
-| 1    | 1A                                        | merged      | [#293](https://github.com/tinfra-dev/tinfra/pull/293) | `5a668d2f`                               |
-| 1    | 1B                                        | merged      | [#294](https://github.com/tinfra-dev/tinfra/pull/294) | API reports approved by the maintainer   |
-| 1    | 1C                                        | merged      | [#295](https://github.com/tinfra-dev/tinfra/pull/295) | No public change                         |
-| 2    | 4K HTTP client and TypeSpec               | merged      | [#297](https://github.com/tinfra-dev/tinfra/pull/297) | `1bd112e8`; transport tracked separately |
-| 2    | 4K transport                              | merged      | [#298](https://github.com/tinfra-dev/tinfra/pull/298) | `51174315`; status survives a lost body  |
-| 2    | 8K rows, SQL and documents                | merged      | [#299](https://github.com/tinfra-dev/tinfra/pull/299) | `e5a8e852`; no public entry change       |
-| 2    | 1E shared errors                          | merged      | [#301](https://github.com/tinfra-dev/tinfra/pull/301) | `f899a02b`; seven API reports approved   |
-| 2    | 6K checks                                 | merged      | [#304](https://github.com/tinfra-dev/tinfra/pull/304) | `8192a54e`; no public entry change       |
-| 2    | 9K stores                                 | merged      | [#305](https://github.com/tinfra-dev/tinfra/pull/305) | `d92d5fb4`; five API reports approved    |
-| 2    | 2A cleanup                                | merged      | [#306](https://github.com/tinfra-dev/tinfra/pull/306) | `68d37260`; six API reports approved     |
-| 2    | 2B graceful stop                          | merged      | [#307](https://github.com/tinfra-dev/tinfra/pull/307) | `469e21bd`; five API reports approved    |
-| 2    | 2C1 incremental acquisition               | merged      | [#308](https://github.com/tinfra-dev/tinfra/pull/308) | `f2fd4d67`; shared request and rollback  |
-| 2    | 2C2 scripts, manual scopes, local views   | merged      | [#309](https://github.com/tinfra-dev/tinfra/pull/309) | `bca91724`; start, run and open          |
-| 2    | 2C3a listeners, mounts and Kit v2         | merged      | [#310](https://github.com/tinfra-dev/tinfra/pull/310) | `08efe2ea`; five API reports approved    |
-| 2    | 2C3b typed clients and overrides          | merged      | [#311](https://github.com/tinfra-dev/tinfra/pull/311) | `b405095f`; four API reports approved    |
-| 2    | 2 environment                             | in progress |                                                       | 2D: preparation and readiness            |
-| 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
-| 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
-| 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
+| Wave | Block                                     | State   | PR                                                    | Notes                                    |
+| ---- | ----------------------------------------- | ------- | ----------------------------------------------------- | ---------------------------------------- |
+| 0    | Sync of two canonical requirements        | merged  | [#291](https://github.com/tinfra-dev/tinfra/pull/291) |                                          |
+| 0    | Overlapping requirements and this plan    | merged  | [#284](https://github.com/tinfra-dev/tinfra/pull/284) |                                          |
+| 0    | Branch `redesign/0.12`                    | merged  |                                                       | Created at `8e535608`                    |
+| 1    | Protection, CI and previews of the branch | merged  | [#292](https://github.com/tinfra-dev/tinfra/pull/292) | Ruleset active                           |
+| 1    | 1A                                        | merged  | [#293](https://github.com/tinfra-dev/tinfra/pull/293) | `5a668d2f`                               |
+| 1    | 1B                                        | merged  | [#294](https://github.com/tinfra-dev/tinfra/pull/294) | API reports approved by the maintainer   |
+| 1    | 1C                                        | merged  | [#295](https://github.com/tinfra-dev/tinfra/pull/295) | No public change                         |
+| 2    | 4K HTTP client and TypeSpec               | merged  | [#297](https://github.com/tinfra-dev/tinfra/pull/297) | `1bd112e8`; transport tracked separately |
+| 2    | 4K transport                              | merged  | [#298](https://github.com/tinfra-dev/tinfra/pull/298) | `51174315`; status survives a lost body  |
+| 2    | 8K rows, SQL and documents                | merged  | [#299](https://github.com/tinfra-dev/tinfra/pull/299) | `e5a8e852`; no public entry change       |
+| 2    | 1E shared errors                          | merged  | [#301](https://github.com/tinfra-dev/tinfra/pull/301) | `f899a02b`; seven API reports approved   |
+| 2    | 6K checks                                 | merged  | [#304](https://github.com/tinfra-dev/tinfra/pull/304) | `8192a54e`; no public entry change       |
+| 2    | 9K stores                                 | merged  | [#305](https://github.com/tinfra-dev/tinfra/pull/305) | `d92d5fb4`; five API reports approved    |
+| 2    | 2A cleanup                                | merged  | [#306](https://github.com/tinfra-dev/tinfra/pull/306) | `68d37260`; six API reports approved     |
+| 2    | 2B graceful stop                          | merged  | [#307](https://github.com/tinfra-dev/tinfra/pull/307) | `469e21bd`; five API reports approved    |
+| 2    | 2C1 incremental acquisition               | merged  | [#308](https://github.com/tinfra-dev/tinfra/pull/308) | `f2fd4d67`; shared request and rollback  |
+| 2    | 2C2 scripts, manual scopes, local views   | merged  | [#309](https://github.com/tinfra-dev/tinfra/pull/309) | `bca91724`; start, run and open          |
+| 2    | 2C3a listeners, mounts and Kit v2         | merged  | [#310](https://github.com/tinfra-dev/tinfra/pull/310) | `08efe2ea`; five API reports approved    |
+| 2    | 2C3b typed clients and overrides          | merged  | [#311](https://github.com/tinfra-dev/tinfra/pull/311) | `b405095f`; four API reports approved    |
+| 2    | 2D1 database preparation                  | merged  | [#312](https://github.com/tinfra-dev/tinfra/pull/312) | `94cbc353`; four API reports approved    |
+| 2    | 2D2 readiness and startup deadlines       | merged  | [#313](https://github.com/tinfra-dev/tinfra/pull/313) | `f64e827d`; six API reports approved     |
+| 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending |                                                       |                                          |
+| 4    | 6T, 6I, 7I, 45X, 11                       | pending |                                                       |                                          |
+| 5    | R1, R2, R3, R4, release                   | pending |                                                       |                                          |
 
 ### Lane records
 
@@ -353,6 +354,7 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **2D2, 2026-12-31.** The maintainer approved the six reports for `tinfra`, `tinfra/adapters`, `tinfra/engines`, `tinfra/project`, `tinfra/resources` and `@tinfra/workspaces` (`e4d5aa2066e476c9`). No new importable names. NATS met its log and HTTP checks on the CLI, API and Testcontainers. All three engines released a container on cancellation and rejected an unavailable health check inside `any`. Kit v2 wrote and rechecked the same TCP and HTTP group without rewriting the configuration. The workspace and service resource boundaries use the shared errors under C7.
 
+**Wave 2 integration, 2026-12-31.** #311, #312 and #313 each passed CI, distribution and the fast checks. The final environment block passed 1,013 focused checks and 2,816 fast checks, with one skip in each run. The installed declaration checks passed for all 13 consumers. The local component rehearsal, Compose and container examples passed. The closing sync brings in #300, #302 and #303 through `e89a3bcd` with both push branches, the planner in shadow mode and no change to the required checks. Phase 2 now enforces the public inventory. The later integration blocks of phases 4, 6, 8 and 9 are still pending.
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks
