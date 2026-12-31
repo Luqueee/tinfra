@@ -145,7 +145,8 @@ export const mysqlDriver: RelationalDriver = mysqlSql;
  * @returns The isolation port of a MySQL resource.
  * @remarks Needs MySQL 8 or later and an account that may create databases.
  */
-export const mysqlIsolation = (...removed: readonly never[]): Isolation => {
-  refuseMigration('mysqlIsolation', removed[0]);
+export function mysqlIsolation(): Isolation;
+export function mysqlIsolation(removed?: unknown): Isolation {
+  refuseMigration('mysqlIsolation', removed);
   return relationalIsolation(spec);
-};
+}

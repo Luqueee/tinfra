@@ -79,6 +79,12 @@ export function checkPlacement(name: string, options: object): void {
   if (keys.length > 0) reject(name, `move ${keys.join(', ')} into "container"`);
 }
 
+/** `migrateOn` of the stock technologies is gone; a technology of an author may have its own. */
+export function refuseMigrateOn(name: string, options: object): void {
+  if (Object.hasOwn(options, 'migrateOn'))
+    reject(name, 'migrateOn was removed: Tinfra runs migrate when the database needs it');
+}
+
 /** The keys of the `container` option that cannot be honoured. */
 function unsupported({ ready, ...over }: ContainerOverrides): string[] {
   return [

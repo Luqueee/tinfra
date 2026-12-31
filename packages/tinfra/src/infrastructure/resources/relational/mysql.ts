@@ -1,6 +1,7 @@
 import { mysqlDriver, mysqlIsolation } from '../../drivers/mysql';
 import type { Address } from '../../../runtime/resources/providers';
 import { defineContainerResource } from '../define';
+import { refuseMigrateOn } from '../overrides';
 import type { Migration } from '../../../runtime/databases';
 
 /** Options specific to MySQL. */
@@ -47,8 +48,7 @@ export const mysql = defineContainerResource({
   relationalDriver: mysqlDriver,
   isolation: mysqlIsolation,
   build: (options: MysqlOptions = {}, serverPort: number) => {
-    if ('migrateOn' in options)
-      throw new Error('migrateOn was removed: Tinfra runs migrate when the database needs it');
+    refuseMigrateOn('mysql', options);
     const { database = 'app', password = 'tinfra' } = options;
     const [p, d] = [password, database].map(encodeURIComponent);
     return {

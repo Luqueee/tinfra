@@ -60,7 +60,8 @@ export const postgresDriver: RelationalDriver = postgresSql;
  * @returns The isolation port of a PostgreSQL resource.
  * @remarks Needs PostgreSQL 13 or later and a role that may create databases.
  */
-export const postgresIsolation = (...removed: readonly never[]): Isolation => {
-  refuseMigration('postgresIsolation', removed[0]);
+export function postgresIsolation(): Isolation;
+export function postgresIsolation(removed?: unknown): Isolation {
+  refuseMigration('postgresIsolation', removed);
   return relationalIsolation(spec);
-};
+}

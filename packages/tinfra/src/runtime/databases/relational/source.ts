@@ -12,11 +12,12 @@ import { attempt, open, settle } from './open';
  * @param driver - The technology of the database.
  * @returns A schema source for `Resource.schema`.
  */
+export function relationalSchemaSource(driver: RelationalDriver): SchemaSource;
 export function relationalSchemaSource(
   driver: RelationalDriver,
-  ...removed: readonly never[]
+  removed?: { readonly migrate?: unknown },
 ): SchemaSource {
-  refuseMigration('relationalSchemaSource', Reflect.get(Object(removed[0]), 'migrate'));
+  refuseMigration('relationalSchemaSource', removed?.migrate);
   return {
     introspect: (outputs, { signal }) =>
       settle(

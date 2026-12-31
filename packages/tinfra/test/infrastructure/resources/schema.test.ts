@@ -55,7 +55,12 @@ it('knows a stock database is new unless a writable host path is mounted', () =>
   expect(data([{ type: 'volume', target: '/var/lib/postgresql/data' }])).toBe('new');
   expect(data([{ ...bind, readOnly: true }])).toBe('new');
   expect(data([bind])).toBeUndefined();
-  expect(data([{ ...bind, readOnly: true }, bind])).toBeUndefined();
+  expect(
+    data([
+      { ...bind, readOnly: true },
+      { ...bind, target: '/scratch' },
+    ]),
+  ).toBeUndefined();
 });
 
 it('takes the word of the author of another technology, but not over a writable host path', () => {

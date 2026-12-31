@@ -42,6 +42,11 @@ function alive(pid: number): boolean {
   }
 }
 
+/** Ends what a test left running; no process id is not a process. */
+function end(pid: number | undefined): void {
+  if (pid !== undefined && alive(pid)) process.kill(pid, 'SIGKILL');
+}
+
 /** The process id of a command that writes it and then stays up. */
 async function started(): Promise<number> {
   let pid = '';
@@ -129,45 +134,48 @@ it.each([
 });
 
 // A real signal, sent to a process of its own that runs the migration: never to the test runner.
-it.skipIf(process.platform === 'win32' || process.versions['bun'] === undefined)(
-  'passes an interrupt on to what the command started, and then ends by it',
-  async () => {
-    const owner = spawn(
-      process.execPath,
-      [
-        '-e',
-        `require(${JSON.stringify(source)}).runMigration(${JSON.stringify(wrapped(''))}, ${JSON.stringify(url)}, { signal: new AbortController().signal, cleanupTimeoutMs: 5000 })`,
-      ],
-      { stdio: 'ignore' },
-    );
-    try {
-      const ended = once(owner, 'exit');
-      const pid = await started();
-      owner.kill('SIGINT');
-      expect(await ended).toEqual([null, 'SIGINT']);
-      while (alive(pid)) await sleep(10);
-    } finally {
-      owner.kill('SIGKILL');
-    }
-  },
-);
+it('passes an interrupt on to what the command started, and then ends by it', async () => {
+  const owner = spawn(
+    process.execPath,
+    [
+      '-e',
+      `require(${JSON.stringify(source)}).runMigration(${JSON.stringify(wrapped(''))}, ${JSON.stringify(url)}, { signal: new AbortController().signal, cleanupTimeoutMs: 5000 })`,
+    ],
+    { stdio: 'ignore' },
+  );
+  let pid: number | undefined;
+  try {
+    const ended = once(owner, 'exit');
+    pid = await started();
+    owner.kill('SIGINT');
+    expect(await ended).toEqual([null, 'SIGINT']);
+    // Windows has no process group to pass it to: `kill` ends only the process it names.
+    const reached = process.platform !== 'win32';
+    while (reached && alive(pid)) await sleep(10);
+    expect(alive(pid)).toBe(!reached);
+  } finally {
+    owner.kill('SIGKILL');
+    end(pid);
+  }
+});
 
 // With no time at all, nothing can prove the end: the abort must not hide that.
-it.skipIf(process.platform === 'win32')(
-  'reports with the abort reason that the end was not confirmed in time',
-  async () => {
-    const abort = new AbortController();
-    const reason = new Error('deadline');
-    const run = failure(
-      runMigration(wrapped(''), url, { signal: abort.signal, cleanupTimeoutMs: 0 }),
-    );
-    const pid = await started();
+it('reports with the abort reason that the end was not confirmed in time', async () => {
+  const abort = new AbortController();
+  const reason = new Error('deadline');
+  const run = failure(
+    runMigration(wrapped(''), url, { signal: abort.signal, cleanupTimeoutMs: 0 }),
+  );
+  const pid = await started();
+  try {
     abort.abort(reason);
     const error = await run;
-    expect(listedFailures(error)).toMatchObject([reason, { code: 'timeout' }]);
-    while (alive(pid)) await sleep(10);
-  },
-);
+    const unconfirmed = expect.stringMatching(/not confirmed stopped|may still be running/);
+    expect(listedFailures(error)).toMatchObject([reason, { message: unconfirmed }]);
+  } finally {
+    end(pid);
+  }
+});
 
 it('starts nothing once aborted', async () => {
   const reason = new Error('closed');

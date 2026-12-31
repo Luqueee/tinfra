@@ -1,7 +1,6 @@
 import type { Component } from '../components';
 import type { Ready } from '../../runtime/resources/providers';
-import type { Input, Resource } from '../../runtime/resources';
-import type { DatabasePreparation } from '../../runtime/databases';
+import type { DatabasePreparation, Input, Resource } from '../../runtime/resources';
 import type { ContainerResourceSpec } from '../resources';
 
 /** When a component resource counts as ready; `tcp` (the default) and `http` use its `url` output. */

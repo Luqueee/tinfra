@@ -144,11 +144,9 @@ function forkOf<Conn>(spec: IsolatingSpec<Conn>): Isolation['fork'] {
  * worker that died is dropped when the session ends. It never drops a database it did not create
  * and its messages never include the connection URL.
  */
-export function relationalIsolation<Conn>(
-  spec: IsolatingSpec<Conn>,
-  ...removed: readonly never[]
-): Isolation {
-  refuseMigration('relationalIsolation', removed[0]);
+export function relationalIsolation<Conn>(spec: IsolatingSpec<Conn>): Isolation;
+export function relationalIsolation<Conn>(spec: IsolatingSpec<Conn>, removed?: unknown): Isolation {
+  refuseMigration('relationalIsolation', removed);
   return {
     keeps: true,
     async prepare(outputs, context) {

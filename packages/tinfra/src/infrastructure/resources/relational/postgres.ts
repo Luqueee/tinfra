@@ -1,6 +1,7 @@
 import { postgresDriver, postgresIsolation } from '../../drivers/postgres';
 import type { Address } from '../../../runtime/resources/providers';
 import { defineContainerResource } from '../define';
+import { refuseMigrateOn } from '../overrides';
 import type { Migration } from '../../../runtime/databases';
 
 /** Options specific to PostgreSQL. */
@@ -46,8 +47,7 @@ export const postgres = defineContainerResource({
   relationalDriver: postgresDriver,
   isolation: postgresIsolation,
   build: (options: PostgresOptions = {}, serverPort: number) => {
-    if ('migrateOn' in options)
-      throw new Error('migrateOn was removed: Tinfra runs migrate when the database needs it');
+    refuseMigrateOn('postgres', options);
     const { database = 'app', user = 'postgres', password = 'tinfra' } = options;
     const [u, p, d] = [user, password, database].map(encodeURIComponent);
     return {

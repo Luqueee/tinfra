@@ -161,15 +161,12 @@ describe('keep', () => {
   it('lists the copies that remain, never the template', async () => {
     healthy();
     const live = await postgresIsolation().prepare({ url: server }, context);
+    const template = live.outputs['template'] ?? '';
+    const copy = `${template.slice(0, -'template'.length)}abc`;
     state.query.mockImplementation(async (sql: string) => ({
-      rows: sql.includes('starts_with')
-        ? [
-            { datname: 'tinfra_aaaabbbbccccdddd_template' },
-            { datname: 'tinfra_aaaabbbbccccdddd_abc' },
-          ]
-        : [],
+      rows: sql.includes('starts_with') ? [{ datname: template }, { datname: copy }] : [],
     }));
     const urls = await live.kept?.();
-    expect(urls?.map(database)).toEqual(['tinfra_aaaabbbbccccdddd_abc']);
+    expect(urls?.map(database)).toEqual([copy]);
   });
 });
