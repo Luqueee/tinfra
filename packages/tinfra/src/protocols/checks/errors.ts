@@ -92,9 +92,14 @@ function unreleased(cleanup: readonly unknown[]): TinfraError {
   return new TinfraError('resource_failed', `A fault could not be released: ${why}`, { cause });
 }
 
-/** A `CheckError` lists what was not released itself; any other failure is followed by it. */
+/**
+ * The `CheckError` of this check lists what was not released itself. Any other failure, also the
+ * `CheckError` of another check that cancelled this one, is followed by it.
+ */
 function withCleanup(failure: unknown, cleanup: readonly unknown[]): unknown {
-  if (cleanup.length === 0 || CheckError.is(failure)) return failure;
+  if (cleanup.length === 0 || (CheckError.is(failure) && failure.cleanup === cleanup)) {
+    return failure;
+  }
   const all = [failure, ...cleanup];
   return new AggregateError(all, 'Execution and cleanup failed', { cause: failure });
 }

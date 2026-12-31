@@ -2,6 +2,7 @@ import { createServer } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { http, HttpStatusError } from 'tinfra/protocols';
 import { atOnce } from '../../../src/protocols/at-once';
+import { noResponse } from '../checks/fakes';
 import { counted, counter, failure, seat } from './apps';
 import type { Counter, Creating } from './apps';
 
@@ -65,6 +66,23 @@ it('counts a 500 whose body does not arrive', async () => {
   );
   const error = await failure(atOnce({ ...app, tries: 2 }));
   expect(error.message).toContain('change source: got 500, in 2 of 2 attempts');
+});
+
+it.each([
+  ['a thrown 500 `Response`', 'got 500', () => answer(500)],
+  [
+    'a marked transport error that is no `TypeError`',
+    'no response (connection_lost)',
+    () => noResponse('connection_lost'),
+  ],
+])('does not take %s for a refusal', async (_, said, thrown) => {
+  const app = counter((attempt) => {
+    if (attempt > 0) throw thrown();
+    return answer(409);
+  });
+  const error = await failure(atOnce({ ...app, tries: 2 }));
+  expect(error.code).toBe('operation_crashed');
+  expect(error.message).toContain(`change source: ${said}, in 2 of 2 attempts`);
 });
 
 describe.concurrent('atOnce, when an operation crashes at once', () => {

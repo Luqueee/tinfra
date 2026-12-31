@@ -24,7 +24,8 @@ function markOf(value: unknown): Outcome | undefined {
     return { kind, label, failedDependency };
   }
   if (kind === 'transport') {
-    const code = CODES.find((one) => one === field(mark, 'code'));
+    const said = field(mark, 'code');
+    const code = CODES.find((one) => one === said);
     return code && { kind, label, code };
   }
   const plain = PLAIN.find((one) => one === kind);

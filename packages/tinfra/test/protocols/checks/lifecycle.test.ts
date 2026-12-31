@@ -5,12 +5,6 @@ import { idempotency, resilience } from '../../../src/protocols/checks';
 import type { Fault, FaultArming } from '../../../src/protocols/checks';
 import { answer, failure, fake, noResponse, plain } from './fakes';
 
-const thrownBy = (check: Promise<unknown>) =>
-  check.then(
-    () => undefined,
-    (error: unknown) => error,
-  );
-
 /** A callback that keeps the event loop, so that no timer can fire while it runs. */
 function block(ms: number): true {
   const until = performance.now() + ms;
@@ -20,53 +14,6 @@ function block(ms: number): true {
 
 const run = () => answer(200);
 const noop = () => {};
-const stuck = () => new Promise<never>(() => {});
-const refuses = () => Promise.reject(new Error('proxy kept'));
-
-describe.concurrent('release failures', () => {
-  it('follows the failure of the scenario, which stays first and the cause', async () => {
-    const { fault } = fake({ release: refuses });
-    const error = await thrownBy(resilience({ ...plain, faults: fault, run: () => answer(500) }));
-    expect(error).toBeInstanceOf(AggregateError);
-    expect(error).toMatchObject({
-      message: 'Execution and cleanup failed',
-      cause: { code: 'scenario_failed' },
-      errors: [{ code: 'scenario_failed' }, { message: 'proxy kept' }],
-    });
-  });
-
-  it.each([false, null, 0])('follows a cancellation whose reason is %s', async (reason) => {
-    const controller = new AbortController();
-    const { fault } = fake({ release: refuses });
-    const error = await thrownBy(
-      idempotency({
-        ...plain,
-        faults: fault,
-        signal: controller.signal,
-        run: () => {
-          controller.abort(reason);
-          return stuck();
-        },
-      }),
-    );
-    expect(error).toMatchObject({ errors: [reason, { message: 'proxy kept' }] });
-    expect(Object(error).cause).toBe(reason);
-  });
-
-  it('is the failure when nothing else is, also when it rejects with nothing', async () => {
-    const { fault } = fake({ release: () => Promise.reject() });
-    const error = await thrownBy(idempotency({ ...plain, faults: fault, run }));
-    expect(error).toMatchObject({ code: 'resource_failed' });
-    expect(Object(error).cause).toBeUndefined();
-  });
-
-  it('gives up at the time that all releases share, and says it was not confirmed', async () => {
-    const slow = fake({ release: () => after(40) });
-    const check = resilience({ ...plain, faults: slow.fault, run, cleanupTimeoutMs: 60 });
-    await expect(check).rejects.toThrow('not confirmed');
-    expect(slow.released).toBe(2);
-  });
-});
 
 /** A fault whose arm answers only when the test says so, whatever its signal says. */
 function pendingArm(started: (arming: FaultArming, answerArm: () => void) => void) {

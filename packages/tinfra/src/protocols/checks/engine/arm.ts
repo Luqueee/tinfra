@@ -1,32 +1,41 @@
-import { Effect, Exit } from 'effect';
+import { Clock, Effect, Exit, Option } from 'effect';
 import { TinfraError } from '../../../runtime/errors';
 import type { ArmedFault, Fault, FaultArming, FaultReport } from '../fault';
 import { broken } from './calls';
 import type { Ledger, Scene } from './campaign';
 
-function within(work: Promise<void>, ms: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const message = `the release of a fault was not confirmed within the ${ms}ms left for cleanup`;
-    const timer = setTimeout(() => reject(new TinfraError('timeout', message)), ms);
-    work.then(resolve, reject).finally(() => clearTimeout(timer));
-  });
-}
+const notConfirmed = (ms: number) =>
+  new TinfraError(
+    'timeout',
+    `the release of a fault was not confirmed within the ${Math.floor(ms)}ms left for cleanup`,
+  );
 
 /** Releases what was armed, waiting no longer than what the check has left for cleanup. */
 const release = (ledger: Ledger, arming: Promise<Pick<ArmedFault, 'release'>>) =>
-  Effect.promise(async () => {
-    const began = performance.now();
+  Effect.gen(function* () {
+    const left = ledger.cleanupLeftMs;
+    const began = yield* Clock.monotonicTimeNanos;
     // One chain, so that an arm that answers late is still released, exactly once. An arm that
     // failed left nothing to release.
     const closing = arming.then(
       (armed) => armed.release(),
       () => {},
     );
-    await within(closing, ledger.cleanupLeftMs).catch((error: unknown) => {
-      ledger.cleanup.push(error);
-    });
-    const took = Math.ceil(performance.now() - began);
-    ledger.cleanupLeftMs = Math.max(0, ledger.cleanupLeftMs - took);
+    const settled = closing.then(
+      () => undefined,
+      (error: unknown) => ({ error }),
+    );
+    const answered = yield* Effect.timeoutOption(
+      Effect.promise(() => settled),
+      left,
+    );
+    // The clock decides: a release that blocked the event loop answers before the timer fires.
+    const took = Number((yield* Clock.monotonicTimeNanos) - began) / 1e6;
+    const late = Option.isNone(answered) || took >= left;
+    ledger.cleanupLeftMs = late ? 0 : left - took;
+    const failed = Option.getOrUndefined(answered);
+    if (failed) ledger.cleanup.push(failed.error);
+    else if (late) ledger.cleanup.push(notConfirmed(left));
   });
 
 export interface Holder {

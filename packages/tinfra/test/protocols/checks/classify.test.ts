@@ -77,6 +77,18 @@ describe.concurrent('a value that cannot be read', () => {
     expect(brief(value)).toBeTypeOf('string');
   });
 
+  it('reads the code of a mark once, so a getter cannot change its answer', () => {
+    const codes = ['dns'];
+    const mark = {
+      kind: 'transport',
+      label: 'x',
+      get code() {
+        return codes.pop();
+      },
+    };
+    expect(outcomeOf({ '~outcome': mark }, true)).toMatchObject({ code: 'dns' });
+  });
+
   it('believes no kind that only converts to one', () => {
     const mark = { kind: { toString: () => 'refused' }, label: 'x' };
     expect(outcomeOf({ '~outcome': mark }, true).kind).toBe('unclassified');
