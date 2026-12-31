@@ -65,8 +65,13 @@ With `collections`, names SHALL be the declared keys, with no fallback to dynami
 
 - **WHEN** a schema increments a nested field on each validation and returns the same object it received
 - **THEN** Tinfra compares independent snapshots taken before and after the second validation, checks the typed result too, detects the change and writes nothing
-- **AND** each snapshot captures the values of enumerable fields, including those read through getters, rather than evaluating both copies after validation
+- **AND** for fields copied by `structuredClone`, including enumerable getters on plain objects, each snapshot captures the value at that point rather than evaluating both copies after validation
 - **AND** the schema and driver receive the original values, not the snapshots; the comparison does not inspect private class state or closed-over variables
+
+#### Scenario: An extra property on a built-in value
+
+- **WHEN** a schema attaches an extra property to an `Error` or a boxed number and `structuredClone` omits that property
+- **THEN** the snapshot comparison does not cover changes to that property; a schema that needs it checked must expose it as a document field
 
 #### Scenario: An output that cannot be copied
 
