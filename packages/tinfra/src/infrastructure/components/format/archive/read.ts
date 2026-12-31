@@ -18,12 +18,12 @@ export interface PackedContents {
   readonly files: ReadonlyMap<string, Uint8Array>;
 }
 
-const unreadable = { code: 'archive-invalid', reason: 'Cannot read the packed component' } as const;
+const unreadable = { code: 'archive_invalid', reason: 'Cannot read the packed component' } as const;
 
 function descriptorAt(path: string, bounds: Limits) {
   return attempt(unreadable, async () => {
     const bytes = await readRegular(path, bounds.manifestBytes + 4096);
-    if (!bytes) throw componentError('limit-exceeded', 'Component descriptor is too large');
+    if (!bytes) throw componentError('limit_exceeded', 'Component descriptor is too large');
     return parseDescriptor(bytes.toString('utf8'), bounds);
   });
 }
@@ -33,12 +33,12 @@ function archiveOf(directory: string, descriptor: PackedDescriptor, bounds: Limi
   const component = descriptor.manifest.id;
   return Effect.gen(function* () {
     if (size > bounds.archiveBytes)
-      return yield* fail('limit-exceeded', 'Component archive is too large', { component, file });
+      return yield* fail('limit_exceeded', 'Component archive is too large', { component, file });
     const bytes = yield* attempt({ ...unreadable, component, file }, () =>
       readRegular(join(directory, file), size),
     );
     if (bytes?.length !== size || digest(bytes) !== sha256)
-      return yield* fail('archive-invalid', 'Archive does not match its descriptor', {
+      return yield* fail('archive_invalid', 'Archive does not match its descriptor', {
         component,
         file,
       });
@@ -53,8 +53,8 @@ function entriesOf(bytes: Uint8Array, component: string, bounds: Limits) {
     try: () => decode(bytes, expanded, bounds.files + 1),
     catch: (cause) =>
       cause instanceof RangeError
-        ? componentError('limit-exceeded', 'Archive expands too far', { component, cause })
-        : componentError('archive-invalid', 'Malformed component archive', { component, cause }),
+        ? componentError('limit_exceeded', 'Archive expands too far', { component, cause })
+        : componentError('archive_invalid', 'Malformed component archive', { component, cause }),
   });
 }
 
@@ -63,17 +63,17 @@ function contents(manifest: ComponentManifest, entries: readonly TarEntry[]) {
   const component = manifest.id;
   const [first, ...rest] = entries;
   if (first?.name !== 'manifest.json' || !Buffer.from(serialize(manifest)).equals(first.bytes))
-    return fail('manifest-invalid', 'Archive manifest differs from its descriptor', { component });
+    return fail('manifest_invalid', 'Archive manifest differs from its descriptor', { component });
   const found = new Map(rest.map((entry) => [entry.name, entry.bytes]));
   const files = new Map<string, Uint8Array>();
   for (const { path, size, sha256 } of manifest.files) {
     const bytes = found.get(`files/${path}`);
     if (bytes?.length !== size || digest(bytes) !== sha256)
-      return fail('file-mismatch', 'Packed file is missing or differs', { component, file: path });
+      return fail('file_mismatch', 'Packed file is missing or differs', { component, file: path });
     files.set(path, bytes);
   }
   if (found.size !== files.size)
-    return fail('file-mismatch', 'Archive holds undeclared files', { component });
+    return fail('file_mismatch', 'Archive holds undeclared files', { component });
   return Effect.succeed({ manifest, files });
 }
 

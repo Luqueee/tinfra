@@ -436,7 +436,7 @@ await client.bind(register).call({ name: 'bot' });
 const call = await peer.waitFor((item) => item.method.endsWith('/Register')); // call.metadata, call.status
 ```
 
-Throw `GrpcStatusError(code, message)` from a handler to fail the call with that status.
+Throw `GrpcStatusError(code, message)` from a handler to fail the call with that status. After `GrpcStatusError.is(error)`, read the numeric gRPC status from `error.status.code`. The string `error.code` is always `'grpc_status'`.
 
 </details>
 

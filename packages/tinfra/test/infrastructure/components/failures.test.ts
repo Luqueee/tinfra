@@ -40,20 +40,20 @@ function streaming(chunk: () => Uint8Array | undefined, seen: { cancelled: boole
 
 describe('component declarations', () => {
   const invalid: [string, Partial<ComponentDeclaration>, string][] = [
-    ['traversal', { files: ['LICENSE', '../x'] }, 'declaration-invalid'],
-    ['case collision', { files: ['LICENSE', 'license'] }, 'declaration-invalid'],
-    ['directory case collision', { files: ['LICENSE', 'A/x', 'a/y'] }, 'declaration-invalid'],
-    ['reserved name', { files: ['LICENSE', 'lib/CON.js'] }, 'declaration-invalid'],
-    ['prefix clash', { files: ['LICENSE', 'a', 'a/b'] }, 'declaration-invalid'],
+    ['traversal', { files: ['LICENSE', '../x'] }, 'declaration_invalid'],
+    ['case collision', { files: ['LICENSE', 'license'] }, 'declaration_invalid'],
+    ['directory case collision', { files: ['LICENSE', 'A/x', 'a/y'] }, 'declaration_invalid'],
+    ['reserved name', { files: ['LICENSE', 'lib/CON.js'] }, 'declaration_invalid'],
+    ['prefix clash', { files: ['LICENSE', 'a', 'a/b'] }, 'declaration_invalid'],
     [
       'URL artifact',
       { files: [{ path: 'LICENSE', from: 'https://u:p@h/x' }] },
-      'declaration-invalid',
+      'declaration_invalid',
     ],
-    ['range version', { version: '^1.0.0' }, 'declaration-invalid'],
-    ['no license', { license: '' }, 'license-missing'],
-    ['no notice', { notices: [] }, 'license-missing'],
-    ['unlisted notice', { notices: ['NOTICE'] }, 'license-missing'],
+    ['range version', { version: '^1.0.0' }, 'declaration_invalid'],
+    ['no license', { license: '' }, 'license_missing'],
+    ['no notice', { notices: [] }, 'license_missing'],
+    ['unlisted notice', { notices: ['NOTICE'] }, 'license_missing'],
   ];
 
   it.each(invalid)('rejects %s', async (_, manifest, expected) => {
@@ -69,20 +69,20 @@ describe('component lock', () => {
   it('is required, and drift fails without changing it', async () => {
     const cwd = await project();
     const options = { cwd, components: [component()] };
-    await expect(components.build(options)).rejects.toEqual(code('lock-missing'));
+    await expect(components.build(options)).rejects.toEqual(code('lock_missing'));
     await components.lock(options);
     const before = await text(join(cwd, 'components.lock'));
     const declared = { cwd, components: [component({ target: 'linux-x64' })] };
-    await expect(components.build(declared)).rejects.toEqual(code('lock-drift'));
+    await expect(components.build(declared)).rejects.toEqual(code('lock_drift'));
     await write(cwd, { 'lib/b.js': 'export const b = 2; // longer than before, and different\n' });
-    await expect(components.build(options)).rejects.toEqual(code('lock-drift', 'lib/b.js'));
+    await expect(components.build(options)).rejects.toEqual(code('lock_drift', 'lib/b.js'));
     expect(await text(join(cwd, 'components.lock'))).toBe(before);
   });
 
   it('rejects an unknown version', async () => {
     const cwd = await project({ ...sources, 'components.lock': '{"version":2,"components":{}}' });
     await expect(components.lock({ cwd, components: [component()] })).rejects.toEqual(
-      code('lock-invalid'),
+      code('lock_invalid'),
     );
   });
 });
@@ -101,7 +101,7 @@ describe('component imports', () => {
     const options = { cwd, components: [component()] };
     await components.lock(options);
     const failure = components.build(options);
-    await expect(failure).rejects.toEqual(code('import-undeclared', 'index.js'));
+    await expect(failure).rejects.toEqual(code('import_undeclared', 'index.js'));
     await expect(failure).rejects.toThrow(named);
     expect(await readdir(output(cwd))).toEqual(['.gitignore']);
   });
@@ -124,8 +124,8 @@ describe('component output', () => {
   ])('fails verification when %s', async (_, damage) => {
     const { cwd, options } = await built();
     await damage(output(cwd, 'demo'));
-    await expect(components.verify(options)).rejects.toEqual(code('file-mismatch'));
-    await expect(components.pack(options)).rejects.toEqual(code('file-mismatch'));
+    await expect(components.verify(options)).rejects.toEqual(code('file_mismatch'));
+    await expect(components.pack(options)).rejects.toEqual(code('file_mismatch'));
   });
 
   it('rejects unknown manifest versions and excess properties', async () => {
@@ -134,14 +134,14 @@ describe('component output', () => {
     const original = await text(path);
     for (const change of [{ version: 2 }, { extra: true }]) {
       await writeFile(path, JSON.stringify(Object.assign({}, JSON.parse(original), change)));
-      await expect(components.verify(options)).rejects.toEqual(code('manifest-invalid'));
+      await expect(components.verify(options)).rejects.toEqual(code('manifest_invalid'));
     }
   });
 
   it('never replaces a directory it did not build', async () => {
     const { cwd, options } = await built();
     await rm(output(cwd, 'demo', 'manifest.json'));
-    await expect(components.build(options)).rejects.toEqual(code('file-mismatch'));
+    await expect(components.build(options)).rejects.toEqual(code('file_mismatch'));
     expect(await readdir(output(cwd, 'demo'))).toEqual(['files']);
   });
 });
@@ -154,7 +154,7 @@ describe('component sources', () => {
     const source = localFiles();
     const context = { cwd, signal: new AbortController().signal };
     for (const name of ['leak', '../x', '/etc/hostname', 'lib', 'absent'])
-      await expect(source.fetch({ name }, context)).rejects.toEqual(code('input-failed', name));
+      await expect(source.fetch({ name }, context)).rejects.toEqual(code('input_failed', name));
   });
 
   it('keeps the previous build and leaves no partial output on failure or abort', async () => {
@@ -164,7 +164,7 @@ describe('component sources', () => {
       fetch: () => Promise.reject(new Error('token=hunter2')),
     };
     const failed = components.build({ cwd, components: [component({}, failing)] });
-    await expect(failed).rejects.toEqual(code('input-failed'));
+    await expect(failed).rejects.toEqual(code('input_failed'));
     await expect(failed).rejects.not.toThrow('hunter2');
     const controller = new AbortController();
     const reason = new Error('stop');
@@ -190,11 +190,11 @@ describe('component sources', () => {
     const source = streaming(() => new Uint8Array(1024), seen);
     const options = { cwd, components: [component({}, source)] };
     await expect(lock(options, { ...limits, fileBytes: 4096 })).rejects.toEqual(
-      code('limit-exceeded'),
+      code('limit_exceeded'),
     );
     expect(seen.cancelled).toBe(true);
     await expect(lock(options, { ...limits, totalBytes: 4096 })).rejects.toEqual(
-      code('limit-exceeded'),
+      code('limit_exceeded'),
     );
   });
 
@@ -204,7 +204,7 @@ describe('component sources', () => {
     const seen = { cancelled: false };
     const source = streaming(() => new Uint8Array(1024), seen);
     await expect(build({ cwd, components: [component({}, source)] })).rejects.toEqual(
-      code('lock-drift'),
+      code('lock_drift'),
     );
     expect(seen.cancelled).toBe(true);
   });

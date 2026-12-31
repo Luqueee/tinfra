@@ -113,7 +113,7 @@ describe('write: a new file', () => {
       (cause: unknown) => cause,
     );
     expect(error).toBeInstanceOf(ProjectError);
-    expect(error instanceof ProjectError && error.code).toBe('invalid-manifest');
+    expect(error instanceof ProjectError && error.code).toBe('invalid_manifest');
     expect(error instanceof Error && error.message).toContain('bad-name');
     expect(error instanceof Error && error.message).toContain('empty-command');
     expect(await readdir(dir)).toEqual([]);
@@ -123,7 +123,7 @@ describe('write: a new file', () => {
     const { file } = await config();
     const future = { ...manifest(), version: 2 };
     await expect(Reflect.apply(write, undefined, [future, file])).rejects.toMatchObject({
-      code: 'unsupported-version',
+      code: 'unsupported_version',
     });
   });
 });
@@ -196,13 +196,13 @@ export default tinfra.bind('mongo', postgres());
     const { dir, file } = await config(existing);
     await writeFile(file, `${existing}// edited meanwhile\n`);
     await expect(write(manifest(), file, { read: existing })).rejects.toMatchObject({
-      code: 'file-changed',
+      code: 'file_changed',
     });
     expect(await readFile(file, 'utf8')).toBe(`${existing}// edited meanwhile\n`);
     expect(await readdir(dir)).toEqual(['tinfra.config.ts']);
     const created = await config();
     await expect(write(manifest(), created.file, { read: 'something' })).rejects.toMatchObject({
-      code: 'file-changed',
+      code: 'file_changed',
     });
   });
 

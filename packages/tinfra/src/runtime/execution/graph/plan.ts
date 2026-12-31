@@ -1,4 +1,5 @@
-import { TinfraError, dependencyTarget, refTarget, refsOf } from '../../resources';
+import { TinfraError } from '../../errors';
+import { dependencyTarget, refTarget, refsOf } from '../../resources';
 import type { Environment, Resource } from '../../resources';
 import { CycleError } from './errors';
 

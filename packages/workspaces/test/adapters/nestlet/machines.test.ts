@@ -1,5 +1,6 @@
 import type { NestletClientOptions } from 'nestlet';
 import { expect, it, vi } from 'vitest';
+import { TinfraError } from 'tinfra';
 import { NestletCapabilityError, nestlet } from '../../../src';
 
 const host: NestletClientOptions = {
@@ -71,6 +72,8 @@ it('names the capability a host lacks and starts nothing', async () => {
     .acquire(spec, { signal: new AbortController().signal })
     .catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(NestletCapabilityError);
-  expect(failure).toMatchObject({ capability: 'tcp_forward' });
+  expect(failure).toMatchObject({ code: 'unsupported_capability', capability: 'tcp_forward' });
+  expect(NestletCapabilityError.is(failure)).toBe(true);
+  expect(TinfraError.is(failure)).toBe(true);
   expect(calls).toEqual([]);
 });

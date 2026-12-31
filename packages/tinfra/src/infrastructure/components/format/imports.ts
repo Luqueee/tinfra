@@ -73,13 +73,13 @@ async function checkImports(
     for (const specifier of specifiers(file, await read(file))) {
       if (specifier === null)
         throw componentError(
-          'import-undeclared',
+          'import_undeclared',
           'Non-literal import() cannot be checked',
           details,
         );
       if (!allowed(specifier, file, manifest, files))
         throw componentError(
-          'import-undeclared',
+          'import_undeclared',
           `Undeclared import "${redact(specifier)}"`,
           details,
         );
@@ -90,7 +90,7 @@ async function checkImports(
 /** Checks the imports of the files below `directory`. */
 export function checkScripts(directory: string, manifest: ComponentManifest) {
   return attempt(
-    { code: 'file-mismatch', reason: 'Cannot check the imports', component: manifest.id },
+    { code: 'file_mismatch', reason: 'Cannot check the imports', component: manifest.id },
     () => checkImports(manifest, (path) => readFile(join(directory, 'files', path), 'utf8')),
   );
 }

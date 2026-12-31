@@ -77,5 +77,5 @@ await assert.rejects(
       }),
     ],
   }),
-  (error) => error instanceof ComponentError && error.code === 'lock-missing',
+  (error) => error instanceof ComponentError && error.code === 'lock_missing',
 );

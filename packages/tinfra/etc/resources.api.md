@@ -244,96 +244,6 @@ export interface Network<Name extends string = string> extends AsyncDisposable {
  */
 export declare function network<const Name extends string = never>(options?: NetworkOptions<Name>): Promise<Network<Name>>;
 
-/** Where a published container port is reachable from the test process. */
-export interface Address {
-    readonly host: string;
-    readonly port: number;
-}
-
-/**
- * What a container resource runs: an image that exists, or one the project builds from its own
- * Dockerfile; exactly one of `image` and `build`.
- */
-export type ContainerOptions<Extra extends string = string> = ContainerCommon<Extra> & ({
-    /** Image reference, pulled when it is not present. */
-    readonly image: string;
-    readonly build?: never;
-} | {
-    /**
-     * Builds the image from a Dockerfile before the container starts (see `BuildSpec`); a
-     * relative `context` is resolved against the working directory. The build is not part of
-     * the readiness timeout.
-     */
-    readonly build: BuildSpec;
-    readonly image?: never;
-});
-
-/** The outputs of a container resource: the built-in ones plus the keys of `expose`. */
-export type ContainerOutputs<Extra extends string = string> = {
-    /** Where the published port is reachable. */
-    readonly host: string;
-    /** The published host port, as a string. */
-    readonly port: string;
-    /** `host:port`. */
-    readonly address: string;
-} & {
-    readonly [K in Extra]: string;
-};
-
-/**
- * A container that Tinfra starts for the session and removes afterwards.
- *
- * It needs the `containers` capability (`tinfra.use(docker())`, or `capabilities.containers` in
- * `withSession`); without it the session fails with a message that says so. The container is
- * labelled with `tinfra.session` and `tinfra.resource`, and removed even when the session fails.
- *
- * @typeParam Extra - Names of the extra outputs declared in `expose`.
- * @param options - Image or Dockerfile build, published port, environment, readiness and derived outputs.
- * @returns A resource with the outputs `host`, `port`, `address` and one per `expose` key.
- * @throws If an `expose` key is reserved, `hostPort` is set without `port` or with
- * `network: 'host'`, not exactly one of `image` and `build` is given, or `binds`, `volumes`,
- * `capAdd`, `capDrop` or `stopTimeout` hold an invalid value (a relative container path, an
- * unknown capability name, a negative timeout, the same path twice).
- * @remarks Pinned host ports collide across concurrent sessions; the default random port does not.
- * With `network: 'host'` the default readiness probe is TCP on 127.0.0.1 at `port`.
- * @example
- * ```ts
- * const redis = container({
- *   image: 'redis:7',
- *   port: 6379,
- *   ready: { type: 'exec', command: ['redis-cli', 'ping'] },
- *   expose: { url: ({ host, port }) => `redis://${host}:${port}` },
- * });
- * // The project's own application, built from its Dockerfile:
- * container({ build: { context: '.' }, port: 3000, ready: { type: 'http', path: '/health' } });
- * // A proxy that must reach a listener on the host, on a fixed host port:
- * container({
- *   image: 'nginx:stable-alpine',
- *   network: 'host',
- *   port: 80,
- *   binds: { './proxy.conf': '/etc/nginx/templates/default.conf.template:ro' },
- * });
- * ```
- */
-export declare function container<const Extra extends string = never>(options: ContainerOptions<Extra>): Resource<ContainerOutputs<Extra>>;
-
-/**
- * Infrastructure that already exists: staging, a shared database, a service someone else runs.
- *
- * Tinfra never starts, resets or removes it, and does not check that it is reachable.
- *
- * @param outputs - The outputs to expose, by name; they may hold secrets, so never log them.
- * @returns A borrowed resource that exposes exactly these outputs; use it wherever the owned
- * resource it stands in for would be used, for example in `tinfra.with({ db: external({ url }) })`.
- * @example
- * ```ts
- * const db = external({ url: process.env.DATABASE_URL ?? '' });
- * ```
- */
-export declare function external<const O extends Record<string, string>>(outputs: O): Resource<{
-    readonly [K in keyof O]: string;
-}, O>;
-
 /** What a test can do with the output of a service or a job. */
 export interface ServiceLogs {
     /** Everything printed so far, on standard output and error, one line per line. */
@@ -601,6 +511,96 @@ export declare function job(options: JobOptions): Resource<{
     log: string;
 }, JobConfig>;
 
+/** Where a published container port is reachable from the test process. */
+export interface Address {
+    readonly host: string;
+    readonly port: number;
+}
+
+/**
+ * What a container resource runs: an image that exists, or one the project builds from its own
+ * Dockerfile; exactly one of `image` and `build`.
+ */
+export type ContainerOptions<Extra extends string = string> = ContainerCommon<Extra> & ({
+    /** Image reference, pulled when it is not present. */
+    readonly image: string;
+    readonly build?: never;
+} | {
+    /**
+     * Builds the image from a Dockerfile before the container starts (see `BuildSpec`); a
+     * relative `context` is resolved against the working directory. The build is not part of
+     * the readiness timeout.
+     */
+    readonly build: BuildSpec;
+    readonly image?: never;
+});
+
+/** The outputs of a container resource: the built-in ones plus the keys of `expose`. */
+export type ContainerOutputs<Extra extends string = string> = {
+    /** Where the published port is reachable. */
+    readonly host: string;
+    /** The published host port, as a string. */
+    readonly port: string;
+    /** `host:port`. */
+    readonly address: string;
+} & {
+    readonly [K in Extra]: string;
+};
+
+/**
+ * A container that Tinfra starts for the session and removes afterwards.
+ *
+ * It needs the `containers` capability (`tinfra.use(docker())`, or `capabilities.containers` in
+ * `withSession`); without it the session fails with a message that says so. The container is
+ * labelled with `tinfra.session` and `tinfra.resource`, and removed even when the session fails.
+ *
+ * @typeParam Extra - Names of the extra outputs declared in `expose`.
+ * @param options - Image or Dockerfile build, published port, environment, readiness and derived outputs.
+ * @returns A resource with the outputs `host`, `port`, `address` and one per `expose` key.
+ * @throws If an `expose` key is reserved, `hostPort` is set without `port` or with
+ * `network: 'host'`, not exactly one of `image` and `build` is given, or `binds`, `volumes`,
+ * `capAdd`, `capDrop` or `stopTimeout` hold an invalid value (a relative container path, an
+ * unknown capability name, a negative timeout, the same path twice).
+ * @remarks Pinned host ports collide across concurrent sessions; the default random port does not.
+ * With `network: 'host'` the default readiness probe is TCP on 127.0.0.1 at `port`.
+ * @example
+ * ```ts
+ * const redis = container({
+ *   image: 'redis:7',
+ *   port: 6379,
+ *   ready: { type: 'exec', command: ['redis-cli', 'ping'] },
+ *   expose: { url: ({ host, port }) => `redis://${host}:${port}` },
+ * });
+ * // The project's own application, built from its Dockerfile:
+ * container({ build: { context: '.' }, port: 3000, ready: { type: 'http', path: '/health' } });
+ * // A proxy that must reach a listener on the host, on a fixed host port:
+ * container({
+ *   image: 'nginx:stable-alpine',
+ *   network: 'host',
+ *   port: 80,
+ *   binds: { './proxy.conf': '/etc/nginx/templates/default.conf.template:ro' },
+ * });
+ * ```
+ */
+export declare function container<const Extra extends string = never>(options: ContainerOptions<Extra>): Resource<ContainerOutputs<Extra>>;
+
+/**
+ * Infrastructure that already exists: staging, a shared database, a service someone else runs.
+ *
+ * Tinfra never starts, resets or removes it, and does not check that it is reachable.
+ *
+ * @param outputs - The outputs to expose, by name; they may hold secrets, so never log them.
+ * @returns A borrowed resource that exposes exactly these outputs; use it wherever the owned
+ * resource it stands in for would be used, for example in `tinfra.with({ db: external({ url }) })`.
+ * @example
+ * ```ts
+ * const db = external({ url: process.env.DATABASE_URL ?? '' });
+ * ```
+ */
+export declare function external<const O extends Record<string, string>>(outputs: O): Resource<{
+    readonly [K in keyof O]: string;
+}, O>;
+
 /** A readiness check; HTTP accepts any 2xx unless a status is specified. */
 export type Ready = {
     readonly type: 'tcp';
@@ -623,14 +623,15 @@ export type ComposeInput = string | {
 };
 
 /** A collection of problems in Compose inputs. */
-export declare class ComposeError extends Error {
+export declare class ComposeError extends TinfraError {
+    readonly code: 'invalid_compose';
     /** Problems found while reading or validating the inputs. */
-    readonly diagnostics: readonly ComposeDiagnostic[];
+    readonly issues: readonly ComposeDiagnostic[];
     /**
      * Creates an error for all discovered problems.
-     * @param diagnostics - The problems to report.
+     * @param issues - The problems to report.
      */
-    constructor(diagnostics: readonly ComposeDiagnostic[]);
+    constructor(issues: readonly ComposeDiagnostic[]);
 }
 
 /** One Compose file in memory: where it came from and its text. Inline fragments have no path. */
@@ -662,12 +663,16 @@ export interface Topology {
     readonly services: Readonly<Record<string, ServiceTopology>>;
 }
 
-/** A named, located problem in the Compose input; it is never ignored. */
+/**
+ * A problem in the Compose input, in the shape of a Standard Schema issue; it is never ignored.
+ */
 export interface ComposeDiagnostic {
-    readonly service?: string;
-    /** The Compose key that is not supported or is wrong, such as `build` or `network_mode`. */
-    readonly key?: string;
     readonly message: string;
+    /**
+     * `[service, key]` inside a service and `[key]` outside: a Compose key that is not supported or is
+     * wrong, such as `build` or `network_mode`, or the input file.
+     */
+    readonly path?: readonly string[];
 }
 ````
 
@@ -1355,65 +1360,36 @@ export type Where<T extends TableSchema> = {
 /** The primary key of a table: the value of a single-column key, or an object of its columns. */
 export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
 
-interface ContainerCommon<Extra extends string> {
-    /** Image pull policy for `image`; defaults to `missing`. Not allowed with `build`. */
-    readonly pull?: ContainerSpec['pull'];
+/**
+ * The base of every error that Tinfra exports, with a stable machine-readable code and an optional
+ * original cause. Recognize one with `TinfraError.is`, or with `is` of its class.
+ *
+ * @remarks Codes of the environment include `resource_failed`, `dependency_cycle`, `timeout`,
+ * `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
+ * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
+ * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
+ * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`. Protocol,
+ * database and import errors use `http_status`, `http_validation`, `http_parse`, `grpc_status`,
+ * `constraint_violation`, `invalid_compose`, `invalid_contract` and `invalid_descriptor`;
+ * `SourceError`, `ProjectError` and `ComponentError` have several each.
+ */
+export declare class TinfraError extends Error {
+    readonly code: string;
     /**
-     * Container port to publish on 127.0.0.1; it becomes the `port` and `address` outputs. With
-     * `network: 'host'` nothing is published: it is the port the container listens on at 127.0.0.1.
+     * Whether `value` is an error of this class, also one made by another installed copy of Tinfra.
+     * A subclass of your own recognizes only its own errors. Never throws, whatever was thrown.
+     * @param value - Anything, usually a caught value.
      */
-    readonly port?: number;
+    static is<T extends TinfraError>(this: {
+        readonly prototype: T;
+    }, value: unknown): value is T;
     /**
-     * Host port for `port`; requires `port` to be set.
-     *
-     * @remarks Pinned ports collide when sessions run together; random ports avoid this. Not
-     * allowed with `network: 'host'`, where `port` is already the host's.
+     * Creates an error with its code, message and standard error options.
+     * @param code - Stable snake_case identifier.
+     * @param message - Human-readable explanation.
+     * @param options - Standard error options, including the original cause.
      */
-    readonly hostPort?: number;
-    /**
-     * `host` runs the container in the network namespace of the host, for a process that must reach
-     * a listener on the host's 127.0.0.1 or listen on a fixed host port. Absent, the container has
-     * its own network and `port` is published on a random host port.
-     *
-     * @remarks Only on a Linux Docker engine, where the host is the machine; Docker Desktop's host
-     * is a virtual machine. The container shares every host port, so concurrent sessions collide on
-     * any fixed port it listens on.
-     */
-    readonly network?: 'host';
-    /**
-     * Host files or directories to mount, keyed by host path, with the container path each gets;
-     * a container path ending in `:ro` mounts read-only. Both must be absolute, except that a
-     * relative host path is resolved against the working directory. A host path that does not
-     * exist fails the resource before the container is created: Docker would create it as a
-     * root-owned directory.
-     */
-    readonly binds?: Readonly<Record<string, string>>;
-    /**
-     * Container paths that get an anonymous volume: writable storage that lives and dies with the
-     * container, for an image that declares a data directory the project does not want to keep.
-     */
-    readonly volumes?: readonly string[];
-    /** Linux capabilities to add, by name without `CAP_` (`SYS_ADMIN`). */
-    readonly capAdd?: readonly string[];
-    /** Linux capabilities to drop (`ALL`); applied before `capAdd`, so `ALL` plus a few is a whitelist. */
-    readonly capDrop?: readonly string[];
-    /** Seconds the container gets to stop after SIGTERM before it is killed; an integer from 0. */
-    readonly stopTimeout?: number;
-    /** Environment of the container; values may be references to other resources. */
-    readonly env?: Readonly<Record<string, Input>>;
-    /** Overrides the image command. */
-    readonly command?: readonly string[];
-    /** Readiness probe; defaults to TCP with a 30 second timeout. */
-    readonly ready?: Ready;
-    /**
-     * Work to do once the probe passes and before anything depends on the container: migrations, a
-     * seed. A failure fails the resource, with the container removed.
-     */
-    readonly afterReady?: (outputs: Readonly<Record<string, string>>, context: {
-        readonly signal: AbortSignal;
-    }) => Promise<void>;
-    /** Extra outputs derived from the published address, such as a connection URL. */
-    readonly expose?: Readonly<Record<Extra, (address: Address) => string>>;
+    constructor(code: string, message: string, options?: ErrorOptions);
 }
 
 /** Where an image comes from when the project builds it instead of pulling it. */
@@ -1819,6 +1795,67 @@ export interface Importer<Outputs extends Record<string, Record<string, string>>
     };
     /** Optional project-generation capability contributed by this resource adapter. */
     readonly generator?: GeneratorCapability;
+}
+
+interface ContainerCommon<Extra extends string> {
+    /** Image pull policy for `image`; defaults to `missing`. Not allowed with `build`. */
+    readonly pull?: ContainerSpec['pull'];
+    /**
+     * Container port to publish on 127.0.0.1; it becomes the `port` and `address` outputs. With
+     * `network: 'host'` nothing is published: it is the port the container listens on at 127.0.0.1.
+     */
+    readonly port?: number;
+    /**
+     * Host port for `port`; requires `port` to be set.
+     *
+     * @remarks Pinned ports collide when sessions run together; random ports avoid this. Not
+     * allowed with `network: 'host'`, where `port` is already the host's.
+     */
+    readonly hostPort?: number;
+    /**
+     * `host` runs the container in the network namespace of the host, for a process that must reach
+     * a listener on the host's 127.0.0.1 or listen on a fixed host port. Absent, the container has
+     * its own network and `port` is published on a random host port.
+     *
+     * @remarks Only on a Linux Docker engine, where the host is the machine; Docker Desktop's host
+     * is a virtual machine. The container shares every host port, so concurrent sessions collide on
+     * any fixed port it listens on.
+     */
+    readonly network?: 'host';
+    /**
+     * Host files or directories to mount, keyed by host path, with the container path each gets;
+     * a container path ending in `:ro` mounts read-only. Both must be absolute, except that a
+     * relative host path is resolved against the working directory. A host path that does not
+     * exist fails the resource before the container is created: Docker would create it as a
+     * root-owned directory.
+     */
+    readonly binds?: Readonly<Record<string, string>>;
+    /**
+     * Container paths that get an anonymous volume: writable storage that lives and dies with the
+     * container, for an image that declares a data directory the project does not want to keep.
+     */
+    readonly volumes?: readonly string[];
+    /** Linux capabilities to add, by name without `CAP_` (`SYS_ADMIN`). */
+    readonly capAdd?: readonly string[];
+    /** Linux capabilities to drop (`ALL`); applied before `capAdd`, so `ALL` plus a few is a whitelist. */
+    readonly capDrop?: readonly string[];
+    /** Seconds the container gets to stop after SIGTERM before it is killed; an integer from 0. */
+    readonly stopTimeout?: number;
+    /** Environment of the container; values may be references to other resources. */
+    readonly env?: Readonly<Record<string, Input>>;
+    /** Overrides the image command. */
+    readonly command?: readonly string[];
+    /** Readiness probe; defaults to TCP with a 30 second timeout. */
+    readonly ready?: Ready;
+    /**
+     * Work to do once the probe passes and before anything depends on the container: migrations, a
+     * seed. A failure fails the resource, with the container removed.
+     */
+    readonly afterReady?: (outputs: Readonly<Record<string, string>>, context: {
+        readonly signal: AbortSignal;
+    }) => Promise<void>;
+    /** Extra outputs derived from the published address, such as a connection URL. */
+    readonly expose?: Readonly<Record<Extra, (address: Address) => string>>;
 }
 
 /** Source resolution and interpolation settings. */

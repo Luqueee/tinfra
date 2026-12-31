@@ -23,14 +23,14 @@ async function importGinSource(
     'gin',
     input,
     signal,
-    (message, cause) => new SourceError('gin', 'GIN_ANALYZER_FAILED', message, { cause }),
+    (message, cause) => new SourceError('gin', 'gin_analyzer_failed', message, { cause }),
   );
   const report = decodeReport(JSON.parse(output));
   validateReport(report, input);
   return portableContract(
     report,
     'gin',
-    (error) => new SourceError('gin', 'GIN_IMPORT_FAILED', error.message, { cause: error }),
+    (error) => new SourceError('gin', 'gin_import_failed', error.message, { cause: error }),
   );
 }
 
@@ -47,7 +47,7 @@ const loadGinSource = (options: GinSourceOptions, caller?: AbortSignal) =>
           ? cause
           : new SourceError(
               'gin',
-              'GIN_IMPORT_FAILED',
+              'gin_import_failed',
               cause instanceof Error
                 ? `Could not load Gin source: ${cause.message}`
                 : 'Could not load Gin source',

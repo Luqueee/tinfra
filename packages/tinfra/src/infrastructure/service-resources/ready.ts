@@ -1,8 +1,8 @@
 import { Effect } from 'effect';
-import { httpReady, tcpOpen, waitUntil } from '../../runtime/providers';
-import type { Attempt } from '../../runtime/providers';
-import { settle } from '../../runtime/providers/processes';
-import type { PrivateChild } from '../../runtime/providers/processes';
+import { httpReady, tcpOpen, waitUntil } from '../../runtime/resources/providers';
+import type { Attempt } from '../../runtime/resources/providers';
+import { settle } from '../../runtime/resources/processes';
+import type { PrivateChild } from '../../runtime/resources/processes';
 import type { ComponentReady, ComponentResourceConfig } from './model';
 import { protocolVersion } from './protocol';
 import type { ChildMessage, Replies } from './protocol';

@@ -106,7 +106,7 @@ A block is one PR, or a few if it is large. A checkbox of `plan.md` is ticked wh
 | Lane             | Responsibility                                                                 | Main folders                                                                                                |
 | ---------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | Coordinator      | Contracts, shared files, review of each diff, git, PRs, integration, this file | See [shared files](#shared-files)                                                                           |
-| A · Environment  | Composition, acquisition, runners and hosts                                    | `runtime/{environment,execution,resources,providers}`, `project/test-run`                                   |
+| A · Environment  | Composition, acquisition, runners and hosts                                    | `runtime/{environment,execution,resources}`, `project/test-run`                                             |
 | B · Protocols    | HTTP, gRPC, sources and generation                                             | `protocols/{contracts,clients/http,clients/rpc}`, `sources`, `artifacts`, `project/generation`              |
 | C · Checks       | Outcomes, budgets, faults and concurrency                                      | `protocols/{checks,network,at-once}`                                                                        |
 | D · Data and web | Databases, key-value and browsers                                              | `runtime/databases`, `infrastructure/drivers`, `protocols/clients/{web,web-engines}`, `project/observation` |
@@ -120,7 +120,8 @@ The paths are under `packages/tinfra/src`. Each lane also owns the tests and gui
 | 1    | 1A Inventory and `effect` gates, consumer proof                  | B           | 1.1                                 | Wave 0                               |
 | 1    | 1B Move the public entries                                       | A           | 1.2, 1.3                            | Wave 0; merges after 1A              |
 | 1    | 1C Internal contracts                                            | Coordinator | None; C1–C7                         | 1B                                   |
-| 2    | 2 Environment                                                    | A           | 2.1–2.6                             | 1C and the approved cleanup deadline |
+| 2    | 1E Shared error family                                           | Coordinator | C7                                  | 4K                                   |
+| 2    | 2 Environment                                                    | A           | 2.1–2.6                             | 1E and the approved cleanup deadline |
 | 2    | 4K Contracts, HTTP client, TypeSpec source                       | B           | 4.1, 4.2 and 4.5, without bindings  | 1C                                   |
 | 2    | 6K Classification, budget, `eventually`, idempotency engine      | C           | 6.1, 6.3 and 6.4, without protocols | 1C and the approved limits           |
 | 2    | 8K Rows, SQL tag, documents                                      | D           | 8.1–8.3                             | 1C                                   |
@@ -149,6 +150,8 @@ The paths are under `packages/tinfra/src`. Each lane also owns the tests and gui
 ### Brief of a subagent
 
 It inherits nothing, so each brief carries: the block and its tasks; `AGENTS.md`, the deltas and the P, Q and R decisions that apply; its worktree and the folders it may edit; the contracts, which it must not change; the acceptance of the block; and the last record of its lane. It does not use git, open PRs, approve reports or start other agents. When a session ends, the next one starts the lane again with that record.
+
+**Wave 2, C7.** `runtime/errors` is a pure module with no module dependencies. All domains use the same family; applications and other packages import `TinfraError` from `tinfra`. To keep the six-directory limit, the resource providers and processes live next to containers under `runtime/resources`. No public entry is added. Domain errors keep their own fields, and built-in codes use snake_case. The family guard identifies a Tinfra error, not its payload type.
 
 ## Branches and integration
 
@@ -216,12 +219,15 @@ If the joint tests fail, the wave stays open.
 
 | Value                         | Before   |
 | ----------------------------- | -------- |
-| Default cleanup deadline      | Block 2  |
-| Default limits of the checks  | Block 6K |
 | Body copy that `when` reads   | Block 6F |
 | Capture limits of the browser | Block 11 |
 
 They are measured first and proposed with the figures. The other open points are in [plan.md](plan.md#q06--approved-release-plan).
+
+**Approved for wave 2 on 2026-12-31.** These measurements are of the existing clients and local services, not acceptance tests of the new code.
+
+- **Cleanup:** 10,000 ms of grace per process or container and 60,000 ms for the whole release. With data to flush, the slowest cooperative stop and removal took 3.04 s. A chain of five with three ignoring SIGTERM took 31.4 s under uncontrolled load, beyond the old 30 s deadline. A process that exits early does not pay for the rest of the grace period.
+- **Exploration:** 500 scenarios, 5,000 injections and 120,000 ms per check. Two serial orders sampled twice and 100 pairs need 104 scenarios. At ten matching calls per submission, an `always()` fault could act 2,080 times. The Go checkout with 100 variations took 17.1 s idle and 106.7 s under load. A slower case with ten 200 ms calls took 124.7 s: it needs a larger budget or ends `incomplete`. These limits neither set nor extend the test runner's timeout.
 
 ## Release
 

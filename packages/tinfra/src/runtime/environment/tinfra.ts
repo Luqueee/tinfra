@@ -1,6 +1,6 @@
 import type { HttpClient } from '../../protocols/clients/http';
 import type { HttpContract } from '../../protocols/contracts/http';
-import { TinfraError } from '../resources';
+import { TinfraError } from '../errors';
 import { reapOrphans, reapStateDirectories } from '../resources/containers';
 import type { RelationalClient, DatabaseSchema } from '../databases';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';

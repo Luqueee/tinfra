@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Data, Effect, Result } from 'effect';
-import { TinfraError } from '../../resources';
+import { TinfraError } from '../../errors';
 import { migrationEnv } from '../../databases';
 import type { DatabaseSchema, SchemaSource } from '../../databases';
 import { renderSchema } from './render';

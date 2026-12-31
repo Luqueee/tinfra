@@ -9,7 +9,7 @@ const inside = (value: string) =>
   value === '' || (!isAbsolute(value) && value !== '..' && !value.startsWith(`..${sep}`));
 const escaped = () =>
   new ProjectError(
-    'path-escape',
+    'path_escape',
     'Service cwd leaves the project',
     'Choose a working directory inside the project',
   );
@@ -18,7 +18,7 @@ const readRealpath = (file: string) =>
     try: () => realpath(file),
     catch: (cause) =>
       new ProjectError(
-        'cwd-unavailable',
+        'cwd_unavailable',
         'Cannot resolve the project or service working directory',
         'Ensure both directories exist and are accessible',
         { cause },

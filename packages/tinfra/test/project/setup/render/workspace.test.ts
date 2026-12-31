@@ -69,14 +69,14 @@ describe('workspace', () => {
         ],
         path,
       ),
-    ).rejects.toMatchObject({ code: 'invalid-workspace' });
+    ).rejects.toMatchObject({ code: 'invalid_workspace' });
   });
 
   it('refuses to overwrite a file that changed since it was read', async () => {
     const path = await file();
     await writeFile(path, 'new');
     await expect(workspace([web], path, { read: '' })).rejects.toMatchObject({
-      code: 'file-changed',
+      code: 'file_changed',
     });
   });
 });

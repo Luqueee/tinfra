@@ -29,7 +29,7 @@ interface Guard {
 }
 
 const failure = (reason: string, file?: string) =>
-  componentError('input-failed', reason, file === undefined ? {} : { file });
+  componentError('input_failed', reason, file === undefined ? {} : { file });
 
 function ignore() {}
 
@@ -69,7 +69,7 @@ export function logicalPath(path: string): string {
 /** Only a system code such as ECONNREFUSED: a raw network error may quote headers or URLs. */
 function codeOf(error: unknown): string {
   if (typeof error !== 'object' || error === null) return '';
-  if ('code' in error && typeof error.code === 'string' && /^\w+$/.test(error.code))
+  if ('code' in error && typeof error.code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(error.code))
     return ` (${error.code})`;
   return 'cause' in error ? codeOf(error.cause) : '';
 }

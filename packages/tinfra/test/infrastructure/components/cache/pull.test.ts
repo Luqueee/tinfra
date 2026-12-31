@@ -56,11 +56,11 @@ describe('cache.pull', () => {
     expect(result).toMatchObject({ cached: false, files: 3 });
     expect(fetched).toEqual(['demo-1.0.0.tgz']);
     await expect(components.build({ cwd: empty, components: [demo] })).rejects.toEqual(
-      code('declaration-invalid'),
+      code('declaration_invalid'),
     );
     const renamed = { ...demo, id: 'other' };
     await expect(cache.pull({ components: [renamed] })).rejects.toEqual(
-      code('declaration-invalid'),
+      code('declaration_invalid'),
     );
   });
 
@@ -70,7 +70,7 @@ describe('cache.pull', () => {
       {},
       localFiles(await locked({}, { ...sources, 'lib/b.js': 'x' }).then((p) => p.cwd)),
     );
-    await expect(cache.pull({ cwd, components: [wrong] })).rejects.toEqual(code('lock-drift'));
+    await expect(cache.pull({ cwd, components: [wrong] })).rejects.toEqual(code('lock_drift'));
     expect(await readdir(inStore('staging'))).toEqual([]);
     await expect(readdir(inStore())).resolves.not.toContainEqual(
       expect.stringMatching(/^[a-f0-9]{64}$/),
@@ -80,7 +80,7 @@ describe('cache.pull', () => {
       fetch: async () => new Response('not the archive').body ?? new ReadableStream(),
     };
     const forged = { ...archive.demo, source };
-    await expect(cache.pull({ components: [forged] })).rejects.toEqual(code('archive-invalid'));
+    await expect(cache.pull({ components: [forged] })).rejects.toEqual(code('archive_invalid'));
     await expect(cache.pull({ cwd, components: [demo] })).resolves.toHaveLength(1);
   });
 
@@ -90,7 +90,7 @@ describe('cache.pull', () => {
     const directory = first?.directory ?? '';
     await overwrite(directory);
     await expect(cache.pull({ cwd, components: [demo], offline: true })).rejects.toEqual(
-      code('file-mismatch', { component: 'demo', file: 'lib/b.js' }),
+      code('file_mismatch', { component: 'demo', file: 'lib/b.js' }),
     );
     const [repaired] = await cache.pull({ cwd, components: [demo] });
     expect(repaired).toMatchObject({ cached: false });
@@ -107,14 +107,14 @@ describe('offline', () => {
     const { cwd } = await locked();
     const remote = component({}, offlineSource);
     await expect(cache.pull({ cwd, components: [remote], offline: true })).rejects.toEqual(
-      code('offline-missing', { component: 'demo' }),
+      code('offline_missing', { component: 'demo' }),
     );
     process.env['TINFRA_OFFLINE'] = '1';
     await expect(components.lock({ cwd, components: [remote] })).rejects.toEqual(
-      code('offline-missing'),
+      code('offline_missing'),
     );
     await expect(components.build({ cwd, components: [remote] })).rejects.toEqual(
-      code('offline-missing'),
+      code('offline_missing'),
     );
     await expect(cache.pull({ cwd, components: [component()] })).resolves.toMatchObject([
       { cached: false },
@@ -130,9 +130,9 @@ describe('the store location', () => {
     const { cwd, demo, fetched } = await locked();
     process.env['TINFRA_CACHE_DIR'] = 'relative';
     await expect(cache.pull({ cwd, components: [demo] })).rejects.toEqual(
-      code('store-unavailable'),
+      code('store_unavailable'),
     );
-    await expect(cache.list()).rejects.toEqual(code('store-unavailable'));
+    await expect(cache.list()).rejects.toEqual(code('store_unavailable'));
     expect(fetched).toEqual([]);
     expect(await readdir(cwd)).not.toContain('relative');
   });
@@ -150,7 +150,7 @@ describe('the store location', () => {
         { cached: true },
       ]);
       await expect(cache.pull({ cwd: other.cwd, components: [other.demo] })).rejects.toEqual(
-        code('store-unavailable'),
+        code('store_unavailable'),
       );
     } finally {
       for (const directory of directories) await chmod(directory, 0o700);

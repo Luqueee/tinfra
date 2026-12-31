@@ -11,7 +11,7 @@ function returnValue(statement: ts.Statement | ts.Expression): ts.Expression {
       : statement;
   if (!ts.isReturnStatement(single) || !single.expression)
     throw sourceError(
-      'RESPONSE_SCHEMA_UNKNOWN',
+      'response_schema_unknown',
       statement,
       'Expected a direct return of a response',
     );
@@ -29,7 +29,7 @@ function methodCall(
   )
     return { call: node, receiver: node.expression.expression };
   throw sourceError(
-    'RESPONSE_SCHEMA_UNKNOWN',
+    'response_schema_unknown',
     node,
     `Expected res.status(...).json(...) (${method})`,
   );
@@ -46,7 +46,7 @@ function numericStatus(call: ts.CallExpression): number {
     [204, 205, 304].includes(status)
   )
     throw sourceError(
-      'RESPONSE_SCHEMA_UNKNOWN',
+      'response_schema_unknown',
       call,
       'Expected an explicit status with a JSON body',
     );
@@ -73,7 +73,7 @@ function primitive(node: ts.Expression, checker: ts.TypeChecker): JsonValue {
   if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword)
     return { type: 'boolean' };
   if (dateNow(node, checker)) return { type: 'number' };
-  throw sourceError('RESPONSE_SCHEMA_UNKNOWN', node, 'Expected a literal JSON primitive');
+  throw sourceError('response_schema_unknown', node, 'Expected a literal JSON primitive');
 }
 
 function propertySchema(
@@ -89,7 +89,7 @@ function propertySchema(
   )
     return [property.name.text, primitive(property.initializer, checker)];
   throw sourceError(
-    'RESPONSE_SCHEMA_UNKNOWN',
+    'response_schema_unknown',
     property,
     'Could not prove the response property schema',
   );
@@ -99,7 +99,7 @@ function responseStatus(receiver: ts.Expression, response: string): number {
   const status = ts.isIdentifier(receiver) ? undefined : methodCall(receiver, 'status');
   const target = status?.receiver ?? receiver;
   if (!ts.isIdentifier(target) || target.text !== response)
-    throw sourceError('RESPONSE_SCHEMA_UNKNOWN', target, 'Expected the handler response parameter');
+    throw sourceError('response_schema_unknown', target, 'Expected the handler response parameter');
   return status ? numericStatus(status.call) : 200;
 }
 
@@ -116,7 +116,7 @@ function responseProperties(
     Object.keys(properties).length !== node.properties.length
   )
     throw sourceError(
-      'RESPONSE_SCHEMA_UNKNOWN',
+      'response_schema_unknown',
       node,
       'Duplicate or unsupported response property',
     );
@@ -133,7 +133,7 @@ export function responseOf(
   const status = responseStatus(json.receiver, response);
   const node = json.call.arguments[0];
   if (!node || json.call.arguments.length !== 1 || !ts.isObjectLiteralExpression(node))
-    throw sourceError('RESPONSE_SCHEMA_UNKNOWN', json.call, 'Expected an explicit JSON object');
+    throw sourceError('response_schema_unknown', json.call, 'Expected an explicit JSON object');
   const properties = responseProperties(node, proven, checker);
   return {
     status,

@@ -9,7 +9,7 @@ import { selectRoute } from './routes';
 
 function importSource(input: FastifySourceOptions): PortableHttpContract {
   const problem = validateSelections(input.operations);
-  if (problem) throw new SourceError('fastify', 'INVALID_OPERATION', problem);
+  if (problem) throw new SourceError('fastify', 'invalid_operation', problem);
   const project = loadProject(input, (code, message) => new SourceError('fastify', code, message));
   return portable(
     project,
@@ -29,7 +29,7 @@ export const fastifySourceImporter = {
         catch: (cause) =>
           cause instanceof SourceError
             ? cause
-            : new SourceError('fastify', 'FASTIFY_IMPORT_FAILED', 'Could not load Fastify source', {
+            : new SourceError('fastify', 'fastify_import_failed', 'Could not load Fastify source', {
                 cause,
               }),
       }),

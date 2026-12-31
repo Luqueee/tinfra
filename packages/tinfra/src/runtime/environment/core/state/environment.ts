@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
-import { handle, mapRefs, repointDependencies, TinfraError } from '../../../resources';
+import { TinfraError } from '../../../errors';
+import { handle, mapRefs, repointDependencies } from '../../../resources';
 import type {
   Environment,
   GeneratorCapability,

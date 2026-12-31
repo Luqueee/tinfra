@@ -78,7 +78,7 @@ export function lockFile<R = never>(path: string, mode: LockMode, options: Waiti
       if (options.skip && (yield* options.skip)) return undefined;
       if ((yield* Clock.currentTimeMillis) >= deadline)
         return yield* fail(
-          'store-busy',
+          'store_busy',
           'The store entry stayed locked',
           options.component === undefined ? {} : { component: options.component },
         );

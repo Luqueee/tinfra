@@ -13,17 +13,15 @@ export interface Connector<C extends AsyncDisposable> {
 }
 
 const portable = (cause: unknown): cause is DatabaseFailure =>
-  cause instanceof ConstraintViolation ||
-  cause instanceof DatabaseError ||
-  cause instanceof CardinalityError;
+  ConstraintViolation.is(cause) || cause instanceof DatabaseError || CardinalityError.is(cause);
 
 const failure = (cause: unknown): DatabaseFailure =>
   portable(cause)
     ? cause
     : new DatabaseError({
-        message: cause instanceof Error ? cause.message : 'Database operation failed',
-        cause,
-      });
+      message: cause instanceof Error ? cause.message : 'Database operation failed',
+      cause,
+    });
 
 /**
  * Runs a driver call as an Effect that fails with the driver's message and keeps it as `cause`; a

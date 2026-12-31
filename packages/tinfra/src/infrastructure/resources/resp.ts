@@ -1,4 +1,4 @@
-import type { Ready } from '../../runtime/providers';
+import type { Ready } from '../../runtime/resources/providers';
 
 /** Options of a server that speaks the Redis protocol (Redis, Valkey, Dragonfly). */
 export interface RedisOptions {

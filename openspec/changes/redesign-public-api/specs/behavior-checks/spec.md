@@ -123,6 +123,11 @@ Each scenario SHALL start with a fresh `id`, `input` and cancellation signal. Op
 
 Exploration SHALL share one `budget` (`maxScenarios`, `maxInjections`, `timeoutMs`) across all started cases: controls, learned orders, inputs, variations and fault cases. Each applied fault SHALL count against `maxInjections`, separately from its scenario. Calls and retries within one case are not fresh cases. Only resilience SHALL discover faults. Tinfra SHALL NOT implicitly multiply inputs, repeats and faults.
 
+#### Scenario: Default exploration budget
+
+- **WHEN** a check explores cases without a budget or a lower applicable limit
+- **THEN** it has at most 500 scenarios, 5,000 injections and 120,000 ms for the whole exploration; those ceilings do not add cases to its plan
+
 #### Scenario: Count reference work
 
 - **WHEN** two orders are sampled twice each and twenty concurrent pairs are requested

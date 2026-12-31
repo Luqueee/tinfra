@@ -13,7 +13,7 @@ interface Overrides {
   readonly size?: number;
 }
 
-const malformed = (reason = 'Malformed package tarball') => componentError('input-failed', reason);
+const malformed = (reason = 'Malformed package tarball') => componentError('input_failed', reason);
 
 function text(bytes: Buffer, from: number, to: number): string {
   const field = bytes.subarray(from, to);

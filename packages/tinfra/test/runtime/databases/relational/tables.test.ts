@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TinfraError } from 'tinfra';
 import { openTables } from '../../../../src/runtime/databases/relational/tables';
 import { memoryDriver } from './memory-driver';
 import { misuse } from '../support';
@@ -73,6 +74,7 @@ describe('table helpers', () => {
     await using _ = db;
     const none = db.one('users', { email: 'secret@x.test' });
     await expect(none).rejects.toMatchObject({ code: 'no_match' });
+    expect(await none.catch((error: unknown) => TinfraError.is(error))).toBe(true);
     await expect(none).rejects.toThrow('No row of users matches the filter on email');
     await expect(none).rejects.not.toThrow('secret');
     const many = db.one('events', { kind: 'sent' });

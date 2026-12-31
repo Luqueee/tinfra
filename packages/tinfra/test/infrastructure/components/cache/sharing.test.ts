@@ -92,7 +92,7 @@ describe('identical resolutions in one process', () => {
   it('gives every waiter the failure, then tries again', async () => {
     const { cwd } = await locked();
     const broken: ComponentSource = { fetch: async () => Promise.reject(new Error('down')) };
-    await expect(waiter(cwd, broken).result).rejects.toEqual(code('input-failed'));
+    await expect(waiter(cwd, broken).result).rejects.toEqual(code('input_failed'));
     await expect(waiter(cwd, localFiles()).result).resolves.toHaveLength(1);
   });
 });

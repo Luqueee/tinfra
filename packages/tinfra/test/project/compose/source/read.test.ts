@@ -43,7 +43,7 @@ describe('readTopology', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(ComposeError);
       if (!(error instanceof ComposeError)) throw error;
-      expect(error.diagnostics.map((item) => item.key)).toEqual(
+      expect(error.issues.map(({ path }) => path?.at(-1))).toEqual(
         expect.arrayContaining(['inline-1.yaml', 'image', 'build', 'profiles']),
       );
     }

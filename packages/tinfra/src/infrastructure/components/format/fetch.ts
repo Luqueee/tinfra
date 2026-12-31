@@ -9,7 +9,7 @@ export interface Input {
   readonly sha256: string;
 }
 
-const boundCodes = new Set(['limit-exceeded', 'lock-drift']);
+const boundCodes = new Set(['limit_exceeded', 'lock_drift']);
 
 function ignore() {}
 
@@ -61,7 +61,7 @@ export function isOffline(option?: boolean): boolean {
 export function checkNetwork(offline: boolean, component: Request['component'], identity?: string) {
   if (!offline || component.source.local === true) return;
   const wanted = identity === undefined ? '' : ` for identity ${identity}`;
-  throw componentError('offline-missing', `Offline and the source needs the network${wanted}`, {
+  throw componentError('offline_missing', `Offline and the source needs the network${wanted}`, {
     component: component.id,
   });
 }
@@ -93,7 +93,7 @@ export async function fetchArtifact(
     signal.throwIfAborted();
     // Only the size bound is ours; a source's own error stays in `cause`.
     if (cause instanceof ComponentError && boundCodes.has(cause.code)) throw cause;
-    throw componentError('input-failed', 'The source cannot deliver the artifact', {
+    throw componentError('input_failed', 'The source cannot deliver the artifact', {
       component: component.id,
       file: from,
       cause,
@@ -126,7 +126,7 @@ export async function stageInput(
     .map((file) => join(directory, 'files', file.path));
   if (first === undefined) return;
   const drift = () =>
-    componentError('lock-drift', 'Input differs from components.lock', {
+    componentError('lock_drift', 'Input differs from components.lock', {
       component: component.id,
       file: from,
     });

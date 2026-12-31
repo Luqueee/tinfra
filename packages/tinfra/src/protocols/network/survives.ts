@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { Effect, Option } from 'effect';
-import { TinfraError } from '../../runtime/resources';
+import { TinfraError } from '../../runtime/errors';
 import { runAttempt } from './attempt';
 import type { Outcome, Stage, Variant } from './attempt';
 import { smallChanges } from './changes';

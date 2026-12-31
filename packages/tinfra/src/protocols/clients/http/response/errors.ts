@@ -1,8 +1,15 @@
-export class HttpResponseParseError extends Error {
+import { tagError, TinfraError } from '../../../../runtime/errors';
+
+export class HttpResponseParseError extends TinfraError {
+  static {
+    tagError(this, 'HttpResponseParseError');
+  }
+
+  declare readonly code: 'http_parse';
   readonly response: Response;
 
   constructor(response: Response, cause: unknown) {
-    super('HTTP response was not valid JSON', { cause });
+    super('http_parse', 'HTTP response was not valid JSON', { cause });
     this.name = 'HttpResponseParseError';
     this.response = response;
   }

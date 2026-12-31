@@ -11,7 +11,7 @@ function ofHttp(status: number): Outcome {
   const label = `HTTP ${status}`;
   if (status >= 500)
     return { kind: 'crashed', label, failedDependency: status >= 502 && status <= 504 };
-  return { kind: status < 400 ? 'accepted' : 'refused', label };
+  return { kind: status >= 200 && status < 300 ? 'accepted' : 'refused', label };
 }
 
 declare const trailers: Readonly<Record<string, readonly string[]>>;
@@ -32,6 +32,7 @@ function read(value: Classified): Outcome {
 read(httpError);
 read(grpcResult);
 expectTypeOf(httpError.code).toEqualTypeOf<TransportCode>();
+expectTypeOf(httpError.phase).toEqualTypeOf<'dns' | 'connect' | 'before_response' | undefined>();
 
 // The union is closed.
 function describe(outcome: Outcome): string {

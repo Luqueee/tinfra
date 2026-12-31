@@ -50,21 +50,21 @@ it('never replaces an existing directory or dangling symlink', async () => {
   const target = join(cwd, 'tinfra-demo');
   await mkdir(target);
   await writeFile(join(target, 'keep'), 'untouched');
-  await expect(createDemo({ cwd })).rejects.toMatchObject({ code: 'demo-exists' });
+  await expect(createDemo({ cwd })).rejects.toMatchObject({ code: 'demo_exists' });
   expect(await readFile(join(target, 'keep'), 'utf8')).toBe('untouched');
   await rm(target, { recursive: true });
   await symlink('missing', target);
-  await expect(createDemo({ cwd })).rejects.toMatchObject({ code: 'demo-exists' });
+  await expect(createDemo({ cwd })).rejects.toMatchObject({ code: 'demo_exists' });
 });
 
 it('fails with install-failed when the manager fails or cannot start', async () => {
   const command = await manager('process.exit(3);');
   await expect(createDemo({ cwd: await parent(), command })).rejects.toMatchObject({
-    code: 'install-failed',
+    code: 'install_failed',
   });
   await expect(
     createDemo({ cwd: await parent(), command: ['tinfra-no-such-manager'] }),
-  ).rejects.toMatchObject({ code: 'install-failed' });
+  ).rejects.toMatchObject({ code: 'install_failed' });
 });
 
 it('ends the manager before rejecting with the reason of an abort', async () => {

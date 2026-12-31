@@ -38,7 +38,7 @@ function bindingOf(node: ts.VariableDeclaration, request: string): readonly Bind
   const location = source && requestLocation(source, request);
   if (location === 'query' && ts.isObjectBindingPattern(node.name)) {
     if (!node.name.elements.length)
-      throw sourceError('UNSUPPORTED_HANDLER', node, 'Empty query destructuring is unsupported');
+      throw sourceError('unsupported_handler', node, 'Empty query destructuring is unsupported');
     return node.name.elements.map((element) => {
       if (
         element.dotDotDotToken ||
@@ -46,7 +46,7 @@ function bindingOf(node: ts.VariableDeclaration, request: string): readonly Bind
         !ts.isIdentifier(element.name) ||
         (element.propertyName && !ts.isIdentifier(element.propertyName))
       )
-        throw sourceError('UNSUPPORTED_HANDLER', element, 'Unsupported query destructuring');
+        throw sourceError('unsupported_handler', element, 'Unsupported query destructuring');
       return {
         variable: element.name.text,
         field: element.propertyName?.text ?? element.name.text,
@@ -56,7 +56,7 @@ function bindingOf(node: ts.VariableDeclaration, request: string): readonly Bind
       };
     });
   }
-  throw sourceError('UNSUPPORTED_HANDLER', node, 'Expected a constant bound to a request field');
+  throw sourceError('unsupported_handler', node, 'Expected a constant bound to a request field');
 }
 
 function bodyOf(
@@ -69,10 +69,10 @@ function bodyOf(
   for (const binding of bindings) {
     const guard = guards.get(binding.variable);
     if (!guard || guard.optional || guard.array)
-      throw sourceError('BODY_SCHEMA_UNKNOWN', binding.node, `Cannot prove body.${binding.field}`);
+      throw sourceError('body_schema_unknown', binding.node, `Cannot prove body.${binding.field}`);
     if (binding.field === '__proto__' || fields.has(binding.field))
       throw sourceError(
-        'BODY_SCHEMA_UNKNOWN',
+        'body_schema_unknown',
         binding.node,
         'Duplicate or unsupported request property',
       );
@@ -107,7 +107,7 @@ function handlerParts(handler: ExpressHandler): {
     !body
   )
     throw sourceError(
-      'UNSUPPORTED_HANDLER',
+      'unsupported_handler',
       handler,
       'Expected a handler with request and response parameters',
     );
@@ -121,7 +121,7 @@ function applyGuard(
   responses: ExpressResponse[],
 ): void {
   if (statement.elseStatement)
-    throw sourceError('UNSUPPORTED_HANDLER', statement, 'Else branches are unsupported');
+    throw sourceError('unsupported_handler', statement, 'Else branches are unsupported');
   const rejection = responseOf(
     statement.thenStatement,
     context.response,
@@ -131,11 +131,11 @@ function applyGuard(
     context.checker,
   );
   if (rejection.status < 400)
-    throw sourceError('UNSUPPORTED_HANDLER', statement, 'Expected an early HTTP rejection');
+    throw sourceError('unsupported_handler', statement, 'Expected an early HTTP rejection');
   const guard = readGuard(statement.expression, context.checker);
   if (!guard)
     throw sourceError(
-      'BODY_SCHEMA_UNKNOWN',
+      'body_schema_unknown',
       statement.expression,
       'Cannot prove the request from this guard',
     );
@@ -192,7 +192,7 @@ function queryOf(
     const guard = guards.get(binding.variable);
     if (!guard || fields.has(binding.field) || binding.field === '__proto__')
       throw sourceError(
-        'QUERY_SCHEMA_UNKNOWN',
+        'query_schema_unknown',
         binding.node,
         `Cannot prove query.${binding.field}`,
       );
@@ -217,7 +217,7 @@ export function analyzeWire(handler: ExpressHandler, checker: ts.TypeChecker): E
     return { query: [], responses: [responseOf(handlerBody, response, new Set(), checker)] };
   const block = handlerBody;
   const terminal = block.statements.at(-1);
-  if (!terminal) throw sourceError('UNSUPPORTED_HANDLER', block, 'Expected a final JSON response');
+  if (!terminal) throw sourceError('unsupported_handler', block, 'Expected a final JSON response');
   const bindings: Binding[] = [];
   const guards = new Map<string, Guard>();
   const responses: ExpressResponse[] = [];
@@ -234,7 +234,7 @@ export function analyzeWire(handler: ExpressHandler, checker: ts.TypeChecker): E
     }
     if (businessCall(statement, checker, bindings, guards)) continue;
     throw sourceError(
-      'UNSUPPORTED_HANDLER',
+      'unsupported_handler',
       statement,
       'Unsupported statement before the final response',
     );
@@ -251,7 +251,7 @@ export function analyzeWire(handler: ExpressHandler, checker: ts.TypeChecker): E
   responses.push(responseOf(terminal, response, proven, checker));
   if (new Set(responses.map(({ status }) => status)).size !== responses.length)
     throw sourceError(
-      'RESPONSE_SCHEMA_UNKNOWN',
+      'response_schema_unknown',
       handler,
       'Multiple responses have the same status',
     );

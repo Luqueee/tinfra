@@ -2,7 +2,7 @@ import { ProjectError } from '../../errors';
 import type { AddOptions, AddQuestion } from './types';
 
 export function answerRequired(message: string): ProjectError {
-  return new ProjectError('answer-required', message, 'Pass ask to answer, or yes to not be asked');
+  return new ProjectError('answer_required', message, 'Pass ask to answer, or yes to not be asked');
 }
 
 /** Asks the caller and accepts only one of the offered values. */
@@ -16,7 +16,7 @@ export async function pose(
   signal?.throwIfAborted();
   if (!question.choices.some(({ value }) => value === answer))
     throw new ProjectError(
-      'answer-invalid',
+      'answer_invalid',
       `${JSON.stringify(answer)} is not an answer to: ${question.message}`,
       `Answer one of: ${question.choices.map(({ value }) => value).join(', ')}`,
     );

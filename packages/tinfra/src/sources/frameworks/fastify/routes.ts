@@ -10,7 +10,7 @@ type Selection = FastifySourceOptions['operations'][number];
 type Plugin = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction;
 
 function fail(node: ts.Node, message: string): never {
-  throw sourceError('INVALID_ROUTE', node, message);
+  throw sourceError('invalid_route', node, message);
 }
 
 function propertyValue(property: ts.ObjectLiteralElementLike): {
@@ -204,10 +204,10 @@ export function selectRoute(project: SourceProject, selection: Selection): Fasti
   if (matches.length !== 1)
     throw new SourceError(
       'fastify',
-      'ROUTE_NOT_FOUND',
+      'route_not_found',
       `${selection.method ?? 'POST'} ${selection.path}: expected exactly one route, found ${matches.length}`,
     );
   const match = matches[0];
-  if (!match) throw new SourceError('fastify', 'ROUTE_NOT_FOUND', 'No route');
+  if (!match) throw new SourceError('fastify', 'route_not_found', 'No route');
   return match;
 }

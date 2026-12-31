@@ -35,10 +35,14 @@ export interface Topology {
   readonly services: Readonly<Record<string, ServiceTopology>>;
 }
 
-/** A named, located problem in the Compose input; it is never ignored. */
+/**
+ * A problem in the Compose input, in the shape of a Standard Schema issue; it is never ignored.
+ */
 export interface ComposeDiagnostic {
-  readonly service?: string;
-  /** The Compose key that is not supported or is wrong, such as `build` or `network_mode`. */
-  readonly key?: string;
   readonly message: string;
+  /**
+   * `[service, key]` inside a service and `[key]` outside: a Compose key that is not supported or is
+   * wrong, such as `build` or `network_mode`, or the input file.
+   */
+  readonly path?: readonly string[];
 }

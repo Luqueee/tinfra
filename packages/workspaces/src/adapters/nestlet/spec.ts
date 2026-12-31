@@ -1,3 +1,5 @@
+import { TinfraError } from 'tinfra';
+
 /** What Nestlet needs to start one workspace: image, command, guest port and environment. */
 export interface NestletWorkspace {
   /** Image of the host's `images` configuration the machine boots. */
@@ -11,11 +13,20 @@ export interface NestletWorkspace {
 }
 
 /** The host cannot start a workspace: it lacks a capability the forwarded port needs. */
-export class NestletCapabilityError extends Error {
+export class NestletCapabilityError extends TinfraError {
+  static {
+    // The name `TinfraError.is` knows this class by, across copies and minifiers.
+    Object.defineProperty(this.prototype, Symbol.for('tinfra.error'), {
+      value: '@tinfra/workspaces/NestletCapabilityError',
+    });
+  }
+
+  declare readonly code: 'unsupported_capability';
   readonly capability: 'nat' | 'tcp_forward';
 
   constructor(capability: 'nat' | 'tcp_forward') {
-    super(`The Nestlet host does not support "${capability}", which workspaces need`);
+    const message = `The Nestlet host does not support "${capability}", which workspaces need`;
+    super('unsupported_capability', message);
     this.name = 'NestletCapabilityError';
     this.capability = capability;
   }

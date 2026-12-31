@@ -265,7 +265,7 @@ One run owns one growing session. `project.start`, `project.run` and test adapte
 1. Validate names, capabilities, scope restrictions and transitive closure. Reuse `plan`, `select`, `closure`, `scopedPlan` and the existing platform ports. The pure graph remains independent of HTTP and runners.
 2. In the runtime, coalesce **each graph node within the owning scope**. Reserve one in-flight acquisition before yielding; waiters share its result. Distinct ready nodes run concurrently under the existing bound, never a global acquisition queue. Same-name bindings in separate runs or private scopes are different instances.
 3. Generalize `runtime/environment/core/scopes/on-demand.ts`, `hostState` and the acquisition work of `withSession` to extend one lifetime. Run acquisitions in the host scope, register owned leases before readiness, publish only ready outputs, and invalidate terminal failures. Preserve `prepareIsolated`, worker `fork`/`enterResources`, `withClients`, value `build`, and `closeLifetime` semantics. Use Effect 4 `Scope`, `acquireRelease`, `Deferred` and scoped fibers at registered boundaries. No new public Effect types or duplicated Promise implementation.
-4. In the test-run integration only, expose a loopback HTTP request for permitted bindings. Authenticate with an ephemeral per-run token, validate requests and restrict output disclosure. Never give the token to service children, logs, kept files or other runs. Audit `runtime/providers/processes/child.ts` environment inheritance. No remote control plane, external broker, heartbeats, manual refcounts or worker release RPCs. The host owns shared resources until the run ends.
+4. In the test-run integration only, expose a loopback HTTP request for permitted bindings. Authenticate with an ephemeral per-run token, validate requests and restrict output disclosure. Never give the token to service children, logs, kept files or other runs. Audit `runtime/resources/processes/child.ts` environment inheritance. No remote control plane, external broker, heartbeats, manual refcounts or worker release RPCs. The host owns shared resources until the run ends.
 5. Each worker loads its own configuration and creates scoped clients, SQL pools, isolated copies and dependent services locally. Cancelling one wait does not cancel shared startup. Cancelling a test ends its calls and local scope. Cancelling the run interrupts outstanding host work, drains workers and closes the host. Cleanup receives its own deadline; the first failure and cleanup errors both survive. Abrupt death is not normal disposal; prove existing reaper, sweep and POSIX process-group protections.
 6. Replace static `Runner.outputs()` delivery with an acquisition capability. Retire only selection-related code in `project/test-run/{infer-needs,plan}.ts`, temporary plans/loaders in `launchers/files.ts`, Node `registerHooks`, Bun's fixture transform, Vitest planning/transform, `LaunchPlan` and duplicate command paths once equivalent coverage exists. Preserve native configuration, file selection, generation/drift gates, logs/redaction, readiness, kept databases and usage expectations. No permanent dual runtime.
 
@@ -1337,7 +1337,11 @@ Toxiproxy is a possible future engine, not a dependency decision. A TCP adapter 
 
 ```ts
 type TransportCode = 'timeout' | 'connection_refused' | 'connection_lost' | 'dns';
-type TransportError = Error & { readonly code: TransportCode; readonly cause: unknown };
+type TransportError = Error & {
+  readonly code: TransportCode;
+  readonly cause: unknown;
+  readonly phase?: 'dns' | 'connect' | 'before_response';
+};
 type Attempt<R, S> = { readonly state: S; readonly durationMs: number } & (
   | { readonly kind: 'response'; readonly result: R }
   | { readonly kind: 'transport'; readonly error: TransportError }
@@ -1363,6 +1367,8 @@ D23 replaces the provisional erased type import. The source declaration is the o
 
 **Q04 · Option C.** Keep domain exceptions and native protocol results. `CheckError` replaces `Fragile` for failed or incomplete checks. Keep local causes and cleanup failures separate from an immutable, versioned projection obtained with `TinfraError.diagnose(value: unknown)`. Preserve the original user assertion, test frame and diff in the managed runner when possible. Do not install a reporting `toJSON()` on exceptions, copy runner-specific assertion fields, trust `instanceof` across workers or traverse arbitrary thrown objects. Unknown values stay unknown.
 
+Every exported error class extends `TinfraError` and keeps its domain data. `TinfraError.is(value)` narrows to the family, even across installed copies. Use the class guard, for example `HttpStatusError.is(value)`, before reading class-specific fields. Several problems are read in `issues`. Built-in codes use snake_case; do not rewrite codes supplied by users or by a wire protocol. No error carries the request, its headers or its credentials.
+
 ```ts
 try {
   await check.resilience(scenario);
@@ -1383,7 +1389,9 @@ Example: the CLI can show `resilience/verify: assertion_failed; billing 201; che
 
 Authorization belongs to the effective target and action, not repeated check options. For example, `allow: { faults: ['createInvoice'] }` on a borrowed binding authorizes neither a different operation nor generated input variation. Recheck destination, ownership, capability and authorization on replacement. Before automated work, require resolved scope and bounded permission for borrowed targets and deny unproven targets. A handwritten callback or manually calling a generated client is an author action, not a sandboxed automation plan. No implicit borrowed migration, reset, adoption or deletion. Other consent, isolation, TLS and network restrictions still apply. R2 adds optional ceilings; it does not change whether §11 applies.
 
-**Q05 · Limits.** Use positive, bounded work where required and public durations in milliseconds, monotonic clocks for elapsed time and the earliest applicable deadline. Cross-process waits consume remaining time, not an unrelated process's monotonic timestamp. Do not reset the campaign on a new variant or retry. Distinguish assertion timeout, incomplete exploration, call timeout and test cancellation. Cleanup has its own bound: Tinfra provides a default and the project may change it, but no single resource has its own setting. Measure transient allocation, retained evidence, queue depth and drops separately per worker. No new numeric defaults are approved. TCP, shrinking, persistent replay, combined faults, event protocols, OpenAPI sequences and additional cleanup strategies remain outside the approved scope.
+**Q05 · Limits.** Use positive, bounded work where required and public durations in milliseconds, monotonic clocks for elapsed time and the earliest applicable deadline. Cross-process waits consume remaining time, not an unrelated process's monotonic timestamp. Do not reset the campaign on a new variant or retry. Distinguish assertion timeout, incomplete exploration, call timeout and test cancellation. Cleanup has one deadline for the whole project, separate from the grace period for each stop. Measure transient allocation, retained evidence, queue depth and drops separately per worker. TCP, shrinking, persistent replay, combined faults, event protocols, OpenAPI sequences and additional cleanup strategies remain outside the approved scope.
+
+**Defaults approved on 2026-12-31.** Allow 10,000 ms for a container or process to stop and 60,000 ms for all cleanup. The project may change the cleanup deadline. Each exploration defaults to at most 500 scenarios, 5,000 injections and 120,000 ms, subject to R2. These are ceilings, not a request to run that much work. `eventually` still needs its own timeout. See the [measurements](execution-plan.md#values-to-approve-on-the-way).
 
 ### R1–R5 — Approved refinements
 
@@ -1413,7 +1421,7 @@ export const project = tinfra({ limits: { maxScenarios: 50, timeoutMs: 60_000 } 
 - R2: two scenarios produced five injections, so one shared counter does not bound traffic. Four independent owners admitted 20 actions under a limit of 5, so the limit is per check.
 - R5: with a 256 MiB body on Node, the released `network()` used 881 MiB of extra memory on download and 858 on upload; the prototype used 71 and 39. It also delivered the first event of an open stream and propagated cancellation. Selection by `when` was run with small bodies only. TLS, HTTP/2, upgrades, trailers, `100-continue` and high concurrency were not run.
 
-Still to be measured and proposed before their phases: default values for the cleanup deadline, exploration limits and the body copy that `when` reads. `when` with faults that act before forwarding has not been tried.
+The body copy that `when` reads still needs measurement and approval before block 6F. `when` with faults that act before forwarding has not been tried.
 
 ### Critical defect — Vitest false positives, corrected in 0.11.0
 
@@ -1473,15 +1481,15 @@ These rules fit §21.3: a breaking change before 1.0 needs at least a minor vers
 
 **Still open, with the moment to decide:**
 
-| Point                                                                                                    | When                        |
-| -------------------------------------------------------------------------------------------------------- | --------------------------- |
-| Member names of `drivers`, `sourceAdapters`, `componentSources`, `contracts`, `digests` and `components` | API report of phase 1       |
-| Types that installed consumers turn out to need                                                          | Phase 1                     |
-| Name of the connection that `project.runtime.host` offers and the member names of `conformance.runner`   | API report of phase 3       |
-| Callback shape of `check.sweep` and the error type of `check.eventually` on its deadline                 | API report of phase 6       |
-| SDK function behind `tinfra discover <binding>`                                                          | Phase 4                     |
-| Default cleanup deadline, exploration limits and body copy that `when` reads                             | Before the phase using each |
-| Wait before 1.0                                                                                          | After 0.12                  |
+| Point                                                                                                    | When                  |
+| -------------------------------------------------------------------------------------------------------- | --------------------- |
+| Member names of `drivers`, `sourceAdapters`, `componentSources`, `contracts`, `digests` and `components` | API report of phase 1 |
+| Types that installed consumers turn out to need                                                          | Phase 1               |
+| Name of the connection that `project.runtime.host` offers and the member names of `conformance.runner`   | API report of phase 3 |
+| Callback shape of `check.sweep` and the error type of `check.eventually` on its deadline                 | API report of phase 6 |
+| SDK function behind `tinfra discover <binding>`                                                          | Phase 4               |
+| Body copy that `when` reads                                                                              | Before block 6F       |
+| Wait before 1.0                                                                                          | After 0.12            |
 
 **Approved after the specs were brought up to date:**
 
@@ -1575,7 +1583,8 @@ Still not told apart in gRPC: a server deadline that ends together with the call
 | Importing a generated schema during its own bootstrap; assuming every driver offers every method                                                   | Resolve the schema after planning. Regenerate and review drift. Preserve capability evidence through extensions and reassess runtime-only fallbacks and affected driver suites.                                                                                                                                                                                                                                           |
 | Test isolation treated as case isolation, observers restricted to one key or an inner join                                                         | Preserve independent whole-table checks or a full per-case baseline. Do not reuse a shared writer group for unrelated cases.                                                                                                                                                                                                                                                                                              |
 | Parallel subscription readers, treating a timed-out `next` as cancelled, assumed channel isolation by database                                     | Use successive `receive` calls then one iterator, pass the caller signal, scope channels independently, and handle terminal failures. JSON validation is opt-in.                                                                                                                                                                                                                                                          |
-| `ExpressSourceError`, `FastifySourceError`, `FiberSourceError`, `GinSourceError`, `KitError`                                                       | Catch `SourceError` and read `kind`; catch `ProjectError`. `code` keeps its meaning in both.                                                                                                                                                                                                                                                                                                                              |
+| `ExpressSourceError`, `FastifySourceError`, `FiberSourceError`, `GinSourceError`, `KitError`                                                       | Catch `SourceError` and read `kind`; catch `ProjectError`. `code` keeps its meaning in both, now in snake_case.                                                                                                                                                                                                                                                                                                           |
+| `error instanceof HttpStatusError`, `GrpcStatusError.code`, `ComposeError.diagnostics`, codes such as `lock-drift` or `INVALID_OPERATION`          | Use `HttpStatusError.is(error)`, which also works between copies of Tinfra. The gRPC number moves to `status.code`; `diagnostics` becomes `issues`; every code is snake_case: `lock_drift`, `invalid_operation`.                                                                                                                                                                                                          |
 | Loose advanced functions such as `runContainerConformance` or `planArtifacts`                                                                      | Call the member of its group: `conformance.container`, `artifacts.plan`. This changes the call, not only the import; see the [inventory](public-inventory.md).                                                                                                                                                                                                                                                            |
 | Component authoring imported from `@tinfra/kit`                                                                                                    | Import it from `tinfra/adapters`. Update the Kit README and the scaffolds.                                                                                                                                                                                                                                                                                                                                                |
 | `sweep()` with `finish()` from `tinfra/vitest`                                                                                                     | `await check.sweep(async (step) => { ... })` from `tinfra/checks`; delete the call to `finish`.                                                                                                                                                                                                                                                                                                                           |

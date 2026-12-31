@@ -7,10 +7,10 @@ import type { Timing } from './transport';
 /** jsDelivr builds these on request, so their bytes are not the published ones. */
 function assertPublished(path: string): void {
   if (path.split('/').some((segment) => segment.startsWith('+')))
-    throw componentError('input-failed', 'jsDelivr generates `+` paths such as +esm on request');
+    throw componentError('input_failed', 'jsDelivr generates `+` paths such as +esm on request');
   if (/\.min\.(js|css)$/i.test(path))
     throw componentError(
-      'input-failed',
+      'input_failed',
       'jsDelivr may minify .min.js and .min.css on request; use componentSources.npm',
     );
 }

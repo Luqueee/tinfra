@@ -23,14 +23,14 @@ async function importFiberSource(
     'fiber',
     input,
     signal,
-    (message, cause) => new SourceError('fiber', 'FIBER_ANALYZER_FAILED', message, { cause }),
+    (message, cause) => new SourceError('fiber', 'fiber_analyzer_failed', message, { cause }),
   );
   const report = decodeReport(JSON.parse(output));
   validateReport(report, input);
   return portableContract(
     report,
     'fiber',
-    (error) => new SourceError('fiber', 'FIBER_IMPORT_FAILED', error.message, { cause: error }),
+    (error) => new SourceError('fiber', 'fiber_import_failed', error.message, { cause: error }),
   );
 }
 
@@ -47,7 +47,7 @@ const loadFiberSource = (options: FiberSourceOptions, caller?: AbortSignal) =>
           ? cause
           : new SourceError(
               'fiber',
-              'FIBER_IMPORT_FAILED',
+              'fiber_import_failed',
               cause instanceof Error
                 ? `Could not load Fiber source: ${cause.message}`
                 : 'Could not load Fiber source',

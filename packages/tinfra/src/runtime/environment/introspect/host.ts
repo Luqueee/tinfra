@@ -1,5 +1,5 @@
 import { Effect, Result } from 'effect';
-import { TinfraError } from '../../resources';
+import { TinfraError } from '../../errors';
 import type { Resource } from '../../resources';
 import type { SchemaSource } from '../../databases';
 import { runIntrospection } from './run';

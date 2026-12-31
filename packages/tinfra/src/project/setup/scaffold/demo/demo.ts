@@ -82,7 +82,7 @@ async function createDirectory(parent: string): Promise<string> {
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'EEXIST')
       throw new ProjectError(
-        'demo-exists',
+        'demo_exists',
         `Cannot create demo: ${cwd} already exists; nothing was overwritten`,
         'Remove it or choose another parent directory',
         { cause: error },
@@ -112,7 +112,7 @@ async function writeDemo(parent: string, signal: AbortSignal | undefined): Promi
  * Creates `tinfra-demo` under `cwd` without replacing any existing path, then installs its pinned
  * dependency. It does not run the demo's test.
  *
- * @throws {ProjectError} `demo-exists` or `install-failed`.
+ * @throws {ProjectError} `demo_exists` or `install_failed`.
  */
 export async function createDemo(options: DemoOptions = {}): Promise<DemoResult> {
   const { signal, onOutput } = options;

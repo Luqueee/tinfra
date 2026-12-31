@@ -13,7 +13,7 @@ export function storeRoot(env: NodeJS.ProcessEnv = process.env): string {
   const explicit = env['TINFRA_CACHE_DIR'];
   if (explicit) {
     if (!isAbsolute(explicit))
-      throw componentError('store-unavailable', 'TINFRA_CACHE_DIR must be an absolute path');
+      throw componentError('store_unavailable', 'TINFRA_CACHE_DIR must be an absolute path');
     return join(explicit, 'components', 'v1');
   }
   const xdg = env['XDG_CACHE_HOME'];
@@ -41,7 +41,7 @@ export async function statusOf(path: string) {
 
 /**
  * False when there is no entry; true when its files are exactly the trusted manifest's. Anything
- * else throws `file-mismatch`.
+ * else throws `file_mismatch`.
  */
 export async function checkEntry(directory: string, manifest: ComponentManifest): Promise<boolean> {
   const details = { component: manifest.id };
@@ -49,12 +49,12 @@ export async function checkEntry(directory: string, manifest: ComponentManifest)
     const status = await statusOf(directory);
     if (!status) return false;
     if (!status.isDirectory())
-      throw componentError('file-mismatch', 'The stored entry is not a directory', details);
+      throw componentError('file_mismatch', 'The stored entry is not a directory', details);
     await checkFiles(directory, manifest);
     return true;
   } catch (cause) {
     if (cause instanceof Error && cause.name === 'ComponentError') throw cause;
-    throw componentError('file-mismatch', 'Cannot check the stored entry', { ...details, cause });
+    throw componentError('file_mismatch', 'Cannot check the stored entry', { ...details, cause });
   }
 }
 
@@ -62,10 +62,10 @@ export async function checkEntry(directory: string, manifest: ComponentManifest)
 export async function storedManifest(root: string, identity: string, limits: Limits) {
   const directory = entryPath(root, identity);
   const bytes = await readRegular(join(directory, 'manifest.json'), limits.manifestBytes);
-  if (!bytes) throw componentError('limit-exceeded', 'The manifest is too large');
+  if (!bytes) throw componentError('limit_exceeded', 'The manifest is too large');
   const manifest = parseManifest(bytes.toString('utf8'), limits);
   if (manifest.identity !== identity)
-    throw componentError('file-mismatch', 'The manifest does not belong to this entry', {
+    throw componentError('file_mismatch', 'The manifest does not belong to this entry', {
       component: manifest.id,
     });
   return manifest;

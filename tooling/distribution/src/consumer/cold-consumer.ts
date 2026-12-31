@@ -24,7 +24,7 @@ for (const [from, api] of Object.entries({ sdk, kit })) {
   await writeFile(cwd + '/app/.env', 'API_TOKEN=' + secret);
   await writeFile(cwd + '/app/.env.example', 'PORT=3000');
   await writeFile(cwd + '/compose.yaml', JSON.stringify({ services: { cache: { image: 'redis:7' } } }));
-  await assert.rejects(api.addProject({ cwd, path: 'app' }), { code: 'answer-required' });
+  await assert.rejects(api.addProject({ cwd, path: 'app' }), { code: 'answer_required' });
   assert.equal(existsSync(cwd + '/tinfra.config.ts'), false);
   const events = [];
   const added = await api.addProject({ cwd, path: 'app', yes: true, onEvent: (event) => events.push(event) });

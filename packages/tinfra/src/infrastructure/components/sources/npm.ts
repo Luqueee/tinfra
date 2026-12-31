@@ -39,7 +39,7 @@ export function packageArtifact(name: string): PackageArtifact {
   const [, pkg, version, path] = artifactName.exec(name) ?? [];
   if (pkg === undefined || version === undefined || path === undefined)
     throw componentError(
-      'input-failed',
+      'input_failed',
       'Name the artifact as pkg@1.2.3/path or @scope/pkg@1.2.3/path, with an exact version',
     );
   return { pkg, version, path: logicalPath(path) };
@@ -55,7 +55,7 @@ function pinned(options: NpmRegistryOptions, { artifact, name }: Request): strin
   const key = `${artifact.pkg}@${artifact.version}`;
   const value = Object.hasOwn(options.integrity, key) ? options.integrity[key] : undefined;
   if (value === undefined || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(value))
-    throw componentError('input-failed', 'No sha512 integrity is pinned for this exact version', {
+    throw componentError('input_failed', 'No sha512 integrity is pinned for this exact version', {
       file: name,
     });
   return value;
@@ -69,7 +69,7 @@ async function collect(stream: ReadableStream<Uint8Array>, limit: number): Promi
     size += part.value.byteLength;
     if (size > limit) {
       await reader.cancel();
-      throw componentError('limit-exceeded', 'The package tarball is too large');
+      throw componentError('limit_exceeded', 'The package tarball is too large');
     }
     chunks.push(part.value);
   }
@@ -83,8 +83,8 @@ function unpack(bytes: Buffer, limit: number, file: string) {
       cause instanceof ComponentError
         ? cause
         : cause instanceof RangeError
-          ? componentError('limit-exceeded', 'The package tarball expands too far', { file })
-          : componentError('input-failed', 'Malformed package tarball', { file, cause }),
+          ? componentError('limit_exceeded', 'The package tarball expands too far', { file })
+          : componentError('input_failed', 'Malformed package tarball', { file, cause }),
   });
 }
 
@@ -93,7 +93,7 @@ function tarball(options: NpmRegistryOptions, limits: NpmLimits, request: Reques
   const { artifact, name, context } = request;
   const { pkg, version } = artifact;
   const failure = {
-    code: 'input-failed',
+    code: 'input_failed',
     reason: 'Cannot download the tarball',
     file: name,
   } as const;
@@ -108,7 +108,7 @@ function tarball(options: NpmRegistryOptions, limits: NpmLimits, request: Reques
       return collect(stream, limits.tarballBytes);
     });
     if (`sha512-${createHash('sha512').update(bytes).digest('base64')}` !== integrity)
-      return yield* fail('input-failed', 'The tarball does not match its pinned integrity', {
+      return yield* fail('input_failed', 'The tarball does not match its pinned integrity', {
         file: name,
       });
     return yield* unpack(bytes, limits.expandedBytes, name);
@@ -141,7 +141,7 @@ export function npmSource(options: NpmRegistryOptions, limits = npmLimits): Comp
       const bytes = files.get(artifact.path);
       if (!bytes) {
         const reason = bytes === null ? 'Links are not served' : 'The tarball has no such file';
-        throw componentError('input-failed', reason, { file: name });
+        throw componentError('input_failed', reason, { file: name });
       }
       return new ReadableStream<Uint8Array>({
         start(controller) {

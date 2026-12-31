@@ -42,13 +42,13 @@ function routeWire(
   }
   if (wire.body && (method === 'GET' || method === 'DELETE'))
     throw sourceError(
-      'BODY_SCHEMA_UNKNOWN',
+      'body_schema_unknown',
       wire.body.node,
       `${method} ${operation.path} cannot read a request body`,
     );
   if (wire.body && !route.jsonParser)
     throw sourceError(
-      'BODY_SCHEMA_UNKNOWN',
+      'body_schema_unknown',
       wire.body.node,
       'Cannot verify JSON parsing before the route',
     );
@@ -65,7 +65,7 @@ function discoveredOperation(
   if (!pattern)
     throw new SourceError(
       'express',
-      'UNRESOLVED_ROUTE',
+      'unresolved_route',
       `Unsupported ${method} path: ${operation.path}`,
     );
   const wire = routeWire(project, route, operation);
@@ -108,7 +108,7 @@ function discoveredOperation(
 function importExpressSource(input: ExpressSourceOptions): PortableHttpContract {
   const { operation } = input;
   const problem = validateSelections([operation]);
-  if (problem) throw new SourceError('express', 'INVALID_OPERATION', problem);
+  if (problem) throw new SourceError('express', 'invalid_operation', problem);
   const project = loadProject(input, (code, message) => new SourceError('express', code, message));
   const route = selectRoute(project, operation.path, operation.method ?? 'POST');
   try {
@@ -121,7 +121,7 @@ function importExpressSource(input: ExpressSourceOptions): PortableHttpContract 
     });
   } catch (error) {
     if (error instanceof ContractAssemblyError)
-      throw new SourceError('express', 'INVALID_OPERATION', error.message, { cause: error });
+      throw new SourceError('express', 'invalid_operation', error.message, { cause: error });
     throw error;
   }
 }
@@ -138,7 +138,7 @@ export const expressSourceImporter = {
         catch: (cause) =>
           cause instanceof SourceError
             ? cause
-            : new SourceError('express', 'EXPRESS_IMPORT_FAILED', 'Could not load Express source', {
+            : new SourceError('express', 'express_import_failed', 'Could not load Express source', {
                 cause,
               }),
       }),

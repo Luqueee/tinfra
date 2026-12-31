@@ -1,25 +1,26 @@
+import { tagError, TinfraError } from '../../../runtime/errors';
 import type { ComposeDiagnostic } from './model';
 
+const describe = ({ path = [], message }: ComposeDiagnostic) =>
+  [...(path.length > 1 ? [`service "${path[0]}"`, ...path.slice(1)] : path), message].join(': ');
+
 /** A collection of problems in Compose inputs. */
-export class ComposeError extends Error {
+export class ComposeError extends TinfraError {
+  static {
+    tagError(this, 'ComposeError');
+  }
+
+  declare readonly code: 'invalid_compose';
   /** Problems found while reading or validating the inputs. */
-  readonly diagnostics: readonly ComposeDiagnostic[];
+  readonly issues: readonly ComposeDiagnostic[];
 
   /**
    * Creates an error for all discovered problems.
-   * @param diagnostics - The problems to report.
+   * @param issues - The problems to report.
    */
-  constructor(diagnostics: readonly ComposeDiagnostic[]) {
-    super(
-      diagnostics
-        .map((item) =>
-          [item.service && `service "${item.service}"`, item.key, item.message]
-            .filter(Boolean)
-            .join(': '),
-        )
-        .join('\n'),
-    );
+  constructor(issues: readonly ComposeDiagnostic[]) {
+    super('invalid_compose', issues.map(describe).join('\n'));
     this.name = 'ComposeError';
-    this.diagnostics = diagnostics;
+    this.issues = issues;
   }
 }

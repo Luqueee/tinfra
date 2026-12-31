@@ -43,19 +43,19 @@ function stream(handle: FileHandle, signal: AbortSignal) {
 
 function openInside(root: string | URL, name: string, context: ComponentSourceContext) {
   const failure = {
-    code: 'input-failed',
+    code: 'input_failed',
     reason: 'Cannot read the local artifact',
     file: name,
   } as const;
   return Effect.gen(function* () {
     if (escapes(name))
-      return yield* fail('input-failed', 'Artifact escapes the source root', { file: name });
+      return yield* fail('input_failed', 'Artifact escapes the source root', { file: name });
     const base = yield* attempt(failure, () =>
       realpath(root instanceof URL ? fileURLToPath(root) : resolve(context.cwd, root)),
     );
     const real = yield* attempt(failure, () => realpath(join(base, name)));
     if (!real.startsWith(base.endsWith(sep) ? base : base + sep))
-      return yield* fail('input-failed', 'Artifact escapes the source root', { file: name });
+      return yield* fail('input_failed', 'Artifact escapes the source root', { file: name });
     const { handle } = yield* attempt(failure, () => openRegular(real));
     return stream(handle, context.signal);
   });

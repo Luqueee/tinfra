@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CycleError, plan } from '../../../../src/runtime/execution/graph';
-import { TinfraError, handle, ref } from '../../../../src/runtime/resources';
+import { TinfraError } from '../../../../src/runtime/errors';
+import { handle, ref } from '../../../../src/runtime/resources';
 import type { Ref, Resource } from '../../../../src/runtime/resources';
 
 function resource(

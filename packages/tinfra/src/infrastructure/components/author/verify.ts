@@ -25,7 +25,7 @@ export function expectedManifest(
   const files = component.files.map(({ path, from }) => {
     const input = inputs.get(from);
     if (!input)
-      throw componentError('lock-invalid', 'components.lock misses an input', {
+      throw componentError('lock_invalid', 'components.lock misses an input', {
         component: component.id,
         file: from,
       });
@@ -46,14 +46,14 @@ export function expectedManifest(
     files,
   };
   if (Buffer.byteLength(serialize(manifest)) > limits.manifestBytes)
-    throw componentError('limit-exceeded', 'The manifest is too large', { component: id });
+    throw componentError('limit_exceeded', 'The manifest is too large', { component: id });
   return checkManifest(manifest, limits);
 }
 
 async function readOutput(directory: string, component: string, limit: number) {
   if (!(await lstat(directory)).isDirectory()) throw new Error('Not a directory');
   const bytes = await readRegular(join(directory, 'manifest.json'), limit);
-  if (!bytes) throw componentError('limit-exceeded', 'The manifest is too large', { component });
+  if (!bytes) throw componentError('limit_exceeded', 'The manifest is too large', { component });
   return bytes.toString('utf8');
 }
 
@@ -80,11 +80,11 @@ export function verifyComponent(
     session.signal.throwIfAborted();
     const locked = yield* lockedEntry(lock, component);
     const text = yield* attempt(
-      { code: 'output-missing', reason: 'No built output', component: id },
+      { code: 'output_missing', reason: 'No built output', component: id },
       () => readOutput(directory, id, session.limits.manifestBytes),
     );
     const manifest = yield* attempt(
-      { code: 'manifest-invalid', reason: 'Invalid manifest', component: id },
+      { code: 'manifest_invalid', reason: 'Invalid manifest', component: id },
       () => {
         const expected = expectedManifest(component, locked, session.limits);
         parseManifest(text, session.limits, id);
@@ -92,11 +92,11 @@ export function verifyComponent(
       },
     );
     if (!manifest)
-      return yield* fail('manifest-invalid', 'Manifest differs from the declaration and lock', {
+      return yield* fail('manifest_invalid', 'Manifest differs from the declaration and lock', {
         component: id,
       });
     yield* attempt(
-      { code: 'file-mismatch', reason: 'Cannot check the output', component: id },
+      { code: 'file_mismatch', reason: 'Cannot check the output', component: id },
       () => checkFiles(directory, manifest),
     );
     yield* checkScripts(directory, manifest);

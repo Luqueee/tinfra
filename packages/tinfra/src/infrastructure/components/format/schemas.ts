@@ -67,7 +67,7 @@ function parse<A>(text: string, decode: (value: unknown) => A, component?: strin
     return decode(value);
   } catch (cause) {
     const details = component === undefined ? { cause } : { component, cause };
-    throw componentError('manifest-invalid', 'Unknown or malformed component manifest', details);
+    throw componentError('manifest_invalid', 'Unknown or malformed component manifest', details);
   }
 }
 
@@ -78,7 +78,7 @@ export function checkManifest(value: ComponentManifest, bounds: Limits): Compone
   const total = value.files.reduce((sum, file) => sum + file.size, 0);
   const tooLarge = value.files.some((file) => file.size > bounds.fileBytes);
   if (paths.length > bounds.files || total > bounds.totalBytes || tooLarge)
-    throw componentError('limit-exceeded', 'Component exceeds the size limits', { component });
+    throw componentError('limit_exceeded', 'Component exceeds the size limits', { component });
   const listed = new Set(paths);
   const referenced = [
     ...value.notices,
@@ -91,7 +91,7 @@ export function checkManifest(value: ComponentManifest, bounds: Limits): Compone
     !referenced.every((path) => listed.has(path)) ||
     identity(value) !== value.identity
   )
-    throw componentError('manifest-invalid', 'Inconsistent component manifest', { component });
+    throw componentError('manifest_invalid', 'Inconsistent component manifest', { component });
   return value;
 }
 

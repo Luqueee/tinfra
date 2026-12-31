@@ -25,7 +25,7 @@ function load(path: string): string {
     return readFileSync(path, 'utf8');
   } catch (error) {
     throw new ComposeError([
-      { key: path, message: error instanceof Error ? error.message : String(error) },
+      { path: [path], message: error instanceof Error ? error.message : String(error) },
     ]);
   }
 }
@@ -40,7 +40,7 @@ function projectEnv(path: string): Record<string, string> {
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return {};
     throw new ComposeError([
-      { key: path, message: error instanceof Error ? error.message : String(error) },
+      { path: [path], message: error instanceof Error ? error.message : String(error) },
     ]);
   }
 }
@@ -69,8 +69,8 @@ function read(inputs: readonly ComposeInput[], options: SourceOptions): Topology
     if (diagnostics.length) throw new ComposeError(diagnostics);
     return topology;
   } catch (error) {
-    if (error instanceof ComposeError && diagnostics.length && error.diagnostics !== diagnostics)
-      throw new ComposeError([...diagnostics, ...error.diagnostics]);
+    if (error instanceof ComposeError && diagnostics.length && error.issues !== diagnostics)
+      throw new ComposeError([...diagnostics, ...error.issues]);
     throw error;
   }
 }

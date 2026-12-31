@@ -268,13 +268,13 @@ knowledge_base:
     # specification to the code it describes. Update them when a module moves.
     filePatterns:
       - files: 'openspec/specs/environment-lifecycle/spec.md'
-        applyTo: 'packages/tinfra/src/runtime/environment/**,packages/tinfra/src/runtime/execution/**,packages/tinfra/src/runtime/providers/**,packages/tinfra/src/runtime/resources/**'
+        applyTo: 'packages/tinfra/src/runtime/environment/**,packages/tinfra/src/runtime/execution/**,packages/tinfra/src/runtime/errors/**,packages/tinfra/src/runtime/resources/**'
       - files: 'openspec/specs/crash-recovery/spec.md'
-        applyTo: 'packages/tinfra/src/runtime/resources/**,packages/tinfra/src/runtime/execution/**,packages/tinfra/src/infrastructure/engines/**,packages/tinfra/src/runtime/providers/processes/**'
+        applyTo: 'packages/tinfra/src/runtime/resources/**,packages/tinfra/src/runtime/execution/**,packages/tinfra/src/infrastructure/engines/**'
       - files: 'openspec/specs/container-infrastructure/spec.md'
         applyTo: 'packages/tinfra/src/infrastructure/engines/**,packages/tinfra/src/infrastructure/resources/**,packages/tinfra/src/infrastructure/service-resources/**,packages/tinfra/src/sources/compose/**,packages/tinfra/src/artifacts/compose/**'
       - files: 'openspec/specs/database-driver/spec.md,openspec/specs/database-isolation/spec.md,openspec/specs/database-introspection/spec.md'
-        applyTo: 'packages/tinfra/src/runtime/databases/**,packages/tinfra/src/runtime/providers/isolation/**,packages/tinfra/src/runtime/environment/introspect/**'
+        applyTo: 'packages/tinfra/src/runtime/databases/**,packages/tinfra/src/runtime/resources/providers/isolation/**,packages/tinfra/src/runtime/environment/introspect/**'
       - files: 'openspec/specs/relational-drivers/spec.md'
         applyTo: 'packages/tinfra/src/infrastructure/drivers/postgres/**,packages/tinfra/src/infrastructure/drivers/mysql/**,packages/tinfra/src/infrastructure/resources/relational/**,packages/tinfra/src/runtime/databases/relational/**'
       - files: 'openspec/specs/document-drivers/spec.md'

@@ -1,5 +1,5 @@
 import { mongoDriver } from '../../drivers/mongodb';
-import type { Ready } from '../../../runtime/providers';
+import type { Ready } from '../../../runtime/resources/providers';
 import { defineContainerResource } from '../define';
 
 /** Options of the MongoDB resource. */

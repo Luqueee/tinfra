@@ -52,7 +52,7 @@ export async function compareStartPlan(
     if (expected !== actual) differences.push('cwd');
   } catch (error) {
     if (!(error instanceof ProjectError)) throw error;
-    if (error.code === 'cwd-unavailable') unverifiable.push('cwd');
+    if (error.code === 'cwd_unavailable') unverifiable.push('cwd');
     else differences.push('cwd');
   }
   compareFields(start, spec, differences);

@@ -60,9 +60,10 @@
         "tinfra/artifacts/compose",
         "tinfra/infrastructure/engines/compose/stack",
         "tinfra/project/generation/compose-adapter",
-        "tinfra/runtime/providers/processes",
-        "tinfra/runtime/providers/isolation",
+        "tinfra/runtime/resources/processes",
+        "tinfra/runtime/resources/providers/isolation",
         "tinfra/runtime/databases",
+        "tinfra/runtime/errors",
         "tinfra/runtime/resources",
         "tinfra/protocols/network",
         "tinfra/protocols/at-once",
@@ -102,7 +103,7 @@
         "tinfra/infrastructure/engines/docker",
         "tinfra/infrastructure/engines/docker/cli",
         "tinfra/infrastructure/engines/docker/api",
-        "tinfra/runtime/providers",
+        "tinfra/runtime/resources/providers",
         "tinfra/infrastructure/engines/testcontainers",
         "tinfra/infrastructure/engines/testcontainers/api",
         "tinfra/infrastructure/resources",
@@ -190,7 +191,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/clients/rpc/client",
       "entryPoints": ["packages/tinfra/src/protocols/clients/rpc/client/index.ts"],
-      "allowedModules": [],
+      "allowedModules": ["tinfra/runtime/errors"],
       "effectExecution": true
     },
     {
@@ -318,7 +319,11 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/sources/compiler/importers/descriptors",
       "entryPoints": ["packages/tinfra/src/sources/compiler/importers/descriptors/index.ts"],
-      "allowedModules": ["tinfra/protocols/contracts/portable", "tinfra/protocols/contracts/rpc"],
+      "allowedModules": [
+        "tinfra/protocols/contracts/portable",
+        "tinfra/protocols/contracts/rpc",
+        "tinfra/runtime/errors"
+      ],
       "effectExecution": true
     },
     {
@@ -504,7 +509,8 @@
         "tinfra/protocols/contracts/portable",
         "tinfra/protocols/clients/http/request",
         "tinfra/protocols/clients/http/response",
-        "tinfra/protocols/clients/http/validation"
+        "tinfra/protocols/clients/http/validation",
+        "tinfra/runtime/errors"
       ],
       "effectExecution": true
     },
@@ -520,21 +526,21 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/clients/http/response",
       "entryPoints": ["packages/tinfra/src/protocols/clients/http/response/index.ts"],
-      "allowedModules": ["tinfra/protocols/clients/http/validation"]
+      "allowedModules": ["tinfra/protocols/clients/http/validation", "tinfra/runtime/errors"]
     },
     {
       "id": "tinfra/protocols/clients/http/validation",
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/clients/http/validation",
       "entryPoints": ["packages/tinfra/src/protocols/clients/http/validation/index.ts"],
-      "allowedModules": []
+      "allowedModules": ["tinfra/runtime/errors"]
     },
     {
       "id": "tinfra/sources/compose/topology",
       "package": "tinfra",
       "path": "packages/tinfra/src/sources/compose/topology",
       "entryPoints": ["packages/tinfra/src/sources/compose/topology/index.ts"],
-      "allowedModules": [],
+      "allowedModules": ["tinfra/runtime/errors"],
       "pure": true
     },
     {
@@ -561,7 +567,7 @@
       "allowedModules": [
         "tinfra/infrastructure/engines/docker/cli",
         "tinfra/infrastructure/engines/docker/reaper",
-        "tinfra/runtime/providers",
+        "tinfra/runtime/resources/providers",
         "tinfra/runtime/resources",
         "tinfra/runtime/resources/containers",
         "tinfra/sources/compose/topology"
@@ -586,23 +592,27 @@
       "effectExecution": true
     },
     {
-      "id": "tinfra/runtime/providers/processes",
+      "id": "tinfra/runtime/resources/processes",
       "package": "tinfra",
-      "path": "packages/tinfra/src/runtime/providers/processes",
-      "entryPoints": ["packages/tinfra/src/runtime/providers/processes/index.ts"],
+      "path": "packages/tinfra/src/runtime/resources/processes",
+      "entryPoints": ["packages/tinfra/src/runtime/resources/processes/index.ts"],
       "allowedModules": [
         "tinfra/runtime/execution",
-        "tinfra/runtime/providers",
+        "tinfra/runtime/resources/providers",
         "tinfra/runtime/resources"
       ],
       "effectExecution": true
     },
     {
-      "id": "tinfra/runtime/providers/isolation",
+      "id": "tinfra/runtime/resources/providers/isolation",
       "package": "tinfra",
-      "path": "packages/tinfra/src/runtime/providers/isolation",
-      "entryPoints": ["packages/tinfra/src/runtime/providers/isolation/index.ts"],
-      "allowedModules": ["tinfra/runtime/databases", "tinfra/runtime/resources"],
+      "path": "packages/tinfra/src/runtime/resources/providers/isolation",
+      "entryPoints": ["packages/tinfra/src/runtime/resources/providers/isolation/index.ts"],
+      "allowedModules": [
+        "tinfra/runtime/databases",
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
+      ],
       "effectExecution": true
     },
     {
@@ -610,8 +620,16 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime/databases",
       "entryPoints": ["packages/tinfra/src/runtime/databases/index.ts"],
-      "allowedModules": [],
+      "allowedModules": ["tinfra/runtime/errors"],
       "effectExecution": true
+    },
+    {
+      "id": "tinfra/runtime/errors",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/runtime/errors",
+      "entryPoints": ["packages/tinfra/src/runtime/errors/index.ts"],
+      "allowedModules": [],
+      "pure": true
     },
     {
       "id": "tinfra/runtime/resources",
@@ -621,7 +639,8 @@
       "allowedModules": [
         "tinfra/protocols/contracts/json-schema",
         "tinfra/runtime/resources/containers",
-        "tinfra/runtime/databases"
+        "tinfra/runtime/databases",
+        "tinfra/runtime/errors"
       ],
       "pure": true
     },
@@ -630,7 +649,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/network",
       "entryPoints": ["packages/tinfra/src/protocols/network/index.ts"],
-      "allowedModules": ["tinfra/runtime/resources"],
+      "allowedModules": ["tinfra/runtime/resources", "tinfra/runtime/errors"],
       "effectExecution": true
     },
     {
@@ -638,7 +657,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/at-once",
       "entryPoints": ["packages/tinfra/src/protocols/at-once/index.ts"],
-      "allowedModules": ["tinfra/runtime/resources"],
+      "allowedModules": ["tinfra/runtime/resources", "tinfra/runtime/errors"],
       "effectExecution": true
     },
     {
@@ -653,7 +672,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime/execution/graph",
       "entryPoints": ["packages/tinfra/src/runtime/execution/graph/index.ts"],
-      "allowedModules": ["tinfra/runtime/resources"],
+      "allowedModules": ["tinfra/runtime/resources", "tinfra/runtime/errors"],
       "pure": true
     },
     {
@@ -664,7 +683,8 @@
       "allowedModules": [
         "tinfra/runtime/resources/containers",
         "tinfra/runtime/execution/graph",
-        "tinfra/runtime/resources"
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
       ],
       "effectExecution": true
     },
@@ -689,8 +709,8 @@
         "tinfra/project/setup",
         "tinfra/runtime/execution",
         "tinfra/runtime/execution/graph",
-        "tinfra/runtime/providers",
-        "tinfra/runtime/providers/processes",
+        "tinfra/runtime/resources/providers",
+        "tinfra/runtime/resources/processes",
         "tinfra/runtime/resources",
         "tinfra/sources",
         "tinfra/sources/core/adapter",
@@ -782,7 +802,8 @@
         "tinfra/sources/frameworks/express",
         "tinfra/sources/frameworks/fastify",
         "tinfra/sources/frameworks/web",
-        "tinfra/sources/ts/project"
+        "tinfra/sources/ts/project",
+        "tinfra/runtime/errors"
       ],
       "effectExecution": true
     },
@@ -899,7 +920,11 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime/environment/introspect",
       "entryPoints": ["packages/tinfra/src/runtime/environment/introspect/index.ts"],
-      "allowedModules": ["tinfra/runtime/databases", "tinfra/runtime/resources"],
+      "allowedModules": [
+        "tinfra/runtime/databases",
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
+      ],
       "effectExecution": true
     },
     {
@@ -963,7 +988,8 @@
         "tinfra/runtime/environment/clients",
         "tinfra/runtime/environment/config",
         "tinfra/runtime/environment/types",
-        "tinfra/runtime/resources"
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
       ]
     },
     {
@@ -977,7 +1003,8 @@
         "tinfra/runtime/environment/types",
         "tinfra/runtime/execution",
         "tinfra/runtime/execution/graph",
-        "tinfra/runtime/resources"
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
       ],
       "effectExecution": true
     },
@@ -1005,8 +1032,9 @@
         "tinfra/runtime/environment/core/lifetime",
         "tinfra/runtime/environment/core/state",
         "tinfra/runtime/environment/types",
-        "tinfra/runtime/providers",
-        "tinfra/runtime/resources"
+        "tinfra/runtime/resources/providers",
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
       ],
       "effectExecution": true
     },
@@ -1187,7 +1215,8 @@
       "allowedModules": [
         "tinfra/protocols/contracts/http",
         "tinfra/protocols/contracts/json-schema",
-        "tinfra/protocols/contracts/portable"
+        "tinfra/protocols/contracts/portable",
+        "tinfra/runtime/errors"
       ],
       "pure": true
     },
@@ -1248,10 +1277,10 @@
       "effectExecution": true
     },
     {
-      "id": "tinfra/runtime/providers",
+      "id": "tinfra/runtime/resources/providers",
       "package": "tinfra",
-      "path": "packages/tinfra/src/runtime/providers",
-      "entryPoints": ["packages/tinfra/src/runtime/providers/index.ts"],
+      "path": "packages/tinfra/src/runtime/resources/providers",
+      "entryPoints": ["packages/tinfra/src/runtime/resources/providers/index.ts"],
       "allowedModules": ["tinfra/runtime/resources/containers", "tinfra/runtime/resources"],
       "effectExecution": true
     },
@@ -1281,7 +1310,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/infrastructure/components",
       "entryPoints": ["packages/tinfra/src/infrastructure/components/index.ts"],
-      "allowedModules": [],
+      "allowedModules": ["tinfra/runtime/errors"],
       "effectExecution": true
     },
     {
@@ -1301,8 +1330,8 @@
         "tinfra/infrastructure/components",
         "tinfra/infrastructure/resources",
         "tinfra/runtime/resources/containers",
-        "tinfra/runtime/providers",
-        "tinfra/runtime/providers/processes",
+        "tinfra/runtime/resources/providers",
+        "tinfra/runtime/resources/processes",
         "tinfra/runtime/resources"
       ],
       "pure": true
@@ -1318,7 +1347,7 @@
         "tinfra/infrastructure/drivers/postgres",
         "tinfra/infrastructure/drivers/redis",
         "tinfra/runtime/databases",
-        "tinfra/runtime/providers",
+        "tinfra/runtime/resources/providers",
         "tinfra/runtime/resources"
       ],
       "pure": true
@@ -1346,8 +1375,9 @@
       "entryPoints": ["packages/tinfra/src/infrastructure/drivers/mysql/index.ts"],
       "allowedModules": [
         "tinfra/runtime/databases",
-        "tinfra/runtime/providers/isolation",
-        "tinfra/runtime/resources"
+        "tinfra/runtime/resources/providers/isolation",
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
       ]
     },
     {
@@ -1357,8 +1387,9 @@
       "entryPoints": ["packages/tinfra/src/infrastructure/drivers/postgres/index.ts"],
       "allowedModules": [
         "tinfra/runtime/databases",
-        "tinfra/runtime/providers/isolation",
-        "tinfra/runtime/resources"
+        "tinfra/runtime/resources/providers/isolation",
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
       ]
     },
     {
@@ -1378,7 +1409,8 @@
         "tinfra/runtime/environment/introspect",
         "tinfra/runtime/environment/runner",
         "tinfra/runtime/environment/types",
-        "tinfra/runtime/resources"
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors"
       ],
       "effectExecution": true
     },
@@ -1458,7 +1490,7 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/clients/rpc",
       "entryPoints": ["packages/tinfra/src/protocols/clients/rpc/index.ts"],
-      "allowedModules": ["tinfra/protocols/clients/rpc/client"]
+      "allowedModules": ["tinfra/protocols/clients/rpc/client", "tinfra/runtime/errors"]
     },
     {
       "id": "tinfra/protocols/clients/web",
@@ -1480,8 +1512,8 @@
       "entryPoints": ["packages/tinfra/src/infrastructure/index.ts"],
       "allowedModules": [
         "tinfra/infrastructure/resources",
-        "tinfra/runtime/providers",
-        "tinfra/runtime/providers/processes",
+        "tinfra/runtime/resources/providers",
+        "tinfra/runtime/resources/processes",
         "tinfra/protocols/network",
         "tinfra/project/generation/compose-adapter",
         "tinfra/sources/compose/topology"
@@ -1540,7 +1572,8 @@
         "tinfra/sources/core/importer",
         "tinfra/sources/core/route",
         "tinfra/sources/core/selection",
-        "tinfra/sources/core/sources"
+        "tinfra/sources/core/sources",
+        "tinfra/runtime/errors"
       ]
     },
     {
@@ -1639,7 +1672,7 @@
       "package": "@tinfra/workspaces",
       "path": "packages/workspaces/src/adapters/nestlet",
       "entryPoints": ["packages/workspaces/src/adapters/nestlet/index.ts"],
-      "allowedModules": ["@tinfra/workspaces/core/port"]
+      "allowedModules": ["@tinfra/workspaces/core/port", "tinfra/runtime/errors"]
     },
     {
       "id": "@tinfra/workspaces/adapters/ssh-docker",
@@ -1687,7 +1720,7 @@
         "tinfra/infrastructure/service-resources",
         "tinfra/infrastructure/drivers",
         "tinfra/runtime/databases",
-        "tinfra/runtime/providers/isolation",
+        "tinfra/runtime/resources/providers/isolation",
         "tinfra/runtime/resources",
         "tinfra/runtime/resources/containers",
         "tinfra/runtime/environment",

@@ -40,7 +40,7 @@ export const tuning: Tuning = {
 const signalOf = (options: { readonly signal?: AbortSignal | undefined }) =>
   options.signal ?? new AbortController().signal;
 
-const root = attempt({ code: 'store-unavailable', reason: 'Cannot locate the store' }, () =>
+const root = attempt({ code: 'store_unavailable', reason: 'Cannot locate the store' }, () =>
   storeRoot(),
 );
 

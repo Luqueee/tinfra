@@ -1,4 +1,4 @@
-import { TinfraError } from './errors';
+import { TinfraError } from '../errors';
 import type { Environment } from './model';
 
 /** A host executable that a binding declared with `requires` and that was not found. */

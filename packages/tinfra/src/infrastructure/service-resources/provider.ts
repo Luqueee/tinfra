@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { holdComponent, residentLaunch } from '../components';
 import { createStateDirectory, removeStateDirectory } from '../../runtime/resources/containers';
-import { settle, spawnPrivate, stopService } from '../../runtime/providers/processes';
+import { settle, spawnPrivate, stopService } from '../../runtime/resources/processes';
 import type { AcquireContext, Lease, Provider } from '../../runtime/resources';
 import { launcherScript } from './launcher';
 import type { ComponentResourceConfig } from './model';
