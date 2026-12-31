@@ -285,16 +285,14 @@ describe('composition', () => {
 
   it('passes the container platform to resources and refuses a second one', async () => {
     const runs: string[] = [];
-    const t = tinfra
-      .use(fakePlatform(runs))
-      .bind(
-        'box',
-        container({
-          image: 'busybox',
-          endpoints: { address: { protocol: 'tcp', port: 5432 } },
-          ready: { type: 'exec', command: ['true'] },
-        }),
-      );
+    const t = tinfra.use(fakePlatform(runs)).bind(
+      'box',
+      container({
+        image: 'busybox',
+        endpoints: { address: { protocol: 'tcp', port: 5432 } },
+        ready: { type: 'exec', command: ['true'] },
+      }),
+    );
     {
       await using env = await t.start({ needs: ['box'] });
       expect(env.values.box.address).toBe('127.0.0.1:40000');
