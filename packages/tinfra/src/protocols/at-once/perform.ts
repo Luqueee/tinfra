@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { Effect } from 'effect';
 import { TinfraError } from '../../runtime/errors';
+import { drain, outcomeOf, responseOf } from '../checks';
+import type { Outcome } from '../checks';
 import { withoutId } from './compare';
 import { brief } from './message';
 import type { Operations, Reply, Round, Script, Seen } from './model';
@@ -22,19 +24,15 @@ export const start = (script: Script, when: string) =>
     });
   });
 
-/**
- * A typed client answers with an object that has the `Response`, and does not throw when it is not
- * `ok`. The error that it throws has the `Response` in the same place.
- */
-const answerOf = (seen: unknown) =>
-  typeof seen === 'object' && seen !== null && 'response' in seen ? seen.response : seen;
-
-const statusOf = ({ status }: Response) => ({ crashed: status >= 500, said: `got ${status}` });
+/** A crash is a status of 500 or more, or a call that the client says got no response. */
+const statusOf = ({ kind, label }: Outcome) => ({
+  crashed: kind === 'crashed' || kind === 'transport',
+  said: label,
+});
 
 function thrown(error: unknown, id: string) {
-  const answer = answerOf(error);
-  // With an `ok` status, what went wrong is in the error: a body that is not valid, for example.
-  if (answer !== error && answer instanceof Response && !answer.ok) return statusOf(answer);
+  const outcome = outcomeOf(error, true);
+  if (outcome.kind !== 'unclassified') return statusOf(outcome);
   // `fetch` throws a `TypeError` when there is no answer.
   return { crashed: error instanceof TypeError, said: `threw: ${brief(error, id)}` };
 }
@@ -42,16 +40,11 @@ function thrown(error: unknown, id: string) {
 export const call = ([name, operation]: Operations[number], { id, data }: Round) =>
   Effect.promise(async (): Promise<Reply> => {
     try {
-      const seen = answerOf(await operation(id, data));
-      if (!(seen instanceof Response)) return { name, ok: true, crashed: false, said: 'got ok' };
-      // Frees the connection without cutting an application that is still answering.
-      if (!seen.bodyUsed) {
-        await seen.arrayBuffer().catch((error: unknown) => {
-          // A crash stays a crash when its body does not arrive.
-          if (seen.status < 500) throw error;
-        });
-      }
-      return { name, ok: seen.ok, ...statusOf(seen) };
+      const value = await operation(id, data);
+      const response = responseOf(value);
+      if (response) await drain(response);
+      const outcome = outcomeOf(value, false);
+      return { name, ok: outcome.kind === 'accepted', ...statusOf(outcome) };
     } catch (error) {
       return { name, ok: false, ...thrown(error, id), cause: error };
     }

@@ -649,7 +649,11 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/network",
       "entryPoints": ["packages/tinfra/src/protocols/network/index.ts"],
-      "allowedModules": ["tinfra/runtime/resources", "tinfra/runtime/errors"],
+      "allowedModules": [
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors",
+        "tinfra/protocols/checks"
+      ],
       "effectExecution": true
     },
     {
@@ -657,7 +661,11 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/at-once",
       "entryPoints": ["packages/tinfra/src/protocols/at-once/index.ts"],
-      "allowedModules": ["tinfra/runtime/resources", "tinfra/runtime/errors"],
+      "allowedModules": [
+        "tinfra/runtime/resources",
+        "tinfra/runtime/errors",
+        "tinfra/protocols/checks"
+      ],
       "effectExecution": true
     },
     {
@@ -665,7 +673,8 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/checks",
       "entryPoints": ["packages/tinfra/src/protocols/checks/index.ts"],
-      "allowedModules": ["tinfra/runtime/resources"]
+      "allowedModules": ["tinfra/runtime/resources", "tinfra/runtime/errors"],
+      "effectExecution": true
     },
     {
       "id": "tinfra/runtime/execution/graph",

@@ -137,10 +137,11 @@ An application may protect itself by refusing one of the two. That passes when o
 
 ## Crashes
 
-A crash is not a normal refusal: the application did not expect what happened. An operation crashes when:
+If both members try to leave, the application can refuse one with a 409. A 500 is a crash, even if the same member stays on the team. `atOnce` counts a crash when:
 
-- it gets a status of 500 or more, returned or in the `response` of a thrown error, as the typed client throws. If your code throws an error of its own, put the `Response` in its `response`;
-- or it throws a `TypeError`, which `fetch` throws when there is no answer.
+- the status is 500 or more, whether the operation returns the `Response`, throws it or puts it in the `response` of an error such as `HttpStatusError`;
+- the typed client reports that it got no response;
+- the operation throws a `TypeError` without a response. `fetch` does this when the connection closes. A bug in your own code can do it too.
 
 A crash fails the test with `operation_crashed`, even if the result is what one of the orders leaves. The attempts go on after a crash, so the message can say how often it happened. A result that neither order leaves still stops at once with `neither_order`.
 

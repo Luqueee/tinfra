@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { http } from '../../../src/protocols/clients/http';
 import { network } from '../../../src/protocols/network';
 import type { SurvivalReport } from '../../../src/protocols/network';
+import { noResponse } from '../checks/fakes';
 import { fragile, openShop, patience, summary } from './shop';
 
 const advice =
@@ -47,6 +48,20 @@ it.each([
     },
   ],
   ['makes a typed client throw', '500', typedClient(500)],
+  [
+    'throws a 500 `Response`',
+    '500',
+    () => {
+      throw new Response(null, { status: 500 });
+    },
+  ],
+  [
+    'gets no response, with a marked error that is no `TypeError`',
+    'no response (connection_lost)',
+    () => {
+      throw noResponse('connection_lost');
+    },
+  ],
   [
     'answers 500 and cuts the body',
     '500',

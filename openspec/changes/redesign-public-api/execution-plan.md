@@ -256,9 +256,10 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 4K HTTP client and TypeSpec               | merged      | [#297](https://github.com/tinfra-dev/tinfra/pull/297) | `1bd112e8`; transport tracked separately |
 | 2    | 4K transport                              | merged      | [#298](https://github.com/tinfra-dev/tinfra/pull/298) | `51174315`; status survives a lost body  |
 | 2    | 8K rows, SQL and documents                | merged      | [#299](https://github.com/tinfra-dev/tinfra/pull/299) | `e5a8e852`; no public entry change       |
-| 2    | 1E shared errors                          | in review   |                                                       | Seven API reports approved               |
-| 2    | 6K checks, 9K stores                      | in progress |                                                       |                                          |
-| 2    | 2 environment                             | pending     |                                                       | Starts after 1E                          |
+| 2    | 1E shared errors                          | merged      | [#301](https://github.com/tinfra-dev/tinfra/pull/301) | `f899a02b`; seven API reports approved   |
+| 2    | 6K checks                                 | in review   |                                                       | No public entry change                   |
+| 2    | 9K stores                                 | in progress |                                                       |                                          |
+| 2    | 2 environment                             | in progress |                                                       | Starts with the shared cleanup deadline  |
 | 3    | 3, 4I, 5, 6F, 7K, 8I, 9I, 10              | pending     |                                                       |                                          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                       |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                       |                                          |
@@ -280,6 +281,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **4K, clients and TypeSpec.** A `.tsp` entry needs an explicit `typespec` source. The adapter runs the compiler on every check and generation; the default timeout stopped a hung compiler at 60.1 s. The HTTP client distinguishes a confirmed transport failure from a response that lost its body. The latter keeps the observed status. The tests cover real refused, lost, stalled and interrupted responses on Bun and Node, invalid JSON with a valid key, and a schema that finishes after the deadline without issuing a request. DNS codes were injected. Bindings, generated consumers and application-level fault campaigns still require 4I and 6I.
 
 **1E, errors.** The seven reports change no exported names. The adapters report only reorders declarations. `TinfraError.is` narrows to the base, and the guard on each class narrows to its own data across installed copies. The C3 transport error keeps the known `phase` for P08 without changing `Outcome`. Do not infer the result of a write from a lost connection. `TinfraError.diagnose` is the separate, bounded projection of phase 6, not a way to re-create a local exception.
+
+**6K, checks.** `atOnce` and `net.survives` now agree on a thrown HTTP response and a transport error from a typed client. They keep their rule for a bare `TypeError`. The new engine needs evidence from the adapter before it treats a failure as a transport failure. A fault that takes too long to release leaves a cleanup failure, even if it blocked the event loop long enough to answer before the timer fired. Tests use controlled faults. The installed entry, real protocol adapters and fault campaigns still require integration.
 
 ### Measurements
 
@@ -309,6 +312,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 | 2026-12-31 | #298 merged at `51174315`. The HTTP client distinguishes transport failure before a response from an interrupted body after a status was received.                                                                                               |
 
 **8K, 2026-12-31.** #299 merged after 292 focused tests, `verify:fast`, `test:distribution` and the full CI. Lane D can start 9K. Block 8I still has to verify the generated consumers and private copies.
+
+**1E, 2026-12-31.** #301 merged at `f899a02b` after 498 focused tests, `verify:fast`, `test:distribution`, `verify:docs` and the full CI. The environment can now use the shared error family. At the next scheduled sync from `main`, keep `redesign/0.12` in the CI push triggers and check the new paths against the planner from #300 and the reuse rules from #302.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
