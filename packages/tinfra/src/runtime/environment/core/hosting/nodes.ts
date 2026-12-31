@@ -76,8 +76,9 @@ function releaseNode(node: Node, deadline: Deadline, errors: unknown[]) {
 }
 
 /**
- * Releases the named bindings, dependents first, and returns what failed in those whose release
- * started here. `nodes` has every binding after what it needs.
+ * Releases the named bindings, dependents first, also those whose release is already under way, and
+ * returns what failed in those whose release started here. `nodes` has every binding after what it
+ * needs.
  */
 export function releaseNodes(
   nodes: ReadonlyMap<string, Node>,
@@ -88,8 +89,11 @@ export function releaseNodes(
     const errors: unknown[] = [];
     const releases = new Map<string, Effect.Effect<void>>();
     const needs = new Map<string, readonly string[]>();
+    const held = new Set(names);
     for (const [name, node] of nodes) {
-      if (!names.has(name)) continue;
+      // A dependent that another rollback is releasing still holds back what it needs.
+      if (node.released && node.needs.some((need) => held.has(need))) held.add(name);
+      if (!held.has(name)) continue;
       needs.set(name, node.needs);
       releases.set(name, releaseNode(node, deadline, errors));
     }

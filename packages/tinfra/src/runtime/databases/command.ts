@@ -79,8 +79,8 @@ export function launch(
 }
 
 /** Whether the whole group is gone by `until`; it looks at least once. */
-async function gone(pid: number, until: number): Promise<boolean> {
-  while (signalGroup(pid, 0)) {
+async function gone(left: () => boolean, until: number): Promise<boolean> {
+  while (left()) {
     if (performance.now() >= until) return false;
     await sleep(20);
   }
@@ -88,15 +88,32 @@ async function gone(pid: number, until: number): Promise<boolean> {
 }
 
 /** `SIGKILL` and the proof of it come out of the same budget, not out of one more wait. */
-async function stopGroup(pid: number, budgetMs: number): Promise<void> {
+export async function stopGroup(pid: number, budgetMs: number): Promise<void> {
   const deadline = performance.now() + budgetMs;
-  signalGroup(pid, 'SIGTERM');
-  if (await gone(pid, deadline - Math.min(budgetMs / 2, 1000))) return;
-  signalGroup(pid, 'SIGKILL');
-  if (await gone(pid, deadline)) return;
+  let refused: Error | undefined;
+  // A probe refused with `EPERM` proves nothing, as macOS is reported to answer while a group is
+  // exiting: the group counts as still there, and the refusal is told only if it lasts. A signal
+  // that is refused is a failure at once.
+  const probe = () => {
+    refused = undefined;
+    try {
+      return signalGroup(pid, 0);
+    } catch (error) {
+      const cause = coded(error);
+      if (cause.code !== 'EPERM') throw error;
+      refused = cause;
+      return true;
+    }
+  };
+  // A signal that finds no group leaves nothing to wait for, nor to kill.
+  if (!signalGroup(pid, 'SIGTERM')) return;
+  if (await gone(probe, deadline - Math.min(budgetMs / 2, 1000))) return;
+  if (!signalGroup(pid, 'SIGKILL')) return;
+  if (await gone(probe, deadline)) return;
   throw new TinfraError(
     'timeout',
     `The migration command was not confirmed stopped within ${budgetMs} ms`,
+    refused && { cause: refused },
   );
 }
 
