@@ -66,7 +66,7 @@ npm test
 [error] node --test failed with exit code 1
 ```
 
-Restore `'Hello, Tinfra!'` and run `npm test` again from `tinfra-demo`. You should see `pass 1`. The project's test script uses `tinfra test` because invoking the runner directly would skip the setup that starts the server.
+Restore `'Hello, Tinfra!'` and run `npm test` again from `tinfra-demo`. You should see `pass 1`. The project's test script uses `tinfra test` because it reads what each test destructures and starts the server for it.
 
 ## Test a service of your own
 

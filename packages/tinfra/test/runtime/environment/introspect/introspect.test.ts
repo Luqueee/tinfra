@@ -133,7 +133,7 @@ it('does not prepare an isolated binding, so the migration runs once on the shar
   const t = tinfra.bind('db', isolated, { isolate: 'test' });
   expect((await t.introspect('db', { dir })).schema).toEqual(schema);
   expect(calls).toEqual([]);
-  await (await t.runtime.host(['db'])).close();
+  await (await t.runtime.host(['db'], { preload: ['db'] })).close();
   expect(calls).toEqual(['prepare']);
 });
 

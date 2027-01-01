@@ -164,7 +164,7 @@ describe('isolation', () => {
     const host = await tinfra.bind('db', database(hostLog), { isolate: 'test' }).runtime.host();
     const worker = tinfra.bind('db', database(workerLog), { isolate: 'test' });
     {
-      await using session = await worker.runtime.session(['db'], { outputs: host.outputs });
+      await using session = await worker.runtime.session(['db'], { connection: host.connection });
       await using test = await session.test(['db']);
       expect(test.values.db.url).toBe('db/copy1');
     }
@@ -219,9 +219,9 @@ describe('owned dependents of an isolated database', () => {
       .bind('db', database(log), { isolate: 'test' })
       .bind('billing', ({ db }) => dependent(log, ref(db, 'url')))
       .bind('checkout', ({ billing }) => dependent(log, ref(billing, 'url')));
-    await using host = await t.runtime.host(['checkout']);
+    await using host = await t.runtime.host(['checkout'], { preload: ['checkout'] });
     expect(log).toEqual(['acquire', 'prepare']);
-    await using session = await t.runtime.session(['checkout'], { outputs: host.outputs });
+    await using session = await t.runtime.session(['checkout'], { connection: host.connection });
     expect(() => session.values.checkout).toThrow('starts per test');
     const test = await session.test(['checkout']);
     expect(test.values.checkout.url).toBe('db/copy1/billing/checkout');
@@ -241,10 +241,12 @@ describe('owned dependents of an isolated database', () => {
     const t = tinfra
       .bind('db', database(log), { isolate: 'test' })
       .bind('api', ({ db }) => dependent(log, ref(db, 'url')));
-    await using host = await t.runtime.host(['db']);
-    await expect(t.runtime.session(['api'], { outputs: host.outputs })).rejects.toMatchObject({
-      code: 'missing_resource',
-    });
+    await using host = await t.runtime.host(['db'], { preload: ['db'] });
+    await expect(t.runtime.session(['api'], { connection: host.connection })).rejects.toMatchObject(
+      {
+        code: 'missing_resource',
+      },
+    );
     expect(log).toEqual(['acquire', 'prepare']);
   });
 

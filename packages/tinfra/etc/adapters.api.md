@@ -1057,7 +1057,7 @@ export type RunnerTest<O extends object> = (name: string, options: O, fn: (conte
  * @typeParam O - The runner's own per-test options (timeouts, retries...), passed through untouched.
  * @remarks `afterAll` must be per test file. Scopes are opened by the first test that runs, never in
  * a hook, because a runner may run hooks before the file has declared its tests (`node:test` does).
- * `outputs` returns what `tinfra test` handed to this process.
+ * `connection` returns what `tinfra test` handed to this process.
  */
 export interface Runner<O extends object = object> {
     /** Declares a test; `skip` and `only` declare a skipped or focused one. */
@@ -1071,8 +1071,11 @@ export interface Runner<O extends object = object> {
      * was not released, arrives before that of the runner. Pass it on as the timeout of the hook.
      */
     afterAll(fn: () => unknown, timeoutMs?: number): unknown;
-    /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
-    outputs(): SessionOutputs | undefined;
+    /**
+     * The `Host.connection` that `tinfra test` handed to this process; `undefined` outside it, where
+     * each file acquires what its tests need. It is a secret: return it, and put it nowhere else.
+     */
+    connection(): string | undefined;
 }
 
 /** Where an image comes from when the project builds it instead of pulling it. */
@@ -2515,9 +2518,6 @@ export interface TestContext {
     /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
     readonly signal: AbortSignal;
 }
-
-/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
-export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 /** How a build runs. */
 export interface BuildOptions {
