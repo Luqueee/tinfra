@@ -222,7 +222,6 @@ If the joint tests fail, the wave stays open.
 
 | Value                         | Before   |
 | ----------------------------- | -------- |
-| Body copy that `when` reads   | Block 6F |
 | Capture limits of the browser | Block 11 |
 
 They are measured first and proposed with the figures. The other open points are in [plan.md](plan.md#q06--approved-release-plan).
@@ -271,7 +270,7 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 2D2 readiness and startup deadlines       | merged      | [#313](https://github.com/tinfra-dev/tinfra/pull/313)                                                        | `f64e827d`; six API reports approved     |
 | 2.6  | Document follow-ups                       | merged      | [#324](https://github.com/tinfra-dev/tinfra/pull/324), [#325](https://github.com/tinfra-dev/tinfra/pull/325) | `24133feb`; last macOS check waived      |
 | 3    | 3, 4I                                     | in progress |                                                                                                              | Lanes A and B                            |
-| 3    | 6F                                        | pending     |                                                                                                              | Measuring the body copy; needs approval  |
+| 3    | 6F                                        | pending     |                                                                                                              | Body copy approved: 1 MiB                |
 | 3    | 5, 7K, 8I, 9I, 10                         | pending     |                                                                                                              | Wait for the blocks named above          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                                                                              |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                                                                              |                                          |
