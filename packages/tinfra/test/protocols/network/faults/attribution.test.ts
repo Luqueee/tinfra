@@ -22,7 +22,7 @@ async function behind() {
     else answer();
   });
   const net = await open(network({ services: { bank: address } }));
-  return { url: net.url.bank, faults: httpFaults(net), held };
+  return { net, url: net.url.bank, faults: httpFaults(net), held };
 }
 
 const verdict = (check: Promise<CheckReport>) =>
@@ -41,7 +41,8 @@ const contract = { charge, notify: { ...charge, path: '/notices' } } as const;
 
 describe('which submission a fault reached', () => {
   it('excuses no later submission for a call made by one that already answered', async () => {
-    const { url, faults, held } = await behind();
+    const { net, url, faults, held } = await behind();
+    await using _ = net;
     let runs = 0;
     let early: Promise<unknown> = Promise.resolve();
     const post = (hold: boolean) =>
@@ -81,7 +82,8 @@ describe('which submission a fault reached', () => {
   });
 
   it('proves nothing when the service dropped another call at the same address', async () => {
-    const { url, faults } = await behind();
+    const { net, url, faults } = await behind();
+    await using _ = net;
     const api = createOperationClient({ baseUrl: url, contract });
     const check = resilience({
       cases: { one: 1 },
