@@ -21,4 +21,4 @@ Breaking: `webClient` is replaced by `web.bind` from `tinfra/protocols`.
 - Use elements through `ui`: `home.fill('name', 'Ada')` is now `home.ui.name.fill('Ada')`, and the same for `click`, `text` and `waitFor`. Only buttons and links have `click`. Only text inputs have `fill`: in a declared contract, add `"control": "textInput"` to the element.
 - `client.open()` without a page opens the root of the site. Use `goto` to navigate a tab and `at` to wait for the application to show a page. Pages that share a route pattern need a `marker`.
 - `WebModels`, `WebClientPage` and the generated `registry.d.ts` are removed. Remove it from `include` in your `tsconfig.json`.
-- Run `tinfra generate` or `tinfra test --generate` again: models of the previous format are rejected.
+- Delete the generated folder of each web binding, for example `.tinfra/site`, and run `tinfra generate` or `tinfra test --generate` again. Models of the previous format are refused.
