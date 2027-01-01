@@ -1,7 +1,6 @@
 import { TinfraError } from '../../errors';
 import { isProtocol } from '../../resources';
 import type { Resource } from '../../resources';
-import { clientOf } from './client';
 import type { ClientOptions, ResourceClientFactory } from './client';
 
 /** One client a binding asked for. */

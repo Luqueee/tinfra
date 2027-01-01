@@ -757,6 +757,8 @@ export interface IntrospectResult {
     readonly schema: DatabaseSchema;
     /** The file is missing or differs from the schema; with `check` nothing was written. */
     readonly stale: boolean;
+    /** Why it is stale, by table and column; empty when it is not. */
+    readonly changes: readonly string[];
 }
 
 /** Resources that a process shares with others; see `Tinfra.runtime.host`. */
@@ -1180,229 +1182,6 @@ export type WebContract = {
     readonly routeAssociations?: readonly RouteAssociation[];
 };
 
-/** A document as a store holds it; an `_id` that the store generated is given back as a string. */
-export type Document = Readonly<Record<string, unknown>>;
-
-/** The values a filter can compare with equality. */
-export type FilterValue = string | number | boolean | null;
-
-/** Equality on top-level fields; every field must match. */
-export type DocumentFilter = Readonly<Record<string, FilterValue>>;
-
-/** The options of a write. */
-export interface SetOptions {
-    /** The key expires after this many milliseconds; a whole number of at least 1. */
-    readonly ttlMs?: number;
-}
-
-type Delivery<M> = {
-    /** The channel it was published to. */
-    readonly channel: string;
-    /** What was published, or what the `json` schema of the subscription made of it. */
-    readonly message: M;
-};
-
-/** One message received on a channel. */
-export type ChannelMessage<M = string> = Delivery<M>;
-
-/**
- * Messages from the channels of a subscription. `receive` and one `for await` take them from the
- * same queue, in the order they arrived, one reader at a time; disposing it ends both and releases
- * its connection.
- */
-export interface Subscription<M = string> extends AsyncIterable<Delivery<M>>, AsyncDisposable {
-    /**
-     * The next message.
-     *
-     * @param options - `timeoutMs` bounds the wait for a message to arrive (not its validation);
-     * `signal` cancels this read. A read that is cancelled or times out takes nothing.
-     * @returns The oldest message nobody has taken yet.
-     * @throws The reason of `signal`, or an error with code `timeout`, `subscription_busy`,
-     * `subscription_closed`, `subscription_overflow`, `subscription_disconnected` or
-     * `message_invalid`; the last three end the subscription.
-     */
-    receive(options: {
-        readonly timeoutMs: number;
-        readonly signal?: AbortSignal;
-    }): Promise<Delivery<M>>;
-}
-
-/** One open connection to a key-value store; disposing it closes the connection. */
-export interface KeyValueConnection extends AsyncDisposable {
-    /** The value of a key, or `undefined` when there is none. */
-    get(key: string): Promise<string | undefined>;
-    /** Stores a value, replacing any previous one and its lifetime. */
-    set(key: string, value: string, options: SetOptions): Promise<void>;
-    /** Removes a key; `true` when it existed. */
-    delete(key: string): Promise<boolean>;
-    /** Whether a key exists. */
-    exists(key: string): Promise<boolean>;
-    /** The keys that match a glob pattern (`*` and `?`): every one, or the first `limit` when given. */
-    scan(pattern: string, limit?: number): Promise<readonly string[]>;
-    /** The milliseconds left of a key; `-1` when it exists without a lifetime and `-2` when it does not exist. */
-    ttl(key: string): Promise<number>;
-    /**
-     * Makes the commands of this connection act on numbered logical database `database`. Absent when
-     * the store has no numbered databases.
-     *
-     * @throws If the store refuses the number; the message never includes the URL or credentials.
-     */
-    select?(database: number): Promise<void>;
-    /** Publishes a message; resolves with how many subscribers received it. Absent when the store has no publish/subscribe. */
-    publish?(channel: string, message: string): Promise<number>;
-    /** The active channels that match a glob pattern. Absent when the store has no publish/subscribe. */
-    channels?(pattern: string): Promise<readonly string[]>;
-    /**
-     * Subscribes to channels or glob patterns on a connection of its own and calls `onMessage` for
-     * each message; resolves once the store confirms, so a message published next is delivered. It
-     * calls `onFailure` if that connection is lost, and never subscribes again on its own. Absent
-     * when the store has no publish/subscribe.
-     *
-     * @returns `close` releases the subscriber; it is called once.
-     */
-    subscribe?(channels: readonly string[], onMessage: (message: ChannelMessage) => void, onFailure: (error: Error) => void): Promise<{
-        readonly close: () => Promise<void>;
-    }>;
-}
-
-/**
- * Typed access to the keys of a key-value store, for assertions and fixtures. It offers no command
- * outside this list, no schema and no pipeline.
- *
- * @typeParam C - The connection of the driver: `database` is offered only when it has `select`, and
- * `publish`, `channels` and `subscribe` only when it has all three. Every command when omitted.
- *
- * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
- * resources that Tinfra itself starts offer one, so a borrowed store is never written.
- */
-export type KeyValueClient<C extends KeyValueConnection = Required<KeyValueConnection>> = AsyncDisposable & {
-    /**
-     * The value of a key.
-     *
-     * @param key - A non-empty string.
-     * @returns The value, or `undefined` when there is none.
-     */
-    get(key: string): Promise<string | undefined>;
-    /**
-     * Stores a value, replacing any previous one and its lifetime.
-     *
-     * @param key - A non-empty string.
-     * @param value - A string.
-     * @param options - `ttlMs` makes the key expire; a whole number of at least 1.
-     */
-    set(key: string, value: string, options?: {
-        readonly ttlMs?: number;
-    }): Promise<void>;
-    /**
-     * Removes a key.
-     *
-     * @param key - A non-empty string.
-     * @returns `true` when the key existed.
-     */
-    delete(key: string): Promise<boolean>;
-    /**
-     * Whether a key exists.
-     *
-     * @param key - A non-empty string.
-     */
-    exists(key: string): Promise<boolean>;
-    /**
-     * How many keys match a glob pattern.
-     *
-     * @param pattern - `*` and `?` wildcards; every key when omitted.
-     */
-    count(pattern?: string): Promise<number>;
-    /**
-     * The keys that match a glob pattern (in the store's own order). A result that would be cut at
-     * `limit` is an error unless `partial` says a cut is fine.
-     *
-     * @param pattern - `*` and `?` wildcards; every key when omitted.
-     * @param options - `limit` is how many keys may be returned; a whole number of at least 1, 1000
-     * by default. `partial: true` returns the first `limit` keys when more match, instead of failing.
-     * @returns Every matching key, or with `partial: true` at most `limit` of them.
-     * @throws An error with code `keys_truncated` when more than `limit` keys match and
-     * `partial` is not `true`; use a narrower pattern, a higher `limit` or `partial: true`.
-     */
-    keys(pattern?: string, options?: {
-        readonly limit?: number;
-        readonly partial?: boolean;
-    }): Promise<readonly string[]>;
-    /**
-     * The time left before a key expires.
-     *
-     * @param key - A non-empty string.
-     * @returns The milliseconds left; `null` when the key exists and never expires; `undefined` when the key does not exist.
-     */
-    ttl(key: string): Promise<number | null | undefined>;
-} & (C extends Required<Pick<KeyValueConnection, 'select'>> ? {
-    /**
-     * A client for one of the numbered logical databases of the same store, such as Redis
-     * `SELECT`. The commands of the returned client act on that database; this client keeps its own.
-     *
-     * @param database - A whole number of at least 0; the store decides which ones exist.
-     * @returns A client on that database. Calls with the same number share one connection while
-     * any of them is open; disposing one releases only that caller, and the connection closes when
-     * the last one is disposed (the next call opens a new one). Disposing this client closes them
-     * all, so one `await using` covers every database client it made.
-     * @throws If the number is invalid or the store refuses it.
-     */
-    database(database: number): Promise<KeyValueClient<C>>;
-} : unknown) & (C extends Required<Pick<KeyValueConnection, 'publish' | 'channels' | 'subscribe'>> ? {
-    /**
-     * Publishes a message to a channel.
-     *
-     * @param channel - A non-empty string.
-     * @param message - A string.
-     * @returns How many subscribers received it; 0 when nobody listens (the message is not kept).
-     */
-    publish(channel: string, message: string): Promise<number>;
-    /**
-     * The channels somebody is subscribed to that match a glob pattern. Subscribing to a pattern
-     * does not create a channel in this list.
-     *
-     * @param pattern - `*` and `?` wildcards; every channel when omitted.
-     */
-    channels(pattern?: string): Promise<readonly string[]>;
-    /**
-     * Receives the messages of channels or glob patterns. It resolves once the store confirms the
-     * subscription, so what is published next is delivered; delivery is at most once, and a
-     * message that matches a channel and a pattern arrives once for each.
-     *
-     * @param channels - Channel names or patterns (`*`, `?`, `[...]`); at least one.
-     * @returns The messages, read with `receive` or one `for await`. `await using` (or disposing
-     * the client) ends it.
-     * @throws If a reader falls 10 000 messages behind or the connection is lost, the reads fail.
-     */
-    subscribe(channels: readonly string[]): Promise<Subscription>;
-    /**
-     * Like `subscribe(channels)`, reading every message as JSON.
-     *
-     * @param options - `json` is a Standard Schema: each message is parsed and validated as it is
-     * read, and one that fails ends the subscription with code `message_invalid`.
-     */
-    subscribe<S extends StandardSchemaV1>(channels: readonly string[], options: {
-        readonly json: S;
-    }): Promise<Subscription<StandardSchemaV1.InferOutput<S>>>;
-} : unknown);
-
-/**
- * How a resource that holds keys offers its {@link KeyValueClient}.
- *
- * @typeParam C - The connection of its driver, which decides what the client offers.
- */
-export interface KeyValueSource<C extends KeyValueConnection = KeyValueConnection> {
-    /**
-     * Opens access to the running resource; see `Tinfra.bind` with `store`.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param options - `signal` is the owner's: aborting it closes the client and everything it opened.
-     * @returns The client; the scope that holds it disposes it.
-     */
-    client(outputs: Readonly<Record<string, string>>, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<KeyValueClient<C>>;
-}
-
 /** What a resource declares about preparing its database before anything depends on it. */
 export interface DatabasePreparation {
     /**
@@ -1423,53 +1202,6 @@ export interface DatabasePreparation {
 }
 
 /**
- * Typed access to the rows of a database, generated from its schema. For assertions on persisted
- * state and for inserting fixtures; there is no update or delete.
- *
- * @typeParam S - The generated `schema`, so table names, keys, filters and rows are checked.
- * @remarks Disposing it (`await using`, or the scope that built it) closes its connection.
- */
-export interface RelationalClient<S extends DatabaseSchema> extends AsyncDisposable {
-    /**
-     * One row by primary key.
-     *
-     * @param table - A table of the schema; it needs a primary key.
-     * @param key - The key value, or an object of the key columns when the key has several.
-     * @returns The row, or `undefined` when none has that key.
-     * @throws If the table has no primary key, or the row does not match the schema (stale `schema.ts`).
-     */
-    get<const T extends keyof S & string>(table: T, key: Key<S[T]>): Promise<Row<S[T]> | undefined>;
-    /**
-     * The rows whose columns equal the filter, ordered by primary key.
-     *
-     * @param table - A table of the schema.
-     * @param where - Equality filter; every row when omitted.
-     * @returns The rows.
-     * @throws If a row does not match the schema (stale `schema.ts`).
-     */
-    find<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<readonly Row<S[T]>[]>;
-    /**
-     * How many rows equal the filter.
-     *
-     * @param table - A table of the schema.
-     * @param where - Equality filter; every row when omitted.
-     * @returns The count.
-     */
-    count<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<number>;
-    /**
-     * Inserts one row and returns it as stored, with the values the database generated.
-     *
-     * @param table - A table of the schema.
-     * @param values - The columns to set; the database fills defaults and identities for the rest.
-     * @returns The stored row.
-     * @throws If a column is unknown or always generated, or the database rejects the row (constraint).
-     * @remarks Only resources that Tinfra itself starts offer a client, so fixtures are never written to
-     * a borrowed database.
-     */
-    insert<const T extends keyof S & string>(table: T, values: Insert<S[T]>): Promise<Row<S[T]>>;
-}
-
-/**
  * How a resource tells its schema, for `Tinfra.introspect`. Only resources that hold structured data
  * (databases) offer it.
  */
@@ -1484,83 +1216,6 @@ export interface SchemaSource {
     introspect(outputs: Readonly<Record<string, string>>, options: {
         readonly signal: AbortSignal;
     }): Promise<DatabaseSchema>;
-    /**
-     * Opens read access to the running resource, typed by its generated schema; see `Tinfra.bind` with `schema`.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param schema - The generated `schema`, which names the tables, columns and keys to read.
-     * @returns The client; the scope that holds it disposes it.
-     */
-    client?<S extends DatabaseSchema>(outputs: Readonly<Record<string, string>>, schema: S): Promise<RelationalClient<S>>;
-}
-
-/** Standard Schemas by collection name, to type and validate what a document client reads and inserts. */
-export type DocumentSchemas = Readonly<Record<string, StandardSchemaV1>>;
-
-/** No collection has a schema: the default of {@link DocumentClient}. */
-export type NoSchemas = Readonly<Record<string, never>>;
-
-type Output<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferOutput<C[K]> : Document;
-
-type Input<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferInput<C[K]> : Document;
-
-/**
- * Typed access to the collections of a document database, for assertions and fixtures. It offers
- * no update, delete, aggregation or operator: a filter is equality on top-level fields.
- *
- * @typeParam C - The Standard Schemas given by collection; their collections are typed and validated, the others are plain {@link Document}s.
- * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
- * resources that Tinfra itself starts offer one, so fixtures are never written to a borrowed database.
- */
-export interface DocumentClient<C extends DocumentSchemas = NoSchemas> extends AsyncDisposable {
-    /**
-     * The first document that matches, by `_id` order.
-     *
-     * @param collection - A non-empty name without `$` or NUL, not starting with `system.`.
-     * @param filter - Equality on top-level fields (string, number, boolean or null).
-     * @returns The document, or `undefined` when none matches.
-     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
-     */
-    get<const K extends string>(collection: K, filter: DocumentFilter): Promise<Output<C, K> | undefined>;
-    /**
-     * The documents that match, ordered by `_id`.
-     *
-     * @param collection - A collection name.
-     * @param filter - Equality on top-level fields; every document when omitted.
-     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
-     */
-    find<const K extends string>(collection: K, filter?: DocumentFilter): Promise<readonly Output<C, K>[]>;
-    /**
-     * How many documents match.
-     *
-     * @param collection - A collection name.
-     * @param filter - Equality on top-level fields; every document when omitted.
-     */
-    count(collection: string, filter?: DocumentFilter): Promise<number>;
-    /**
-     * Stores one document, creating the collection when it is new.
-     *
-     * @param collection - A collection name.
-     * @param document - An object whose fields do not start with `$`; checked against the collection's schema if it has one.
-     * @returns The document as stored, with the `_id` the database generated (as a string) when none was given.
-     * @throws If the document does not match its schema or the database rejects it.
-     */
-    insert<const K extends string>(collection: K, document: Input<C, K>): Promise<Output<C, K>>;
-}
-
-/** How a resource that holds documents offers its {@link DocumentClient}. */
-export interface DocumentSource {
-    /**
-     * Opens access to the running resource; see `Tinfra.bind` with `documents`.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param options - The `database` to use and a Standard Schema per collection.
-     * @returns The client; the scope that holds it disposes it.
-     */
-    client<C extends DocumentSchemas>(outputs: Readonly<Record<string, string>>, options: {
-        readonly database: string;
-        readonly collections?: C;
-    }): Promise<DocumentClient<C>>;
 }
 
 /** The kinds of value a column holds in TypeScript, whatever its database type is. */
@@ -1585,55 +1240,6 @@ export interface TableSchema {
 
 /** The tables of a database by name; what introspection reads and generation writes. */
 export type DatabaseSchema = Readonly<Record<string, TableSchema>>;
-
-type ValueOf<C extends ColumnSchema> = {
-    string: string;
-    number: number;
-    boolean: boolean;
-    json: unknown;
-    date: Date;
-    bytes: Uint8Array;
-}[C['type']];
-
-/**
- * The row type of a table: one property per column, `null` where the column is nullable.
- *
- * @typeParam T - A table of a {@link DatabaseSchema}, usually `typeof schema.users` of a generated file.
- */
-export type Row<T extends TableSchema> = {
-    readonly [K in keyof T['columns']]: T['columns'][K]['nullable'] extends true ? ValueOf<T['columns'][K]> | null : ValueOf<T['columns'][K]>;
-};
-
-type InsertMode<C extends ColumnSchema> = C extends {
-    readonly generated: true;
-} ? 'never' : C extends {
-    readonly default: true;
-} | {
-    readonly nullable: true;
-} ? 'optional' : 'required';
-
-/**
- * The values of an insert: columns that need one are required; nullable columns and columns with a
- * database default may be omitted; columns the database always generates are not accepted.
- */
-export type Insert<T extends TableSchema> = {
-    readonly [K in keyof T['columns'] as InsertMode<T['columns'][K]> extends 'required' ? K : never]: Row<T>[K];
-} & {
-    readonly [K in keyof T['columns'] as InsertMode<T['columns'][K]> extends 'optional' ? K : never]?: Row<T>[K];
-};
-
-type Comparable = 'string' | 'number' | 'boolean' | 'date';
-
-/**
- * Equality filter of a table: columns and the value each must have (`null` matches `NULL`).
- * `json` and `bytes` columns cannot be compared and are not offered.
- */
-export type Where<T extends TableSchema> = {
-    readonly [K in keyof T['columns'] as T['columns'][K]['type'] extends Comparable ? K : never]?: Row<T>[K & keyof Row<T>];
-};
-
-/** The primary key of a table: the value of a single-column key, or an object of its columns. */
-export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
 
 /**
  * How long a binding lives.
@@ -2104,6 +1710,11 @@ export interface Requirement {
     readonly hint?: string;
 }
 
+/** Opens a data client on the outputs of a running resource; `signal` cancels it and closes it. */
+export type DataClient<Client> = (outputs: Readonly<Record<string, string>>, context: {
+    readonly signal: AbortSignal;
+}) => Promise<Client>;
+
 /** Something an environment needs, described: an immutable value, not a running thing. */
 export interface Resource<Outputs extends Record<string, string> = Record<string, string>, Config = unknown, View = unknown> extends DatabasePreparation {
     readonly kind: string;
@@ -2131,10 +1742,11 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
     readonly missing?: () => readonly Requirement[];
     /** Present on resources that hold structured data; read by `Tinfra.introspect`. */
     readonly schema?: SchemaSource;
-    /** Present on resources that hold keys; read by `Tinfra.bind` with `store`. */
-    readonly store?: KeyValueSource;
-    /** Present on resources that hold documents; read by `Tinfra.bind` with `documents`. */
-    readonly documents?: DocumentSource;
+    /**
+     * Builds the `client` a test receives when the binding asks for none of its own. Only resources
+     * that Tinfra starts have one, so nothing is ever written to a borrowed target.
+     */
+    readonly dataClient?: DataClient<unknown>;
     /** Present on resources that can give each test or file a private copy of themselves. */
     readonly isolation?: Isolation;
     /** Set by `bind(..., { isolate })`: the scope that gets its own copy. */
