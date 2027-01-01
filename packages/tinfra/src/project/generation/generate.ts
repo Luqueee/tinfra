@@ -2,7 +2,7 @@ import type { WebBindingMetadata } from '../../runtime/environment';
 import { assertDistinctAutomaticWeb, isPathlessWeb, observeConfiguredWeb } from '../observation';
 import { orderGenerators, sourcePlan, validateDestinations } from './artifact-output';
 import type { PlannedGenerator } from './artifact-output';
-import { planAutomaticWeb, planBinding, planResourceGenerators } from './prepare';
+import { planAutomaticWeb, planBinding, planResourceGenerators, selectedSources } from './prepare';
 import { context } from './adapters';
 import { planProjectView, viewName } from './view';
 import type { ProjectContext } from './adapters';
@@ -57,17 +57,6 @@ function webRequest(
   };
 }
 
-function sources(project: Project, options: CommandOptions) {
-  return Object.entries(project.tinfra.sources())
-    .filter(([name, binding]) => {
-      if (options.project !== undefined && options.project !== name) return false;
-      if (options.type !== undefined && options.type !== binding.source.kind) return false;
-      // A restricted run checks no contract outside `only`; web evidence is the run's own.
-      return binding.source.kind === 'web' || (options.only?.includes(name) ?? true);
-    })
-    .toSorted(([left], [right]) => left.localeCompare(right));
-}
-
 type WriteContext = {
   readonly project: Project;
   readonly plans: readonly PlannedGenerator[];
@@ -76,7 +65,7 @@ type WriteContext = {
 
 async function planSources(project: Project, options: CommandOptions): Promise<PlannedGenerator[]> {
   const plans: PlannedGenerator[] = [];
-  const selected = sources(project, options);
+  const selected = selectedSources(project, options);
   await assertDistinctAutomaticWeb(project.tinfra, selected);
   for (const [name, binding] of selected) {
     project.signal.throwIfAborted();
@@ -232,7 +221,7 @@ export async function checkSources(
   includeAutomaticWeb = true,
 ): Promise<readonly CheckedProject[]> {
   const checked: CheckedProject[] = [];
-  const selected = sources(project, options);
+  const selected = selectedSources(project, options);
   const plans: PlannedGenerator[] = [];
   const declarations = new Map<string, string>();
   const execution = { project, options, plans, checked, declarations };
