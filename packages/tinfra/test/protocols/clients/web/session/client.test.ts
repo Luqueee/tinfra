@@ -234,6 +234,6 @@ it('reports every failure of closing a client', async () => {
 });
 
 /** The types a project view gives a client; the value is the same. */
-function modeled<Client extends object>(client: object): client is Client {
+function modeled<Typed extends object>(client: object | Typed): client is Typed {
   return 'open' in client;
 }

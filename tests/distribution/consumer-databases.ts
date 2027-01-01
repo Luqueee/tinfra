@@ -1,3 +1,23 @@
+import { tinfra } from 'tinfra';
+import { mongo, postgres } from 'tinfra/resources';
+import type { DataClient, DataResource, ObjectId } from 'tinfra/resources';
+import type {
+  CollectionById,
+  CollectionFirst,
+  Collections,
+  NamedRow,
+  Sql,
+  SqlOne,
+  SqlValue,
+} from 'tinfra/protocols';
+import type {
+  DataClient as AdapterDataClient,
+  DataResource as AdapterDataResource,
+  DocumentResourceFactory,
+  RelationalResourceFactory,
+  KeyValueResourceFactory,
+  SqlDriver,
+} from 'tinfra/adapters';
 import type {
   MicrosandboxOptions,
   NestletCapabilityError,
@@ -36,7 +56,6 @@ import type {
   KeyValueConnection,
   KeyValueDriver,
   KeyValueDriverSpec,
-  KeyValueSource,
   RelationalConnection,
   RelationalDriver,
   RelationalDriverSpec,
@@ -58,10 +77,9 @@ export const twice: MysqlOptions = { migrate: ['./migrate'], migrateOn: 'start' 
 export type KeyValueExports = [
   typeof defineKeyValueDriver,
   typeof drivers.keyValueClient,
-  typeof drivers.keyValueSource,
   typeof conformance.keyValue,
   [KeyValueClient, KeyValueConnection],
-  [KeyValueDriver, KeyValueDriverSpec<null>, KeyValueSource],
+  [KeyValueDriver, KeyValueDriverSpec<null>],
 ];
 export const facadeKeyValue: Same<FacadeKeyValueClient, KeyValueClient> = true;
 export type KeyValueInspection = [
@@ -130,4 +148,43 @@ export type WorkspaceExports = [
   Same<ReturnType<WorkspaceFactory<number>>['config'], WorkspaceConfig<number>>,
   Same<ReturnType<typeof runWorkspaceRuntimeConformance<number>>[number]['name'], string>,
   Same<Parameters<typeof runWorkspaceRuntimeConformance<number>>[1]['spec'], number>,
+];
+
+const schema = {
+  users: { columns: { id: { type: 'number', nullable: false } }, primaryKey: ['id'] },
+} as const;
+const data = tinfra
+  .bind('db', postgres({ schema }))
+  .bind('documents', mongo({ database: 'app' }))
+  .bind('untyped', postgres())
+  .bind('nameless', mongo());
+
+/** What the installed types give a test for each way of declaring data. */
+export async function reads(): Promise<void> {
+  await using env = await data.start({ needs: ['db', 'documents', 'untyped', 'nameless'] });
+  const { db, documents, untyped, nameless } = env.values;
+  const user: { readonly id: number } | undefined = await db.client.get('users', 1);
+  // @ts-expect-error -- not a table of the schema
+  await db.client.find('missing');
+  await untyped.client.sql`SELECT ${user?.id ?? 0}`;
+  // @ts-expect-error -- without `schema` there are no tables
+  await untyped.client.find('users');
+  const document = await documents.client.first('users');
+  const id: string | number | boolean | ObjectId | undefined = document?.['_id'];
+  // @ts-expect-error -- without `database` there is no client
+  await nameless.client.find('users', { id });
+}
+
+/** The names a project's declarations may write for what it inferred. */
+export type Named = [
+  DataClient<null>,
+  DataResource<null>,
+  AdapterDataClient<null>,
+  AdapterDataResource<null>,
+  [Collections<undefined, ObjectId>, CollectionById<undefined, ObjectId>],
+  CollectionFirst<undefined, ObjectId>,
+  [Sql<NamedRow>, SqlOne<NamedRow>, SqlValue, SqlDriver],
+  DocumentResourceFactory<never, string, unknown, string, never>['spec'],
+  RelationalResourceFactory<never, string, unknown, string, never>['spec'],
+  KeyValueResourceFactory<never, string, unknown, string, KeyValueConnection>['spec'],
 ];

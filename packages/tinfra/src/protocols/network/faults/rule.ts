@@ -1,0 +1,88 @@
+import type { CheckContext } from '../../checks';
+import type { FaultRequest, HttpFaultSeen } from './model';
+
+/** A `when` of any body type. A method, so that a typed one fits. */
+export interface AnyWhen {
+  test(request: FaultRequest, context: CheckContext): boolean;
+}
+
+/** What an activation does. `observe` only lists the calls that could be broken. */
+export interface Rule {
+  readonly kind: HttpFaultSeen['fault'] | 'observe';
+  readonly service?: string | undefined;
+  readonly method?: string | undefined;
+  /** A template; with `turn`, the generalized path of one discovered call. */
+  readonly path?: string | undefined;
+  readonly turn?: number;
+  /** For `respond`, what is answered; for `loseReply`, the only status whose reply is lost. */
+  readonly status?: number | undefined;
+  readonly delayMs?: number | undefined;
+  readonly once: boolean;
+  readonly when?: AnyWhen['test'] | undefined;
+}
+
+const NAMES: Record<HttpFaultSeen['fault'], string> = {
+  loseReply: 'reply lost',
+  unreachable: 'unreachable',
+  respond: 'error',
+  latency: 'delayed',
+};
+
+export const pathOf = (url: string) => url.replace(/\?.*$/s, '');
+
+/** `/orders/42?x=1` is `/orders/:id`, so that every attempt makes the same calls. */
+export const generalize = (path: string, id: string) =>
+  path
+    .replace(/\?.*$/s, '')
+    .split('/')
+    .map((part) =>
+      part.includes(id) || /^\d+$|\d.*[a-z].*\d|[0-9a-f-]{20,}/i.test(part) ? ':id' : part,
+    )
+    .join('/');
+
+const segment = /^(?::.+|\{.+\})$/;
+
+function fits(template: string, path: string): boolean {
+  const wanted = template.split('/');
+  const got = path.split('/');
+  return (
+    wanted.length === got.length &&
+    wanted.every((part, at) => (segment.test(part) ? got[at] !== '' : part === got[at]))
+  );
+}
+
+export interface Incoming {
+  readonly service: string;
+  readonly method: string;
+  readonly url: string;
+}
+
+/** What can be told from the line of a request, before reading anything else. */
+export function selects(rule: Rule, { service, method, url }: Incoming, id: string): boolean {
+  if (rule.service !== undefined && rule.service !== service) return false;
+  if (rule.method !== undefined && rule.method !== method) return false;
+  if (rule.path === undefined) return true;
+  const path = pathOf(url);
+  return rule.turn === undefined ? fits(rule.path, path) : generalize(path, id) === rule.path;
+}
+
+/** Names and route templates only. */
+export function labelOf(
+  fault: HttpFaultSeen['fault'],
+  rule: Rule,
+  call: Incoming,
+  id: string,
+): string {
+  const name = NAMES[fault];
+  const what = fault === 'respond' ? `${name} ${rule.status}` : name;
+  const path = rule.path ?? generalize(pathOf(call.url), id);
+  return `${what}: ${call.service} ${call.method} ${path}`;
+}
+
+/** What was asked for, for the message when no call qualified. */
+export function described({ service, method, path, status, kind }: Rule): string {
+  const answered = kind === 'loseReply' && status !== undefined ? ` answering ${status}` : '';
+  return [service, method, path].filter(Boolean).join(' ') + answered;
+}
+
+export type View = () => FaultRequest;

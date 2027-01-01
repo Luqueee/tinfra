@@ -1,6 +1,5 @@
-import type { DatabaseSchema, RelationalClient } from '../../databases';
-import type { Resource } from '../../resources';
-import type { ClientOptions, DocumentOptions, KeyedClient, KeyedClientOf } from '../clients';
+import type { DataResource, Resource } from '../../resources';
+import type { ClientOptions } from '../clients';
 import type { BoundResource, ClientBinding, NoLocalClient, OutputsOf } from './bindings';
 import type { BindingOptions } from './options';
 
@@ -12,7 +11,7 @@ import type { BindingOptions } from './options';
 /** Everything `bind` accepts next to a resource. */
 export type BindOptions = ClientOptions & BindingOptions;
 
-type ClientKey = 'client' | 'schema' | 'store' | 'documents';
+type ClientKey = 'client';
 
 export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true]
   ? { readonly [K in Key]: never }
@@ -103,7 +102,9 @@ type ClientRules<R, O> = ('client' extends keyof O
   ? unknown
   : 'clients' extends keyof O
     ? unknown
-    : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
+    : R extends DataResource<unknown>
+      ? unknown
+      : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
   ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
 
 type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fresh'> &
@@ -114,7 +115,6 @@ type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fre
 
 /** The options that are objects, whose own keys a captured `O` would not check. */
 interface Nested {
-  readonly documents: DocumentOptions;
   readonly expect: NonNullable<Resource['expect']>;
 }
 
@@ -163,7 +163,7 @@ type Selector<R> = { readonly endpoint?: Selectable<Offered<R>> };
  * Refuses nothing: the contextual type of the callbacks written in the options, which also lets the
  * editor suggest the endpoints of `R` that speak the protocol written next to the name.
  *
- * It names every option: next to a generic call that returns a function, such as `webClient(...)`,
+ * It names every option: next to a generic call that returns a function, such as `web.bind(...)`,
  * TypeScript first checks the options before it has inferred `O`, and a key missing here fails that
  * check. It must not be a union, as `BindingOptions` is: a variable of a union type would then be
  * inferred as only one of its members.
@@ -176,19 +176,38 @@ export type Suggested<R> = ClientOptions &
 
 type ClientOf<F> = F extends (...args: never[]) => infer P ? Awaited<P> : never;
 
+/** What a test receives of the client of `F`: its view, where the factory states `scoped`. */
+type ViewClient<F> = 'scoped' extends keyof F
+  ? Awaited<ClientOf<NonNullable<F['scoped']>>>
+  : ClientOf<F>;
+
 type PrimaryOf<O> = O extends { readonly client: infer F }
-  ? { readonly client: ClientOf<F> }
-  : O extends { readonly schema: infer S extends DatabaseSchema }
-    ? { readonly client: RelationalClient<S> }
-    : O extends KeyedClient
-      ? { readonly client: KeyedClientOf<O> }
-      : unknown;
+  ? { readonly client: ViewClient<F> }
+  : unknown;
 
 type NamedOf<O> = O extends { readonly clients: infer M }
   ? [keyof M] extends [never]
     ? unknown
-    : { readonly clients: { readonly [A in keyof M]: ClientOf<M[A]> } }
+    : { readonly clients: { readonly [A in keyof M]: ViewClient<M[A]> } }
   : unknown;
+
+type Scoped<F> = 'scoped' extends keyof F ? true : never;
+
+type Views<O> =
+  | (O extends { readonly client: infer F } ? Scoped<F> : never)
+  | (O extends { readonly clients: infer M } ? { [A in keyof M]: Scoped<M[A]> }[keyof M] : never);
+
+/** The clients behind the views, which the factories of longer-lived values receive. */
+type Unscoped<O> = [Views<O>] extends [never]
+  ? unknown
+  : {
+      readonly unscoped: (O extends { readonly client: infer F }
+        ? { readonly client: ClientOf<F> }
+        : unknown) &
+        (O extends { readonly clients: infer M }
+          ? { readonly clients: { readonly [A in keyof M]: ClientOf<M[A]> } }
+          : unknown);
+    };
 
 type ScopeOf<O> = [Has<O, 'clientScope'>] extends [true]
   ? { readonly clientScope: 'test' }
@@ -223,6 +242,7 @@ export type Bound<R, O> = [O] extends [unknown]
       ? ClientBinding<OutputsOf<R>, C>
       : BoundResource<R>) &
       NamedOf<O> &
+      Unscoped<O> &
       ScopeOf<O> &
       Demands<O>
   : never;

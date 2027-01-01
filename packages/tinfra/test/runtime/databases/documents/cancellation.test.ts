@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openCollections } from '../../../../src/runtime/databases/documents/collections';
+import { documentClient } from '../../../../src/runtime/databases/documents/collections';
 import { drain, gatedSchema, misuse } from '../support';
 import { memoryCollections } from './memory-collections';
 
@@ -8,7 +8,7 @@ async function open(stops: number) {
   const memory = memoryCollections(true, true);
   memory.collections.set('things', [{ _id: 'a' }, { _id: 'b' }]);
   const controller = new AbortController();
-  const db = await openCollections(
+  const db = await documentClient(
     memory.driver,
     {},
     {

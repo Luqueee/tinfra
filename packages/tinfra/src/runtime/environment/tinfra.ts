@@ -1,8 +1,8 @@
 import { TinfraError } from '../errors';
 import { cleanLeftovers } from './clean';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';
-import { hostState, missingFor, onDemand, openSession, planHost, sessionState } from './core';
-import { plain, standalone, testFiles } from './scope-object';
+import { missingFor, onDemand, openSession, planHost, serveHost, sessionState } from './core';
+import { presented, standalone, testFiles } from './scope-object';
 import type { ClientOptions } from './clients';
 import {
   check,
@@ -59,12 +59,12 @@ import type { IntrospectOptions, IntrospectResult } from './introspect';
 import { createTest, runOf, startOf } from './runner';
 import type { TinfraTest, Runner } from './types';
 
-/** `plain`, typed as the session of the names it was opened with. */
+/** `presented`, typed as the session of the names it was opened with. */
 function sessionScope<B extends Bindings, N extends readonly Names<B>[]>(
   open: Open,
-): SessionScope<B, N[number], Requested<Selected<B, N[number], 'session'>, N>>;
+): Promise<SessionScope<B, N[number], Requested<Selected<B, N[number], 'session'>, N>>>;
 function sessionScope(open: Open) {
-  return plain(open);
+  return presented(open);
 }
 
 /**
@@ -166,16 +166,6 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return inheritOutput(this, new Root<B>(configure(this.#state, settings)));
   }
 
-  testing(): { readonly inferNeeds: boolean };
-  testing(options: { readonly inferNeeds: boolean }): Root<B>;
-  testing(options?: { readonly inferNeeds: boolean }) {
-    if (options === undefined) return { inferNeeds: this.#state.testing?.inferNeeds ?? true };
-    return inheritOutput(
-      this,
-      new Root<B>({ ...this.#state, testing: { inferNeeds: options.inferNeeds } }),
-    );
-  }
-
   /** A script that releases what it used; each one has its own owner. */
   readonly #script = () => onDemand(sessionState(this.#state, this), { listed: true });
 
@@ -189,7 +179,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
 
   get runtime(): Running<B>['runtime'] {
     return {
-      host: (names, options = {}) => hostState(this.#state, names, options),
+      host: (names, options = {}) => serveHost(this.#state, names, options),
       session: async <const N extends readonly Names<B>[]>(names: N, options?: StartOptions) =>
         sessionScope<B, N>(
           await openSession(sessionState(this.#state, this), names, options ?? {}),
@@ -198,9 +188,8 @@ class Root<B extends Bindings> implements Tinfra<B> {
   }
 
   test<O extends object>(runner: Runner<O>): TinfraTest<B, O> {
-    const local = () => onDemand(sessionState(this.#state, this), { retries: false });
-    const files = testFiles<B>(() => sessionState(this.#state, this));
-    return createTest(files, runner, local, hookTimeoutMs(this.#state));
+    const files = testFiles(() => sessionState(this.#state, this));
+    return createTest(files, runner, hookTimeoutMs(this.#state));
   }
 
   clean(options: Pick<StartOptions, 'signal'> = {}): Promise<readonly string[]> {

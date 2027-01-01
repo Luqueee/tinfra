@@ -60,12 +60,13 @@ function build({ username, password }: MongoOptions = {}, serverPort: number) {
  * @param options - `username` and `password` for the root user, plus `container` (image, port and the
  * rest of how it runs); all optional.
  * @returns A resource with the outputs `url` (credentials URL-encoded, `authSource=admin`), `host`, `port` and `address`.
- * @remarks Bind it with `{ documents: { database } }` for a typed `client` of its documents.
+ * @remarks With `database`, each test receives a typed `client` of its documents; `collections`
+ * validates them. Without `database` there is no client.
  * @example
  * ```ts
  * const t = tinfra
  *   .use(docker())
- *   .bind('mongo', mongo({ username: 'app', password: 's3cret' }), { documents: { database: 'app' } });
+ *   .bind('mongo', mongo({ username: 'app', password: 's3cret', database: 'app' }));
  * ```
  */
 export const mongo = defineContainerResource({

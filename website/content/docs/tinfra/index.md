@@ -73,12 +73,13 @@ export default tinfra.use(docker()).bind(
   'db',
   postgres({
     migrate: [process.execPath, fileURLToPath(new URL('./migrate.ts', import.meta.url))],
+    schema,
   }),
-  { schema, isolate: 'test' },
+  { isolate: 'test' },
 );
 ```
 
-The project registers PostgreSQL under the name `db`. This association is called a binding. The generated `schema` supplies the types for `db.client`, and `isolate: 'test'` connects each test's client to a separate database.
+The project registers PostgreSQL under the name `db`. This association is called a binding. The generated `schema`, declared on `postgres`, supplies the types for `db.client`, and `isolate: 'test'` connects each test's client to a separate database.
 
 ```ts title="users.test.ts"
 import { expect } from 'vitest';

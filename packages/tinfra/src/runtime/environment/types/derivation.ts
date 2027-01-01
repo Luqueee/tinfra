@@ -83,7 +83,7 @@ export type Rechecked<B extends Bindings, V> = {
     : never;
 };
 
-type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'requires';
+type OptionKey = 'clients' | 'unscoped' | 'clientScope' | 'isolates' | 'freshens' | 'requires';
 
 type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never]
   ? unknown
@@ -94,9 +94,11 @@ type Rebound<Old, R> = undefined extends R
   ? Old
   : Old extends ResourceBinding<Record<string, string>>
     ? R extends Resource
-      ? (Old extends { readonly client: infer C }
-          ? ClientBinding<OutputsOf<R>, C>
-          : BoundResource<R>) &
+      ? ('~implicitClient' extends keyof Old
+          ? BoundResource<R>
+          : Old extends { readonly client: infer C }
+            ? ClientBinding<OutputsOf<R>, C>
+            : BoundResource<R>) &
           Kept<Old>
       : Old
     : Old;

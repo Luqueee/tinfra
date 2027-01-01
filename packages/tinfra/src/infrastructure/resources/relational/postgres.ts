@@ -1,4 +1,4 @@
-import { postgresDriver, postgresIsolation } from '../../drivers/postgres';
+import { postgresIsolation, postgresSql } from '../../drivers/postgres';
 import type { Address } from '../../../runtime/resources/providers';
 import { defineContainerResource } from '../define';
 import { refuseMigrateOn } from '../overrides';
@@ -44,7 +44,7 @@ export const postgres = defineContainerResource({
   defaultPort: 5432,
   protocol: 'postgres',
   protectedEnv: ['PGPORT', 'POSTGRES_USER_FILE', 'POSTGRES_PASSWORD_FILE', 'POSTGRES_DB_FILE'],
-  relationalDriver: postgresDriver,
+  relationalDriver: postgresSql,
   isolation: postgresIsolation,
   build: (options: PostgresOptions = {}, serverPort: number) => {
     refuseMigrateOn('postgres', options);

@@ -1,15 +1,25 @@
-export { acquire, openScopes, select, standaloneFailure } from './hosting';
-export type { Attachable } from './hosting';
 export {
+  acquire,
+  managedConnection,
+  needsRequired,
+  select,
+  standaloneFailure,
+  throwNews,
+} from './hosting';
+export type { Attachable, TestFile, TestScope } from './hosting';
+export {
+  cancelStarting,
   closeFailed,
-  hostState,
+  serveHost,
+  startedOutputs,
   missingFor,
   onDemand,
   openChild,
   openSession,
   planHost,
+  present,
 } from './scopes';
-export type { Open } from './scopes';
+export type { Open, Presented } from './scopes';
 export {
   check,
   closure,

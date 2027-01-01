@@ -19,11 +19,12 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "generate:example:next": "cd examples/next-ssr && node ../../packages/cli/dist/commands/bin.js generate site",
+    "generate:example:observed": "cd examples/observed-ssr && node -e \"const fs=require('node:fs');const b=JSON.parse(fs.readFileSync('saved-observation.json','utf8'));fs.mkdirSync('.tinfra/site',{recursive:true});for(const [n,t] of Object.entries(b))fs.writeFileSync((n.startsWith('project.')?'.tinfra/':'.tinfra/site/')+n,t)\"",
     "generate:example:react-router": "bun examples/react-router-ssr/restore-observation.ts",
-    "lint": "bun run build && bun run generate:example:next && bun run generate:example:react-router && bun run lint:generated",
+    "lint": "bun run build && bun run generate:example:next && bun run generate:example:react-router && bun run generate:example:observed && bun run lint:generated",
     "lint:generated": "oxlint --type-aware --deny-warnings .",
     "typecheck": "bun run build && bun run typecheck:built",
-    "typecheck:built": "bun run generate:example:next && bun run generate:example:react-router && bun run typecheck:generated",
+    "typecheck:built": "bun run generate:example:next && bun run generate:example:react-router && bun run generate:example:observed && bun run typecheck:generated",
     "typecheck:generated": "bun check && bun check -p tooling/architecture && bun check -p tooling/distribution && bun check -p tooling/external && bun check -p tooling/scaffold && npm --prefix examples/react-router-ssr run typecheck",
     "test:unit": "CI=false bun test --parallel=$(bun -e 'console.log(Math.max(1, navigator.hardwareConcurrency >> 1))') --timeout=30000 --path-ignore-patterns 'examples/**' --path-ignore-patterns 'build/tmp/**' --path-ignore-patterns 'packages/tinfra/test/protocols/clients/web-engines/**' --path-ignore-patterns 'packages/cli/test/commands/engines/**'",
     "test:external": "bun tooling/external/src/runner/cli.ts",
@@ -46,7 +47,7 @@
     "example:go-checkout": "bun run build && cd examples/go-checkout && node --test schema.test.ts && node ../../packages/cli/dist/commands/bin.js test --runner=node:test checkout.test.ts fixtures.test.ts && node --test retry.test.ts && node --test go-test.test.ts",
     "example:go-checkout:go-test": "bun run build && cd examples/go-checkout && node --test go-test.test.ts",
     "verify:docs": "oxfmt --check website .agents/skills/tinfra-docs && find website/content/docs/tinfra -type f -name '*.md' -exec bash .agents/skills/tinfra-docs/scripts/check-style.sh '{}' + && cd website && bun run build",
-    "verify:checks": "bun run --parallel build format:check check:architecture check:specs && bun run check:api && bun run generate:example:next && bun run generate:example:react-router && bun run --parallel lint:generated typecheck:generated",
+    "verify:checks": "bun run --parallel build format:check check:architecture check:specs && bun run check:api && bun run generate:example:next && bun run generate:example:react-router && bun run generate:example:observed && bun run --parallel lint:generated typecheck:generated",
     "verify:fast": "bun run verify:checks && bun run test:unit"
   },
   "devDependencies": {

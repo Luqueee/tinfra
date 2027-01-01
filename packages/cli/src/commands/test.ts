@@ -1,5 +1,4 @@
 import { createDemo, testProjects as test } from 'tinfra/project';
-import type { SessionOutputs } from 'tinfra';
 import type { DemoManager, TestOptions } from 'tinfra/project';
 import { log, reportProgress, waitForKept } from '../report';
 import { askWebConsent } from './options';
@@ -8,10 +7,7 @@ const hooks = {
   onWebConsent: askWebConsent,
   onProgress: reportProgress,
   onStart: () => log.start('Starting resources'),
-  onReady: (outputs: SessionOutputs) => {
-    const ready = Object.entries(outputs).filter(([, values]) => Object.keys(values).length > 0);
-    log.success(`Ready: ${ready.map(([name]) => name).join(', ') || 'no resources'}`);
-  },
+  onReady: () => log.success('Ready: resources start when a test asks for them'),
   onWaitForKept: waitForKept,
   onWarning: (message: string) => log.warn(message),
   onOutput: (stream: 'stdout' | 'stderr', chunk: string) => {

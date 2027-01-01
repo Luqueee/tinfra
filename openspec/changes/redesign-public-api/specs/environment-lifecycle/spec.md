@@ -74,6 +74,11 @@ The session SHALL register owned leases before readiness, release in dependency-
 - **WHEN** a live lease reports terminal failure
 - **THEN** the session is failed and cleaned up and no later request receives the dead endpoint as ready
 
+#### Scenario: A resource created for one test dies
+
+- **WHEN** a resource created for one test dies while its clients open or while the test runs
+- **THEN** only that test fails, at once, and receives the death once; the other tests keep running
+
 ### Requirement: Keep the original error when cleanup also fails
 
 When the body of `project.test` or `project.run` fails or is interrupted, or an interrupt stops a session that is opening, and releases also fail, Tinfra SHALL throw an `AggregateError` with the message `Execution and cleanup failed`. Its `cause` and first error are the original value; the release failures follow. A single failure SHALL be thrown unchanged. When a resource fails to start, a failure releasing those acquired with it SHALL NOT replace that error.
@@ -619,6 +624,12 @@ The proposed HTTP and gRPC managed clients SHALL inherit cancellation from the o
 
 A runner adapter written outside Tinfra SHALL work with `project.test(runner)` with no change to Tinfra, both in a file that owns its resources and under a `project.runtime.host` that the caller opens. That host SHALL offer one opaque, serializable connection, which the caller hands to its workers and the adapter returns through its port. `conformance.runner` SHALL check both paths, retries, cancellation and release. `tinfra test --runner` SHALL start only the three built-in runners.
 
+#### Scenario: What a host starts
+
+- **WHEN** the caller opens `project.runtime.host(names, { preload })`
+- **THEN** only what `preload` lists starts before it resolves; the rest of `names` starts once, when a worker first asks for it, and a name outside them is refused
+- **AND** the `connection` of the host, which the adapter returns from `connection()`, is a secret of the run that no application process or report receives
+
 #### Scenario: A fourth runner run directly
 
 - **WHEN** a package outside this repository implements `Runner` for another test runner and passes it to `project.test`
@@ -638,6 +649,20 @@ A runner adapter written outside Tinfra SHALL work with `project.test(runner)` w
 
 - **WHEN** an adapter ignores the cancellation of a test or drops its failure
 - **THEN** `conformance.runner` fails and names the broken rule
+
+### Requirement: Give each consumer its own view of a shared client
+
+A client factory MAY state `scoped`. The client SHALL be made once; each test that uses the binding SHALL receive its own view, and a direct session or script one for its life. The signal of the view SHALL abort when that consumer ends, and SHALL NOT affect the client or other views. A disposable view SHALL be released before the client. Factories of longer-lived values SHALL receive the client.
+
+#### Scenario: Two tests share one client
+
+- **WHEN** two concurrent tests call through `http.bind` and one of them ends
+- **THEN** only its pending calls are cancelled, and the other test completes on the same client
+
+#### Scenario: A view that cannot be made
+
+- **WHEN** `scoped` fails for one test
+- **THEN** that test fails, and the client is still released once
 
 ## REMOVED Requirements
 

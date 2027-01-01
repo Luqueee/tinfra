@@ -4,12 +4,9 @@ import type {
   Document as BsonDocument,
   MongoClient,
   MongoClientOptions,
-  ObjectId,
+  ObjectId as BsonObjectId,
 } from 'mongodb';
 import type {
-  CollectionConnection,
-  CollectionDriver,
-  CollectionQuery,
   Document,
   DocumentConnection,
   DocumentDriver,
@@ -17,6 +14,12 @@ import type {
 } from '../../../runtime/databases';
 import { refused } from './errors';
 import { loadMongo } from './loader';
+
+/**
+ * The MongoDB identity. Its own name, so that a project that emits declarations can write it without
+ * depending on `bson`: strict package layouts do not let it name a dependency of Tinfra.
+ */
+export interface ObjectId extends BsonObjectId {}
 
 type Mongo = Awaited<ReturnType<typeof loadMongo>>;
 
@@ -47,61 +50,12 @@ async function open(
   }
 }
 
-/** A generated `ObjectId` is given back as its hex string; any other `_id` is left as it is. */
-function plain(mongo: Mongo, document: BsonDocument): Document {
-  const id: unknown = document['_id'];
-  return id instanceof mongo.ObjectId ? { ...document, _id: id.toHexString() } : document;
-}
-
-/** An `_id` filter given as 24 hex characters matches the ObjectId and the string alike. */
-function query(mongo: Mongo, filter: DocumentFilter): BsonDocument {
-  const id = filter['_id'];
-  if (typeof id !== 'string' || !/^[0-9a-f]{24}$/i.test(id)) return { ...filter };
-  const { _id, ...rest } = filter;
-  const ids: (string | ObjectId)[] = [id, new mongo.ObjectId(id)];
-  return { ...rest, _id: { $in: ids } };
-}
-
 /** `document` through the codec of `db`, as a read would give it: BSON has its own forms. */
 const decoded = ({ BSON }: Mongo, { bsonOptions }: Db, document: Document): BsonDocument =>
   BSON.deserialize(BSON.serialize(document, bsonOptions), bsonOptions);
 
-function connection(mongo: Mongo, client: MongoClient, database: string): DocumentConnection {
-  const collection = (name: string): Collection => client.db(database).collection(name);
-  let closed = false;
-  return {
-    async find(name, filter, limit) {
-      const cursor = collection(name).find(query(mongo, filter)).sort({ _id: 1 });
-      const found = await (limit === undefined ? cursor : cursor.limit(limit)).toArray();
-      return found.map((item) => plain(mongo, item));
-    },
-    count: (name, filter) => collection(name).countDocuments(query(mongo, filter)),
-    async insert(name, document) {
-      // `insertOne` adds `_id` to the object it is given: give it a copy.
-      const stored: BsonDocument = { ...document };
-      await collection(name).insertOne(stored);
-      return plain(mongo, stored);
-    },
-    prepare(document) {
-      // `insertOne` keeps an `_id` it is given: what is validated is what gets written.
-      // MongoDB keeps `_id` first: validate the order that a read gives.
-      const { _id, ...fields } = document;
-      const written = { _id: _id ?? new mongo.ObjectId(), ...fields };
-      return {
-        document: written,
-        stored: plain(mongo, decoded(mongo, client.db(database), written)),
-      };
-    },
-    async [Symbol.asyncDispose]() {
-      if (closed) return;
-      closed = true;
-      await client.close();
-    },
-  };
-}
-
 /** Equality that an array holding the value does not meet, as a comparison of documents would not. */
-const exactly = (filter: CollectionQuery<ObjectId>): BsonDocument =>
+const exactly = (filter: DocumentFilter<ObjectId>): BsonDocument =>
   Object.fromEntries(
     Object.entries(filter).map(([field, value]) => [
       field,
@@ -113,7 +67,7 @@ function identityConnection(
   mongo: Mongo,
   client: MongoClient,
   database: string,
-): CollectionConnection<ObjectId> {
+): DocumentConnection<ObjectId> {
   const collection = (name: string): Collection => client.db(database).collection(name);
   let closing: Promise<void> | undefined;
   return {
@@ -148,10 +102,20 @@ function identityConnection(
 }
 
 /**
- * MongoDB with exact identity: an `ObjectId` stays one, and a string spelled the same is another
- * identity. `int64` is read as `bigint`, and an `undefined` field is not stored.
+ * The document driver of MongoDB, with exact identity: an `ObjectId` stays one, and a string spelled
+ * the same is another identity. `int64` is read as `bigint`, and an `undefined` field is not stored.
+ * Loads the `mongodb` library on use.
+ *
+ * @example
+ * ```ts
+ * await using client = await drivers.documentClient(
+ *   drivers.mongo,
+ *   { url: 'mongodb://127.0.0.1:27017' },
+ *   { database: 'app', signal: AbortSignal.timeout(10_000) },
+ * );
+ * ```
  */
-export const mongoCollections: CollectionDriver<ObjectId, true, true> = {
+export const mongoDriver: DocumentDriver<ObjectId, true, true> = {
   identity: true,
   ordered: true,
   async connect(outputs, { database, signal }) {
@@ -161,20 +125,5 @@ export const mongoCollections: CollectionDriver<ObjectId, true, true> = {
       useBigInt64: true,
     });
     return identityConnection(mongo, client, database);
-  },
-};
-
-/**
- * The document driver of MongoDB. Loads the `mongodb` library on use.
- *
- * @example
- * ```ts
- * await using client = await drivers.documentClient(drivers.mongo, { url: 'mongodb://127.0.0.1:27017' }, { database: 'app' });
- * ```
- */
-export const mongoDriver: DocumentDriver = {
-  async connect(outputs, { database, signal }) {
-    const mongo = await loadMongo();
-    return connection(mongo, await open(outputs['url'] ?? '', signal), database);
   },
 };

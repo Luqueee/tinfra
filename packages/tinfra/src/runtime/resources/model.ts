@@ -1,10 +1,5 @@
 import type { ContainerRuntime } from './containers';
-import type {
-  DatabasePreparation,
-  DocumentSource,
-  KeyValueSource,
-  SchemaSource,
-} from '../databases';
+import type { DatabasePreparation, SchemaSource } from '../databases';
 import type { Handle, Input } from './outputs/input';
 import type { Isolation, IsolationScope } from './isolation';
 
@@ -148,6 +143,26 @@ export interface Requirement {
   readonly hint?: string;
 }
 
+/** Opens a data client on the outputs of a running resource; `signal` cancels it and closes it. */
+export type DataClient<Client> = (
+  outputs: Readonly<Record<string, string>>,
+  context: { readonly signal: AbortSignal },
+) => Promise<Client>;
+
+/** A resource whose tests get a `client` without the binding asking for one. */
+export interface DataResource<Client> {
+  readonly dataClient: DataClient<Client>;
+}
+
+/**
+ * The data client a resource offers by itself; a `client` of the binding replaces it, and `with`
+ * asks the replacement for its own, so a borrowed one brings none.
+ */
+export type ImplicitClient<R> =
+  R extends DataResource<infer C>
+    ? { readonly client: C; readonly '~implicitClient'?: true }
+    : unknown;
+
 /** Something an environment needs, described: an immutable value, not a running thing. */
 export interface Resource<
   Outputs extends Record<string, string> = Record<string, string>,
@@ -176,10 +191,11 @@ export interface Resource<
   readonly missing?: () => readonly Requirement[];
   /** Present on resources that hold structured data; read by `Tinfra.introspect`. */
   readonly schema?: SchemaSource;
-  /** Present on resources that hold keys; read by `Tinfra.bind` with `store`. */
-  readonly store?: KeyValueSource;
-  /** Present on resources that hold documents; read by `Tinfra.bind` with `documents`. */
-  readonly documents?: DocumentSource;
+  /**
+   * Builds the `client` a test receives when the binding asks for none of its own. Only resources
+   * that Tinfra starts have one, so nothing is ever written to a borrowed target.
+   */
+  readonly dataClient?: DataClient<unknown>;
   /** Present on resources that can give each test or file a private copy of themselves. */
   readonly isolation?: Isolation;
   /** Set by `bind(..., { isolate })`: the scope that gets its own copy. */

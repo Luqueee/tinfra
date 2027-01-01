@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { loadDefaultExport } from '../../../src/project/config/file';
 import { checkProjects, generateProjects } from '../../../src/project/generation/generate';
 
@@ -248,5 +248,88 @@ it(
       new RegExp(`view of .*nested/tinfra.config.ts, not of .*tinfra.config.ts`),
     );
     expect(await readFile(contract, 'utf8')).toBe(before);
+  },
+);
+
+/** A web project whose browser goes nowhere: each tab only remembers its address. */
+const site = `import { tinfra } from 'tinfra';
+import { web } from 'tinfra/protocols';
+import { external } from 'tinfra/resources';
+const capabilities = { request: false, response: false };
+const tab = () => {
+  let current = 'about:blank';
+  return { native: null, goto: async (to: string) => { current = to; }, url: () => current, close: async () => {} };
+};
+const driver = {
+  name: 'fake',
+  bodyCapabilities: capabilities,
+  launch: async () => ({
+    bodyCapabilities: capabilities,
+    newContext: async () => ({ events: (async function* () {})(), newPage: async () => tab(), close: async () => {} }),
+    close: async () => {},
+  }),
+};
+const app = external({ url: 'http://example.test' }, { endpoints: { url: { protocol: 'http' } } });
+export default tinfra.bind('site', app, { source: { kind: 'web', path: 'shop/web.json' }, client: web.bind(driver as never) });
+`;
+
+const webContract = JSON.stringify({
+  version: 1,
+  protocol: 'web',
+  pages: [
+    {
+      id: 'home',
+      path: '/home',
+      provenance: { kind: 'declared', source: 'web.json' },
+      elements: [
+        {
+          id: 'title',
+          provenance: { kind: 'declared', source: 'web.json' },
+          locator: { by: 'testId', id: 'title' },
+        },
+      ],
+    },
+  ],
+});
+
+it(
+  'generates the model of an included web binding under its prefixed name, and web.bind reads it',
+  { timeout: 60_000 },
+  async () => {
+    const cwd = await consumer({
+      'tinfra.config.ts': `import { tinfra } from 'tinfra';
+import shop from './shop/tinfra.config.js';
+export default tinfra.include('shop', shop);
+`,
+      'shop/tinfra.config.ts': site,
+      'shop/web.json': webContract,
+    });
+    await generate(cwd);
+    const ide = editor(
+      cwd,
+      `import { project } from './.tinfra/project.mjs';
+const { values } = await project.runtime.session(['shop-site']);
+const home = await values['shop-site'].client.open('home');
+home.ui./*ui*/title;
+`,
+    );
+    expect(ide.offered('ui')).toEqual(['title']);
+    expect(ide.errors()).toEqual([]);
+    await write(cwd, {
+      'run.mjs': `import project from './tinfra.config.ts';
+await using env = await project.start({ needs: ['shop-site'] });
+const home = await env.values['shop-site'].client.open('home');
+export default { at: home.url() };
+`,
+    });
+    vi.stubEnv('TINFRA_OUTPUT_PROJECT', cwd);
+    vi.stubEnv('TINFRA_OUTPUT_ROOT', '.tinfra');
+    try {
+      expect(await loadDefaultExport(join(cwd, 'run.mjs'), cwd)).toEqual({
+        at: 'http://example.test/home',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   },
 );

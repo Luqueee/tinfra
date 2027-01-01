@@ -57,7 +57,11 @@ model Id {}
 @get op list(@query kind?: Kind): { @body body: Id };
 `;
 
-const load = (root: string) => importOpenApi(join(root, 'main.tsp'), { roots: [root] });
+const load = async (root: string) => {
+  const context = { cwd: root, signal: new AbortController().signal };
+  const source = { kind: 'typespec', entry: 'main.tsp' };
+  return (await typespecSourceAdapter.discover(source, context)).contract;
+};
 
 it('imports the OpenAPI a TypeSpec file compiles to, without writing it', async () => {
   await withProject(listKinds, async (root) => {
@@ -72,6 +76,14 @@ it('imports the OpenAPI a TypeSpec file compiles to, without writing it', async 
       'root0/main.tsp',
     ]);
     expect(await readdir(root)).toEqual(before);
+  });
+});
+
+it('refuses a .tsp file in importOpenApi and names the TypeSpec source', async () => {
+  await withProject(listKinds, async (root) => {
+    await expect(importOpenApi(join(root, 'main.tsp'), { roots: [root] })).rejects.toThrow(
+      "use a TypeSpec source, { kind: 'typespec', entry }",
+    );
   });
 });
 

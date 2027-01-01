@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Data, Effect, Result } from 'effect';
 import type { DatabaseSchema, SchemaSource } from '../../databases';
+import { driftOf } from './drift';
 import { renderSchema } from './render';
 
 /** Options of `Tinfra.introspect`. */
@@ -24,6 +25,8 @@ export interface IntrospectResult {
   readonly schema: DatabaseSchema;
   /** The file is missing or differs from the schema; with `check` nothing was written. */
   readonly stale: boolean;
+  /** Why it is stale, by table and column; empty when it is not. */
+  readonly changes: readonly string[];
 }
 
 class IntrospectionError extends Data.TaggedError('IntrospectionError')<{
@@ -52,12 +55,14 @@ function introspection(
     const schema = yield* attempt((signal) => source.introspect(outputs, { signal }));
     const path = join(target.dir, target.name, 'schema.ts');
     const text = renderSchema(target.name, schema);
-    const stale = (yield* current(path)) !== text;
-    if (stale && !target.check) {
+    const previous = yield* current(path);
+    const differs = previous !== text;
+    const stale = differs && Boolean(target.check);
+    if (differs && !target.check) {
       yield* attempt(() => mkdir(dirname(path), { recursive: true }));
       yield* attempt(() => writeFile(path, text));
     }
-    return { path, schema, stale: stale && Boolean(target.check) };
+    return { path, schema, stale, changes: stale ? driftOf(previous, schema) : [] };
   });
 }
 

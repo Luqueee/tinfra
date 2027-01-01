@@ -41,15 +41,18 @@ type LocationInput<TInput> = {
       : never
   ]?: TInput[K] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TInput[K]> : never;
 };
+/** The locations that may be missing, which then say nothing about what a call needs. */
+type UnsureLocation<TInput> = {
+  readonly [K in keyof TInput]-?: {} extends Pick<TInput, K> ? K : never;
+}[keyof TInput];
 type DeclaredInput<TOperation> = TOperation extends {
   readonly input: infer TInput extends HttpInput;
 }
-  ? // A widened `HttpInput` no longer says which locations are required, so nothing is safe.
-    HttpInput extends TInput
-    ? never
-    : {} extends LocationInput<TInput>
+  ? [UnsureLocation<TInput>] extends [never]
+    ? {} extends LocationInput<TInput>
       ? LocationInput<TInput> | undefined
       : LocationInput<TInput>
+    : never
   : undefined;
 /** `undefined` for an operation without input, `never` for one whose type was widened. */
 export type OperationInput<TOperation> = HttpOperation extends TOperation

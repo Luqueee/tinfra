@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { external } from '../../../../src/infrastructure';
@@ -41,7 +41,35 @@ it('writes the file, then finds it current; a changed schema is stale and check 
   };
   const checked = await runIntrospection(changed, {}, { ...target, check: true });
   expect(checked.stale).toBe(true);
+  expect(checked.changes).toEqual(['posts: table added']);
   expect(await readFile(path, 'utf8')).toBe(renderSchema('db', schema));
+});
+
+it('names the columns and key that drifted, and says when the old file cannot be read', async () => {
+  const target = { name: 'db', dir };
+  const { path } = await runIntrospection(source, {}, target);
+  const changed: SchemaSource = {
+    introspect: async () => ({
+      users: {
+        columns: {
+          id: { type: 'string', nullable: false, default: true },
+          name: { type: 'string', nullable: false },
+        },
+        primaryKey: ['id', 'name'],
+      },
+    }),
+  };
+  const check = () => runIntrospection(changed, {}, { ...target, check: true });
+  expect((await check()).changes).toEqual([
+    'users.bio: column removed',
+    'users.id: type number -> string',
+    'users.id: default false -> true',
+    'users.name: column added',
+    'users: primary key (id) -> (id, name)',
+  ]);
+  await writeFile(path, 'export const schema = oops;');
+  expect((await check()).changes).toEqual(['the file is not one `tinfra introspect` wrote']);
+  expect(await readFile(path, 'utf8')).toBe('export const schema = oops;');
 });
 
 it('reports a missing file as stale under check and does not create it', async () => {
@@ -133,7 +161,7 @@ it('does not prepare an isolated binding, so the migration runs once on the shar
   const t = tinfra.bind('db', isolated, { isolate: 'test' });
   expect((await t.introspect('db', { dir })).schema).toEqual(schema);
   expect(calls).toEqual([]);
-  await (await t.runtime.host(['db'])).close();
+  await (await t.runtime.host(['db'], { preload: ['db'] })).close();
   expect(calls).toEqual(['prepare']);
 });
 

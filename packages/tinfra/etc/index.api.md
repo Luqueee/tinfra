@@ -52,21 +52,6 @@ export interface AtOnceScenario<Given = undefined> {
  */
 export declare function atOnce<Given = undefined>(scenario: AtOnceScenario<Given>): Promise<void>;
 
-/** Populated by the project's generated web model declarations. */
-export interface WebModels {
-}
-
-/** Creates a test-scoped client factory without loading the generated model or launching a browser. */
-export declare function webClient<Key extends Extract<keyof WebModels, string>>(options: {
-    readonly driver: WebDriver;
-    readonly model: Key;
-    readonly root: URL;
-}): (outputs: Readonly<Record<string, string>>, context: {
-    readonly signal: AbortSignal;
-    readonly outputRoot?: string;
-    readonly outputProject?: string;
-}) => Promise<WebClient<WebModels[Key]>>;
-
 /**
  * What the client does and what must be true in the end.
  *
@@ -156,50 +141,6 @@ export declare class Fragile extends TinfraError {
     constructor(report: SurvivalReport);
 }
 
-export type ManifestOperation = {
-    readonly id: string;
-    readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-    readonly path: string;
-    readonly params?: readonly {
-        readonly name: string;
-        readonly schema: string;
-    }[];
-    readonly query?: readonly HeaderSpec[];
-    readonly headers?: readonly HeaderSpec[];
-    readonly body?: BodySpec;
-    readonly responses: readonly {
-        readonly status: number;
-        readonly schema?: string;
-    }[];
-};
-
-export type ManifestService = {
-    readonly definitions: {
-        readonly [name: string]: Json;
-    };
-    readonly operations: readonly ManifestOperation[];
-};
-
-/** A validated service manifest carrying the generated client type. */
-export interface Generated<Client> {
-    readonly [generatedBrand]: true;
-    readonly service: ManifestService;
-    readonly client?: Client;
-}
-
-/**
- * Validates a generated service manifest for `Tinfra.bind`.
- * @typeParam Client - The generated client interface.
- * @param value - The service manifest.
- * @returns A branded generated contract.
- * @throws If the manifest has an invalid shape.
- * @example
- * ```ts
- * const contract = generated<MyClient>({ definitions: {}, operations: [] });
- * ```
- */
-export declare function generated<Client>(value: ManifestService): Generated<Client>;
-
 /**
  * The immutable root of a Tinfra project. Start from it, add capabilities with `use`, resources with
  * `bind`, values with `value`, and run them with `start` or `run`.
@@ -215,12 +156,6 @@ export declare const tinfra: Tinfra;
 
 /** Starts a self-contained resource, such as a database or a network. Release it with await using. */
 export declare const open: <R extends Resource>(resource: R, options?: import("./scope-object.js").OpenOptions) => Promise<import("./types/index.js").ViewOf<R> & AsyncDisposable>;
-
-/** What a test gets besides its bindings, as its second argument. */
-export interface TestContext {
-    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
-    readonly signal: AbortSignal;
-}
 
 /**
  * How long a binding lives.
@@ -240,8 +175,7 @@ export interface ResourceBinding<Outputs extends Record<string, string>> {
 }
 
 /**
- * A bound resource that also hands the test a typed client; see `Tinfra.bind` with a `contract`.
- *
+ * A bound resource that also hands the test a typed client; see `Tinfra.bind` with a `client`.
  * @typeParam Client - The type of the `client` the test receives next to the outputs.
  */
 export interface ClientBinding<Outputs extends Record<string, string>, Client> extends ResourceBinding<Outputs> {
@@ -255,19 +189,16 @@ export interface ValueBinding<Value, Kind extends ScopeKind> {
     readonly scope: Kind;
 }
 
-/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
-export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
-
 /** Options for opening a run. */
 export interface StartOptions {
     /** Cancels the start, or a running session, and releases everything that was acquired. */
     readonly signal?: AbortSignal;
     /**
-     * Attaches to shared resources acquired by `Tinfra.runtime.host`. Shorter scopes still start and release
-     * their own dependents of isolated resources. Every requested resource must be present in the
-     * host's outputs; an empty record marks one that starts in a shorter scope.
+     * The `Host.connection` of a run. What the run shares is asked of that host, which starts it once
+     * and releases it; this session only starts and releases what is its own, such as copies of
+     * isolated resources.
      */
-    readonly outputs?: SessionOutputs;
+    readonly connection?: string;
     /** Called while resources are acquired, for example with the lines of an image build. */
     readonly onProgress?: (event: ProgressEvent) => void;
 }
@@ -310,7 +241,7 @@ export type NoBindings = {
  * await using lab = await t.start({ needs: ['api'] });
  * ```
  */
-export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<Tinfra<B>> {
+export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraDerivation<Tinfra<B>> {
     /**
      * Registers a platform capability, such as where containers run.
      *
@@ -328,10 +259,9 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      * a session opens, so keep it a pure description.
      * @param options - What the test receives and how long the resource lives:
      *
-     * - `client`: the primary client, `(outputs, { signal }) => Promise<Client>`. Its siblings build
-     *   it from what the resource declares instead: a generated `contract` (with `credentials`), `schema`
-     *   for typed reads of a database, `store: true` for a key-value store and
-     *   `documents: { database, collections? }` for a document database. At most one of them.
+     * - `client`: the primary client, `(outputs, { signal }) => Promise<Client>`. Without it, a
+     *   resource that holds data gives its own `client`, which connects when first used; each test
+     *   gets its own view of it.
      * - `clients`: more client factories, each under its alias in `clients`. A factory that states an
      *   `endpoint` needs a resource that offers it, `url` when it names none.
      * - `clientScope: 'test'`: every client is built per test.
@@ -340,7 +270,8 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      *   `isolate`) keeps the copy of a failed test. `fresh` starts a new instance instead.
      * - `startupTimeoutMs`, `expect`, `source` and `openapi`.
      *
-     * `http.bind(contract)` is a client factory for a manual or standalone generated contract.
+     * `http.bind(contract)` is a client factory for a manual or standalone generated contract, and
+     * `http.bindGenerated()` one for the contract that `tinfra generate` writes from `source`.
      *
      * `with` keeps all of them and asks them of the replacement.
      * @returns A new `Tinfra` that knows the name, the resource's outputs and the clients.
@@ -461,6 +392,7 @@ export interface ValueOptions<Kind extends ScopeKind, Needs extends readonly str
 export type SourceBinding = {
     readonly source: ServiceSource;
     readonly openapi?: string;
+    readonly transform?: ContractTransform;
 };
 
 /** Options of a test declared through {@link TinfraTest}: the runner's own, plus the bindings it uses. */
@@ -468,6 +400,17 @@ export type TinfraTestOptions<N extends readonly string[], O extends object> = O
     /** The bindings the test receives, and what they need. Only these are opened. */
     readonly needs: N;
 };
+
+/** What a test gets besides its bindings, as its second argument. */
+export interface TestContext<B extends Bindings = Bindings> {
+    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
+    readonly signal: AbortSignal;
+    /**
+     * Acquires, on first ask, any binding of the project in the scope of the test: one, or a tuple of
+     * them in the order asked. What the test already has is returned as it is.
+     */
+    readonly get: Get<B>;
+}
 
 /** `test` of a project: declare tests that use its bindings. `skip` and `only` work as in the runner. */
 export interface TinfraTest<B extends Bindings, O extends object> extends TinfraRegister<B, O> {
@@ -483,7 +426,8 @@ export interface TinfraTest<B extends Bindings, O extends object> extends Tinfra
  * `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
  * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
  * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
- * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`. Protocol,
+ * `network_busy`, `scenario_failed`, `fragile`, `neither_order`, `operation_crashed` and
+ * `unreachable_address`. Protocol,
  * database and import errors use `http_status`, `http_validation`, `http_parse`, `grpc_status`,
  * `constraint_violation`, `invalid_compose`, `invalid_contract` and `invalid_descriptor`;
  * `SourceError`, `ProjectError` and `ComponentError` have several each.
@@ -586,10 +530,11 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
     readonly missing?: () => readonly Requirement[];
     /** Present on resources that hold structured data; read by `Tinfra.introspect`. */
     readonly schema?: SchemaSource;
-    /** Present on resources that hold keys; read by `Tinfra.bind` with `store`. */
-    readonly store?: KeyValueSource;
-    /** Present on resources that hold documents; read by `Tinfra.bind` with `documents`. */
-    readonly documents?: DocumentSource;
+    /**
+     * Builds the `client` a test receives when the binding asks for none of its own. Only resources
+     * that Tinfra starts have one, so nothing is ever written to a borrowed target.
+     */
+    readonly dataClient?: DataClient<unknown>;
     /** Present on resources that can give each test or file a private copy of themselves. */
     readonly isolation?: Isolation;
     /** Set by `bind(..., { isolate })`: the scope that gets its own copy. */
@@ -656,444 +601,60 @@ export declare function template(strings: TemplateStringsArray, ...values: reado
 ## Referenced, not exported
 
 ````text
-/** What the client sends to authenticate every request. */
-export type HttpCredentials = {
-    readonly type: 'bearer';
-    readonly token: string;
-} | {
-    readonly type: 'api-key';
+export interface PortableHttpParameter {
     readonly name: string;
-    readonly value: string;
-    readonly in: 'header';
-};
-
-/**
- * How an element is found. Prefer them in this order: role and accessible name, label, test
- * identifier, text. Raw CSS and positional selectors are deliberately not part of the port.
- */
-export type Locator = {
-    readonly by: 'role';
-    readonly role: string;
-    readonly name?: string;
-    readonly exact?: boolean;
-} | {
-    readonly by: 'label';
-    readonly label: string;
-} | {
-    readonly by: 'testId';
-    readonly id: string;
-} | {
-    readonly by: 'text';
-    readonly text: string;
-};
-
-/** Bounds how long an action waits for its element. */
-export interface ElementOptions {
-    readonly timeoutMs?: number;
+    readonly in: 'path' | 'query' | 'header';
+    readonly required: boolean;
+    readonly schema: string;
+    readonly style?: 'form';
+    readonly explode?: true;
 }
 
-/** One element, found when an action runs, not when the locator is made. */
-export interface WebElement {
-    click(options?: ElementOptions): Promise<void>;
-    fill(value: string, options?: ElementOptions): Promise<void>;
-    text(options?: ElementOptions): Promise<string>;
-    /** Resolves when the element is on the page. */
-    waitFor(options?: ElementOptions): Promise<void>;
-}
-
-/** Bounded raw facts from one page. URLs and names may contain sensitive data. */
-export interface WebPageFacts {
-    /** Conservatively identified roles and names; unsupported semantics are omitted. */
-    readonly elements: readonly {
-        readonly role: string;
-        readonly name: string;
-    }[];
-    /** Test identifiers with their associated semantic fact, when one was available. */
-    readonly testIds?: readonly {
-        readonly id: string;
-        readonly role?: string;
-        readonly name?: string;
-    }[];
-    /** At least one observed candidate matched multiple elements in the executable locator scope. */
-    readonly ambiguous?: boolean;
-    /** Anchor destinations as resolved by the browser, including any query or fragment. */
-    readonly links: readonly string[];
-    /** Whether more supported elements were observed than the requested bound. */
-    readonly elementsTruncated: boolean;
-    /** Whether more anchor destinations were observed than the requested bound. */
-    readonly linksTruncated: boolean;
-}
-
-/** Positive safe-integer per-page enumeration limits. */
-export interface WebPageFactLimits {
-    /** Maximum semantic elements returned. */
-    readonly elements: number;
-    /** Maximum anchor destinations returned. */
-    readonly links: number;
-}
-
-/** One page of a context. */
-export interface WebPage<Native = unknown> {
-    /** The driver's own page object, for what the port does not offer. */
-    readonly native: Native;
-    /** @param url - Absolute. */
-    goto(url: string, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<void>;
-    locate(locator: Locator): WebElement;
-    /**
-     * Enumerates a conservative semantic subset and anchor links without interacting with controls.
-     *
-     * @param limits - Positive per-page bounds.
-     * @param options - An optional signal that interrupts enumeration.
-     * @returns Raw facts and truncation flags, not a complete accessibility tree.
-     * @throws If limits are invalid, enumeration fails, or the signal is aborted.
-     */
-    enumerate(limits: WebPageFactLimits, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<WebPageFacts>;
-    url(): string;
-}
-
-/** Whether the driver can collect each body direction within a strict bound. */
-export interface BodyCapabilities {
-    readonly request: boolean;
-    readonly response: boolean;
-}
-
-/** Body collection requested for a context; omitted means no bodies are collected. */
-export interface WebContextOptions {
-    readonly bodies?: {
-        readonly maxBytes: number;
-    };
-}
-
-/**
- * An isolated browser session: cookies, storage and observed events belong to it alone.
- *
- * Closing it closes its pages and ends `events`, after delivering what was already observed.
- */
-export interface WebContext<Native = unknown> extends AsyncDisposable {
-    /** Events from the moment the context exists, even if nobody iterates yet. */
-    readonly events: AsyncIterable<RawWebEvent>;
-    newPage(): Promise<WebPage<Native>>;
-    /** Idempotent. */
-    close(): Promise<void>;
-}
-
-export interface WebBrowser<Native = unknown> extends AsyncDisposable {
-    readonly bodyCapabilities: BodyCapabilities;
-    newContext(options?: WebContextOptions): Promise<WebContext<Native>>;
-    /** Idempotent; also closes every context left open. */
-    close(): Promise<void>;
-}
-
-/** What a driver may be asked to launch; it rejects what it does not support. */
-export interface LaunchOptions {
-    readonly browser?: 'chromium' | 'firefox' | 'webkit';
-    readonly headless?: boolean;
-}
-
-/** A browser technology, as a value: Tinfra never imports one. */
-export interface WebDriver<Native = unknown> {
-    readonly name: string;
-    readonly bodyCapabilities: BodyCapabilities;
-    /**
-     * Starts a browser.
-     *
-     * @throws When `signal` aborts, with nothing left running.
-     */
-    launch(options: LaunchOptions, context: {
-        readonly signal: AbortSignal;
-    }): Promise<WebBrowser<Native>>;
-}
-
-/** Header names and values as the browser reported them. */
-export type Headers = Readonly<Record<string, string>>;
-
-/** What kind of request the browser made. */
-export type ResourceKind = 'fetch' | 'xhr' | 'document' | 'other';
-
-/** A request, as a driver reports it. */
-export interface RawRequest {
-    readonly kind: 'request';
-    /** Unique per request within a context; the response and failure of the request carry it too. */
-    readonly id: string;
-    readonly method: string;
-    readonly url: string;
-    readonly resource: ResourceKind;
-    readonly headers: Headers;
-    /** False when closure may have prevented complete headers; absent means complete. */
-    readonly headersComplete?: false;
-    readonly body?: Uint8Array;
-}
-
-/** A response, as a driver reports it. */
-export interface RawResponse {
-    readonly kind: 'response';
-    readonly id: string;
-    readonly method: string;
-    readonly url: string;
+export interface PortableHttpResponse {
     readonly status: number;
-    readonly headers: Headers;
-    /** False when closure may have prevented complete headers; absent means complete. */
-    readonly headersComplete?: false;
-    readonly body?: Uint8Array;
+    readonly schema?: string;
 }
 
-/** A request that failed before any response, as a driver reports it. */
-export interface RawFailure {
-    readonly kind: 'failed';
+export interface PortableHttpOperation {
     readonly id: string;
-    readonly method: string;
-    readonly url: string;
-    readonly error: string;
+    readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    readonly path: string;
+    readonly parameters: readonly PortableHttpParameter[];
+    readonly responses: readonly PortableHttpResponse[];
+    readonly requestBody?: {
+        readonly required: boolean;
+        readonly schema: string;
+    };
+    readonly source: string;
+    readonly pointer: string;
 }
 
-/** An error thrown inside the page, as a driver reports it. */
-export interface RawPageError {
-    readonly kind: 'pageerror';
-    readonly message: string;
+export interface PortableHttpContract extends PortableContract<'http'> {
+    readonly version: 1;
+    readonly schemas: readonly PortableSchema[];
+    readonly operations: readonly PortableHttpOperation[];
 }
 
-/** What a driver emits on a context: no sequence number, no redaction, no evidence label yet. */
-export type RawWebEvent = RawRequest | RawResponse | RawFailure | RawPageError;
-
-type Elements<Model, Page extends keyof Model> = Model[Page] extends {
-    readonly elements: infer E;
-} ? keyof E & string : never;
-
-export interface WebClientPage<Element extends string> {
-    fill(element: Element, value: string): Promise<void>;
-    click(element: Element): Promise<void>;
-    text(element: Element): Promise<string>;
-}
-
-export interface WebClient<Model> extends AsyncDisposable {
-    open<Page extends keyof Model & string>(page: Page): Promise<WebClientPage<Elements<Model, Page>>>;
-}
-
-/** A document as a store holds it; an `_id` that the store generated is given back as a string. */
-export type Document = Readonly<Record<string, unknown>>;
-
-/** The values a filter can compare with equality. */
-export type FilterValue = string | number | boolean | null;
-
-/** Equality on top-level fields; every field must match. */
-export type DocumentFilter = Readonly<Record<string, FilterValue>>;
-
-/** The options of a write. */
-export interface SetOptions {
-    /** The key expires after this many milliseconds; a whole number of at least 1. */
-    readonly ttlMs?: number;
-}
-
-type Delivery<M> = {
-    /** The channel it was published to. */
-    readonly channel: string;
-    /** What was published, or what the `json` schema of the subscription made of it. */
-    readonly message: M;
+export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
+    readonly [key: string]: JsonValue;
 };
 
-/** One message received on a channel. */
-export type ChannelMessage<M = string> = Delivery<M>;
-
-/**
- * Messages from the channels of a subscription. `receive` and one `for await` take them from the
- * same queue, in the order they arrived, one reader at a time; disposing it ends both and releases
- * its connection.
- */
-export interface Subscription<M = string> extends AsyncIterable<Delivery<M>>, AsyncDisposable {
-    /**
-     * The next message.
-     *
-     * @param options - `timeoutMs` bounds the wait for a message to arrive (not its validation);
-     * `signal` cancels this read. A read that is cancelled or times out takes nothing.
-     * @returns The oldest message nobody has taken yet.
-     * @throws The reason of `signal`, or an error with code `timeout`, `subscription_busy`,
-     * `subscription_closed`, `subscription_overflow`, `subscription_disconnected` or
-     * `message_invalid`; the last three end the subscription.
-     */
-    receive(options: {
-        readonly timeoutMs: number;
-        readonly signal?: AbortSignal;
-    }): Promise<Delivery<M>>;
+export interface PortableSchema {
+    readonly id: string;
+    readonly source: string;
+    readonly pointer: string;
+    readonly schema: JsonValue;
 }
 
-/** One open connection to a key-value store; disposing it closes the connection. */
-export interface KeyValueConnection extends AsyncDisposable {
-    /** The value of a key, or `undefined` when there is none. */
-    get(key: string): Promise<string | undefined>;
-    /** Stores a value, replacing any previous one and its lifetime. */
-    set(key: string, value: string, options: SetOptions): Promise<void>;
-    /** Removes a key; `true` when it existed. */
-    delete(key: string): Promise<boolean>;
-    /** Whether a key exists. */
-    exists(key: string): Promise<boolean>;
-    /** The keys that match a glob pattern (`*` and `?`): every one, or the first `limit` when given. */
-    scan(pattern: string, limit?: number): Promise<readonly string[]>;
-    /** The milliseconds left of a key; `-1` when it exists without a lifetime and `-2` when it does not exist. */
-    ttl(key: string): Promise<number>;
-    /**
-     * Makes the commands of this connection act on numbered logical database `database`. Absent when
-     * the store has no numbered databases.
-     *
-     * @throws If the store refuses the number; the message never includes the URL or credentials.
-     */
-    select?(database: number): Promise<void>;
-    /** Publishes a message; resolves with how many subscribers received it. Absent when the store has no publish/subscribe. */
-    publish?(channel: string, message: string): Promise<number>;
-    /** The active channels that match a glob pattern. Absent when the store has no publish/subscribe. */
-    channels?(pattern: string): Promise<readonly string[]>;
-    /**
-     * Subscribes to channels or glob patterns on a connection of its own and calls `onMessage` for
-     * each message; resolves once the store confirms, so a message published next is delivered. It
-     * calls `onFailure` if that connection is lost, and never subscribes again on its own. Absent
-     * when the store has no publish/subscribe.
-     *
-     * @returns `close` releases the subscriber; it is called once.
-     */
-    subscribe?(channels: readonly string[], onMessage: (message: ChannelMessage) => void, onFailure: (error: Error) => void): Promise<{
-        readonly close: () => Promise<void>;
-    }>;
+export interface PortableSource {
+    readonly id: string;
+    readonly sha256: string;
 }
 
-/**
- * Typed access to the keys of a key-value store, for assertions and fixtures. It offers no command
- * outside this list, no schema and no pipeline.
- *
- * @typeParam C - The connection of the driver: `database` is offered only when it has `select`, and
- * `publish`, `channels` and `subscribe` only when it has all three. Every command when omitted.
- *
- * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
- * resources that Tinfra itself starts offer one, so a borrowed store is never written.
- */
-export type KeyValueClient<C extends KeyValueConnection = Required<KeyValueConnection>> = AsyncDisposable & {
-    /**
-     * The value of a key.
-     *
-     * @param key - A non-empty string.
-     * @returns The value, or `undefined` when there is none.
-     */
-    get(key: string): Promise<string | undefined>;
-    /**
-     * Stores a value, replacing any previous one and its lifetime.
-     *
-     * @param key - A non-empty string.
-     * @param value - A string.
-     * @param options - `ttlMs` makes the key expire; a whole number of at least 1.
-     */
-    set(key: string, value: string, options?: {
-        readonly ttlMs?: number;
-    }): Promise<void>;
-    /**
-     * Removes a key.
-     *
-     * @param key - A non-empty string.
-     * @returns `true` when the key existed.
-     */
-    delete(key: string): Promise<boolean>;
-    /**
-     * Whether a key exists.
-     *
-     * @param key - A non-empty string.
-     */
-    exists(key: string): Promise<boolean>;
-    /**
-     * How many keys match a glob pattern.
-     *
-     * @param pattern - `*` and `?` wildcards; every key when omitted.
-     */
-    count(pattern?: string): Promise<number>;
-    /**
-     * The keys that match a glob pattern (in the store's own order). A result that would be cut at
-     * `limit` is an error unless `partial` says a cut is fine.
-     *
-     * @param pattern - `*` and `?` wildcards; every key when omitted.
-     * @param options - `limit` is how many keys may be returned; a whole number of at least 1, 1000
-     * by default. `partial: true` returns the first `limit` keys when more match, instead of failing.
-     * @returns Every matching key, or with `partial: true` at most `limit` of them.
-     * @throws An error with code `keys_truncated` when more than `limit` keys match and
-     * `partial` is not `true`; use a narrower pattern, a higher `limit` or `partial: true`.
-     */
-    keys(pattern?: string, options?: {
-        readonly limit?: number;
-        readonly partial?: boolean;
-    }): Promise<readonly string[]>;
-    /**
-     * The time left before a key expires.
-     *
-     * @param key - A non-empty string.
-     * @returns The milliseconds left; `null` when the key exists and never expires; `undefined` when the key does not exist.
-     */
-    ttl(key: string): Promise<number | null | undefined>;
-} & (C extends Required<Pick<KeyValueConnection, 'select'>> ? {
-    /**
-     * A client for one of the numbered logical databases of the same store, such as Redis
-     * `SELECT`. The commands of the returned client act on that database; this client keeps its own.
-     *
-     * @param database - A whole number of at least 0; the store decides which ones exist.
-     * @returns A client on that database. Calls with the same number share one connection while
-     * any of them is open; disposing one releases only that caller, and the connection closes when
-     * the last one is disposed (the next call opens a new one). Disposing this client closes them
-     * all, so one `await using` covers every database client it made.
-     * @throws If the number is invalid or the store refuses it.
-     */
-    database(database: number): Promise<KeyValueClient<C>>;
-} : unknown) & (C extends Required<Pick<KeyValueConnection, 'publish' | 'channels' | 'subscribe'>> ? {
-    /**
-     * Publishes a message to a channel.
-     *
-     * @param channel - A non-empty string.
-     * @param message - A string.
-     * @returns How many subscribers received it; 0 when nobody listens (the message is not kept).
-     */
-    publish(channel: string, message: string): Promise<number>;
-    /**
-     * The channels somebody is subscribed to that match a glob pattern. Subscribing to a pattern
-     * does not create a channel in this list.
-     *
-     * @param pattern - `*` and `?` wildcards; every channel when omitted.
-     */
-    channels(pattern?: string): Promise<readonly string[]>;
-    /**
-     * Receives the messages of channels or glob patterns. It resolves once the store confirms the
-     * subscription, so what is published next is delivered; delivery is at most once, and a
-     * message that matches a channel and a pattern arrives once for each.
-     *
-     * @param channels - Channel names or patterns (`*`, `?`, `[...]`); at least one.
-     * @returns The messages, read with `receive` or one `for await`. `await using` (or disposing
-     * the client) ends it.
-     * @throws If a reader falls 10 000 messages behind or the connection is lost, the reads fail.
-     */
-    subscribe(channels: readonly string[]): Promise<Subscription>;
-    /**
-     * Like `subscribe(channels)`, reading every message as JSON.
-     *
-     * @param options - `json` is a Standard Schema: each message is parsed and validated as it is
-     * read, and one that fails ends the subscription with code `message_invalid`.
-     */
-    subscribe<S extends StandardSchemaV1>(channels: readonly string[], options: {
-        readonly json: S;
-    }): Promise<Subscription<StandardSchemaV1.InferOutput<S>>>;
-} : unknown);
-
-/**
- * How a resource that holds keys offers its {@link KeyValueClient}.
- *
- * @typeParam C - The connection of its driver, which decides what the client offers.
- */
-export interface KeyValueSource<C extends KeyValueConnection = KeyValueConnection> {
-    /**
-     * Opens access to the running resource; see `Tinfra.bind` with `store`.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param options - `signal` is the owner's: aborting it closes the client and everything it opened.
-     * @returns The client; the scope that holds it disposes it.
-     */
-    client(outputs: Readonly<Record<string, string>>, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<KeyValueClient<C>>;
+export interface PortableContract<TProtocol extends string = string> {
+    readonly version: number;
+    readonly protocol: TProtocol;
+    readonly sources: readonly PortableSource[];
 }
 
 /** What a resource declares about preparing its database before anything depends on it. */
@@ -1116,53 +677,6 @@ export interface DatabasePreparation {
 }
 
 /**
- * Typed access to the rows of a database, generated from its schema. For assertions on persisted
- * state and for inserting fixtures; there is no update or delete.
- *
- * @typeParam S - The generated `schema`, so table names, keys, filters and rows are checked.
- * @remarks Disposing it (`await using`, or the scope that built it) closes its connection.
- */
-export interface RelationalClient<S extends DatabaseSchema> extends AsyncDisposable {
-    /**
-     * One row by primary key.
-     *
-     * @param table - A table of the schema; it needs a primary key.
-     * @param key - The key value, or an object of the key columns when the key has several.
-     * @returns The row, or `undefined` when none has that key.
-     * @throws If the table has no primary key, or the row does not match the schema (stale `schema.ts`).
-     */
-    get<const T extends keyof S & string>(table: T, key: Key<S[T]>): Promise<Row<S[T]> | undefined>;
-    /**
-     * The rows whose columns equal the filter, ordered by primary key.
-     *
-     * @param table - A table of the schema.
-     * @param where - Equality filter; every row when omitted.
-     * @returns The rows.
-     * @throws If a row does not match the schema (stale `schema.ts`).
-     */
-    find<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<readonly Row<S[T]>[]>;
-    /**
-     * How many rows equal the filter.
-     *
-     * @param table - A table of the schema.
-     * @param where - Equality filter; every row when omitted.
-     * @returns The count.
-     */
-    count<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<number>;
-    /**
-     * Inserts one row and returns it as stored, with the values the database generated.
-     *
-     * @param table - A table of the schema.
-     * @param values - The columns to set; the database fills defaults and identities for the rest.
-     * @returns The stored row.
-     * @throws If a column is unknown or always generated, or the database rejects the row (constraint).
-     * @remarks Only resources that Tinfra itself starts offer a client, so fixtures are never written to
-     * a borrowed database.
-     */
-    insert<const T extends keyof S & string>(table: T, values: Insert<S[T]>): Promise<Row<S[T]>>;
-}
-
-/**
  * How a resource tells its schema, for `Tinfra.introspect`. Only resources that hold structured data
  * (databases) offer it.
  */
@@ -1177,83 +691,6 @@ export interface SchemaSource {
     introspect(outputs: Readonly<Record<string, string>>, options: {
         readonly signal: AbortSignal;
     }): Promise<DatabaseSchema>;
-    /**
-     * Opens read access to the running resource, typed by its generated schema; see `Tinfra.bind` with `schema`.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param schema - The generated `schema`, which names the tables, columns and keys to read.
-     * @returns The client; the scope that holds it disposes it.
-     */
-    client?<S extends DatabaseSchema>(outputs: Readonly<Record<string, string>>, schema: S): Promise<RelationalClient<S>>;
-}
-
-/** Standard Schemas by collection name, to type and validate what a document client reads and inserts. */
-export type DocumentSchemas = Readonly<Record<string, StandardSchemaV1>>;
-
-/** No collection has a schema: the default of {@link DocumentClient}. */
-export type NoSchemas = Readonly<Record<string, never>>;
-
-type Output<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferOutput<C[K]> : Document;
-
-type Input<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferInput<C[K]> : Document;
-
-/**
- * Typed access to the collections of a document database, for assertions and fixtures. It offers
- * no update, delete, aggregation or operator: a filter is equality on top-level fields.
- *
- * @typeParam C - The Standard Schemas given by collection; their collections are typed and validated, the others are plain {@link Document}s.
- * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
- * resources that Tinfra itself starts offer one, so fixtures are never written to a borrowed database.
- */
-export interface DocumentClient<C extends DocumentSchemas = NoSchemas> extends AsyncDisposable {
-    /**
-     * The first document that matches, by `_id` order.
-     *
-     * @param collection - A non-empty name without `$` or NUL, not starting with `system.`.
-     * @param filter - Equality on top-level fields (string, number, boolean or null).
-     * @returns The document, or `undefined` when none matches.
-     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
-     */
-    get<const K extends string>(collection: K, filter: DocumentFilter): Promise<Output<C, K> | undefined>;
-    /**
-     * The documents that match, ordered by `_id`.
-     *
-     * @param collection - A collection name.
-     * @param filter - Equality on top-level fields; every document when omitted.
-     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
-     */
-    find<const K extends string>(collection: K, filter?: DocumentFilter): Promise<readonly Output<C, K>[]>;
-    /**
-     * How many documents match.
-     *
-     * @param collection - A collection name.
-     * @param filter - Equality on top-level fields; every document when omitted.
-     */
-    count(collection: string, filter?: DocumentFilter): Promise<number>;
-    /**
-     * Stores one document, creating the collection when it is new.
-     *
-     * @param collection - A collection name.
-     * @param document - An object whose fields do not start with `$`; checked against the collection's schema if it has one.
-     * @returns The document as stored, with the `_id` the database generated (as a string) when none was given.
-     * @throws If the document does not match its schema or the database rejects it.
-     */
-    insert<const K extends string>(collection: K, document: Input<C, K>): Promise<Output<C, K>>;
-}
-
-/** How a resource that holds documents offers its {@link DocumentClient}. */
-export interface DocumentSource {
-    /**
-     * Opens access to the running resource; see `Tinfra.bind` with `documents`.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param options - The `database` to use and a Standard Schema per collection.
-     * @returns The client; the scope that holds it disposes it.
-     */
-    client<C extends DocumentSchemas>(outputs: Readonly<Record<string, string>>, options: {
-        readonly database: string;
-        readonly collections?: C;
-    }): Promise<DocumentClient<C>>;
 }
 
 /** The kinds of value a column holds in TypeScript, whatever its database type is. */
@@ -1279,64 +716,8 @@ export interface TableSchema {
 /** The tables of a database by name; what introspection reads and generation writes. */
 export type DatabaseSchema = Readonly<Record<string, TableSchema>>;
 
-type ValueOf<C extends ColumnSchema> = {
-    string: string;
-    number: number;
-    boolean: boolean;
-    json: unknown;
-    date: Date;
-    bytes: Uint8Array;
-}[C['type']];
-
-/**
- * The row type of a table: one property per column, `null` where the column is nullable.
- *
- * @typeParam T - A table of a {@link DatabaseSchema}, usually `typeof schema.users` of a generated file.
- */
-export type Row<T extends TableSchema> = {
-    readonly [K in keyof T['columns']]: T['columns'][K]['nullable'] extends true ? ValueOf<T['columns'][K]> | null : ValueOf<T['columns'][K]>;
-};
-
-type InsertMode<C extends ColumnSchema> = C extends {
-    readonly generated: true;
-} ? 'never' : C extends {
-    readonly default: true;
-} | {
-    readonly nullable: true;
-} ? 'optional' : 'required';
-
-/**
- * The values of an insert: columns that need one are required; nullable columns and columns with a
- * database default may be omitted; columns the database always generates are not accepted.
- */
-export type Insert<T extends TableSchema> = {
-    readonly [K in keyof T['columns'] as InsertMode<T['columns'][K]> extends 'required' ? K : never]: Row<T>[K];
-} & {
-    readonly [K in keyof T['columns'] as InsertMode<T['columns'][K]> extends 'optional' ? K : never]?: Row<T>[K];
-};
-
-type Comparable = 'string' | 'number' | 'boolean' | 'date';
-
-/**
- * Equality filter of a table: columns and the value each must have (`null` matches `NULL`).
- * `json` and `bytes` columns cannot be compared and are not offered.
- */
-export type Where<T extends TableSchema> = {
-    readonly [K in keyof T['columns'] as T['columns'][K]['type'] extends Comparable ? K : never]?: Row<T>[K & keyof Row<T>];
-};
-
-/** The primary key of a table: the value of a single-column key, or an object of its columns. */
-export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
-
 /** What a binding can add next to the outputs of its resource. */
 export interface ClientOptions {
-    /** A generated project contract. Bind a manual one with `client: http.bind(contract)`. */
-    readonly contract?: Generated<unknown>;
-    /** Authenticates every request of the `contract` client; needs a `contract`. */
-    readonly credentials?: HttpCredentials;
-    readonly schema?: DatabaseSchema;
-    readonly store?: true;
-    readonly documents?: DocumentOptions;
     readonly client?: ClientFactory<unknown>;
     /** More clients, each under its alias in the test's `clients`; the primary stays `client`. */
     readonly clients?: Readonly<Record<string, ClientFactory<unknown>>>;
@@ -1344,50 +725,26 @@ export interface ClientOptions {
     readonly clientScope?: 'test';
 }
 
-export type ClientFactory<Client> = (outputs: Readonly<Record<string, string>>, context: {
-    readonly signal: AbortSignal;
-    readonly outputRoot: string;
-    readonly outputProject?: string;
-}) => Promise<Client>;
-
-/** What a binding asks for with `documents`: the database, and optionally a schema per collection. */
-export interface DocumentOptions {
-    readonly database: string;
-    readonly collections?: DocumentSchemas;
+export interface ClientFactory<Client, View = Client> {
+    (outputs: Readonly<Record<string, string>>, context: {
+        /** The name of the binding, with the prefix of `include`. */
+        readonly binding: string;
+        readonly signal: AbortSignal;
+        readonly outputRoot: string;
+        readonly outputProject?: string;
+    }): Promise<Client>;
+    /**
+     * Gives each consumer its own view of the client, which is made once: every test that uses the
+     * binding receives what this returns, as do a direct session and a script, once for their life.
+     * `signal` aborts when that consumer ends, fails, times out or is cancelled; calls pending
+     * through the view should then end as cancelled. A view that is `AsyncDisposable`, and is not
+     * the client itself, is disposed before the client. Factories of longer-lived values receive
+     * the client.
+     */
+    scoped?(client: Client, context: {
+        readonly signal: AbortSignal;
+    }): View | Promise<View>;
 }
-
-/** The bindings whose client comes from the resource itself: a key-value store or a document database. */
-export type KeyedClient = {
-    readonly store: true;
-} | {
-    readonly documents: DocumentOptions;
-};
-
-/** The client such options ask for: collections without a schema are plain documents. */
-export type KeyedClientOf<O> = O extends {
-    readonly store: true;
-} ? KeyValueClient : O extends {
-    readonly documents: {
-        readonly collections: infer C extends DocumentSchemas;
-    };
-} ? DocumentClient<C> : DocumentClient;
-
-type Json = null | boolean | number | string | readonly Json[] | {
-    readonly [key: string]: Json;
-};
-
-export type BodySpec = {
-    readonly required: boolean;
-    readonly schema: string;
-};
-
-export type HeaderSpec = {
-    readonly name: string;
-    readonly required: boolean;
-    readonly schema: string;
-};
-
-declare const generatedBrand: unique symbol;
 
 export interface TinfraSources {
     readonly express: ExpressSourceOptions;
@@ -1432,6 +789,8 @@ export interface IntrospectResult {
     readonly schema: DatabaseSchema;
     /** The file is missing or differs from the schema; with `check` nothing was written. */
     readonly stale: boolean;
+    /** Why it is stale, by table and column; empty when it is not. */
+    readonly changes: readonly string[];
 }
 
 export interface OpenOptions {
@@ -1440,7 +799,9 @@ export interface OpenOptions {
 }
 
 /** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
-export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: Partial<TestContext>) => unknown) => unknown;
+export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: {
+    readonly signal?: AbortSignal;
+}) => unknown) => unknown;
 
 /**
  * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;
@@ -1449,7 +810,7 @@ export type RunnerTest<O extends object> = (name: string, options: O, fn: (conte
  * @typeParam O - The runner's own per-test options (timeouts, retries...), passed through untouched.
  * @remarks `afterAll` must be per test file. Scopes are opened by the first test that runs, never in
  * a hook, because a runner may run hooks before the file has declared its tests (`node:test` does).
- * `outputs` returns what `tinfra test` handed to this process.
+ * `connection` returns what `tinfra test` handed to this process.
  */
 export interface Runner<O extends object = object> {
     /** Declares a test; `skip` and `only` declare a skipped or focused one. */
@@ -1463,14 +824,17 @@ export interface Runner<O extends object = object> {
      * was not released, arrives before that of the runner. Pass it on as the timeout of the hook.
      */
     afterAll(fn: () => unknown, timeoutMs?: number): unknown;
-    /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
-    outputs(): SessionOutputs | undefined;
+    /**
+     * The `Host.connection` that `tinfra test` handed to this process; `undefined` outside it, where
+     * each file acquires what its tests need. It is a secret: return it, and put it nowhere else.
+     */
+    connection(): string | undefined;
 }
 
 /** Everything `bind` accepts next to a resource. */
 export type BindOptions = ClientOptions & BindingOptions;
 
-type ClientKey = 'client' | 'contract' | 'schema' | 'store' | 'documents';
+type ClientKey = 'client';
 
 export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true] ? {
     readonly [K in Key]: never;
@@ -1497,10 +861,6 @@ export type Borrowed<R> = R extends {
     };
 } ? [P] extends ['borrowed'] ? true : false : false;
 
-export type LacksUrl<R> = string extends keyof OutputsOf<R> ? false : OutputsOf<R> extends {
-    readonly url: string;
-} ? false : true;
-
 /** The endpoints `R` certainly offers; `unknown` leaves the question to planning. */
 type Offered<R> = 'endpoints' extends keyof R ? [Exclude<R['endpoints'], undefined>] extends [never] ? object : R extends {
     readonly endpoints: infer E;
@@ -1508,9 +868,7 @@ type Offered<R> = 'endpoints' extends keyof R ? [Exclude<R['endpoints'], undefin
 
 type OrUrl<N> = [N] extends [never] ? 'url' : N;
 
-type WantedName<Q> = 'name' extends keyof Q ? Q extends {
-    readonly name?: infer N;
-} ? OrUrl<Exclude<N, undefined>> : 'url' : 'url';
+type WantedName<Q> = 'name' extends keyof Q ? OrUrl<Exclude<Q['name'], undefined>> : 'url';
 
 /** The endpoint a client factory states it needs; nothing for any other factory. */
 type Requirement<F> = F extends {
@@ -1549,14 +907,12 @@ type Reachable<R, O> = (O extends {
     };
 } : unknown);
 
-type ClientRules<R, O> = ('contract' extends keyof O ? unknown : Refuse<Has<O, 'credentials'>, 'credentials'>) & Refuse<Both<Has<O, 'contract'>, LacksUrl<R>>, 'contract'> & ('client' extends keyof O ? unknown : 'clients' extends keyof O ? unknown : Refuse<Has<O, 'clientScope'>, 'clientScope'>) & ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
+type ClientRules<R, O> = ('client' extends keyof O ? unknown : 'clients' extends keyof O ? unknown : R extends DataResource<unknown> ? unknown : Refuse<Has<O, 'clientScope'>, 'clientScope'>) & ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
 
 type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fresh'> & ('isolate' extends keyof O ? unknown : Refuse<Has<O, 'keep'>, 'keep'>) & Refuse<Both<Has<O, 'isolate'>, Lacks<R, 'isolation'>>, 'isolate'> & Refuse<Both<Has<O, 'isolate'>, Borrowed<R>>, 'isolate'> & Refuse<Both<Has<O, 'fresh'>, Borrowed<R>>, 'fresh'>;
 
 /** The options that are objects, whose own keys a captured `O` would not check. */
 interface Nested {
-    readonly credentials: HttpCredentials;
-    readonly documents: DocumentOptions;
     readonly expect: NonNullable<Resource['expect']>;
 }
 
@@ -1608,7 +964,7 @@ type Selector<R> = {
  * Refuses nothing: the contextual type of the callbacks written in the options, which also lets the
  * editor suggest the endpoints of `R` that speak the protocol written next to the name.
  *
- * It names every option: next to a generic call that returns a function, such as `webClient(...)`,
+ * It names every option: next to a generic call that returns a function, such as `web.bind(...)`,
  * TypeScript first checks the options before it has inferred `O`, and a key missing here fails that
  * check. It must not be a union, as `BindingOptions` is: a variable of a union type would then be
  * inferred as only one of its members.
@@ -1620,31 +976,47 @@ export type Suggested<R> = ClientOptions & Pick<BindingOptions, keyof BindingOpt
 
 type ClientOf<F> = F extends (...args: never[]) => infer P ? Awaited<P> : never;
 
-type ContractClient<C> = C extends Generated<infer G> ? G : never;
+/** What a test receives of the client of `F`: its view, where the factory states `scoped`. */
+type ViewClient<F> = 'scoped' extends keyof F ? Awaited<ClientOf<NonNullable<F['scoped']>>> : ClientOf<F>;
 
 type PrimaryOf<O> = O extends {
     readonly client: infer F;
 } ? {
-    readonly client: ClientOf<F>;
-} : O extends {
-    readonly contract: infer C;
-} ? {
-    readonly client: ContractClient<C>;
-} : O extends {
-    readonly schema: infer S extends DatabaseSchema;
-} ? {
-    readonly client: RelationalClient<S>;
-} : O extends KeyedClient ? {
-    readonly client: KeyedClientOf<O>;
+    readonly client: ViewClient<F>;
 } : unknown;
 
 type NamedOf<O> = O extends {
     readonly clients: infer M;
 } ? [keyof M] extends [never] ? unknown : {
     readonly clients: {
-        readonly [A in keyof M]: ClientOf<M[A]>;
+        readonly [A in keyof M]: ViewClient<M[A]>;
     };
 } : unknown;
+
+type Scoped<F> = 'scoped' extends keyof F ? true : never;
+
+type Views<O> = (O extends {
+    readonly client: infer F;
+} ? Scoped<F> : never) | (O extends {
+    readonly clients: infer M;
+} ? {
+    [A in keyof M]: Scoped<M[A]>;
+}[keyof M] : never);
+
+/** The clients behind the views, which the factories of longer-lived values receive. */
+type Unscoped<O> = [Views<O>] extends [never] ? unknown : {
+    readonly unscoped: (O extends {
+        readonly client: infer F;
+    } ? {
+        readonly client: ClientOf<F>;
+    } : unknown) & (O extends {
+        readonly clients: infer M;
+    } ? {
+        readonly clients: {
+            readonly [A in keyof M]: ClientOf<M[A]>;
+        };
+    } : unknown);
+};
 
 type ScopeOf<O> = [Has<O, 'clientScope'>] extends [true] ? {
     readonly clientScope: 'test';
@@ -1663,7 +1035,7 @@ type Mark<Set extends boolean, Key extends string> = [Set] extends [true] ? {
 } : unknown;
 
 /** What the binding options ask of the resource, kept so that `with` can ask its replacement. */
-type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> & Mark<Has<O, 'fresh'>, 'freshens'> & Mark<Has<O, 'contract'>, 'needsUrl'> & ([Requires<O>] extends [never] ? unknown : {
+type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> & Mark<Has<O, 'fresh'>, 'freshens'> & ([Requires<O>] extends [never] ? unknown : {
     readonly requires: Requires<O> extends infer Q ? (Q extends unknown ? Q : never) : never;
 });
 
@@ -1673,7 +1045,7 @@ type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> & Mark<Has<O, 'fresh'>, 'f
  */
 export type Bound<R, O> = [O] extends [unknown] ? (PrimaryOf<O> extends {
     readonly client: infer C;
-} ? ClientBinding<OutputsOf<R>, C> : BoundResource<R>) & NamedOf<O> & ScopeOf<O> & Demands<O> : never;
+} ? ClientBinding<OutputsOf<R>, C> : BoundResource<R>) & NamedOf<O> & Unscoped<O> & ScopeOf<O> & Demands<O> : never;
 
 /** The bindings a {@link Tinfra} knows, by name. */
 export type Bindings = Readonly<Record<string, ResourceBinding<Record<string, string>> | ValueBinding<unknown, ScopeKind>>>;
@@ -1704,8 +1076,8 @@ export type ViewOf<R> = LocalPart<R> extends {
     readonly view: infer V;
 } ? V : OutputsOf<R>;
 
-/** The record `bind` adds for a resource. */
-export type BoundResource<R> = ResourceBinding<OutputsOf<R>> & LocalPart<R>;
+/** The record `bind` adds for a resource; its condition always holds, and hides an unexported name. */
+export type BoundResource<R> = [R] extends [unknown] ? ResourceBinding<OutputsOf<R>> & LocalPart<R> & ImplicitClient<R> : never;
 
 /** Refuses client options on a local resource: the test receives its view, not `{ url, client }`. */
 export type NoLocalClient<R> = unknown extends LocalPart<R> ? unknown : {
@@ -1743,9 +1115,14 @@ export type ValueOf<Binding, S extends ScopeKind = 'test'> = Binding extends Res
     readonly clientScope: 'test';
 } ? S extends 'test' ? ClientsOf<Binding> : unknown : ClientsOf<Binding>) : Binding extends ValueBinding<infer V, ScopeKind> ? V : never;
 
+/** A binding as a longer-lived factory sees it: its clients, not a test's views of them. */
+type Behind<B> = B extends {
+    readonly unscoped: infer U;
+} ? Omit<B, 'client' | 'clients'> & U : B;
+
 /** The values a factory of scope `S` may be given: resources, and values that live at least as long. */
 export type Values<B extends Bindings, S extends ScopeKind = 'test'> = {
-    readonly [K in keyof B as B[K] extends ValueBinding<unknown, infer T> ? T extends Visible<S> ? K : never : K]: ValueOf<B[K], S>;
+    readonly [K in keyof B as B[K] extends ValueBinding<unknown, infer T> ? T extends Visible<S> ? K : never : K]: ValueOf<S extends 'test' ? B[K] : Behind<B[K]>, S>;
 };
 
 /** What `Scope.close` accepts. */
@@ -1756,10 +1133,10 @@ export interface CloseOptions {
     readonly name?: string;
 }
 
-/** Resources acquired by a process on behalf of others; see `Tinfra.runtime.host`. */
+/** Resources that a process shares with others; see `Tinfra.runtime.host`. */
 export interface Host extends AsyncDisposable {
-    /** Shared outputs and deferred binding names, to pass unchanged as `StartOptions.outputs`. */
-    readonly outputs: SessionOutputs;
+    /** What the workers attach with, as `StartOptions.connection`; a secret of this run. */
+    readonly connection: string;
     /**
      * Checks the `expect` of the resources, releases them in reverse order, and throws what failed.
      * `failed: true` skips the checks: the run already failed. Calling it again returns the same result.
@@ -1887,8 +1264,6 @@ type Replacement<X> = X extends (...args: never[]) => infer R ? R : X;
 type Recheck<Old, R> = R extends Resource ? Reserved<R> & (Old extends {
     readonly requires: infer Q;
 } ? Reach<R, Q> : unknown) & (Old extends {
-    readonly needsUrl: true;
-} ? Refuse<LacksUrl<R>, 'missingUrl'> : unknown) & (Old extends {
     readonly isolates: true;
 } ? Refuse<Lacks<R, 'isolation'>, 'cannotIsolate'> & Refuse<Borrowed<R>, 'cannotIsolate'> : unknown) & (Old extends {
     readonly freshens: true;
@@ -1909,12 +1284,12 @@ export type Rechecked<B extends Bindings, V> = {
     readonly [K in keyof V]: K extends keyof B ? B[K] extends ResourceBinding<Record<string, string>> ? Recheck<B[K], Exclude<Replacement<V[K]>, undefined>> : unknown : never;
 };
 
-type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'needsUrl' | 'requires';
+type OptionKey = 'clients' | 'unscoped' | 'clientScope' | 'isolates' | 'freshens' | 'requires';
 
 type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never] ? unknown : Pick<Old, Extract<keyof Old, OptionKey>>;
 
 /** The outputs and view of the replacement, with the clients and options of the binding. */
-type Rebound<Old, R> = undefined extends R ? Old : Old extends ResourceBinding<Record<string, string>> ? R extends Resource ? (Old extends {
+type Rebound<Old, R> = undefined extends R ? Old : Old extends ResourceBinding<Record<string, string>> ? R extends Resource ? ('~implicitClient' extends keyof Old ? BoundResource<R> : Old extends {
     readonly client: infer C;
 } ? ClientBinding<OutputsOf<R>, C> : BoundResource<R>) & Kept<Old> : Old : Old;
 
@@ -1926,12 +1301,21 @@ export type Replaced<B extends Bindings, V> = [keyof V] extends [never] ? B : No
     readonly [K in keyof B & string]: K extends keyof V ? Rebound<B[K], Replacement<V[K]>> : B[K];
 };
 
+/**
+ * Changes the imported HTTP contract of a source before anything is written from it, the same way
+ * in `generate` and in every check. It receives a copy and returns the contract to emit, which is
+ * validated like an imported one and must keep its `sources`.
+ */
+export type ContractTransform = (contract: PortableHttpContract) => PortableHttpContract;
+
 type SourceOptions = {
     readonly source?: ServiceSource;
     readonly openapi?: never;
+    readonly transform?: never;
 } | {
     readonly source: ServiceSource;
     readonly openapi?: string;
+    readonly transform?: ContractTransform;
 };
 
 /**
@@ -1992,23 +1376,8 @@ export interface TinfraInspection {
     missingBinaries(names?: readonly string[]): readonly MissingBinary[];
 }
 
-export interface TinfraTesting<Description> {
-    /** Reads the configuration of this project's managed test runner. */
-    testing(): {
-        readonly inferNeeds: boolean;
-    };
-    /** The managed runner infers test bindings by default. Set `inferNeeds` to false to host all resources without analysis. */
-    testing(options: {
-        readonly inferNeeds: boolean;
-    }): Description;
-}
-
 /** `get`, as `Running.start` declares it inline: a consumer's declarations cannot name it. */
 export type Get<B extends Bindings> = Awaited<ReturnType<Running<B>['start']>>['get'];
-
-type TestBindings<B extends Bindings> = Omit<Selected<B, Names<B>>, 'use'> & {
-    readonly use: Get<B>;
-};
 
 /** What `Tinfra.start` and `Tinfra.run` need. */
 interface Selection<N extends readonly string[]> {
@@ -2018,11 +1387,16 @@ interface Selection<N extends readonly string[]> {
     readonly signal?: AbortSignal;
 }
 
-/** Declares one test with inferred or explicitly selected bindings. */
+/**
+ * Declares one test. Without `needs`, it gets the bindings its callback destructures in its first
+ * parameter; `needs` says them instead.
+ */
 export interface TinfraRegister<B extends Bindings, O extends object> {
-    <const N extends readonly Names<B>[]>(name: string, options: TinfraTestOptions<N, O>, fn: (values: Requested<Selected<B, N[number]>, N>, context: TestContext) => unknown): void;
-    /** Infer the callback bindings with `tinfra test`, or use the standalone `use` helper. */
-    (name: string, fn: (values: TestBindings<B>, context: TestContext) => unknown): void;
+    (name: string, fn: (values: Selected<B, Names<B>>, context: TestContext<B>) => unknown): void;
+    (name: string, options: O & {
+        readonly needs?: never;
+    }, fn: (values: Selected<B, Names<B>>, context: TestContext<B>) => unknown): void;
+    <const N extends readonly Names<B>[]>(name: string, options: TinfraTestOptions<N, O>, fn: (values: Requested<Selected<B, N[number]>, N>, context: TestContext<B>) => unknown): void;
 }
 
 /**
@@ -2095,23 +1469,28 @@ export interface Running<B extends Bindings> {
     /** Manual ownership for integrations: every scope is opened and closed by hand. */
     readonly runtime: {
         /**
-         * Acquires shared resources for a process that runs tests elsewhere.
+         * Shares resources with processes that run tests elsewhere. Each starts once, when a worker
+         * first asks for it.
          *
-         * Pass the `outputs` to the workers, which attach with `runtime.session(names, { outputs })`.
-         * Each worker starts its own dependents of isolated bindings in the corresponding suite or test
-         * scope.
+         * Hand the `connection` to the workers, which attach with
+         * `runtime.session(names, { connection })`. Each worker starts its own dependents of isolated
+         * bindings in the corresponding suite or test scope.
          *
-         * @param names - Bindings to acquire, with what they need; every resource when omitted.
-         * @param options - Cancellation and progress.
-         * @returns The outputs to hand over, and `close()` (or `await using`) to release.
-         * @throws Like `Tinfra.start`.
+         * @param names - The bindings that workers may ask for, with what they need; every resource when
+         * omitted.
+         * @param options - `preload`: bindings to start before this resolves. Also cancellation and
+         * progress.
+         * @returns The `connection` to hand over, and `close()` (or `await using`) to release.
+         * @throws Like `Tinfra.start` if the project cannot be hosted or a preload fails.
          * @example
          * ```ts
          * await using host = await t.runtime.host();
-         * await runTests({ provide: { outputs: host.outputs } });
+         * await runTests({ provide: { connection: host.connection } });
          * ```
          */
-        host(names?: readonly Names<B>[], options?: Pick<StartOptions, 'signal' | 'onProgress'>): Promise<Host>;
+        host(names?: readonly Names<B>[], options?: Pick<StartOptions, 'signal' | 'onProgress'> & {
+            readonly preload?: readonly Names<B>[];
+        }): Promise<Host>;
         /**
          * Opens the longest-lived scope: acquires the resources `names` need and builds their session
          * values. Open shorter-lived scopes inside it with `SessionScope.suite` and `.test`.
@@ -2120,10 +1499,9 @@ export interface Running<B extends Bindings> {
          * test scope per test.
          *
          * @param names - The bindings to open now, with what they need. A scope inside may ask for more:
-         * what the session shares is then opened by the session and released with it. A session attached
-         * through `outputs` opens nothing beyond them.
-         * @param options - Cancellation, progress, and `outputs` to attach to resources a
-         * `runtime.host` already acquired instead of acquiring them.
+         * what the session shares is then opened by the session and released with it.
+         * @param options - Cancellation, progress, and the `connection` of a `runtime.host`, which is then
+         * asked for what is shared instead of acquiring it here.
          * @returns The session scope. Close it (or `await using`) to release everything.
          * @throws Like `Tinfra.start`.
          * @example
@@ -2141,11 +1519,13 @@ export interface Running<B extends Bindings> {
      *
      * @typeParam O - The runner's own per-test options, which `test` accepts next to `needs`.
      * @param runner - The runner: `vitest` from `tinfra/vitest`, or your own {@link Runner}.
-     * @returns A `test` function. Destructure the bindings in an inline callback in the same file.
-     * @throws When a test runs outside `tinfra test`: the resources would not exist.
-     * @remarks `tinfra test` acquires the resources once; each file opens its own suite scope and each
-     * test its own test scope, closed when it ends. The callback receives the bindings, not the
-     * runner's context. Concurrent tests are not offered.
+     * @returns A `test` function. Destructure the bindings in the first parameter of the callback,
+     * pass `needs`, or ask `get`.
+     * @throws When a test runs: if its first parameter does not say what it asks for and it has no
+     * `needs`, or a resource it asks for cannot be acquired.
+     * @remarks Only the tests that run acquire anything. Under `tinfra test` the run shares the
+     * resources; without it each file acquires its own. Each file opens its own suite scope and each
+     * test its own test scope, closed when it ends. Concurrent tests are not offered.
      * @example
      * ```ts
      * const test = t.test(vitest);
@@ -2574,6 +1954,25 @@ export interface Requirement {
     /** What to do when it is missing, shown next to the name. */
     readonly hint?: string;
 }
+
+/** Opens a data client on the outputs of a running resource; `signal` cancels it and closes it. */
+export type DataClient<Client> = (outputs: Readonly<Record<string, string>>, context: {
+    readonly signal: AbortSignal;
+}) => Promise<Client>;
+
+/** A resource whose tests get a `client` without the binding asking for one. */
+export interface DataResource<Client> {
+    readonly dataClient: DataClient<Client>;
+}
+
+/**
+ * The data client a resource offers by itself; a `client` of the binding replaces it, and `with`
+ * asks the replacement for its own, so a borrowed one brings none.
+ */
+export type ImplicitClient<R> = R extends DataResource<infer C> ? {
+    readonly client: C;
+    readonly '~implicitClient'?: true;
+} : unknown;
 
 /**
  * A set of named resources that one source describes, such as the services of a Compose file.

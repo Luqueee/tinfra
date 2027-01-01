@@ -153,8 +153,6 @@ void tinfra.bind('api', external({ client: 'c' }));
 void tinfra.bind('api', external({ clients: 'c' }));
 // @ts-expect-error -- not an option
 void tinfra.bind('api', shop, { clinets: {} });
-// @ts-expect-error -- one primary client
-void tinfra.bind('db', postgres(), { store: true, schema: { tables: {} } });
 // @ts-expect-error -- the generated client needs a `url`
 void tinfra.bind('api', admin, { client: protocol.bindGenerated() });
 // @ts-expect-error -- nor does a manual contract name one

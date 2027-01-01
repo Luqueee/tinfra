@@ -67,7 +67,7 @@ function fetchResponse(
       reached.status = response.status;
       return response;
     },
-    catch: (error) => fetchFailure(error, subject),
+    catch: (error) => fetchFailure(error, subject, connection.transport.origin),
   });
 }
 

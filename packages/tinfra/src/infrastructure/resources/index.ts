@@ -5,7 +5,25 @@ export type {
   ContainerOverrides,
   ContainerResourceFactory,
   ContainerResourceSpec,
+  DocumentResourceFactory,
+  RelationalResourceFactory,
+  KeyValueResourceFactory,
 } from './define';
+export type { DataOptions } from './factory';
+export type { ObjectId } from '../drivers/mongodb';
+export type {
+  DatabaseSchema,
+  DocumentClient,
+  DocumentDriver,
+  DocumentSchemas,
+  KeyValueClient,
+  KeyValueConnection,
+  KeyValueDriver,
+  RelationalClient,
+  RelationalDriver,
+  SqlMember,
+} from '../../runtime/databases';
+export type { DataClient, DataResource } from '../../runtime/resources';
 export { checkResourceSpec } from './conformance';
 export { mongo } from './document/mongo';
 export type { MongoOptions } from './document/mongo';

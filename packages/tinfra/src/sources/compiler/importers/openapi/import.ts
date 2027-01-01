@@ -37,6 +37,12 @@ export function importOpenApi(
   path: string,
   options: OpenApiImportOptions,
 ): Promise<PortableHttpContract> {
+  if (path.endsWith('.tsp'))
+    return Promise.reject(
+      new Error(
+        `importOpenApi takes an OpenAPI document: for ${path} use a TypeSpec source, { kind: 'typespec', entry }, which compiles it`,
+      ),
+    );
   return importCancellableOpenApi(path, options);
 }
 

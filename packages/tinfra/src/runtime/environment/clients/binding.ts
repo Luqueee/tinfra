@@ -1,7 +1,6 @@
 import { TinfraError } from '../../errors';
 import { isProtocol } from '../../resources';
 import type { Resource } from '../../resources';
-import { clientOf } from './client';
 import type { ClientOptions, ResourceClientFactory } from './client';
 
 /** One client a binding asked for. */
@@ -9,6 +8,8 @@ export interface BoundClient {
   /** Absent for the primary `client`. */
   readonly alias?: string;
   readonly create: ResourceClientFactory;
+  /** The view of the client that one consumer gets; see `ClientFactory.scoped`. */
+  readonly scoped?: (client: unknown, context: { readonly signal: AbortSignal }) => unknown;
   /** Why `resource` cannot serve it; asked at planning, before anything is acquired. */
   readonly refuses?: (resource: Resource) => string | undefined;
 }
@@ -43,6 +44,17 @@ function requirementOf(factory: object) {
   return { protocol, name: name ?? 'url' };
 }
 
+/** The `scoped` a factory states, called on the factory. */
+function viewOf(factory: unknown, what: string): Pick<BoundClient, 'scoped'> {
+  const scoped: unknown =
+    factory === undefined ? undefined : Reflect.get(Object(factory), 'scoped');
+  if (scoped === undefined) return {};
+  if (typeof scoped !== 'function') invalid(`The \`scoped\` of ${what} has to be a function`);
+  return {
+    scoped: (client, context): unknown => Reflect.apply(scoped, factory, [client, context]),
+  };
+}
+
 /** Why a resource lacks the endpoint the factory of a client needs. */
 function endpointRefusal(factory: unknown, what: string): Refusal | undefined {
   checkFactory(factory, what);
@@ -61,28 +73,12 @@ function endpointRefusal(factory: unknown, what: string): Refusal | undefined {
   };
 }
 
-// What the clients Tinfra writes itself need of a resource.
-const needsDatabase: Refusal = ({ schema }) =>
-  schema?.client ? undefined : 'This resource offers no database client';
-const needsStore: Refusal = ({ store }) =>
-  store ? undefined : 'This resource offers no key-value client';
-const needsDocuments: Refusal = ({ documents }) =>
-  documents ? undefined : 'This resource offers no document client';
-
-/** What the primary client of these options needs of its resource. */
-function primaryRefusal(options: ClientOptions): Refusal | undefined {
-  if (options.client !== undefined) return endpointRefusal(options.client, '`client`');
-  if (options.schema) return needsDatabase;
-  return options.store ? needsStore : needsDocuments;
-}
-
 function primaryClient(options: ClientOptions): readonly BoundClient[] {
-  // Before `clientOf`, which takes a falsy `client` for none.
-  if (options.client !== undefined) checkFactory(options.client, '`client`');
-  const create = clientOf(options);
-  if (!create) return [];
-  const refuses = primaryRefusal(options);
-  return [{ create, ...(refuses ? { refuses } : {}) }];
+  const factory = options.client;
+  if (factory === undefined) return [];
+  const refuses = endpointRefusal(factory, '`client`');
+  const create: ResourceClientFactory = (outputs, _resource, context) => factory(outputs, context);
+  return [{ create, ...viewOf(factory, '`client`'), ...(refuses ? { refuses } : {}) }];
 }
 
 function namedClients(clients: ClientOptions['clients']): readonly BoundClient[] {
@@ -97,6 +93,7 @@ function namedClients(clients: ClientOptions['clients']): readonly BoundClient[]
     return {
       alias,
       create: (outputs, _resource, context) => factory(outputs, context),
+      ...viewOf(factory, `the client "${alias}"`),
       ...(refuses ? { refuses } : {}),
     };
   });
@@ -106,6 +103,23 @@ function namedClients(clients: ClientOptions['clients']): readonly BoundClient[]
 export function boundClients(options: ClientOptions | undefined): readonly BoundClient[] {
   if (!options) return [];
   return [...primaryClient(options), ...namedClients(options.clients)];
+}
+
+/**
+ * The clients to make for a binding on `resource`. Without a primary one of its own, the data client
+ * the resource offers comes first; a borrowed resource offers none.
+ */
+export function clientsFor(
+  resource: Resource,
+  bound: readonly BoundClient[] = [],
+): readonly BoundClient[] {
+  const { dataClient } = resource;
+  if (!dataClient || bound.some(({ alias }) => alias === undefined)) return bound;
+  const primary: BoundClient = {
+    create: (outputs, _resource, context) => dataClient(outputs, context),
+    ...viewOf(dataClient, 'the data client'),
+  };
+  return [primary, ...bound];
 }
 
 /**

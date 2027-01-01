@@ -67,30 +67,22 @@ export async function settle<A>(
 
 /** The connection one client holds. */
 export interface Session<C> extends AsyncDisposable {
-  /** Runs on the connection, unless the client is closed or cancelled. */
-  run<A>(program: (connection: C) => Effect.Effect<A, DatabaseFailure>): Promise<A>;
+  /**
+   * Runs on the connection, unless the client is closed or cancelled. `until` ends only this wait:
+   * the connection stays open.
+   */
+  run<A>(
+    program: (connection: C) => Effect.Effect<A, DatabaseFailure>,
+    until?: AbortSignal,
+  ): Promise<A>;
 }
 
-/**
- * Opens the connection of a client and closes it once: on disposal, or as soon as `signal` aborts,
- * which is how a statement in flight is cancelled. A statement that is waiting when either happens
- * rejects at once, even if the driver never answers it.
- */
-export async function session<C extends AsyncDisposable>(
-  driver: Connector<C>,
-  outputs: Readonly<Record<string, string>>,
-  signal: AbortSignal,
-): Promise<Session<C>> {
-  signal.throwIfAborted();
-  const closed = new AbortController();
-  const stopped = AbortSignal.any([signal, closed.signal]);
-  const scope = Effect.runSync(Scope.make());
-  const failures: DatabaseFailure[] = [];
-  let closing: Promise<void> | undefined;
-  const close = () => (closing ??= settle(Scope.close(scope, Exit.void)));
-  // A call may answer just as the signal fires: what arrives after it is not an answer, either way.
-  const guard = async <A>(program: Effect.Effect<A, DatabaseFailure>) => {
+/** Runs a program until `stopped` aborts, which every waiting call hears at once. */
+const guarded =
+  (stopped: AbortSignal) =>
+  async <A>(program: Effect.Effect<A, DatabaseFailure>) => {
     stopped.throwIfAborted();
+    // A call may answer just as the signal fires: what arrives after it is not an answer, either way.
     const answer = await settle(program, stopped).catch((error: unknown) => {
       stopped.throwIfAborted();
       throw error;
@@ -98,23 +90,51 @@ export async function session<C extends AsyncDisposable>(
     stopped.throwIfAborted();
     return answer;
   };
-  const opening = open(driver, outputs, stopped, (error) => failures.push(error));
-  const connection = await guard(Scope.provide(opening, scope)).catch(async (error: unknown) => {
-    await close();
-    throw error;
-  });
-  // The signal may also fire after that look and before this line: nobody gets a closed client.
-  if (stopped.aborted) {
-    await close();
-    stopped.throwIfAborted();
-  }
+
+/**
+ * The connection of a client, opened by its first call, and closed once: on disposal, or as soon as
+ * `signal` aborts, which is how a statement in flight is cancelled. A statement that is waiting when
+ * either happens rejects at once, even if the driver never answers it. A client nobody uses loads
+ * no library and reaches no server.
+ */
+function lazySession<C extends AsyncDisposable>(
+  driver: Connector<C>,
+  outputs: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+): Session<C> & { connect(): Promise<C> } {
+  const closed = new AbortController();
+  const stopped = AbortSignal.any([signal, closed.signal]);
+  const scope = Effect.runSync(Scope.make());
+  const failures: DatabaseFailure[] = [];
+  let closing: Promise<void> | undefined;
+  const close = () => (closing ??= settle(Scope.close(scope, Exit.void)));
+  const guard = guarded(stopped);
+  let connecting: Promise<C> | undefined;
+  let connection: C | undefined;
+  const dial = async () => {
+    const opening = open(driver, outputs, stopped, (error) => failures.push(error));
+    const made = await guard(Scope.provide(opening, scope)).catch(async (error: unknown) => {
+      await close();
+      throw error;
+    });
+    connection = made;
+    return made;
+  };
+  const connect = () => (connecting ??= dial());
   stopped.addEventListener('abort', () => void close(), { once: true });
   return {
-    run(program) {
-      return guard(program(connection));
+    connect,
+    run(program, until) {
+      const answer = until ? guarded(AbortSignal.any([stopped, until])) : guard;
+      if (connection) return answer(program(connection));
+      // A consumer that ends stops waiting for the connection, which the others still get.
+      const dialled = until ? answer(attempt(connect)) : connect();
+      return dialled.then((made) => answer(program(made)));
     },
     async [Symbol.asyncDispose]() {
       closed.abort(new DatabaseError({ message: 'The database client is closed' }));
+      // What is still connecting is released before this resolves.
+      await connecting?.catch(() => undefined);
       // Every caller waits for the one close; only the first hears of its failure.
       await close();
       const failed = failures.shift();
@@ -122,6 +142,30 @@ export async function session<C extends AsyncDisposable>(
     },
   };
 }
+
+/** How a client gets its connection: at once, or with its first call. */
+export type Opener = <C extends AsyncDisposable>(
+  driver: Connector<C>,
+  outputs: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+) => Promise<Session<C>>;
+
+/** A connection that is open when this resolves. */
+export const session: Opener = async (driver, outputs, signal) => {
+  signal.throwIfAborted();
+  const opened = lazySession(driver, outputs, signal);
+  await opened.connect();
+  // The signal may fire between the last look and this line: nobody gets a closed client.
+  if (signal.aborted) {
+    await opened[Symbol.asyncDispose]();
+    signal.throwIfAborted();
+  }
+  return opened;
+};
+
+/** A connection that the first call of the client opens. */
+export const onDemand: Opener = async (driver, outputs, signal) =>
+  lazySession(driver, outputs, signal);
 
 const location = (issue: StandardSchemaV1.Issue) =>
   issue.path?.map((part) => String(typeof part === 'object' ? part.key : part)).join('.') ?? '';

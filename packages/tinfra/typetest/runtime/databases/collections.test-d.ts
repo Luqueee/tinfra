@@ -1,15 +1,15 @@
 import { expectTypeOf } from 'vitest';
 import { z } from 'zod';
-import { openCollections } from '../../../src/runtime/databases/documents/collections';
-import type { CollectionDriver } from '../../../src/runtime/databases/documents/driver';
+import { documentClient } from '../../../src/runtime/databases/documents/collections';
+import type { DocumentDriver } from '../../../src/runtime/databases/documents/driver';
 
 declare class Id {
   private readonly hex: string;
 }
 
-declare const exact: CollectionDriver<Id, true, true>;
-declare const unordered: CollectionDriver<Id, true, false>;
-declare const unidentified: CollectionDriver<Id, false, true>;
+declare const exact: DocumentDriver<Id, true, true>;
+declare const unordered: DocumentDriver<Id, true, false>;
+declare const unidentified: DocumentDriver<Id, false, true>;
 declare const signal: AbortSignal;
 declare const either: 'users' | 'bots';
 
@@ -25,7 +25,7 @@ const collections = {
   notes: z.object({ _id: z.string().optional(), text: z.string() }),
 };
 
-const db = await openCollections(exact, {}, { database: 'app', collections, signal });
+const db = await documentClient(exact, {}, { database: 'app', collections, signal });
 const ana = await db.insert('users', {
   name: 'Ana',
   age: 1,
@@ -70,7 +70,7 @@ await db.insert('users', { name: 'a' });
 // @ts-expect-error -- the document of one collection under a name that may be another
 await db.insert(either, { _id: 'b', name: 'a' });
 
-const dynamic = await openCollections(exact, {}, { database: 'app', signal });
+const dynamic = await documentClient(exact, {}, { database: 'app', signal });
 declare const own: Id;
 const found = await dynamic.one('anything', { a: 1, b: null, c: own });
 expectTypeOf(found['a']).toEqualTypeOf<unknown>();
@@ -78,17 +78,17 @@ await dynamic.insert('anything', { nested: { deep: true } });
 // @ts-expect-error -- an object is not a filter value
 await dynamic.find('anything', { a: {} });
 
-const noOrder = await openCollections(unordered, {}, { database: 'app', signal });
+const noOrder = await documentClient(unordered, {}, { database: 'app', signal });
 await noOrder.get('a', 'b');
 // @ts-expect-error -- a driver without order has no first
 await noOrder.first('a');
-const noIdentity = await openCollections(unidentified, {}, { database: 'app', signal });
+const noIdentity = await documentClient(unidentified, {}, { database: 'app', signal });
 await noIdentity.first('a');
 // @ts-expect-error -- a driver without exact identity has no get
 await noIdentity.get('a', 'b');
 
-const erased: CollectionDriver = exact;
-const unknown = await openCollections(erased, {}, { database: 'app', signal });
+const erased: DocumentDriver = exact;
+const unknown = await documentClient(erased, {}, { database: 'app', signal });
 await unknown.find('a');
 // @ts-expect-error -- the capability is not proven by this type
 await unknown.get('a', 'b');

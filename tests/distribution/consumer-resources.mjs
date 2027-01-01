@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import {
   TinfraError as FacadeTinfraError,
   tinfra,
@@ -12,6 +13,8 @@ import {
 import {
   ComposeError,
   compose,
+  mongo,
+  mysql,
   postgres,
   redis,
   container as facadeContainer,
@@ -58,7 +61,7 @@ const functions = [
 for (const value of [...functions, postgres, redis, infra.plan, withSession])
   assert.equal(typeof value, 'function');
 for (const runner of [vitest, nodeTest])
-  assert.deepEqual(Object.keys(runner).toSorted(), ['afterAll', 'outputs', 'test']);
+  assert.deepEqual(Object.keys(runner).toSorted(), ['afterAll', 'connection', 'test']);
 assert.ok([CycleError, ResourceError].every((type) => type.prototype instanceof TinfraError));
 assert.equal(new TinfraError('x', 'y').code, 'x');
 assert.equal(FacadeTinfraError, TinfraError);
@@ -86,7 +89,7 @@ const runtime = {
   run: async () => ({
     id: 'c1',
     host: '127.0.0.1',
-    ports: { 5432: 49200 },
+    ports: { 5432: 49200, 3306: 49201, 27017: 49202, 6379: 1 },
     exec: async () => ({ exitCode: 0, stdout: '' }),
     logs: async () => '',
     remove: async () => {},
@@ -129,10 +132,29 @@ assert.equal(borrowed.values.db.url, 'postgres://staging/app');
 await borrowed[Symbol.asyncDispose]();
 await assert.rejects(project.start({ needs: ['missing'] }), /Unknown binding "missing"/);
 
+// This engine runs no server. A data client connects when a test first uses it, so starting every
+// database loads no driver library and reaches nothing.
+const require = createRequire(import.meta.url);
+const libraries = () =>
+  Object.keys(require.cache).filter((file) =>
+    /node_modules[\\/](pg|mysql2|mongodb|ioredis)[\\/]/.test(file),
+  );
+const stores = await tinfra
+  .use({ capability: 'containers', ...runtime })
+  .bind('db', postgres())
+  .bind('other', mysql())
+  .bind('documents', mongo({ database: 'app' }))
+  .bind('cache', redis())
+  .start({ needs: ['db', 'other', 'documents', 'cache'] });
+assert.deepEqual(libraries(), []);
+await assert.rejects(stores.values.cache.client.get('k'));
+assert.notDeepEqual(libraries(), []);
+await stores[Symbol.asyncDispose]();
+
 // A process that runs tests elsewhere acquires once; the workers attach to the outputs it hands over.
 const host = await staging.runtime.host(['db']);
-assert.deepEqual(host.outputs, { db: { url: 'postgres://staging/app' } });
-const attached = await project.runtime.session(['db'], { outputs: host.outputs });
+assert.equal(typeof host.connection, 'string');
+const attached = await project.runtime.session(['db'], { connection: host.connection });
 assert.equal(attached.values.db.url, 'postgres://staging/app');
 await attached[Symbol.asyncDispose]();
 await host.close();

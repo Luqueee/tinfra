@@ -1,5 +1,6 @@
 import { expectTypeOf } from 'vitest';
 import { z } from 'zod';
+import { tinfra } from '../../../src/runtime/environment';
 import { redisDriver } from '../../../src/infrastructure/drivers/redis';
 import { redis } from '../../../src/infrastructure/resources/key-value/redis';
 import { defineContainerResource } from '../../../src/infrastructure/resources';
@@ -84,9 +85,7 @@ for (const driver of [defineKeyValueDriver(spec), erased]) {
   await client.subscribe(['c']);
 }
 
-// The declaration of a cache resource keeps what its driver can do.
-const store = await redis().store.client({});
-await store.subscribe(['c']);
+// The client a test receives keeps what the driver of the declared resource can do.
 const custom = defineContainerResource({
   name: 'custom',
   defaultImage: 'custom:1',
@@ -98,7 +97,11 @@ const custom = defineContainerResource({
     expose: { url: () => 'custom://x' },
   }),
 });
-const limited = await custom().store.client({});
-await limited.database(1);
+const lab = await tinfra
+  .bind('store', redis(), { fresh: 'test' })
+  .bind('custom', custom())
+  .start({ needs: ['store', 'custom'] });
+await lab.values.store.client.subscribe(['c']);
+await (await lab.values.custom.client.database(1)).exists('k');
 // @ts-expect-error the technology has no publish/subscribe
-await limited.publish('c', 'm');
+await lab.values.custom.client.subscribe(['c']);

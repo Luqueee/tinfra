@@ -6,7 +6,11 @@ group: Reference
 order: 510
 ---
 
-Set `store: true` on a Redis, Valkey or Dragonfly binding to expose a `KeyValueClient` on its `client` property. For configuration and a complete test, see [Test a Redis-compatible cache](/guides/cache).
+A `redis()`, `valkey()` or `dragonfly()` binding gives the test a `KeyValueClient` on its `client` property, which connects when first used. A borrowed store gives none. For configuration and a complete test, see [Test a Redis-compatible cache](/guides/cache).
+
+The client closes with the scope that owns it. Tests that share a server share its connection, and each one has its own view of the client. The end of a test, a timeout or a cancellation rejects what that test still waits for (a `for await` over a subscription throws), closes its subscriptions and its `database(n)` clients, and leaves the other tests and the shared connection as they are. Calls through the view of an ended test are rejected too.
+
+Tinfra cannot take back a command that was already sent: the server may still run it, so a write of an aborted test can still arrive. The same is true of the database clients, where an abandoned statement also keeps the shared connection busy until the server finishes it. With `fresh: 'test'` a test has its own server and connection, and nothing of it reaches another test.
 
 ## Keys
 

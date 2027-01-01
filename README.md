@@ -113,8 +113,7 @@ const migration = fileURLToPath(new URL('./migrate.ts', import.meta.url));
 
 export default tinfra
   .use(docker())
-  .bind('db', postgres({ migrate: [process.execPath, migration] }), {
-    schema,
+  .bind('db', postgres({ migrate: [process.execPath, migration], schema }), {
     isolate: 'test',
     keep: 'on-failure',
   });

@@ -15,3 +15,4 @@ export {
   withoutIsolation,
 } from './settings';
 export { override } from './override';
+export { clientsFor } from '../../clients';

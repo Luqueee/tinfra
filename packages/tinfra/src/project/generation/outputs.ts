@@ -1,3 +1,4 @@
+import type { SourceBinding } from '../../runtime/environment';
 import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
@@ -86,6 +87,19 @@ export async function prepareOpenApi(
 /** Reads the file only if it is missing or starts with the header of `file`. */
 function owned(file: { readonly path: string; readonly content: string }) {
   return readOwned(file.path, file.content.slice(0, file.content.indexOf('\n') + 1));
+}
+
+/** The contract a binding emits: the imported one, or what its `transform` returns. */
+export function transformed(
+  imported: PortableHttpContract,
+  transform: SourceBinding['transform'],
+): PortableHttpContract {
+  if (!transform) return imported;
+  // A copy, so that the transformation cannot change what the discovery cache keeps.
+  const result = transform(structuredClone(imported));
+  if (JSON.stringify(result.sources) !== JSON.stringify(imported.sources))
+    throw new Error('`transform` must keep the imported `sources`');
+  return result;
 }
 
 /** The public module of a binding and its declarations, planned in the `contracts` directory. */

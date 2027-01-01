@@ -18,11 +18,19 @@ await tinfra
   .bind('other', external({ url: 'o' }))
   .start({ needs: ['other'] })
   .then((env) => env.close());
-await t.runtime.host(['sim']).then((host) => host.close({ failed: true }));
+// A host starts a resource when a worker asks for it.
+/** @param {typeof t} project */
+async function hostUsingSim(project) {
+  const host = await project.runtime.host(['sim']);
+  const worker = await project.runtime.session(['sim'], { connection: host.connection });
+  await worker.close();
+  return host;
+}
+await (await hostUsingSim(t)).close({ failed: true });
 assert.deepEqual(calls, []);
 
 // When the session ends, an unused binding fails it by name, with the reason.
-const host = await t.runtime.host(['sim']);
+const host = await hostUsingSim(t);
 await assert.rejects(
   () => host.close(),
   (error) =>
@@ -43,11 +51,11 @@ await assert.rejects(
 );
 
 // The deadline of the check is configurable and its value is validated before anything starts.
-const slow = tinfra.bind('slow', external({ url: 'http://slow' }), {
+const slow = tinfra.bind('sim', external({ url: 'http://slow' }), {
   expect: { used: () => new Promise(() => {}), timeoutMs: 50 },
 });
 await assert.rejects(
-  () => slow.runtime.host(['slow']).then((started) => started.close()),
+  () => hostUsingSim(slow).then((started) => started.close()),
   (error) =>
     error.code === 'expectation_failed' &&
     error.cause.message === 'The check did not settle within 50 ms',

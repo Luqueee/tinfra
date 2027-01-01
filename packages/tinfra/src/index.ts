@@ -15,7 +15,6 @@ export type { AtOnceScenario } from './protocols/at-once';
 export { Fragile } from './protocols/network';
 export type { SurvivalReport, SurvivalScenario, SurvivalTry } from './protocols/network';
 export { withSession } from './runtime/execution';
-export type { SessionOutputs } from './runtime/environment';
 export type {
   ClientBinding,
   Requested,

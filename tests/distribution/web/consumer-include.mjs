@@ -23,7 +23,7 @@ const driver = {
               native: null,
               async goto(url) {
                 calls.push(url);
-                current = url;
+                current = String(url);
               },
               url: () => current,
               async close() {},
@@ -59,15 +59,20 @@ try {
     writeFileSync(join(root, id), source);
     await artifacts.write(generateWebModel({ id, bytes: source }), target);
   }
-  // Each binding reads the model generated under its own name, in the selected project's folder.
+  // Each binding reads the model generated under its prefixed name in the output of the run,
+  // whatever folder its own project configures.
   const binding = () => ({ clientScope: 'test', client: web.bind(driver) });
   const resource = external(
     { url: 'http://example.test' },
     { endpoints: { url: { protocol: 'http' } } },
   );
   const nested = tinfra.bind('site', resource, binding());
-  const child = tinfra.bind('site', resource, binding()).include('nested', nested);
-  const project = tinfra.bind('site', resource, binding()).include('child', child);
+  const child = Object.assign(tinfra.bind('site', resource, binding()).include('nested', nested), {
+    output: 'child-generated',
+  });
+  const project = Object.assign(tinfra.bind('site', resource, binding()).include('child', child), {
+    output: 'not-selected',
+  });
   process.env.TINFRA_OUTPUT_PROJECT = root;
   process.env.TINFRA_OUTPUT_ROOT = 'override';
   const session = await project.runtime.session(['site', 'child-site', 'child-nested-site']);
@@ -87,7 +92,15 @@ try {
   }
   writeFileSync(join(root, 'web-child-site.json'), 'changed');
   await using changed = await project.start({ needs: ['child-site'] });
-  await assert.rejects(changed.values['child-site'].client.open('home'), /stale/);
+  await assert.rejects(async () => {
+    await changed.values['child-site'].client.open('home');
+  }, /stale/);
+  delete process.env.TINFRA_OUTPUT_PROJECT;
+  const unsafe = Object.assign(tinfra.bind('site', resource, binding()), { output: '../override' });
+  await using escaped = await tinfra.include('child', unsafe).start({ needs: ['child-site'] });
+  await assert.rejects(async () => {
+    await escaped.values['child-site'].client.open('home');
+  }, /stale/);
 } finally {
   if (previousProject === undefined) delete process.env.TINFRA_OUTPUT_PROJECT;
   else process.env.TINFRA_OUTPUT_PROJECT = previousProject;

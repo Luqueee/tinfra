@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { external } from '../../../../src/infrastructure';
 import { http } from '../../../../src/protocols/clients/http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
 
 const text: StandardSchemaV1<unknown, string> = {
@@ -15,11 +15,17 @@ const text: StandardSchemaV1<unknown, string> = {
 };
 const contract = http.define({
   hello: { method: 'GET', path: '/hello', responses: { 200: text } },
+  slow: { method: 'GET', path: '/slow', responses: { 200: text } },
 });
 
-const server = createServer((_req, res) => {
+/** The requests for `/slow`, which the server answers only when a test says so. */
+const held: (() => void)[] = [];
+
+const server = createServer((req, res) => {
   res.setHeader('content-type', 'application/json');
-  res.end(JSON.stringify('world'));
+  const answer = () => res.end(JSON.stringify('world'));
+  if (req.url === '/slow') held.push(answer);
+  else answer();
 });
 let url = '';
 beforeAll(async () => {
@@ -40,6 +46,24 @@ describe('a resource bound with a contract', () => {
     expect(await env.values.api.client.hello.call()).toBe('world');
   });
 
+  it('ends only the calls of the test that ends, on a client that tests share', async () => {
+    const t = tinfra.bind('api', borrowed(url), { client: http.bind(contract) });
+    await using session = await t.runtime.session(['api']);
+    const first = await session.test(['api']);
+    await using second = await session.test(['api']);
+    const ended = first.values.api.client.slow.call().then(
+      () => 'answered',
+      () => 'cancelled',
+    );
+    const pending = second.values.api.client.slow.call();
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    await first.close();
+    expect(await ended).toBe('cancelled');
+    for (const answer of held.splice(0)) answer();
+    expect(await pending).toBe('world');
+    expect(await session.values.api.client.hello.call()).toBe('world');
+  });
+
   it('keeps the client when the resource is redefined with with()', async () => {
     const t = tinfra.bind('api', borrowed('http://127.0.0.1:1'), {
       client: http.bind(contract),
@@ -52,7 +76,7 @@ describe('a resource bound with a contract', () => {
   it('builds the client in a worker that only attaches to outputs', async () => {
     const t = tinfra.bind('api', borrowed(url), { client: http.bind(contract) });
     await using host = await t.runtime.host();
-    await using session = await t.runtime.session(['api'], { outputs: host.outputs });
+    await using session = await t.runtime.session(['api'], { connection: host.connection });
     expect(await session.values.api.client.hello.call()).toBe('world');
   });
 });

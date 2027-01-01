@@ -6,7 +6,7 @@ order: 15
 seoTitle: 'Requirements for Node.js, test runners and Docker features | Tinfra'
 ---
 
-The published CLI examples use Node.js 24 and rely on [test inference](/guides/projects#how-tinfra-infers-what-a-test-uses), which is enabled by default. The other tools you need depend on the runner and the resources your tests use.
+The published CLI examples use Node.js 24. The other tools you need depend on the runner and the resources your tests use.
 
 To reproduce an example, compare the installed package (`npm ls tinfra`) with the default npm release (`npm view tinfra version`). Use the [tagged examples](/examples/catalog) for the corresponding release. The `main` branch can include unreleased changes.
 

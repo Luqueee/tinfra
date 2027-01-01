@@ -75,7 +75,9 @@ async function start<Native>(
     },
   };
   const launched = await launch(recording, settings);
-  return { launched, native: made[0] as WebBrowser<Native> };
+  const [native] = made;
+  if (!native) throw new Error('The browser driver launched no browser');
+  return { launched, native };
 }
 
 /** The port has no disconnect event: a browser that cannot open a blank context is gone. */

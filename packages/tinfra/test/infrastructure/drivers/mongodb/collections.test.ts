@@ -2,13 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { Binary, MongoClient, ObjectId, UUID } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { documentClient } from '../../../../src/runtime/databases/documents/client';
-import { openCollections } from '../../../../src/runtime/databases/documents/collections';
-import { runCollectionDriverConformance } from '../../../../src/runtime/databases/documents/conformance';
-import {
-  mongoCollections,
-  mongoDriver,
-} from '../../../../src/infrastructure/drivers/mongodb/driver';
+import { documentClient } from '../../../../src/runtime/databases/documents/collections';
+import { runDocumentDriverConformance } from '../../../../src/runtime/databases/documents/conformance';
+import { mongoDriver } from '../../../../src/infrastructure/drivers/mongodb/driver';
 import { reversingOnServer } from '../../../runtime/databases/documents/isolation/reordering';
 import { misuse } from '../../../runtime/databases/support';
 
@@ -58,7 +54,7 @@ afterAll(() => {
 /** Registers the tests of the stored form on the server of this file. */
 function storedForms() {
   it('refuses before writing a schema of Buffer, which the server reads back as Binary', async () => {
-    await using db = await openCollections(mongoCollections, outputs, {
+    await using db = await documentClient(mongoDriver, outputs, {
       database: 'tinfra_forms',
       collections: { things: z.object({ bytes: z.instanceof(Buffer) }) },
       signal: signal(),
@@ -75,7 +71,7 @@ function storedForms() {
       id: z.instanceof(UUID),
       either: z.union([z.instanceof(Buffer), z.instanceof(Binary)]),
     });
-    await using db = await openCollections(mongoCollections, outputs, {
+    await using db = await documentClient(mongoDriver, outputs, {
       database: 'tinfra_subtypes',
       collections: { things },
       signal: signal(),
@@ -116,7 +112,7 @@ function unstableSchemas() {
     async (_name, things, document) => {
       const database = `tinfra_unstable_${new ObjectId().toHexString()}`;
       const options = { database, collections: { things }, signal: signal() };
-      await using db = await openCollections(mongoCollections, outputs, options);
+      await using db = await documentClient(mongoDriver, outputs, options);
       await using client = await documentClient(mongoDriver, outputs, options);
       for (const insert of [db, client])
         await expect(
@@ -128,7 +124,7 @@ function unstableSchemas() {
 
   it.each(reversingOnServer)('writes nothing for a schema that %s', async (_name, things, made) => {
     const database = `tinfra_held_${new ObjectId().toHexString()}`;
-    await using db = await openCollections(mongoCollections, outputs, {
+    await using db = await documentClient(mongoDriver, outputs, {
       database,
       collections: { things },
       signal: signal(),
@@ -142,7 +138,7 @@ function unstableSchemas() {
   it('keeps the nested order it was given, so an equal document filter matches', async () => {
     const things = z.object({ nested: z.object({ a: z.number(), b: z.number() }) });
     const database = 'tinfra_nested_order';
-    await using db = await openCollections(mongoCollections, outputs, {
+    await using db = await documentClient(mongoDriver, outputs, {
       database,
       collections: { things },
       signal: signal(),
@@ -160,7 +156,7 @@ function unstableSchemas() {
 }
 
 describe('MongoDB collections with exact identity', () => {
-  for (const check of runCollectionDriverConformance(mongoCollections, {
+  for (const check of runDocumentDriverConformance(mongoDriver, {
     outputs,
     database: 'tinfra_conf',
     prefix: 'exact_',
@@ -168,7 +164,7 @@ describe('MongoDB collections with exact identity', () => {
     it(check.name, () => check.run());
 
   it('keeps an ObjectId one, and a string with its spelling another document', async () => {
-    await using db = await openCollections(mongoCollections, outputs, {
+    await using db = await documentClient(mongoDriver, outputs, {
       database: 'tinfra_rows',
       signal: signal(),
     });
@@ -184,7 +180,7 @@ describe('MongoDB collections with exact identity', () => {
   });
 
   it('keeps a boolean identity, and takes no operator for one', async () => {
-    await using db = await openCollections(mongoCollections, outputs, {
+    await using db = await documentClient(mongoDriver, outputs, {
       database: 'tinfra_rows',
       signal: signal(),
     });
@@ -207,7 +203,7 @@ describe('MongoDB collections with exact identity', () => {
       note: z.string().optional(),
       tags: z.array(z.string()),
     });
-    await using db = await openCollections(mongoCollections, outputs, {
+    await using db = await documentClient(mongoDriver, outputs, {
       database: 'tinfra_rows',
       collections: { things },
       signal: signal(),
@@ -240,7 +236,7 @@ describe('MongoDB collections with exact identity', () => {
 
   it('cancels and closes', async () => {
     const controller = new AbortController();
-    await using db = await openCollections(mongoCollections, outputs, {
+    await using db = await documentClient(mongoDriver, outputs, {
       database: 'tinfra_rows',
       signal: controller.signal,
     });

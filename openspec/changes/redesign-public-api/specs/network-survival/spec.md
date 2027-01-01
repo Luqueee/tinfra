@@ -50,6 +50,18 @@ Outside a broken call, the network SHALL pass on the method, path, query, end-to
 
 - **WHEN** the application cancels a download or abandons an upload
 - **THEN** the service sees the call end, and an abandoned upload may have reached it in part, as without a proxy
+- **AND** a service played by a function sees `request.signal` abort, also when it already replied and was still reading the upload
+
+#### Scenario: Trailers
+
+- **WHEN** the application or the service ends its body with trailers
+- **THEN** the other side receives them
+
+#### Scenario: What the network does not carry
+
+- **WHEN** the application asks for an upgrade, a tunnel or HTTP/2, or sends a malformed request or headers that are too large
+- **THEN** it gets 501, 400 or 431 and the service receives nothing
+- **AND** the report of `survives`, and its `scenario_failed` error, name the service and a fixed protocol name after "refused, not carried", never a header value
 
 ### Requirement: Refuse a network that would mislead or reach too far
 
@@ -164,6 +176,11 @@ Automatic HTTP exploration SHALL observe HTTP/1.1 calls and exercise one applica
 
 - **WHEN** the proxy forwards a matching POST, receives the required upstream 201 and suppresses that response
 - **THEN** the upstream operation ran, the caller receives no upstream response, and the evidence records the operation and actual upstream status, not merely the planned failure
+
+#### Scenario: The service gives no reply to lose
+
+- **WHEN** `survives` plans `reply lost` for a call and the service cannot be reached or fails before replying
+- **THEN** the attempt does not count as broken by the fault, and the report does not say that the service did the work
 
 #### Scenario: Select a particular response
 
@@ -316,11 +333,11 @@ A mutable network controller SHALL have one exclusive active owner. A conflictin
 
 ### Requirement: Preserve the intercepted route across execution environments
 
-Endpoint resolution SHALL choose a route reachable from each consumer without replacing strings in URLs. A scoped `network` reference SHALL point to its data proxy in every topology, never directly to the real upstream. Managed bridges or tunnels SHALL be isolated to the intended peers, scoped and removed on teardown. Raw upstream restrictions and the coordinator's loopback-only boundary remain in force.
+A `network` reference SHALL give every consumer the address of its data proxy, never the upstream, without replacing strings in URLs. Processes and `network: 'host'` containers reach it on loopback; there is no bridge or tunnel. A bridged container that would receive a loopback address of another resource through a reference SHALL fail before it starts with `unreachable_address`, naming both bindings and the variable. Raw upstream restrictions and the coordinator boundary remain in force.
 
 #### Scenario: Run one unchanged resilience test in all four topologies
 
-- **WHEN** the same test body, selector, idempotency-key policy and SQL assertions run with Checkout and Billing as process/process, process/container, container/process and container/container respectively
+- **WHEN** the same test body, selector, idempotency-key policy and SQL assertions run with Checkout and Billing as process/process, process/container, container/process and container/container respectively, each container that consumes another resource with `network: 'host'`
 - **THEN** only infrastructure configuration differs; all four observe a healthy control, an actual upstream `POST /invoices` 201 dropped once, Checkout's 502, one committed invoice and no order before replay, and a 201 on the same key with the same invoice and exactly one order
 - **AND** these are exact effects relative to each case's complete baseline on the test copy, not counts restricted to its key; a skip, traffic bypassing the proxy or an absent injection does not satisfy this matrix
 
@@ -344,9 +361,15 @@ Endpoint resolution SHALL choose a route reachable from each consumer without re
 
 #### Scenario: Keep control and data traffic separate
 
-- **WHEN** a containerized consumer calls a worker-local proxy
-- **THEN** the engine supplies a private route to the data endpoint only; the worker controls `http.faults(net)` locally, and neither the coordinator's endpoint nor its token is exposed to application containers
+- **WHEN** a consumer in a container with `network: 'host'` calls a worker-local proxy
+- **THEN** it receives the data endpoint only; the worker controls `http.faults(net)` locally, and neither the coordinator's endpoint nor its token is exposed to application containers
 - **AND** the run host shares only authorized serializable descriptions, not an active injector or client
+
+#### Scenario: A bridged container would receive a host address
+
+- **WHEN** the environment of a bridged container holds, through `ref` or `template`, a loopback address that is an output of another resource, also of another bridged container
+- **THEN** the run fails before that container starts, and the error proposes `network: 'host'`
+- **AND** a literal the user wrote, such as the public address of the container itself, and `template` with a literal host and a referenced port are passed on unchanged
 
 #### Scenario: No secure path exists
 
@@ -404,7 +427,7 @@ A targeted fault SHALL select either an operation or a method and path template,
 
 #### Scenario: `when` cannot decide
 
-- **WHEN** `when` throws, or needs more of the body than the bounded copy kept while it is forwarded
+- **WHEN** `when` throws, or reads the body of a request over 1 MiB, the limit of the copy kept while it is forwarded
 - **THEN** nothing is injected and the check is `incomplete`; a fault that acts before forwarding holds the call only until `when` decides, within the same bound
 
 #### Scenario: Two calls carry the same data

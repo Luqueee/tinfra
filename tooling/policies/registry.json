@@ -27,6 +27,7 @@
         "tinfra/protocols/contracts/portable",
         "tinfra/protocols/contracts/json-schema",
         "tinfra/protocols/contracts/assembly",
+        "tinfra/protocols/clients/generated",
         "tinfra/protocols/clients/rpc/client",
         "tinfra/sources/core/importer",
         "tinfra/sources/core/adapter",
@@ -185,6 +186,13 @@
     }
   ],
   "modules": [
+    {
+      "id": "tinfra/protocols/clients/generated",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/protocols/clients/generated",
+      "entryPoints": ["packages/tinfra/src/protocols/clients/generated/index.ts"],
+      "allowedModules": []
+    },
     {
       "id": "tinfra/protocols/clients/rpc/client",
       "package": "tinfra",
@@ -502,6 +510,7 @@
       "path": "packages/tinfra/src/protocols/clients/http/client",
       "entryPoints": ["packages/tinfra/src/protocols/clients/http/client/index.ts"],
       "allowedModules": [
+        "tinfra/protocols/network",
         "tinfra/protocols/checks",
         "tinfra/protocols/contracts/http",
         "tinfra/protocols/contracts/json-schema",
@@ -509,6 +518,7 @@
         "tinfra/protocols/clients/http/request",
         "tinfra/protocols/clients/http/response",
         "tinfra/protocols/clients/http/validation",
+        "tinfra/protocols/clients/generated",
         "tinfra/runtime/errors"
       ],
       "effectExecution": true
@@ -1023,6 +1033,7 @@
       "path": "packages/tinfra/src/runtime/environment/core/scopes",
       "entryPoints": ["packages/tinfra/src/runtime/environment/core/scopes/index.ts"],
       "allowedModules": [
+        "tinfra/runtime/execution/runners",
         "tinfra/runtime/environment/core/hosting",
         "tinfra/runtime/environment/core/isolation",
         "tinfra/runtime/environment/core/lifetime",
@@ -1178,6 +1189,8 @@
       "path": "packages/tinfra/src/protocols",
       "entryPoints": ["packages/tinfra/src/protocols/index.ts"],
       "allowedModules": [
+        "tinfra/protocols/checks",
+        "tinfra/protocols/network",
         "tinfra/protocols/clients/rpc",
         "tinfra/protocols/clients/http",
         "tinfra/protocols/clients/web",
@@ -1492,7 +1505,11 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/clients/rpc",
       "entryPoints": ["packages/tinfra/src/protocols/clients/rpc/index.ts"],
-      "allowedModules": ["tinfra/protocols/clients/rpc/client", "tinfra/runtime/errors"]
+      "allowedModules": [
+        "tinfra/protocols/clients/generated",
+        "tinfra/protocols/clients/rpc/client",
+        "tinfra/runtime/errors"
+      ]
     },
     {
       "id": "tinfra/protocols/clients/web",

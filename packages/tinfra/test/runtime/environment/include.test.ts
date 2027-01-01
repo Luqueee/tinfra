@@ -1,6 +1,13 @@
+import { once } from 'node:events';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
 import { ref } from '../../../src';
 import type { Ref, Resource } from '../../../src';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { generateServiceContract } from '../../../src/artifacts/generation/http/project-contract';
+import { external } from '../../../src/infrastructure';
+import { http } from '../../../src/protocols/clients/http';
 import { tinfra } from '../../../src/runtime/environment';
 
 type Outputs = { url: string; seen: string };
@@ -65,4 +72,63 @@ describe('include', () => {
   it('rejects a prefix that is not a valid name', () => {
     expect(() => tinfra.include('Bad_Prefix', project('a'))).toThrow('Prefix "Bad_Prefix"');
   });
+
+  it('reads the generated contract of an included binding from the run output', async () => {
+    const { directory, url, calls } = await runOutput();
+    const resource = external({ url }, { endpoints: { url: { protocol: 'http' } } });
+    const shop = Object.assign(tinfra.bind('api', resource, { client: http.bindGenerated() }), {
+      output: 'child-output',
+    });
+    vi.stubEnv('TINFRA_OUTPUT_PROJECT', directory);
+    vi.stubEnv('TINFRA_OUTPUT_ROOT', join(directory, 'build'));
+    await using session = await tinfra.include('shop', shop).runtime.session(['shop-api']);
+    await using suite = await session.suite(['shop-api']);
+    await using test = await suite.test(['shop-api']);
+    const ping: unknown = Reflect.get(Object(test.values['shop-api'].client), 'ping');
+    const call: unknown = Reflect.get(Object(ping), 'call');
+    if (typeof call !== 'function') throw new Error('Missing ping');
+    await Reflect.apply(call, ping, []);
+    expect(calls).toEqual(['GET /ping']);
+  });
 });
+
+/** A run output with the contract of `shop-api`, and the service it calls. */
+async function runOutput() {
+  const directory = await mkdtemp(resolve('packages/tinfra/.tinfra-include-'));
+  const calls: string[] = [];
+  const server = createServer((request, response) => {
+    calls.push(`${request.method} ${request.url}`);
+    response.statusCode = 204;
+    response.end();
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  onTestFinished(async () => {
+    vi.unstubAllEnvs();
+    server.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Missing address');
+  const { module } = await generateServiceContract('shop-api', {
+    version: 1,
+    protocol: 'http',
+    sources: [{ id: 'root0/api', sha256: 'a'.repeat(64) }],
+    schemas: [],
+    operations: [
+      {
+        id: 'ping',
+        method: 'GET',
+        path: '/ping',
+        parameters: [],
+        responses: [{ status: 204 }],
+        source: 'root0/api',
+        pointer: '/ping',
+      },
+    ],
+  });
+  await mkdir(join(directory, 'build/contracts'), { recursive: true });
+  await writeFile(join(directory, 'build/contracts/shop-api.mjs'), module);
+
+  return { directory, url: `http://127.0.0.1:${address.port}`, calls };
+}

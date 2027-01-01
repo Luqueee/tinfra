@@ -154,7 +154,7 @@ it('detects an installed supported frontend and prepares only its selected confi
     const text = await readFile(join(dir, 'tinfra.config.ts'), 'utf8');
     expect(text).toContain("['npm', 'run', 'dev']");
     expect(text).toContain('listen: { port: 3100 }');
-    expect(text).toContain('driver: playwright()');
+    expect(text).toContain('client: web.bind(playwright())');
     expect((await readdir(dir)).toSorted()).toEqual([...before, 'tinfra.config.ts'].toSorted());
   }
 });

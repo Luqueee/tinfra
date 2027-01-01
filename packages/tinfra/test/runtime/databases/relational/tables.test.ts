@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TinfraError } from 'tinfra';
-import { openTables } from '../../../../src/runtime/databases/relational/tables';
+import { relationalClient } from '../../../../src/runtime/databases/relational/tables';
 import { memoryDriver } from './memory-driver';
 import { misuse } from '../support';
 
@@ -50,7 +50,7 @@ const open = async (
   tables: Parameters<typeof memoryDriver>[1] = data(),
 ) => {
   const memory = memoryDriver(schema, tables, { users: { bio: null, seen: null, slug: null } });
-  const db = await openTables(memory.driver, {}, { schema, signal });
+  const db = await relationalClient(memory.driver, {}, { schema, signal });
   return { ...memory, db };
 };
 
@@ -170,7 +170,7 @@ describe('table clients', () => {
     expect(log.closes).toBe(1);
     const late = memoryDriver(schema, data());
     await expect(
-      openTables(late.driver, {}, { schema, signal: controller.signal }),
+      relationalClient(late.driver, {}, { schema, signal: controller.signal }),
     ).rejects.toThrow('the test timed out');
     expect(late.log.connects).toBe(0);
   });

@@ -95,7 +95,7 @@ function openRoot<Native>(own: Opening<Native>, options: WebNavigation) {
 /** What follows the page name is its parameters, when it has them, and then the options. */
 function optionsOf(model: Model, id: string, args: readonly unknown[]): WebNavigation {
   const options = model[id]?.route?.parameters.length ? args[1] : args[0];
-  return (options ?? {}) as WebNavigation;
+  return options ?? {};
 }
 
 async function openPage<Native>(own: Opening<Native>, id: string, args: readonly unknown[]) {
@@ -107,7 +107,7 @@ async function openPage<Native>(own: Opening<Native>, id: string, args: readonly
 }
 
 /** Closes the contexts, then what they ran in; every failure is reported. */
-function disposal(pages: Set<ObservedPage<unknown>>, release: (() => Promise<void>) | undefined) {
+function disposal(pages: Set<ObservedPage>, release: (() => Promise<void>) | undefined) {
   return Effect.gen(function* () {
     const closed = yield* Effect.forEach(
       [...pages],
@@ -120,9 +120,13 @@ function disposal(pages: Set<ObservedPage<unknown>>, release: (() => Promise<voi
       Result.isFailure(result) ? [result.failure] : [],
     );
     if (failures.length)
-      return yield* Effect.fail(new AggregateError(failures, 'Could not close the web client'));
+      yield* Effect.fail(new AggregateError(failures, 'Could not close the web client'));
   });
 }
+
+// The model's types come from the generated project view, not from this value.
+const opens = <Native>(value: unknown): value is WebClient<Native>['open'] =>
+  typeof value === 'function';
 
 function client<Native>(
   shared: Site<Native>,
@@ -132,9 +136,9 @@ function client<Native>(
   const own: Opening<Native> = { site: shared, signal, pages: new Set() };
   const open = (first?: string | WebNavigation, ...args: unknown[]) =>
     typeof first === 'string' ? openPage(own, first, args) : openRoot(own, first ?? {});
+  if (!opens<Native>(open)) throw new TypeError('Not a client of this web binding');
   return {
-    // The model's types come from the generated project view, not from this value.
-    open: open as WebClient<Native>['open'],
+    open,
     [Symbol.asyncDispose]: () => run(Effect.uninterruptible(disposal(own.pages, release))),
   };
 }

@@ -95,12 +95,16 @@ function control(shown: Shown, definition: ModelElement) {
   };
 }
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null;
+
 /** What a caller passes after the page name: its parameters, when it has them, and options. */
 function split(tab: Tab, id: string, args: readonly unknown[]) {
   const takesParams = Boolean(tab.model[id]?.route?.parameters.length);
   const [first, second] = args;
+  const given = takesParams ? first : {};
   return {
-    params: (takesParams ? first : {}) as Readonly<Record<string, unknown>> | undefined,
+    params: isRecord(given) ? given : undefined,
     options: ((takesParams ? second : first) ?? {}) as WebNavigation,
   };
 }

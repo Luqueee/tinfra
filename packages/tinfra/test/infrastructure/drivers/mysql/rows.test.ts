@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createConnection } from 'mysql2/promise';
 import type { Connection } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openTables } from '../../../../src/runtime/databases/relational/tables';
+import { relationalClient } from '../../../../src/runtime/databases/relational/tables';
 import type { DatabaseSchema } from '../../../../src/runtime/databases/schema';
 import { mysqlSql } from '../../../../src/infrastructure/drivers/mysql/driver';
 
@@ -61,7 +61,7 @@ afterAll(() => {
   if (container) docker('rm', '-f', '-v', container);
 });
 
-const open = (abort = signal()) => openTables(mysqlSql, outputs, { schema, signal: abort });
+const open = (abort = signal()) => relationalClient(mysqlSql, outputs, { schema, signal: abort });
 
 describe('table helpers on MySQL', () => {
   it('recovers the inserted row without RETURNING and keeps values exact', async () => {

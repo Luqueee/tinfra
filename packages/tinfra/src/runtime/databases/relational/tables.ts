@@ -4,8 +4,9 @@ import type { DatabaseSchema, Insert, Key, Row, TableSchema, Where } from '../sc
 import type { RelationalConnection, RelationalDriver, SelectStatement } from './driver';
 import type { DatabaseFailure } from './errors';
 import { attempt, refuse, session, single } from './open';
-import type { Session } from './open';
+import type { Opener, Session } from './open';
 import { isSqlDriver, sqlTag } from './sql';
+import { viewable } from '../view';
 import type { SqlMember } from './sql';
 
 type Names<S> = keyof S & string;
@@ -224,22 +225,35 @@ const helpers = <S extends DatabaseSchema>(opened: Session<RelationalConnection>
  *
  * @param options - `signal` cancels what is in flight and closes the connection.
  */
-export function openTables<D extends RelationalDriver>(
-  driver: D,
-  outputs: Readonly<Record<string, string>>,
-  options: { readonly signal: AbortSignal },
-): Promise<SqlMember<D> & AsyncDisposable>;
-export function openTables<D extends RelationalDriver, const S extends DatabaseSchema>(
+export function relationalClient<D extends RelationalDriver, const S extends DatabaseSchema>(
   driver: D,
   outputs: Readonly<Record<string, string>>,
   options: { readonly schema: S; readonly signal: AbortSignal },
 ): Promise<Tables<S> & SqlMember<D> & AsyncDisposable>;
-export async function openTables(
+export function relationalClient<D extends RelationalDriver>(
+  driver: D,
+  outputs: Readonly<Record<string, string>>,
+  options: { readonly signal: AbortSignal },
+): Promise<SqlMember<D> & AsyncDisposable>;
+export function relationalClient(
+  driver: RelationalDriver,
+  outputs: Readonly<Record<string, string>>,
+  options: { readonly schema?: DatabaseSchema; readonly signal: AbortSignal },
+): Promise<unknown> {
+  return relationalClientWith(session, driver, outputs, options);
+}
+
+/** {@link relationalClient} with the way its connection is opened. */
+export async function relationalClientWith(
+  opener: Opener,
   driver: RelationalDriver,
   outputs: Readonly<Record<string, string>>,
   { schema = {}, signal }: { readonly schema?: DatabaseSchema; readonly signal: AbortSignal },
 ): Promise<unknown> {
-  if (!isSqlDriver(driver)) return helpers(await session(driver, outputs, signal), schema);
-  const opened = await session(driver, outputs, signal);
-  return { ...helpers(opened, schema), sql: sqlTag(opened, driver.sqlRows) };
+  if (!isSqlDriver(driver))
+    return viewable(await opener(driver, outputs, signal), (own) => helpers(own, schema));
+  return viewable(await opener(driver, outputs, signal), (own) => ({
+    ...helpers(own, schema),
+    sql: sqlTag(own, driver.sqlRows),
+  }));
 }

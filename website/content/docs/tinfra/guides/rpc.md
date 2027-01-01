@@ -170,4 +170,6 @@ Client, server and bidirectional streaming methods use `open`; see [ADR 0019](ht
 
 The client above connects to a service that is already running. If you want Tinfra to start the service in a test and give you a typed client for it, use the compiled descriptor set as a [project source](/guides/generation#import-an-openapi-or-protobuf-file). If you already have the generated descriptor, `grpc.bind(ExampleService, { security: { kind: 'insecure' } })` is the client of a resource, without generation.
 
+In the tests of a project, the services share one channel per worker and every test gets its own view of the client. When a test ends, its pending calls and streams end as if you had cancelled them, with `endedBy: 'caller'`, and the other tests keep theirs.
+
 Tinfra has no Kafka, MQTT or WebSocket client, and a Redis resource URL is not a generated protocol client. Use the protocol's own library for these; Tinfra can still [start and stop the server](/guides/resources).

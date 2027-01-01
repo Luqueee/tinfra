@@ -1,6 +1,7 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { loadDefaultExport } from './file';
+import type { LoadOptions } from './file';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
 import type { SourceAdapter } from '../../sources/core';
 import type { ArtifactInputs } from '../../artifacts';
@@ -238,9 +239,10 @@ export async function projects(
   cwd: string,
   selected: string | undefined,
   defaults: readonly Adapter[],
+  load: LoadOptions = {},
 ) {
   const file = resolve(cwd, 'tinfra.config.ts');
-  const config = await loadDefaultExport(file, cwd);
+  const config = await loadDefaultExport(file, cwd, load);
   if (!isTinfra(config))
     throw new Error(
       'Legacy config was removed; migrate to the tinfra object described in ADR 0012.',

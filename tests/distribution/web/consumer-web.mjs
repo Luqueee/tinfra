@@ -108,7 +108,7 @@ try {
                 native: null,
                 async goto(url) {
                   calls.push(url);
-                  current = url;
+                  current = String(url);
                 },
                 url: () => current,
                 locate(locator) {
