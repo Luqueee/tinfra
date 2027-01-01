@@ -121,7 +121,8 @@ function enter(own: Own, needed: ReturnType<typeof closure>) {
     {
       forks: forks.filter(fresh),
       deferred: new Map([...deferred].filter(([name]) => fresh(name))),
-      clients: needed.resources.filter(fresh),
+      // Each is given once; a dependency that a test only now asks for is not `fresh`.
+      clients: needed.resources,
     },
   ).pipe(Effect.tap(() => Effect.sync(() => resources.forEach((name) => ready.add(name)))));
 }
@@ -202,7 +203,12 @@ export async function openChild(
   kind: 'suite' | 'test',
   names: readonly string[],
   // `deadline` is that of a cleanup already under way, which a failure here is part of.
-  options: { readonly signal?: AbortSignal | undefined; readonly deadline?: Deadline } = {},
+  options: {
+    readonly signal?: AbortSignal | undefined;
+    readonly deadline?: Deadline;
+    /** Aborts when the runner ends the test early. */
+    readonly ends?: AbortSignal | undefined;
+  } = {},
 ): Promise<Open> {
   checkChild(parent, kind, names);
   const cancel = new AbortController();
@@ -212,6 +218,7 @@ export async function openChild(
     errors: [],
     deadline: options.deadline ?? cleanupDeadline(parent.state.cleanupTimeoutMs),
     cancelled: signal,
+    ...(options.ends ? { ends: options.ends } : {}),
   };
   const hold = holding(parent, lifetime, cancel);
   const own: Own = {

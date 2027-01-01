@@ -68,7 +68,7 @@ export async function closeFailed(error: unknown, close: () => Promise<unknown>)
 }
 
 /** Releases the lifetime and fails with what could not be released. */
-function released(lifetime: Lifetime) {
+export function released(lifetime: Lifetime) {
   return Effect.flatMap(closeLifetime(lifetime), (errors) =>
     errors.length
       ? Effect.fail(new SessionError({ cause: combineFailures(errors, 'Several cleanups failed') }))

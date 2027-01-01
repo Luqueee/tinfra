@@ -17,4 +17,5 @@ export type EndpointClientFactory<
   Client,
   Protocol extends string = string,
   Name extends string = string,
-> = ClientFactory<Client> & { readonly endpoint: EndpointRequirement<Protocol, Name> };
+  View = Client,
+> = ClientFactory<Client, View> & { readonly endpoint: EndpointRequirement<Protocol, Name> };

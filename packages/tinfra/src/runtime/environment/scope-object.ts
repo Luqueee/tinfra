@@ -1,8 +1,8 @@
 import { TinfraError } from '../errors';
 import { cleanupDeadline, refsOf } from '../resources';
 import type { Plugin, Resource } from '../resources';
-import { closeFailed, openChild, openSession, standaloneFailure } from './core';
-import type { Attachable, Open, State, TestFile, TestScope } from './core';
+import { closeFailed, openChild, openSession, present, standaloneFailure } from './core';
+import type { Attachable, Open, Presented, State, TestFile, TestScope } from './core';
 import type { CloseOptions, Tinfra, ViewOf } from './types';
 
 export interface OpenOptions {
@@ -85,8 +85,12 @@ export function standalone(root: Tinfra) {
 }
 
 /** One test: a scope of its own inside the file's suite, which grows as the test asks. */
-async function openTest(suite: Open, needs: readonly string[]): Promise<TestScope> {
-  const test = await openChild(suite, 'test', []);
+async function openTest(
+  suite: Open,
+  needs: readonly string[],
+  ends: AbortSignal | undefined,
+): Promise<TestScope> {
+  const test = await openChild(suite, 'test', [], { ends });
   const get = async (names: readonly string[]) => {
     await test.extend(names);
     return names.map((name) => test.all.get(name));
@@ -110,7 +114,7 @@ async function openTestFile(state: State, connection?: string): Promise<TestFile
   );
   return {
     guard: (work) => session.owner.guard(work),
-    test: (needs) => openTest(suite, needs),
+    test: (needs, ends) => openTest(suite, needs, ends),
     close: () => session.close(),
   };
 }
@@ -120,11 +124,19 @@ export function testFiles(state: () => State): Attachable {
   return { openFile: (connection) => openTestFile(state(), connection) };
 }
 
+/** A session or suite scope that a direct session hands over, with its views of the clients. */
+export async function presented(open: Open, inherited?: Presented): Promise<object> {
+  const views = await present(open, inherited).catch((error: unknown) =>
+    closeFailed(error, () => open.close({ failed: true })),
+  );
+  return plain(open, views);
+}
+
 /** The untyped scope object; `Root` gives it its public type through overloads. */
-export function plain(open: Open): object {
+function plain(open: Open, views?: Presented): object {
   const values: Record<string, unknown> = {};
   for (const name of open.names) {
-    if (open.all.has(name)) values[name] = open.all.get(name);
+    if (open.all.has(name)) values[name] = views?.get(name)?.view ?? open.all.get(name);
     else {
       const deferred = open.plan.deferred.get(name);
       if (deferred)
@@ -143,7 +155,10 @@ export function plain(open: Open): object {
     kind: open.kind,
     values: Object.freeze(values),
     ...(open.kind === 'session'
-      ? { suite: async (names: readonly string[]) => plain(await openChild(open, 'suite', names)) }
+      ? {
+          suite: async (names: readonly string[]) =>
+            presented(await openChild(open, 'suite', names), views),
+        }
       : {}),
     ...(open.kind === 'test'
       ? {}

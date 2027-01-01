@@ -105,15 +105,11 @@ export function createTest<B extends Bindings, O extends object>(
   // Opened by the first test that runs, never while the file is still declaring its tests.
   const open = async () => (opened ??= t.openFile(managedConnection(runner.connection())));
   runner.afterAll(() => closeOpened(opened), hookTimeoutMs);
-  const run = async (
-    name: string,
-    needs: readonly string[],
-    fn: Body,
-    signal = new AbortController().signal,
-  ) => {
+  const run = async (name: string, needs: readonly string[], fn: Body, ends?: AbortSignal) => {
     const file = await open();
+    const signal = ends ?? new AbortController().signal;
     await runScoped(
-      () => file.test(needs),
+      () => file.test(needs, ends),
       (scope) => {
         const context: TestContext<B> = { signal, get: getOf<B>(scope) };
         return file.guard(async (): Promise<unknown> =>

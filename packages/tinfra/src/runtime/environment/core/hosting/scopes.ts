@@ -14,7 +14,8 @@ export interface TestScope {
 export interface TestFile {
   /** Runs `work` while what the session shares stays up. */
   guard<A>(work: () => Promise<A>): Promise<A>;
-  test(needs: readonly string[]): Promise<TestScope>;
+  /** `ends` aborts when the runner ends the test early. */
+  test(needs: readonly string[], ends?: AbortSignal): Promise<TestScope>;
   close(): Promise<void>;
 }
 

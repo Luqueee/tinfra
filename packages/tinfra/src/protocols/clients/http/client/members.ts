@@ -4,7 +4,7 @@ import type { ValidateFunction } from 'ajv/dist/2020.js';
 import { access } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { HttpContract } from '../../../contracts/http';
-import { createOperationClient } from './operation';
+import { createOperationClient, scopeOperationClient } from './operation';
 import type { HttpClient, HttpCredentials } from './types';
 
 export { defineOperations as define, mergeOperations as merge } from '../../../contracts/http';
@@ -98,6 +98,19 @@ function managed<TEndpoint extends string>(options: ManagedOptions<TEndpoint>) {
   return { connect, endpoint };
 }
 
+/** The view a test gets: the same connections, with calls that end with the test. */
+function viewOfClient<TClient extends object>(
+  client: TClient,
+  { signal }: { readonly signal: AbortSignal },
+) {
+  return scopeOperationClient(client, signal);
+}
+
+/** The same for a generated client, which the configuration knows only as `unknown`. */
+function viewOfGenerated(client: unknown, context: { readonly signal: AbortSignal }): unknown {
+  return viewOfClient(Object(client), context);
+}
+
 /**
  * A managed client of `contract` on an `http` endpoint of the bound resource, `url` unless
  * `endpoint` names another one.
@@ -110,7 +123,7 @@ export function bind<const TContract extends HttpContract, const TEndpoint exten
   const create = async (
     outputs: Readonly<Record<string, string>>,
   ): Promise<HttpClient<TContract>> => connect(outputs, contract);
-  return Object.assign(create, { endpoint });
+  return Object.assign(create, { endpoint, scoped: viewOfClient<HttpClient<TContract>> });
 }
 
 function isContractModule(
@@ -165,5 +178,5 @@ export function bindGenerated<const TEndpoint extends string = never>(
       readonly outputProject?: string;
     },
   ): Promise<unknown> => connect(outputs, await generatedContract(context));
-  return Object.assign(create, { endpoint });
+  return Object.assign(create, { endpoint, scoped: viewOfGenerated });
 }
