@@ -432,6 +432,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **Wave 2.6 closed and wave 3 authorized, 2027-01-01.** #324 and #325 merged, the second as `24133feb`. CI, previews, distribution and the ten example projects passed on that commit, on Linux. [The evidence and the macOS steps](https://github.com/tinfra-dev/tinfra/pull/325#issuecomment-8265507886) stay on #325. The maintainer decided not to run the last macOS check and authorized all of wave 3. `main` has no commits that the shared branch lacks, so this wave starts without a sync.
 
+**Block 4I, HTTP client, approved 2027-01-01.** `http.define`, `client`, `merge`, `transport` and `bind` replace `createHttpClient` and `defineHttpContract`. Each operation has `call`, `result` and `exchange`. Four types join the inventory so that declarations of exported clients can be emitted: `HttpRawClient`, `HttpOperationHandle`, `HttpExchange` and `Assertable`.
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks
