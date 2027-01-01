@@ -1,13 +1,21 @@
-import {
-  createHttpClient,
-  defineHttpContract as contractDefinition,
-  defineHttpContract,
-} from 'tinfra';
-import type { HttpRawResult } from 'tinfra';
 import { http } from 'tinfra/protocols';
+import type { Network } from 'tinfra/resources';
 import type {
   HttpClient,
+  Assertable,
   HttpClientOptions,
+  ArmedFault,
+  Fault,
+  FaultArming,
+  FaultReport,
+  Injection,
+  FaultRequest,
+  HttpExchange,
+  HttpFault,
+  HttpFaults,
+  HttpFaultSeen,
+  HttpOperationHandle,
+  HttpRawClient,
   HttpOperationResult,
   HttpRequestOptions,
   HttpContract as ContractHttpContract,
@@ -91,7 +99,10 @@ export type SourceAdapterExports = [
   typeof sourceAdapters.fastify,
 ];
 export type ServiceContract = Assert<
-  Equal<ReturnType<typeof generateServiceContract>, Promise<string>>
+  Equal<
+    Awaited<ReturnType<typeof generateServiceContract>>,
+    { readonly module: string; readonly declarations: string }
+  >
 >;
 export type OpenApiEmitter = Assert<
   Equal<ReturnType<typeof generateOpenApi>, { readonly files: Readonly<Record<string, string>> }>
@@ -127,31 +138,32 @@ const params: StandardSchemaV1<{ id: string }> = {
 const response: StandardSchemaV1<unknown, { name: string }> = {
   '~standard': { version: 1, vendor: 'consumer', validate: () => ({ value: { name: 'Ada' } }) },
 };
-const client = http.client({
-  baseUrl: 'http://example.test/',
-  contract: http.define({ user: { method: 'GET', path: '/:id', params, response } }),
+const clientContract = http.define({
+  user: { method: 'GET', path: '/{id}', input: { path: params }, responses: { 200: response } },
 });
-const result = client.call('user', { id: '1' });
+const options: HttpClientOptions = { baseUrl: 'http://example.test/' };
+const client = http.client({ ...options, contract: clientContract });
+const request: HttpRequestOptions = { signal: new AbortController().signal };
+const result = client.user.call({ path: { id: '1' } }, request);
 export type ResultIsExact = Assert<Equal<typeof result, Promise<{ name: string }>>>;
+export type HandleIsNamed = Assert<
+  Equal<typeof client.user, HttpOperationHandle<(typeof clientContract)['user']>>
+>;
+export type ExchangeIsNamed = Assert<
+  Equal<ReturnType<typeof client.user.exchange>, Promise<HttpExchange>>
+>;
+export type ResultIsAssertable = Assert<
+  Awaited<ReturnType<typeof client.user.result>> extends Assertable<{ status: 200 }> ? true : false
+>;
+export const rawClient: HttpRawClient = http.transport(client);
 // @ts-expect-error input must match the declared schema
-void client.call('user', { id: 1 });
-// @ts-expect-error unknown operations are not callable
-void client.call('missing', { id: '1' });
-// @ts-expect-error required parameters cannot be omitted
-void client.call('user');
+void client.user.call({ path: { id: 1 } });
+// @ts-expect-error unknown operations do not exist
+void client.missing.call();
+// @ts-expect-error required input cannot be omitted
+void client.user.call();
 export type FacadeContractMatchesOwner = Assert<Equal<HttpContract, ContractHttpContract>>;
 export type ClientMatchesFactory = Assert<Equal<typeof client, HttpClient<typeof clientContract>>>;
-const clientContract = contractDefinition({
-  user: { method: 'GET', path: '/:id', params, response },
-});
-const options: HttpClientOptions<typeof clientContract> = {
-  baseUrl: 'http://example.test/',
-  contract: clientContract,
-};
-const request: HttpRequestOptions = { signal: new AbortController().signal };
-const directClient = createHttpClient(options);
-void directClient.call('user', { id: '1' }, request);
-void defineHttpContract(clientContract);
 export type StatusResponse = Assert<Equal<HttpStatusError['response'], Response>>;
 export type ParseResponse = Assert<Equal<HttpResponseParseError['response'], Response>>;
 export type ValidationPhase = Assert<Equal<HttpValidationError['phase'], 'request' | 'response'>>;
@@ -164,7 +176,28 @@ export type PortableExports =
   | PortableHttpContract
   | PortableHttpOperation
   | PortableSchema
-  | HttpOperationResult<typeof clientContract.user>
-  | HttpRawResult;
+  | HttpOperationResult<typeof clientContract.user>;
 export type CompilerFunctions = typeof generateClient | typeof importOpenApi;
 export type CompilerTypes = OpenApiImportOptions;
+declare const net: Network<'billing'>;
+export const faults: HttpFaults<'billing'> = http.faults(net, {
+  when: (call: FaultRequest) => call.headers['idempotency-key'] === 'k-1',
+});
+// Inferred on purpose: its declaration names every type of a fault.
+export const lostReply = faults.loseReply({ method: 'POST', path: '/charges' }).once();
+export type FaultIsNamed = Assert<Equal<typeof lostReply, HttpFault>>;
+export type FaultSaw = Assert<Equal<HttpFaultSeen['service'], string>>;
+// @ts-expect-error the network has no such service
+faults.unreachable({ service: 'other' });
+export type FaultIsArmed = Assert<
+  Equal<HttpFault['arm'], (arming: FaultArming) => Promise<ArmedFault<HttpFaultSeen>>>
+>;
+export type FaultReports = Assert<
+  Equal<ReturnType<ArmedFault<HttpFaultSeen>['report']>, FaultReport<HttpFaultSeen>>
+>;
+export type FaultInjects = Assert<
+  Equal<FaultReport<HttpFaultSeen>['injections'], readonly Injection<HttpFaultSeen>[]>
+>;
+export type FaultFinds = Assert<
+  Equal<FaultReport<HttpFaultSeen>['found'], readonly Fault<HttpFaultSeen>[] | undefined>
+>;

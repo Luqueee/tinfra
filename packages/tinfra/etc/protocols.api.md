@@ -7,7 +7,54 @@
 ````text
 export * as grpc { bidiStream: bidiStream, client: client, clientStream: clientStream, handle: handle, serve: serve, serverStream: serverStream, unary: unary };
 
+export * as http { bind: bind, bindGenerated: bindGenerated, client: createOperationClient, define: defineOperations, faults: httpFaults, jsonSchemas: jsonSchemas, merge: mergeOperations, transport: operationTransport };
+
 export * as web { launch: launch };
+
+export interface FaultArming extends CheckContext {
+    /** Takes one injection from the budget; on `false` the fault applies nothing. */
+    readonly admit: () => boolean;
+}
+
+/** One application of a fault. */
+export type Injection<Seen = unknown> = {
+    /** What was done and where, made of names and route templates only. */
+    readonly label: string;
+    /** What the fault observed, for the author's `verify`. */
+    readonly seen: Seen;
+} & ({
+    /** It cut the submission's own connection, which also proves which one it reached. */
+    readonly effect: 'cut';
+    readonly submission: number;
+} | {
+    /**
+     * `failed`: it failed a call. `held`: its delay still held one when the submission ended.
+     * `applied`: neither, so it excuses nothing.
+     */
+    readonly effect: 'failed' | 'held' | 'applied';
+    readonly submission: number | 'unproven';
+});
+
+export interface FaultReport<Seen = unknown> {
+    readonly injections: readonly Injection<Seen>[];
+    /** Why it cannot claim what it covers, such as a reused route without `when`: `incomplete`. */
+    readonly uncovered?: string;
+    /** The single faults a catalog derived from the calls it saw. */
+    readonly found?: readonly Fault<Seen>[];
+}
+
+export interface ArmedFault<Seen = unknown> {
+    /** Runs one submission, numbered from 0, so that injections can be attributed to it. */
+    submit<T>(submission: number, run: () => Promise<T>): Promise<T>;
+    report(): FaultReport<Seen>;
+    /** Stops matching, settles what is pending and restores the route; rejects if it cannot. */
+    release(): Promise<void>;
+}
+
+/** What a check needs from a fault, whatever disrupts and however. */
+export interface Fault<Seen = unknown> {
+    arm(arming: FaultArming): Promise<ArmedFault<Seen>>;
+}
 
 export declare class HttpStatusError extends TinfraError {
     readonly code: 'http_status';
@@ -16,14 +63,57 @@ export declare class HttpStatusError extends TinfraError {
     constructor(response: Response, data?: unknown);
 }
 
-export declare const http: {
-    readonly client: typeof createHttpClient;
-    readonly define: typeof defineHttpContract;
+/**
+ * Standard Schema validators over the JSON Schema 2020-12 `definitions` of a contract. The modules
+ * that `tinfra generate` writes use it, so a project needs no validator of its own.
+ */
+export declare function jsonSchemas(definitions: Readonly<Record<string, unknown>>): {
+    /** The validator of one definition. */
+    schema: (name: string) => StandardSchemaV1<unknown, unknown>;
+    /** The validator of an object of parameters, each one with its definition. */
+    parameters: (properties: readonly (readonly [name: string, definition: string])[], required: readonly string[]) => StandardSchemaV1<unknown, unknown>;
 };
 
-export interface HttpClientOptions<TContract extends HttpContract = HttpContract> {
+/**
+ * A managed client of `contract` on an `http` endpoint of the bound resource, `url` unless
+ * `endpoint` names another one.
+ */
+export declare function bind<const TContract extends HttpContract, const TEndpoint extends string = never>(contract: TContract, options?: ManagedOptions<TEndpoint>): ((outputs: Readonly<Record<string, string>>) => Promise<HttpClient<TContract>>) & {
+    endpoint: {
+        readonly protocol: "http";
+        readonly name?: NoInfer<TEndpoint>;
+    };
+};
+
+/**
+ * A managed client of the contract that `tinfra generate` writes from the `source` of the binding,
+ * so the configuration imports nothing generated. The test reads it as `unknown`; give it its type
+ * with `HttpClient<typeof contract>`.
+ */
+export declare function bindGenerated<const TEndpoint extends string = never>(options?: ManagedOptions<TEndpoint>): ((outputs: Readonly<Record<string, string>>, context: {
+    readonly binding: string;
+    readonly outputRoot: string;
+    readonly outputProject?: string;
+}) => Promise<unknown>) & {
+    endpoint: {
+        readonly protocol: "http";
+        readonly name?: NoInfer<TEndpoint>;
+    };
+};
+
+export declare function createOperationClient<const TContract extends HttpContract>(options: HttpClientOptions & {
+    readonly contract: TContract;
+}): HttpClient<TContract>;
+
+export declare function createOperationClient(options: HttpClientOptions & {
+    readonly contract?: never;
+}): HttpRawClient;
+
+/** The raw interface of a client: no contract, same connection. */
+export declare function operationTransport(client: object): HttpRawClient;
+
+export interface HttpClientOptions {
     readonly baseUrl: string;
-    readonly contract?: TContract;
     readonly fetch?: typeof globalThis.fetch;
     readonly credentials?: HttpCredentials;
 }
@@ -39,48 +129,63 @@ export type HttpCredentials = {
     readonly in: 'header';
 };
 
-export interface HttpRequestOptions {
+export type HttpRequestOptions = {
     readonly signal?: AbortSignal;
-    readonly validateRequest?: boolean;
-}
+    readonly timeoutMs?: number;
+};
 
 export type HttpOperationResult<TOperation> = TOperation extends {
     readonly responses: infer TResponses;
 } ? {
     [TStatus in keyof TResponses]: StatusResult<TStatus, TResponses[TStatus]>;
-}[keyof TResponses] : ({
-    readonly ok: true;
-    readonly status: number;
-    readonly data: OperationOutput<TOperation>;
-} | {
-    readonly ok: false;
-    readonly status: number;
-    readonly data: undefined;
-}) & HttpResponseEvidence;
+}[keyof TResponses] : never;
 
-export interface HttpClient<TContract extends HttpContract = HttpContract> {
-    readonly get: (path: string, options?: HttpRequestOptions) => Promise<Response>;
-    readonly call: <TKey extends keyof TContract & string>(name: TKey, ...args: OperationArguments<TContract[TKey]>) => Promise<OperationOutput<TContract[TKey]>>;
-    readonly result: <TKey extends keyof TContract & string>(name: TKey, ...args: OperationArguments<TContract[TKey]>) => Promise<HttpOperationResult<TContract[TKey]>>;
-    readonly raw: {
-        <TKey extends keyof TContract & string>(name: TKey, ...args: OperationArguments<TContract[TKey]>): Promise<HttpRawResult>;
-        <TKey extends keyof TContract & string>(name: TContract[TKey] extends {
-            readonly input: HttpInput;
-        } ? TKey : never, input: {
-            path?: unknown;
-            query?: unknown;
-            headers?: unknown;
-            body?: unknown;
-        }, options: HttpRequestOptions & {
-            readonly validateRequest: false;
-        }): Promise<HttpRawResult>;
+/** What `exchange` saw: the response and how both sides of the contract held. */
+export type HttpExchange = HttpResponseEvidence & {
+    readonly requestValidation: 'valid' | 'skipped' | 'not-applicable';
+    readonly responseValidation: {
+        readonly ok: true;
+        readonly data: unknown;
+    } | {
+        readonly ok: false;
+        readonly error: HttpValidationError | HttpResponseParseError | HttpStatusError;
     };
+};
+
+export type Assertable<R extends {
+    readonly status: number;
+}> = R & {
+    /** Returns this result narrowed to `status`, or throws naming both statuses. */
+    readonly expectStatus: <S extends R['status']>(status: S) => Extract<R, {
+        readonly status: S;
+    }>;
+};
+
+/** Not callable: an operation named `then` stays a plain property. */
+export interface HttpOperationHandle<TOperation extends HttpOperation> {
+    /** Validated 2xx data; throws on anything else. */
+    readonly call: (...args: CheckedArgs<OperationInput<TOperation>>) => Promise<OperationOutput<TOperation>>;
+    /** Any declared status, validated. */
+    readonly result: (...args: CheckedArgs<OperationInput<TOperation>>) => Promise<Assertable<HttpOperationResult<TOperation>>>;
+    /** What was sent and received, without throwing on an unexpected response. */
+    readonly exchange: (...args: ExchangeArgs<OperationInput<TOperation>>) => Promise<HttpExchange>;
+}
+
+/** One object with `call`, `result` and `exchange` per operation of the contract. */
+export type HttpClient<TContract extends HttpContract = HttpContract> = {
+    readonly [K in keyof TContract]: HttpOperationHandle<TContract[K]>;
+};
+
+/** Requests outside the contract, with the same origin, credentials and cancellation. */
+export interface HttpRawClient {
+    readonly get: (path: string, options?: HttpRequestOptions) => Promise<Response>;
+    readonly request: (path: string, init?: RawRequestInit) => Promise<Response>;
 }
 
 export declare class HttpResponseParseError extends TinfraError {
     readonly code: 'http_parse';
     readonly response: Response;
-    constructor(response: Response, cause: unknown);
+    constructor(response: Response);
 }
 
 export declare class HttpValidationError extends TinfraError {
@@ -395,24 +500,21 @@ export interface HttpInput {
     readonly body?: StandardSchemaV1;
 }
 
-export type HttpOperation = {
+/** An executable HTTP operation: `{id}` route, located inputs and one schema per status. */
+export interface HttpOperation {
     readonly method: HttpMethod;
     readonly path: string;
-} & ({
-    readonly response: StandardSchemaV1;
-    readonly responses?: Readonly<Record<number, StandardSchemaV1 | undefined>>;
-} | {
-    readonly response?: StandardSchemaV1 | undefined;
+    readonly input?: HttpInput;
+    /** `undefined` declares an empty body. */
     readonly responses: Readonly<Record<number, StandardSchemaV1 | undefined>>;
-}) & ({
-    readonly params?: StandardSchemaV1;
-    readonly input?: never;
-} | {
-    readonly input: HttpInput;
-    readonly params?: never;
-});
+}
 
 export type HttpContract = Readonly<Record<string, HttpOperation>>;
+
+export declare function defineOperations<const TContract extends HttpContract>(contract: TContract): TContract;
+
+/** Joins two contracts with disjoint operation IDs; an ID in both is rejected even when identical. */
+export declare function mergeOperations<const A extends HttpContract, const B extends HttpContract>(first: A, second: B & Readonly<Record<SharedIds<A, B>, never>>): A & B;
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
     readonly [key: string]: JsonValue;
@@ -425,6 +527,73 @@ export type WebContract = {
     readonly routeEvidence?: readonly RouteEvidence[];
     readonly routeAssociations?: readonly RouteAssociation[];
 };
+
+/**
+ * The HTTP faults of a network. Nothing is broken until a fault is armed, by a check or by
+ * `during`.
+ *
+ * @remarks Preview: its API may change in a minor version.
+ * @example
+ * const lost = httpFaults(net).loseReply({ method: 'POST', path: '/charges' }).once();
+ * await lost.during(() => pay());
+ */
+export declare function httpFaults<Name extends string>(net: Network<Name>, options?: HttpFaultsOptions): HttpFaults<Name>;
+
+/** A request as a `when` sees it. */
+export interface FaultRequest<Body = unknown> {
+    readonly method: string;
+    /** Without its query. */
+    readonly path: string;
+    readonly query: URLSearchParams;
+    /** Names in lower case. */
+    readonly headers: Readonly<Record<string, string | readonly string[] | undefined>>;
+    /**
+     * A copy of at most 1 MiB: parsed when it is JSON, text otherwise, `undefined` when there is
+     * none. Reading a larger or compressed one throws, and nothing is broken.
+     */
+    readonly body: Body;
+}
+
+/** What a fault saw when it acted. */
+export interface HttpFaultSeen {
+    readonly fault: 'loseReply' | 'unreachable' | 'respond' | 'latency';
+    readonly service: string;
+    readonly method: string;
+    /** Without its query. */
+    readonly path: string;
+    /** What the service answered before its reply was lost. */
+    readonly upstreamStatus?: number;
+    /** How many calls the fault selected, broken or not. */
+    readonly matches: number;
+}
+
+/** One fault, ready for a check or for `during`. */
+export interface HttpFault extends Fault<HttpFaultSeen> {
+    /**
+     * Breaks calls only while `run` runs.
+     *
+     * @returns What `run` returned; it rejects when the fault could not act as declared.
+     */
+    during<T>(run: () => T): Promise<Awaited<T>>;
+}
+
+/** The faults of one network. By itself, what `check.resilience` explores. */
+export interface HttpFaults<Name extends string = string> extends Fault<HttpFaultSeen> {
+    /** The service does the work and its reply never arrives. */
+    loseReply<const Operation extends Route = never>(selector: HttpFaultSelector<Name, Operation> & {
+        readonly status?: number;
+    }): Choice;
+    /** The call never reaches the service. */
+    unreachable<const Operation extends Route = never>(selector: HttpFaultSelector<Name, Operation>): Choice;
+    /** The network answers instead of the service. */
+    respond<const Operation extends Route = never>(selector: HttpFaultSelector<Name, Operation> & {
+        readonly status: number;
+    }): Choice;
+    /** The call waits before it reaches the service. */
+    latency<const Operation extends Route = never>(selector: HttpFaultSelector<Name, Operation> & {
+        readonly delayMs: number;
+    }): Choice;
+}
 
 /** A document as a store holds it; an `_id` that the store generated is given back as a string. */
 export type Document = Readonly<Record<string, unknown>>;
@@ -726,19 +895,24 @@ export declare function isRow<T extends TableSchema>(table: T, value: unknown): 
 ## Referenced, not exported
 
 ```text
-export declare function createHttpClient<const TContract extends HttpContract = Record<string, never>>(options: HttpClientOptions<TContract>): HttpClient<TContract>;
+/** What a check hands to each scenario, and what its faults may read about it. */
+export interface CheckContext {
+    readonly id: string;
+    readonly signal: AbortSignal;
+}
 
-type ParamsInput<TOperation> = TOperation extends {
-    readonly params: infer TSchema extends StandardSchemaV1;
-} ? StandardSchemaV1.InferInput<TSchema> : never;
+interface ManagedOptions<TEndpoint extends string> {
+    readonly endpoint?: TEndpoint;
+    readonly credentials?: HttpCredentials;
+}
 
-export type OperationOutput<TOperation> = TOperation extends {
-    readonly responses: infer TResponses;
-} ? {
-    [TStatus in keyof TResponses]: StatusNumber<TStatus> extends infer N extends number ? `${N}` extends `2${string}` ? SchemaOutput<TResponses[TStatus]> : never : never;
-}[keyof TResponses] : TOperation extends {
-    readonly response: infer TSchema extends StandardSchemaV1;
-} ? StandardSchemaV1.InferOutput<TSchema> : never;
+export type CheckedOptions = HttpRequestOptions & {
+    readonly validateRequest?: never;
+};
+
+export type SkipValidation = HttpRequestOptions & {
+    readonly validateRequest: false;
+};
 
 type LocationInput<TInput> = {
     readonly [K in keyof TInput as TInput[K] extends StandardSchemaV1 ? undefined extends StandardSchemaV1.InferInput<TInput[K]> ? never : K : never]: TInput[K] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TInput[K]> : never;
@@ -746,19 +920,33 @@ type LocationInput<TInput> = {
     readonly [K in keyof TInput as TInput[K] extends StandardSchemaV1 ? undefined extends StandardSchemaV1.InferInput<TInput[K]> ? K : never : never]?: TInput[K] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TInput[K]> : never;
 };
 
-export type OperationArguments<TOperation> = HttpContract[string] extends TOperation ? [input: never] : [TOperation] extends [{
-    readonly params: StandardSchemaV1;
-}] ? [input: ParamsInput<TOperation>, options?: HttpRequestOptions] : TOperation extends {
-    readonly input: infer TInput;
-} ? {
-    [K in keyof TInput]-?: {} extends Pick<TInput, K> ? K : never;
-}[keyof TInput] extends never ? {} extends LocationInput<TInput> ? [input?: LocationInput<TInput>, options?: HttpRequestOptions] : [input: LocationInput<TInput>, options?: HttpRequestOptions] : [input: never] : 'params' extends keyof TOperation ? [TOperation] extends [{
-    readonly params?: never;
-}] ? [options?: HttpRequestOptions] : [input: never] : [options?: HttpRequestOptions];
+/** The locations that may be missing, which then say nothing about what a call needs. */
+type UnsureLocation<TInput> = {
+    readonly [K in keyof TInput]-?: {} extends Pick<TInput, K> ? K : never;
+}[keyof TInput];
+
+type DeclaredInput<TOperation> = TOperation extends {
+    readonly input: infer TInput extends HttpInput;
+} ? [UnsureLocation<TInput>] extends [never] ? {} extends LocationInput<TInput> ? LocationInput<TInput> | undefined : LocationInput<TInput> : never : undefined;
+
+/** `undefined` for an operation without input, `never` for one whose type was widened. */
+export type OperationInput<TOperation> = HttpOperation extends TOperation ? never : DeclaredInput<TOperation>;
+
+export type CheckedArgs<I> = [I] extends [never] ? [input: never] : [I] extends [undefined] ? [options?: CheckedOptions] : undefined extends I ? [input?: I, options?: CheckedOptions] : [input: I, options?: CheckedOptions];
+
+type InvalidInput<I> = Readonly<Partial<Record<keyof NonNullable<I>, unknown>>>;
+
+export type ExchangeArgs<I> = CheckedArgs<I> | ([I] extends [undefined] ? never : [input: InvalidInput<I> | Extract<I, undefined>, options: SkipValidation]);
 
 type SchemaOutput<TSchema> = TSchema extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<TSchema> : undefined;
 
 type StatusNumber<TStatus> = TStatus extends number ? TStatus : TStatus extends `${infer N extends number}` ? N : never;
+
+export type OperationOutput<TOperation> = TOperation extends {
+    readonly responses: infer TResponses;
+} ? {
+    [TStatus in keyof TResponses]: StatusNumber<TStatus> extends infer N extends number ? `${N}` extends `2${string}` ? SchemaOutput<TResponses[TStatus]> : never : never;
+}[keyof TResponses] : never;
 
 type HttpResponseEvidence = {
     /** Declared response bodies are consumed; use body to inspect their captured text. */
@@ -777,16 +965,7 @@ type StatusResult<TStatus, TSchema> = StatusNumber<TStatus> extends infer N exte
     readonly data: SchemaOutput<TSchema>;
 } & HttpResponseEvidence : never;
 
-export type HttpRawResult = HttpResponseEvidence & {
-    readonly requestValidation: 'valid' | 'skipped' | 'not-applicable';
-    readonly responseValidation: {
-        readonly ok: true;
-        readonly data: unknown;
-    } | {
-        readonly ok: false;
-        readonly error: HttpValidationError | HttpResponseParseError | HttpStatusError;
-    };
-};
+export type RawRequestInit = Omit<RequestInit, 'signal'> & HttpRequestOptions;
 
 export interface UnaryOptions {
     readonly metadata?: Metadata;
@@ -1072,7 +1251,7 @@ export interface PageOptions {
     readonly observe?: ObserveOptions;
 }
 
-export declare function defineHttpContract<const TContract extends HttpContract>(contract: TContract): TContract;
+type SharedIds<A, B> = string extends keyof A | keyof B ? never : keyof A & keyof B;
 
 type Provenance = {
     readonly kind: 'declared' | 'static' | 'observed';
@@ -1133,6 +1312,154 @@ type Page = {
     readonly provenance: Provenance;
     readonly elements: readonly PageElement[];
 };
+
+/** What selects the calls of one operation, such as one declared with `http.define`. */
+type Route = {
+    readonly method: string;
+    readonly path: string;
+    readonly input?: {
+        readonly body?: StandardSchemaV1 | undefined;
+    };
+};
+
+type FaultBody<Operation> = [Operation] extends [never] ? unknown : Operation extends {
+    readonly input?: {
+        readonly body?: infer Schema extends StandardSchemaV1 | undefined;
+    };
+} ? Schema extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<Schema> : unknown : unknown;
+
+/** Whether a fault may act on a request. Only `true` selects it. */
+export type FaultWhen<Body = unknown> = (request: FaultRequest<Body>, context: CheckContext) => boolean;
+
+export type HttpFaultsOptions = {
+    /** Tells which calls belong to a scenario. Without it, only a network used once can be broken. */
+    readonly when?: FaultWhen;
+};
+
+/** The calls to break: an operation of `http.define`, or a method and a path like `/orders/:id`. */
+export type HttpFaultSelector<Name extends string = string, Operation = never> = ({
+    readonly operation: Operation;
+    readonly method?: never;
+    readonly path?: never;
+} | {
+    readonly operation?: never;
+    readonly method?: string;
+    readonly path?: string;
+}) & {
+    /** Needed when the network has more than one service. */
+    readonly service?: Name;
+    /** Used instead of the `when` of `faults`. */
+    readonly when?: FaultWhen<FaultBody<Operation>>;
+};
+
+/** A selected fault, which still needs how often it acts. */
+type Choice = {
+    /** Breaks the first call that qualifies, in each activation. */
+    once(): HttpFault;
+    /** Breaks every call that qualifies. */
+    always(): HttpFault;
+};
+
+/**
+ * What the client does and what must be true in the end.
+ *
+ * @remarks Every attempt gets a new `id`, the same when its client tries again: send it to your
+ * application to find later what belongs to the attempt.
+ * @typeParam Data - The example or the variants.
+ * @typeParam Given - What `given` returns; without it, `Data`.
+ */
+export interface SurvivalScenario<Data = undefined, Given = Data> {
+    /** Normal data. Small changes to it are tried too: one number, text, boolean or list at a time. */
+    readonly example?: Data;
+    /** How many small changes to try. Default: 100. */
+    readonly changes?: number;
+    /** Repeats the small changes of an earlier report. Default: a different one each time. */
+    readonly seed?: number;
+    /** More data to try, by name. */
+    readonly variants?: Readonly<Record<string, Data>>;
+    /** Creates what must exist before. Nothing is broken here. */
+    readonly given?: (id: string, data: Data) => Given | Promise<Given>;
+    /** What the client does. Throwing, or a `Response` or typed client answer that is not `ok`, means that it saw an error. */
+    readonly run: (id: string, data: NoInfer<Given>) => unknown;
+    /** What must be true in the end. Throw or return `false` when it is not. */
+    readonly check: (id: string, data: NoInfer<Given>) => unknown;
+    /**
+     * Lets `twice at once` pass when a client gets a status of 500 or more, or no answer, and `check`
+     * holds. Default: `false`. A small change that crashes the application still breaks.
+     */
+    readonly allowCrashes?: boolean;
+    /**
+     * How long your application may take to recover, in milliseconds. Default: 5000. A lower value is
+     * faster, but misses what the application does later than that.
+     */
+    readonly patience?: number;
+    /** Stops trying when it aborts; pass the one of your test. */
+    readonly signal?: AbortSignal;
+}
+
+/** One thing that was tried. */
+export interface SurvivalTry {
+    /** `example`, the name of the variant, or the small change: `total: 0`. */
+    readonly variant: string;
+    /** The small change to the example, if there was one. */
+    readonly change?: {
+        /** `items.0.price`, or empty when the example is a single value. */
+        readonly field: string;
+        readonly from: unknown;
+        readonly to: unknown;
+    };
+    /** Absent when only the data changed. */
+    readonly fault?: 'twice at once' | 'unreachable' | 'reply lost' | 'error 503';
+    /** The call that was broken, if there was one. */
+    readonly call?: {
+        readonly service: string;
+        /** The method and the path with its identifiers replaced: `POST /orders/:id/pay`. */
+        readonly operation: string;
+        /** 0 for the first call like this one in an attempt, 1 for the second. */
+        readonly turn: number;
+    };
+    /**
+     * `refused`: the application did not accept the changed data, which is not a failure. `skipped`: the
+     * variant in `like` makes the same call and tried it. `missed`: the call to break did not happen
+     * again. The last two were not tried.
+     */
+    readonly result: 'passed' | 'broken' | 'refused' | 'skipped' | 'missed';
+    readonly like?: string;
+    /** What was wrong, usually in the words of `check`, when the result is `broken`. */
+    readonly wrong?: string;
+    /** What each client saw, in order: a status, `ok` or the message of an error. */
+    readonly clients: readonly string[];
+}
+
+/** Everything that `survives` tried. As text, a table and an explanation of what broke. */
+export interface SurvivalReport {
+    readonly tries: readonly SurvivalTry[];
+    readonly broken: readonly SurvivalTry[];
+    /** How long it all took, in whole milliseconds. */
+    readonly durationMs: number;
+    /** Pass it to `survives` to repeat the same small changes. Absent when there were none. */
+    readonly seed?: number;
+    toString(): string;
+}
+
+/** Local addresses in front of your services, which can break the calls that go through them. */
+export interface Network<Name extends string = string> extends AsyncDisposable {
+    /** Give these to your application instead of the real addresses. */
+    readonly url: Readonly<Record<Name, string>>;
+    /**
+     * Runs the scenario, then repeats it with two clients at once, breaking one call at a time and with
+     * small changes to the example.
+     *
+     * @returns What was tried, when nothing broke; otherwise it rejects with `Fragile`.
+     * @remarks It takes longer than the default timeout of most test runners: raise it.
+     */
+    survives<Data = undefined>(scenario: SurvivalScenario<Data> & {
+        readonly given?: undefined;
+    }): Promise<SurvivalReport>;
+    survives<Given = never, Data = undefined>(scenario: SurvivalScenario<Data, Given> & Required<Pick<SurvivalScenario<Data, Given>, 'given'>>): Promise<SurvivalReport>;
+    /** Stops a running scenario and frees the ports. */
+    close(): Promise<void>;
+}
 
 /** The values a filter can compare with equality. */
 export type FilterValue = string | number | boolean | null;

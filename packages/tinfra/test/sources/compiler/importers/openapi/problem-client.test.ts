@@ -51,7 +51,7 @@ const client = createClient({
       headers: { 'content-type': 'application/problem+json' },
     }),
 });
-const { ok, status, data } = await client.result.create({});
+const { ok, status, data } = await client.create.result({});
 console.log(JSON.stringify({ ok, status, data }));
 `,
     );

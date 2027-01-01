@@ -1,8 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { tinfra, ref } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import { service } from 'tinfra/resources';
-import { contract as billingContract } from './.tinfra/billing/contract';
-import { contract as ordersContract } from './.tinfra/orders/contract';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const billing = fileURLToPath(new URL('./billing/', import.meta.url));
@@ -13,16 +12,18 @@ export default tinfra
   .bind('billing', service({
     cwd: root, command: [process.env.BILLING_BINARY],
     ready: { type: 'http', path: '/health', timeoutMs: 5000 },
+    endpoints: { url: { protocol: 'http' } },
   }), {
     source: { kind: 'fiber', root: billing, analyzer: process.env.TINFRA_ANALYZER,
       operations: [{ id: 'byOrder', path: '/invoices/by-order' }] },
-    contract: billingContract,
+    client: http.bindGenerated(),
   })
   .bind('orders', ({ billing: upstream }) => service({
     cwd: root, command: [process.execPath, 'server.mjs'],
     env: { BILLING_URL: ref(upstream, 'url') },
     ready: { type: 'http', path: '/health', timeoutMs: 5000 },
+    endpoints: { url: { protocol: 'http' } },
   }), {
     source: { kind: 'express', root, entry: 'app.mjs', operation: { id: 'create', path: '/orders' } },
-    contract: ordersContract,
+    client: http.bindGenerated(),
   });

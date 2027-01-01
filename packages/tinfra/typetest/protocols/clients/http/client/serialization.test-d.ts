@@ -13,45 +13,41 @@ const client = http.client({
       method: 'PATCH',
       path: '/{id}',
       input: { path, query, body },
-      response: undefined,
       responses: { 204: undefined },
     },
     search: { method: 'GET', path: '/', input: { query }, responses: { 204: undefined } },
-    legacy: { method: 'GET', path: '/', response: body },
   }),
 });
-expectTypeOf(client.call('edit', { path: { id: 1 }, body: false })).toEqualTypeOf<
+expectTypeOf(client.edit.call({ path: { id: 1 }, body: false })).toEqualTypeOf<
   Promise<undefined>
 >();
-void client.call('search');
-void client.call('search', { query: { tag: ['one'] } });
+void client.search.call();
+void client.search.call({ query: { tag: ['one'] } });
 // @ts-expect-error input type, not transformed output
-void client.call('edit', { path: { id: '1' }, body: false });
+void client.edit.call({ path: { id: '1' }, body: false });
 // @ts-expect-error required body
-void client.call('edit', { path: { id: 1 } });
+void client.edit.call({ path: { id: 1 } });
 // @ts-expect-error unknown query shape
-void client.call('search', { query: { tag: 1 } });
-void client.raw('edit', { path: { id: 'invalid' }, body: 'invalid' }, { validateRequest: false });
-void client.raw('edit', { path: { id: 1 }, body: false });
-// @ts-expect-error invalid input requires explicitly disabling request validation
-void client.raw('edit', { path: { id: 'invalid' }, body: 'invalid' });
-// @ts-expect-error true does not disable request validation
-void client.raw('edit', { path: { id: 'invalid' }, body: 'invalid' }, { validateRequest: true });
-// @ts-expect-error request validation bypass is only available to structured operations
-void client.raw('legacy', { body: 'invalid' }, { validateRequest: false });
+void client.search.call({ query: { tag: 1 } });
 
 declare const widenedInput: HttpInput;
+declare const unsureInput: { readonly body?: StandardSchemaV1<boolean> };
 const widenedClient = http.client({
   baseUrl: 'https://example.test',
   contract: http.define({
     edit: { method: 'PATCH', path: '/', input: widenedInput, responses: { 204: undefined } },
+    unsure: { method: 'PATCH', path: '/', input: unsureInput, responses: { 204: undefined } },
+    empty: { method: 'PATCH', path: '/', input: {}, responses: { 204: undefined } },
     precise: { method: 'PATCH', path: '/', input: { body }, responses: { 204: undefined } },
   }),
 });
 // @ts-expect-error widened input does not preserve which locations are required
-void widenedClient.call('edit');
+void widenedClient.edit.call();
+// @ts-expect-error a location that may be missing does not say whether the call needs it
+void widenedClient.unsure.call();
+void widenedClient.empty.call();
 // @ts-expect-error widened input cannot safely accept an arbitrary input object
-void widenedClient.call('edit', {});
-void widenedClient.call('precise', { body: false });
+void widenedClient.edit.call({});
+void widenedClient.precise.call({ body: false });
 // @ts-expect-error precise input still requires its body
-void widenedClient.call('precise');
+void widenedClient.precise.call();

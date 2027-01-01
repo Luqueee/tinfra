@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { defineHttpContract as facadeContract, defineHttpContract, createHttpClient } from 'tinfra';
 import { playwright, puppeteer } from 'tinfra/engines';
 import {
   web,
@@ -39,7 +38,7 @@ assert.equal(sourceAdapters.express.kind, 'express');
 assert.equal(sourceAdapters.fastify.kind, 'fastify');
 assert.deepEqual(contracts.parseRoute('/users/:id'), { params: ['id'], template: '/users/{id}' });
 assert.equal(contracts.parseRoute('/users/*'), undefined);
-assert.match(contracts.validateSelections([{ id: 'raw', path: '/x' }]) ?? '', /raw/);
+assert.equal(contracts.validateSelections([{ id: 'raw', path: '/x' }]), undefined);
 assert.equal(
   digests.sha256('abc'),
   'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
@@ -71,7 +70,6 @@ const informational = {
 };
 assert.throws(() => contracts.validateHttp([informational]), ContractAssemblyError);
 contracts.validateHttp([informational], { strict: false });
-assert.equal(facadeContract, defineHttpContract);
 assert.throws(() => createRequire(import.meta.url).resolve('@tinfra/contracts'), {
   code: 'MODULE_NOT_FOUND',
 });
@@ -109,11 +107,9 @@ assert.deepEqual(
 );
 assert.equal(validate(manifest.plan())[0]?.code, 'empty-manifest');
 assert.equal(new ProjectError('c', 'm', 'h').code, 'c');
-assert.equal(http.client, createHttpClient);
-assert.equal(http.define, defineHttpContract);
 const failure = new Response('', { status: 500 });
 assert.equal(new HttpStatusError(failure).response, failure);
-assert.equal(new HttpResponseParseError(failure, 'invalid').cause, 'invalid');
+assert.equal(new HttpResponseParseError(failure).response, failure);
 assert.equal(new HttpValidationError('response', []).phase, 'response');
 const schema = {
   '~standard': {
@@ -122,15 +118,15 @@ const schema = {
     validate: (/** @type {unknown} */ value) => ({ value }),
   },
 };
-const contract = defineHttpContract({
-  message: { method: 'GET', path: '/message', response: schema },
+const contract = http.define({
+  message: { method: 'GET', path: '/message', responses: { 200: schema } },
 });
 const client = http.client({
   baseUrl: 'http://example.test/',
   contract,
   fetch: async () => Response.json({ message: 'ok' }),
 });
-assert.deepEqual(await client.call('message'), { message: 'ok' });
+assert.deepEqual(await client.message.call(), { message: 'ok' });
 
 const directory = fileURLToPath(new URL('./consumer-artifacts/', import.meta.url));
 mkdirSync(directory);
@@ -138,7 +134,9 @@ try {
   const document = `${directory}contract.json`;
   copyFileSync(new URL('./consumer-openapi.json', import.meta.url), document);
   const imported = await importOpenApi(document, { roots: [directory] });
-  assert.match(await generateServiceContract('checkout', imported), /generated<Client>/);
+  const contracted = await generateServiceContract('checkout', imported);
+  assert.match(contracted.module, /export const contract = http\.define/);
+  assert.match(contracted.declarations, /export declare const contract/);
   await assert.rejects(
     () =>
       importers.fiber.load({

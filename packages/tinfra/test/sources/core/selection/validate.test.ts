@@ -3,7 +3,7 @@ import { validateSelections } from '../../../../src/sources/core/selection';
 
 it('checks ids, uniqueness and default method', () => {
   expect(validateSelections([])).toBeDefined();
-  for (const id of ['1bad', 'raw', 'result', 'bad-name'])
+  for (const id of ['1bad', 'bad-name'])
     expect(validateSelections([{ id, path: '/' }])).toBeDefined();
   expect(
     validateSelections([

@@ -1,7 +1,4 @@
-import { defineHttpContract } from '../../../contracts/http';
-import { createHttpClient } from './client';
+// A namespace, not an object literal: a `declaration: true` consumer can name every member of it.
+import * as http from './members';
 
-export const http = {
-  client: createHttpClient,
-  define: defineHttpContract,
-} as const;
+export { http };

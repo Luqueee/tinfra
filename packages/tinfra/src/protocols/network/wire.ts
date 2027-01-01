@@ -1,5 +1,7 @@
 import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
 import { Deferred, Effect } from 'effect';
+import type { Activation } from './faults/activation';
+import { generalize } from './faults/rule';
 import type { SurvivalTry } from './model';
 
 export interface Message {
@@ -58,16 +60,6 @@ export const repeated = ({ calls, plan }: Attempt) =>
   plan !== undefined &&
   calls.some((call) => operationKey(call) === operationKey(plan) && call.turn > plan.turn);
 
-/** `/orders/42?x=1` is `/orders/:id`, so that every attempt makes the same calls. */
-const generalize = (path: string, id: string) =>
-  path
-    .replace(/\?.*$/s, '')
-    .split('/')
-    .map((part) =>
-      part.includes(id) || /^\d+$|\d.*[a-z].*\d|[0-9a-f-]{20,}/i.test(part) ? ':id' : part,
-    )
-    .join('/');
-
 function record(attempt: Attempt, service: string, { method, path }: Message): Call {
   const call = { service, operation: `${method} ${generalize(path, attempt.id)}`, turn: 0 };
   call.turn = attempt.calls.filter((other) => operationKey(other) === operationKey(call)).length;
@@ -111,6 +103,26 @@ export class Wire {
   readonly #past = new Set<string>();
   /** Calls the proxy would not carry, as `service protocol`. */
   readonly refused = new Set<string>();
+  /** The fault that is armed. */
+  fault: Activation | undefined;
+  /** How many scenarios and faults have owned the network. */
+  activations = 0;
+  #owned = false;
+
+  /** One owner at a time. Answers what frees the network, or nothing when it is taken. */
+  claim(): (() => void) | undefined {
+    if (this.#owned) return undefined;
+    this.#owned = true;
+    this.activations += 1;
+    return () => {
+      this.#owned = false;
+    };
+  }
+
+  refuse(call: string): void {
+    this.refused.add(call);
+    this.fault?.refused(call);
+  }
 
   /** While a scenario runs, faults may need whole calls. */
   get armed(): boolean {

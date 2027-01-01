@@ -121,6 +121,78 @@ Both tests pass, the second because it expects the rejection. Its printed report
 
 To record how long the scenario took, read `report.durationMs` on the report that `survives` returns, or `error.report.durationMs` if it throws `Fragile`. The value is rounded to the nearest millisecond. The printed report shows seconds.
 
+## Break the call you choose
+
+`http.faults(net)` from `tinfra/protocols` breaks the calls you name while your own code runs. Add this file next to `shop.ts`. In the first test your application stands between the test and billing; in the second the test calls billing itself.
+
+```ts title="faults.test.ts"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { open } from 'tinfra';
+import { http } from 'tinfra/protocols';
+import { network } from 'tinfra/resources';
+import { createBilling, createCheckout } from './shop.ts';
+
+const invoice = { method: 'POST', path: '/invoices' } as const;
+
+test('checkout answers 502 when the reply of billing is lost', async () => {
+  const billing = createBilling();
+  await using net = await open(network({ services: { billing: billing.handle } }));
+  const checkout = createCheckout(net.url.billing, { sendKey: true });
+  const lost = http.faults(net).loseReply(invoice).once();
+
+  const response = await lost.during(() => checkout('order-1'));
+
+  assert.equal(response.status, 502);
+  assert.equal((await checkout('order-1')).status, 201);
+  assert.equal(billing.invoicesFor('order-1'), 1);
+});
+
+test('billing does not see a call that never reaches it', async () => {
+  const billing = createBilling();
+  await using net = await open(network({ services: { billing: billing.handle } }));
+  const send = () =>
+    fetch(`${net.url.billing}/invoices`, {
+      method: 'POST',
+      body: 'order-2',
+      headers: { 'idempotency-key': 'order-2' },
+    });
+  const dropped = http.faults(net).unreachable(invoice).once();
+
+  await assert.rejects(dropped.during(send), TypeError);
+
+  assert.equal(billing.invoicesFor('order-2'), 0);
+  assert.equal((await send()).status, 201);
+});
+```
+
+| Fault         | What happens                                                                  |
+| ------------- | ----------------------------------------------------------------------------- |
+| `loseReply`   | The service does the work and the caller gets no reply                        |
+| `unreachable` | The service never receives the call and the caller gets no response           |
+| `respond`     | The service never receives the call and the caller gets the `status` you give |
+| `latency`     | The call reaches the service after `delayMs`, or never if the caller gives up |
+
+Select calls with `method` and `path` (`/orders/:id` matches one segment), or with `operation`, an operation that you declared with `http.define`. Then the `body` that `when` reads has the type of its body schema. Name the `service` when the network has more than one. `once()` breaks the first call that qualifies and `always()` every one. The other calls pass through as usual.
+
+`during` returns what your function returns. It rejects with `scenario_failed` when no call could be broken, so a test cannot pass without its failure. It also rejects when a lost reply is not confirmed: the service did not finish within five seconds.
+
+### When the network was used before
+
+A network does not know which of your code sent a call. On a network that already ran a fault or `survives`, a late call from earlier could be broken instead, so `during` breaks nothing and rejects. Use a new network, or tell the calls apart with `when`:
+
+```ts
+const lost = faults
+  .loseReply({
+    method: 'POST',
+    path: '/charges',
+    when: (request) => request.headers['idempotency-key'] === order.id,
+  })
+  .once();
+```
+
+`when` can read `method`, `path`, `query`, `headers` and `body`. The body is a copy of at most 1 MiB: a larger or compressed body reaches the service unchanged, but reading it fails and nothing is broken.
+
 ## Point it at a running service
 
 To test a real service, pass its address instead of a function, as in `network({ services: { billing: 'http://localhost:4001' } })`. The service must run on this machine, and you start and stop it yourself. Open that declaration and give `net.url.billing` to your application so its calls pass through the proxy. If the application expects a fixed port, set `ports: { billing: 4101 }` in the declaration. Leaving the `await using` scope frees the port, even when an assertion fails.

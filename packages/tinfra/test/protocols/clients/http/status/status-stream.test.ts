@@ -6,9 +6,8 @@ describe('status-aware HTTP operations', () => {
   const declared = http.define({
     user: {
       method: 'GET',
-      path: '/users/:id',
-      params: paramsSchema,
-      response: userSchema,
+      path: '/users/{id}',
+      input: { path: paramsSchema },
       responses: { 200: userSchema, 404: stringSchema },
     },
   });
@@ -30,7 +29,7 @@ describe('status-aware HTTP operations', () => {
           { headers: { 'content-type': 'application/json', 'content-length': '1' } },
         ),
     });
-    const raw = await client.raw('user', { id: 'u' });
+    const raw = await client.user.exchange({ path: { id: 'u' } });
     expect(raw.responseValidation).toMatchObject({
       ok: false,
       error: { name: 'HttpValidationError', phase: 'response' },
@@ -58,17 +57,20 @@ describe('status-aware HTTP operations', () => {
           { headers: { 'content-type': 'application/json' } },
         ),
     });
-    await expect(client.raw('user', { id: 'u' })).rejects.toBe(reason);
+    await expect(client.user.exchange({ path: { id: 'u' } })).rejects.toMatchObject({
+      name: 'ResponseError',
+      cause: reason,
+    });
   });
 
-  it('rejects legacy responses over the body limit', async () => {
+  it('rejects successful responses over the body limit', async () => {
     const body = 'a'.repeat(1_048_577);
     const client = http.client({
       baseUrl: 'http://example.test',
       contract,
       fetch: async () => Response.json(body),
     });
-    await expect(client.call('health')).rejects.toMatchObject({
+    await expect(client.health.call()).rejects.toMatchObject({
       name: 'HttpValidationError',
       phase: 'response',
       issues: [{ message: 'Response body exceeds 1048576 bytes' }],
@@ -85,6 +87,9 @@ describe('status-aware HTTP operations', () => {
           headers: { 'content-type': 'application/json' },
         }),
     });
-    await expect(client.raw('user', { id: 'u' })).rejects.toBe(reason);
+    await expect(client.user.exchange({ path: { id: 'u' } })).rejects.toMatchObject({
+      name: 'ResponseError',
+      cause: reason,
+    });
   });
 });

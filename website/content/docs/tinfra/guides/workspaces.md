@@ -141,7 +141,7 @@ The assertion shows that a request to the published `url` reached the example wo
 
 If the run times out before receiving a URL, check the host prerequisites, image and command, guest port and health path. Use `tinfra --verbose test` for startup and cleanup errors.
 
-Readiness proves only that `/health` answers with a 2xx status. To check the shape of what the service returns, give the binding a contract and call the typed client. This version of the [SSH and Docker](#ssh-and-docker) project needs `zod` (`npm install -D zod`); the other runtimes take the same option:
+Readiness proves only that `/health` answers with a 2xx status. To check the shape of what the service returns, bind a typed client to its `url`. This version of the [SSH and Docker](#ssh-and-docker) project needs `zod` (`npm install -D zod`); the other runtimes take the same option:
 
 ```ts title="tinfra.config.ts"
 import { tinfra } from 'tinfra';
@@ -151,7 +151,7 @@ import { z } from 'zod';
 
 const remote = workspaces(sshDocker('tinfra@lab'));
 const contract = http.define({
-  health: { method: 'GET', path: '/health', response: z.string() },
+  health: { method: 'GET', path: '/health', responses: { 200: z.string() } },
 });
 
 export default tinfra.bind(
@@ -164,11 +164,11 @@ export default tinfra.bind(
     },
     { readyPath: '/health' },
   ),
-  { contract },
+  { client: http.bind(contract) },
 );
 ```
 
-In the test, `await api.client.call('health')` returns the response body, typed and validated against the schema. Assert on that value to check its content. See [HTTP contracts](/guides/http-contracts).
+In the test, `await api.client.health.call()` returns the response body, typed and validated against the schema. The service must send it as `application/json`. Assert on that value to check its content. See [HTTP contracts](/guides/http-contracts).
 
 For Nestlet, use a short local `TMPDIR` if Unix socket paths exceed platform limits. If release cannot be confirmed, the client reports the workspace ID and control socket and retains the private host; inspect the workspaces before you remove its directory or stop the host.
 

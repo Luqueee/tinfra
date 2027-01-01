@@ -53,13 +53,15 @@ function endpointRefusal(factory: unknown, what: string): Refusal | undefined {
     const declared =
       endpoints && Object.hasOwn(endpoints, name) ? protocolOf(endpoints[name]) : undefined;
     if (declared === protocol) return undefined;
-    return `it needs the ${protocol} endpoint "${name}", and the resource declares ${declared === undefined ? 'no endpoint with that name' : `it as ${declared}`}`;
+    const found =
+      declared === undefined
+        ? `no endpoint with that name; declare it with endpoints: { ${name}: { protocol: '${protocol}' } }`
+        : `it as ${declared}`;
+    return `it needs the ${protocol} endpoint "${name}", and the resource declares ${found}`;
   };
 }
 
 // What the clients Tinfra writes itself need of a resource.
-const needsUrl: Refusal = ({ provider }) =>
-  provider.outputs.includes('url') ? undefined : 'A resource with a contract needs a url';
 const needsDatabase: Refusal = ({ schema }) =>
   schema?.client ? undefined : 'This resource offers no database client';
 const needsStore: Refusal = ({ store }) =>
@@ -70,7 +72,6 @@ const needsDocuments: Refusal = ({ documents }) =>
 /** What the primary client of these options needs of its resource. */
 function primaryRefusal(options: ClientOptions): Refusal | undefined {
   if (options.client !== undefined) return endpointRefusal(options.client, '`client`');
-  if (options.contract) return needsUrl;
   if (options.schema) return needsDatabase;
   return options.store ? needsStore : needsDocuments;
 }

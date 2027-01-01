@@ -1,18 +1,25 @@
+import type { HttpClient } from 'tinfra/protocols';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
 import t from './tinfra.config';
+import type { contract as readerContract } from './.tinfra/contracts/reader.mjs';
+import type { contract as writerContract } from './.tinfra/contracts/writer.mjs';
+import type { contract as removerContract } from './.tinfra/contracts/remover.mjs';
 
 const test = t.test(vitest);
 test('calls real GET, PUT and DELETE routes with path and query parameters', { needs: ['reader', 'writer', 'remover'] }, async ({ reader, writer, remover }) => {
-  const read = await reader.client.getUser({ path: { id: 'ada' }, query: { lang: 'en' } });
+  const readerClient = reader.client as HttpClient<typeof readerContract>;
+  const writerClient = writer.client as HttpClient<typeof writerContract>;
+  const removerClient = remover.client as HttpClient<typeof removerContract>;
+  const read = await readerClient.getUser.result({ path: { id: 'ada' }, query: { lang: 'en' } });
   expect(read).toMatchObject({ status: 200, data: { ok: true } });
-  const optional = await reader.client.getUser({ path: { id: 'ada' } });
+  const optional = await readerClient.getUser.result({ path: { id: 'ada' } });
   expect(optional.status).toBe(200);
-  const write = await writer.client.putUser({ path: { id: 'ada' }, body: { name: 'Ada' } });
+  const write = await writerClient.putUser.result({ path: { id: 'ada' }, body: { name: 'Ada' } });
   expect(write).toMatchObject({ status: 200, data: { name: 'Ada' } });
-  const remove = await remover.client.deleteUser({ path: { id: 'ada' } });
+  const remove = await removerClient.deleteUser.result({ path: { id: 'ada' } });
   expect(remove).toMatchObject({ status: 200, data: { ok: true } });
   await expect(
-    reader.client.getUser({ path: { id: 'a/b' }, query: { lang: 'en' } }),
+    readerClient.getUser.result({ path: { id: 'a/b' }, query: { lang: 'en' } }),
   ).resolves.toMatchObject({ status: 200 });
 });

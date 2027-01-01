@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { tinfra } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import { service } from 'tinfra/resources';
-import { contract } from './.tinfra/forms/contract';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const server = fileURLToPath(new URL('./repo/form-data/', import.meta.url));
@@ -12,6 +12,7 @@ export default tinfra.bind(
     cwd: root,
     command: [process.execPath, 'launcher.ts'],
     ready: { type: 'http', path: '/health', timeoutMs: 5000 },
+    endpoints: { url: { protocol: 'http' } },
   }),
   {
     source: {
@@ -20,6 +21,6 @@ export default tinfra.bind(
       analyzer: '/work/bin/tinfra-go-discovery',
       operations: [{ id: 'bindStruct', path: '/struct' }],
     },
-    contract,
+    client: http.bindGenerated(),
   },
 );

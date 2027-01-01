@@ -33,7 +33,7 @@ describe('is', () => {
     class HttpResponseParseError extends TinfraError {}
     const namesake = new HttpResponseParseError('mine', 'no');
     expect(ExportedParseError.is(namesake)).toBe(false);
-    expect(HttpResponseParseError.is(new ExportedParseError(new Response(), 'bad'))).toBe(false);
+    expect(HttpResponseParseError.is(new ExportedParseError(new Response()))).toBe(false);
   });
 
   it('recognizes a subclass of the caller as its ancestors', () => {

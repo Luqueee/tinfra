@@ -36,7 +36,7 @@ const typedClient = (status: number) => {
     }),
     fetch: async () => new Response(null, { status }),
   });
-  return () => client.call('buy');
+  return () => client.buy.call();
 };
 
 it.each([

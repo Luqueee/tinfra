@@ -18,7 +18,7 @@ export interface ResourceBinding<Outputs extends Record<string, string>> {
 }
 
 /**
- * A bound resource that also hands the test a typed client; see `Tinfra.bind` with a `contract`.
+ * A bound resource that also hands the test a typed client; see `Tinfra.bind` with a `client`.
  *
  * @typeParam Client - The type of the `client` the test receives next to the outputs.
  */

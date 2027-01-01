@@ -110,7 +110,6 @@ export function createValidators(id: string, definitions: object) {
   }
   return { validator, parameterValidator };
 }
-export const empty: Standard<undefined> = { '~standard': { version: 1, vendor: 'tinfra', validate(value) { return value === undefined ? { value: undefined } : { issues: [{ message: 'Expected an empty response' }] }; } } };
 export function optional<T>(schema: Standard<T>): Standard<T | undefined> {
   return { '~standard': { version: 1, vendor: 'tinfra', validate(value) {
     return value === undefined ? { value: undefined } : schema['~standard'].validate(value);

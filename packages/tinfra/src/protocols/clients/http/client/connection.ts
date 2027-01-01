@@ -1,31 +1,17 @@
 import { Effect } from 'effect';
-import type {
-  ExecutableOperation,
-  HttpContract,
-  HttpInput,
-  HttpOperation,
-} from '../../../contracts/http';
+import type { HttpInput, HttpOperation } from '../../../contracts/http';
 import { interpolatePath, serializeBody, serializeHeaders, serializeQuery } from '../request';
 import { validate } from '../validation';
-import { createCall, createRaw, createResult } from './execute';
-import type { HttpClient, HttpClientOptions, HttpRequestOptions } from './types';
-export type {
-  HttpClient,
-  HttpClientOptions,
-  HttpCredentials,
-  HttpRequestOptions,
-  HttpOperationResult,
-  HttpRawResult,
-} from './types';
+import type { HttpClientOptions } from './types';
 
 /** The fetch every client of one server goes through: same origin, configured credentials. */
-export function createTransport(options: Omit<HttpClientOptions, 'contract'>) {
+export function createTransport(options: HttpClientOptions) {
   if (options.credentials?.type === 'api-key' && options.credentials.in !== 'header')
     throw new TypeError('Only header API key credentials are supported');
   const baseUrl = new URL(options.baseUrl);
   if (!baseUrl.pathname.endsWith('/')) baseUrl.pathname += '/';
   const fetcher = options.fetch ?? globalThis.fetch;
-  return (path: string, init: RequestInit): Promise<Response> => {
+  const transport = (path: string, init: RequestInit): Promise<Response> => {
     const url = new URL(path.replace(/^\//, ''), baseUrl);
     if (url.origin !== baseUrl.origin || url.username || url.password)
       throw new TypeError('HTTP operation URL must remain on the configured origin');
@@ -41,34 +27,8 @@ export function createTransport(options: Omit<HttpClientOptions, 'contract'>) {
     }
     return fetcher(url, { ...init, headers, redirect: 'error' });
   };
-}
-
-export function createHttpClient<const TContract extends HttpContract = Record<string, never>>(
-  options: HttpClientOptions<TContract>,
-): HttpClient<TContract> {
-  const transport = createTransport(options);
-  const get = (path: string, requestOptions?: HttpRequestOptions): Promise<Response> =>
-    transport(path, { method: 'GET', signal: requestOptions?.signal ?? null });
-
-  const send = createRequestSender(options.contract, transport);
-  const call = createCall<TContract>(send);
-  const result = createResult<TContract>(send);
-  const raw = createRaw(send);
-  return { get, call, result, raw };
-}
-
-type Transport = (path: string, init: RequestInit) => Promise<Response>;
-
-function isOptions(value: unknown): value is HttpRequestOptions | undefined {
-  return (
-    value === undefined ||
-    (typeof value === 'object' &&
-      value !== null &&
-      !('path' in value) &&
-      !('query' in value) &&
-      !('headers' in value) &&
-      !('body' in value))
-  );
+  // Where its requests go. A `fetch` of the caller may send them elsewhere, so it says nothing.
+  return Object.assign(transport, { origin: options.fetch ? undefined : baseUrl.origin });
 }
 
 const locations = ['path', 'query', 'headers', 'body'] as const;
@@ -106,17 +66,6 @@ export function structuredValues(structured: HttpInput, input: unknown, skip: bo
   });
 }
 
-function inputValues(operation: HttpOperation, input: unknown, skip: boolean) {
-  if (operation.input !== undefined) return structuredValues(operation.input, input, skip);
-  const schema = operation.params;
-  if (schema === undefined) return Effect.succeed({});
-  if (skip) return Effect.succeed({ path: input });
-  return Effect.map(
-    Effect.tryPromise({ try: () => validate(schema, input, 'request'), catch: (error) => error }),
-    (path) => ({ path }),
-  );
-}
-
 function prepareHeaders(headers: Headers, body: string | undefined): void {
   if (body === undefined) return;
   const contentType = headers.get('content-type');
@@ -126,7 +75,7 @@ function prepareHeaders(headers: Headers, body: string | undefined): void {
 }
 
 export function prepareRequest(
-  operation: Pick<ExecutableOperation, 'method' | 'path'>,
+  operation: Pick<HttpOperation, 'method' | 'path'>,
   values: Record<string, unknown>,
   signal: AbortSignal | undefined,
 ) {
@@ -148,44 +97,4 @@ export function prepareRequest(
       signal: signal ?? null,
     },
   };
-}
-
-function sendOperation(
-  context: { contract: HttpContract | undefined; transport: Transport },
-  name: string,
-  inputOrOptions: unknown,
-  maybeOptions: HttpRequestOptions | undefined,
-) {
-  return Effect.gen(function* () {
-    const operation = context.contract?.[name];
-    if (operation === undefined)
-      return yield* Effect.fail(new TypeError(`Unknown HTTP operation: ${name}`));
-    const hasInput = operation.params !== undefined || operation.input !== undefined;
-    const options = !hasInput && isOptions(inputOrOptions) ? inputOrOptions : maybeOptions;
-    const skip = options?.validateRequest === false;
-    const values = yield* inputValues(operation, inputOrOptions, skip);
-    const request = yield* Effect.try({
-      try: () => prepareRequest(operation, values, options?.signal),
-      catch: (error) => error,
-    });
-    const response = yield* Effect.tryPromise({
-      try: () => context.transport(request.path, request.init),
-      catch: (error) => error,
-    });
-    return {
-      operation,
-      response,
-      requestValidation: !hasInput
-        ? ('not-applicable' as const)
-        : skip
-          ? ('skipped' as const)
-          : ('valid' as const),
-    };
-  });
-}
-
-export function createRequestSender(contract: HttpContract | undefined, transport: Transport) {
-  const context = { contract, transport };
-  return (name: string, inputOrOptions?: unknown, maybeOptions?: HttpRequestOptions) =>
-    sendOperation(context, name, inputOrOptions, maybeOptions);
 }

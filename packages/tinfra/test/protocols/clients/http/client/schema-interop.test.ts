@@ -9,7 +9,9 @@ const asyncNumber = Schema.String.pipe(
   }),
 );
 const response = Schema.toStandardSchemaV1(asyncNumber);
-const contract = http.define({ count: { method: 'GET', path: '/count', response } });
+const contract = http.define({
+  count: { method: 'GET', path: '/count', responses: { 200: response } },
+});
 
 it('awaits a real asynchronous Effect Standard Schema transformation', async () => {
   const client = http.client({
@@ -17,7 +19,7 @@ it('awaits a real asynchronous Effect Standard Schema transformation', async () 
     contract,
     fetch: async () => Response.json('42'),
   });
-  await expect(client.call('count')).resolves.toBe(42);
+  await expect(client.count.call()).resolves.toBe(42);
 });
 
 it('rejects invalid values using the real Standard Schema implementation', async () => {
@@ -26,7 +28,7 @@ it('rejects invalid values using the real Standard Schema implementation', async
     contract,
     fetch: async () => Response.json({ count: 42 }),
   });
-  await expect(client.call('count')).rejects.toMatchObject({
+  await expect(client.count.call()).rejects.toMatchObject({
     name: 'HttpValidationError',
     phase: 'response',
   });

@@ -68,9 +68,12 @@ function nativeFailure(error: unknown) {
 }
 
 /** What `fetch` threw, as a transport error when the runtime says which one it was. */
-export function fetchFailure(error: unknown, subject: string): unknown {
+export function fetchFailure(error: unknown, subject: string, origin?: string): unknown {
   const failed = nativeFailure(error);
-  return failed === undefined ? error : transportError(failed[0], error, subject, failed[1]);
+  if (failed === undefined) return error;
+  // Who the request went to, for a fault to know its own cut. Not enumerable: never serialized.
+  const thrown = transportError(failed[0], error, subject, failed[1]);
+  return Object.defineProperty(thrown, '~origin', { value: origin });
 }
 
 /** A status whose response broke: a crash from 500 up, and never a refusal or a success. */
@@ -101,7 +104,7 @@ export type ResponseFailure = HttpValidationError | HttpResponseParseError | Htt
 
 function renewed(error: ResponseFailure, response: Response): ResponseFailure {
   if (HttpStatusError.is(error)) return new HttpStatusError(response);
-  if (HttpResponseParseError.is(error)) return new HttpResponseParseError(response, error);
+  if (HttpResponseParseError.is(error)) return new HttpResponseParseError(response);
   return new HttpValidationError('response', error.issues);
 }
 
