@@ -7,6 +7,7 @@ export {
   onDeath,
   retryable,
   standaloneFailure,
+  throwNews,
 } from './acquire';
 export { closeChecked } from './expect';
 export { demandGraph } from './demand';

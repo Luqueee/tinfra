@@ -83,3 +83,40 @@ it.each([
   await expect(run('lives')).resolves.toBeUndefined();
   await close();
 });
+
+it('fails the test at once when its fresh copy dies while its client opens', async () => {
+  const own = mortal();
+  const opening = settleable<void>();
+  const client = (_outputs: object, { signal }: { signal: AbortSignal }) =>
+    new Promise<never>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('the client was cancelled')));
+      opening.resolve();
+    });
+  const project = tinfra.bind('db', own.resource, { fresh: 'test', clientScope: 'test', client });
+  const { test, run, close } = file(project);
+  test('dies', { needs: ['db'] }, () => {});
+  const dying = expect(run('dies')).rejects.toMatchObject({
+    id: 'db',
+    cause: { message: 'db is gone' },
+  });
+  await opening.promise;
+  own.die(new Error('db is gone'));
+  await dying;
+  await close();
+});
+
+it('reports a death once when it happens while the test runs', async () => {
+  const own = mortal();
+  const running = settleable<void>();
+  const project = tinfra.bind('db', own.resource, { fresh: 'test' });
+  const { test, run, close } = file(project);
+  test('dies', { needs: ['db'] }, () => {
+    running.resolve();
+    return forever();
+  });
+  const dying = expect(run('dies')).rejects.toMatchObject({ id: 'db' });
+  await running.promise;
+  own.die(new Error('db is gone'));
+  await dying;
+  await close();
+});
