@@ -7,7 +7,7 @@
 ````text
 export * as componentSources { http: httpArtifacts, jsdelivr: jsdelivr, local: localFiles, npm: npmRegistry };
 
-export * as conformance { component: runComponentConformance, componentResource: runComponentResourceConformance, componentSource: runComponentSourceConformance, container: runContainerConformance, document: runDocumentDriverConformance, keyValue: runKeyValueDriverConformance, relational: runRelationalDriverConformance, web: runWebDriverConformance };
+export * as conformance { component: runComponentConformance, componentResource: runComponentResourceConformance, componentSource: runComponentSourceConformance, container: runContainerConformance, document: runDocumentDriverConformance, keyValue: runKeyValueDriverConformance, relational: runRelationalDriverConformance, runner: runRunnerConformance, web: runWebDriverConformance };
 
 export * as contracts { assembleHttp: assembleHttpContract, bundleSchemas: bundleSchemas, decodeWeb: decodeWebContract, jsonSchemaCodec: jsonSchemaCodec, parseRoute: parseRoutePattern, validateHttp: validateHttpOperations, validateSelections: validateSelections };
 
@@ -1049,6 +1049,8 @@ export type ClientFactory<Client> = (outputs: Readonly<Record<string, string>>, 
     readonly outputProject?: string;
 }) => Promise<Client>;
 
+export declare const runRunnerConformance: typeof Suite.runRunnerConformance;
+
 /** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
 export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: {
     readonly signal?: AbortSignal;
@@ -1080,6 +1082,35 @@ export interface Runner<O extends object = object> {
      * each file acquires what its tests need. It is a secret: return it, and put it nowhere else.
      */
     connection(): string | undefined;
+}
+
+/** One check of `conformance.runner`. */
+export interface RunnerConformanceCheck {
+    readonly name: string;
+    /** Rejects when the adapter breaks the port. */
+    run(): Promise<void>;
+}
+
+/** What `conformance.runner` needs to know to run your {@link Runner}. */
+export interface RunnerConformanceOptions {
+    /** The adapter as a test file imports it: `import { <name> } from '<from>'`. */
+    readonly adapter: {
+        readonly from: string;
+        readonly name: string;
+    };
+    /**
+     * Runs your runner over `files`, which are in the directory `cwd`, until it ends. When there is a
+     * `connection`, hand it to the test processes as your launcher does, so that `Runner.connection`
+     * returns it. Stop the runner when `signal` aborts.
+     *
+     * @returns Whether the runner reports success.
+     */
+    run(test: {
+        readonly cwd: string;
+        readonly files: readonly string[];
+        readonly connection?: string;
+        readonly signal: AbortSignal;
+    }): Promise<boolean>;
 }
 
 /** Where an image comes from when the project builds it instead of pulling it. */
@@ -2516,6 +2547,8 @@ export type Where<T extends TableSchema> = {
 
 /** The primary key of a table: the value of a single-column key, or an object of its columns. */
 export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
+
+export declare function runRunnerConformance(options: RunnerConformanceOptions): readonly RunnerConformanceCheck[];
 
 /** How a build runs. */
 export interface BuildOptions {
