@@ -73,6 +73,8 @@ export function growingHost(
 ) {
   const permitted = only && new Set(Object.keys(hostPlan(state, only).resources));
   const owner = onDemand(state, { shares: true, hosts: true, retries: false, onProgress });
+  // A resource that dies fails the run: the rest is released at once, and `close` gets that result.
+  owner.onDeath(() => void owner.close({ failed: true }).catch(() => {}));
   return {
     /** The outputs of the shared resources `names` need; an empty record starts in the worker. */
     async acquire(names: readonly string[]) {

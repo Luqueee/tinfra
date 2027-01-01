@@ -7,9 +7,10 @@ export const maxBodyBytes = 64 * 1024;
 
 const connection = Schema.Struct({
   version: Schema.Literal(version),
-  port: Schema.Int,
+  port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 })),
   run: Schema.String,
-  token: Schema.String,
+  // What goes into a header: anything else would fail inside `node:http`.
+  token: Schema.String.check(Schema.isPattern(/^[\w-]+$/)),
 });
 
 const request = Schema.Struct({

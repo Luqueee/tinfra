@@ -83,9 +83,12 @@ it('expires the token when the run starts closing', async () => {
   };
   const first = await serveRun(served);
   const closing = first.close();
-  expect(await send(first.connection)).toEqual({ status: 401, text: '' });
-  release();
-  await closing;
+  try {
+    expect(await send(first.connection)).toEqual({ status: 401, text: '' });
+  } finally {
+    release();
+    await closing;
+  }
   await expect(askHost(first.connection, ['api'])).rejects.toThrow('not reachable');
 
   // The token of one run opens nothing in another, also on a port that it knows.
@@ -113,10 +116,17 @@ it('serves only the selection, and refuses the rest without telling any value', 
   }
 });
 
-it('does not repeat an invalid connection in its error', async () => {
-  const error: unknown = await askHost('{"token":"do-not-print"}', []).catch(
+const valid = { version: 1, port: 1, run: 'r', token: 'do-not-print' };
+
+it.each([
+  ['a missing field', { version: 1, token: 'do-not-print' }],
+  ['a port out of range', { ...valid, port: -1 }],
+  ['a token with a newline', { ...valid, token: 'do-not-print\nx' }],
+])('refuses a connection with %s without repeating it', async (_name, connection) => {
+  const error: unknown = await askHost(JSON.stringify(connection), []).catch(
     (thrown: unknown) => thrown,
   );
+  expect(error).toMatchObject({ code: 'missing_resource' });
   expect(String(error)).toContain('not a connection');
   expect(String(error)).not.toContain('do-not-print');
 });
