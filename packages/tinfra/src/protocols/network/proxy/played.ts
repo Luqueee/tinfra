@@ -1,11 +1,12 @@
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import { Effect } from 'effect';
 import type { NetworkService } from '../model';
 import type { Message } from '../wire';
 import { endToEnd, hasBody } from './service';
-import type { Service } from './service';
+import type { Service, Tap } from './service';
 
 /** A function that plays the part of a service. */
 type Handler = Extract<NetworkService, (request: Request) => unknown>;
@@ -38,32 +39,63 @@ async function ask(service: Handler, { method, url, headers, body, signal }: Cal
 }
 
 /** The upload as a web stream that reads only when asked, and never closes the connection. */
-function uploadOf(incoming: IncomingMessage) {
+function uploadOf(source: Readable, incoming: IncomingMessage) {
   let control: ReadableStreamDefaultController<Uint8Array> | undefined;
   const take = (chunk: Uint8Array) => {
-    incoming.pause();
+    source.pause();
     control?.enqueue(chunk);
   };
   const end = () => control?.close();
   const lost = () => control?.error(new Error('The caller abandoned the upload'));
+  /** The function asked for the body, so the rest of it is still owed to it. */
+  let reading = false;
   /** Whatever was not read is thrown away, so that the connection can go on. */
   const discard = () => {
-    incoming.off('data', take).off('end', end).resume();
+    source.off('data', take).off('end', end).resume();
   };
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      control = controller;
-      incoming.on('data', take).once('end', end).once('aborted', lost).once('error', lost);
-      incoming.pause();
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        control = controller;
+        source.on('data', take).once('end', end).once('aborted', lost).once('error', lost);
+        source.pause();
+      },
+      pull: () => {
+        reading = true;
+        source.resume();
+      },
+      cancel: discard,
     },
-    pull: () => void incoming.resume(),
-    cancel: discard,
-  });
+    // Nothing is asked of the caller until the function asks.
+    { highWaterMark: 0 },
+  );
+  /** As a Node server does: an upload nobody reads is thrown away with the reply. */
   const done = () => {
+    if (reading) return watch();
     control?.error(new Error('The reply to this call has already ended'));
     discard();
   };
+  /** After the reply, only the connection still tells that the caller left. */
+  const watch = () => {
+    if (incoming.complete) return;
+    const { socket } = incoming;
+    socket.once('close', lost);
+    source.once('end', () => socket.off('close', lost));
+  };
   return { stream, done };
+}
+
+/** The body of the `Request`, and what to do with the upload once the reply is over. */
+async function bodyOf(incoming: IncomingMessage, source: Readable) {
+  const none = { body: null, done: () => {} };
+  if (!hasBody(incoming)) return none;
+  if (incoming.method !== 'GET' && incoming.method !== 'HEAD') {
+    const { stream, done } = uploadOf(source, incoming);
+    return { body: stream, done };
+  }
+  // A `Request` of a read takes no body, also when the caller framed an empty one.
+  const bytes = await buffer(source);
+  return bytes.length > 0 ? { ...none, body: new Uint8Array(bytes) } : none;
 }
 
 /** The reply as a Node stream. Destroying it tells the service that nobody is listening. */
@@ -85,31 +117,55 @@ function replyOf(body: ReadableStream<Uint8Array>): Readable {
   });
 }
 
+async function give(
+  reply: {
+    readonly status: number;
+    readonly headers: IncomingHttpHeaders;
+    readonly body: ReadableStream<Uint8Array> | null;
+  },
+  outgoing: ServerResponse,
+) {
+  outgoing.writeHead(reply.status, reply.headers);
+  outgoing.flushHeaders();
+  // Ending either side ends the other: the service learns that the caller left.
+  if (reply.body) await pipeline(replyOf(reply.body), outgoing);
+  else outgoing.end();
+}
+
+/** Cuts the caller and takes the rest of a reply that nobody will get. */
+async function drop({ body }: Response, incoming: IncomingMessage, signal: AbortSignal) {
+  incoming.socket.destroy();
+  await body?.pipeTo(new WritableStream(), { signal });
+}
+
 const streamed = async (
   service: Handler,
   url: string,
   [incoming, outgoing]: readonly [IncomingMessage, ServerResponse],
-  signal: AbortSignal,
+  { signal, body = incoming, lose }: Tap & { readonly signal: AbortSignal },
 ) => {
   const left = new AbortController();
+  let lost = false;
   outgoing.once('close', () => {
-    if (!outgoing.writableFinished) left.abort(new Error('The caller left'));
+    if (!outgoing.writableFinished && !lost) left.abort(new Error('The caller left'));
   });
   if (incoming.headers.expect !== undefined) outgoing.writeContinue();
-  const upload = hasBody(incoming) ? uploadOf(incoming) : undefined;
+  const upload = await bodyOf(incoming, body);
   const { response, status, headers } = await ask(service, {
     method: incoming.method ?? 'GET',
     url,
     headers: endToEnd(incoming.headers),
-    body: upload?.stream ?? null,
+    body: upload.body,
     signal: AbortSignal.any([signal, left.signal]),
   });
-  outgoing.writeHead(status, headers);
-  outgoing.flushHeaders();
-  // Ending either side ends the other: the service learns that the caller left.
-  if (response.body) await pipeline(replyOf(response.body), outgoing);
-  else outgoing.end();
-  upload?.done();
+  const finished = await lose?.(status);
+  if (finished) {
+    lost = true;
+    await drop(response, incoming, signal);
+    return finished();
+  }
+  await give({ status, headers, body: response.body }, outgoing);
+  upload.done();
 };
 
 const whole = async (
@@ -131,10 +187,12 @@ export const played = (service: Handler, address: () => string): Service => ({
       try: (signal) => whole(service, address() + message.path, message, signal),
       catch: (error) => error,
     }),
-  stream: (incoming, outgoing) =>
+  stream: (incoming, outgoing, tap) =>
     Effect.tryPromise({
-      try: (signal) =>
-        streamed(service, address() + (incoming.url ?? '/'), [incoming, outgoing], signal),
+      try: (signal) => {
+        const url = address() + (incoming.url ?? '/');
+        return streamed(service, url, [incoming, outgoing], { ...tap, signal });
+      },
       catch: (error) => error,
     }),
 });

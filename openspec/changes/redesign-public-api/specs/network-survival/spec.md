@@ -165,6 +165,11 @@ Automatic HTTP exploration SHALL observe HTTP/1.1 calls and exercise one applica
 - **WHEN** the proxy forwards a matching POST, receives the required upstream 201 and suppresses that response
 - **THEN** the upstream operation ran, the caller receives no upstream response, and the evidence records the operation and actual upstream status, not merely the planned failure
 
+#### Scenario: The service gives no reply to lose
+
+- **WHEN** `survives` plans `reply lost` for a call and the service cannot be reached or fails before replying
+- **THEN** the attempt does not count as broken by the fault, and the report does not say that the service did the work
+
 #### Scenario: Select a particular response
 
 - **WHEN** a request matches the path but the upstream returns 400 instead of a required 201

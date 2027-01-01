@@ -1,6 +1,6 @@
-import { request as requestHttp } from 'node:http';
+import { Agent as HttpAgent, request as requestHttp } from 'node:http';
 import type { ClientRequest, IncomingHttpHeaders, IncomingMessage } from 'node:http';
-import { request as requestHttps } from 'node:https';
+import { Agent as HttpsAgent, request as requestHttps } from 'node:https';
 import { buffer } from 'node:stream/consumers';
 import { Effect } from 'effect';
 import type { Message, Reply } from '../wire';
@@ -10,18 +10,26 @@ import type { Service } from './service';
 
 type Open = (method: string, path: string, headers: IncomingHttpHeaders) => ClientRequest;
 
-/** Sends the bytes as they came, to a new connection: a reused one may already be closing. */
+/**
+ * Sends the bytes as they came, to a new connection: a reused one may already be closing. It is not
+ * announced as the last one: a service that replies early would then close before the upload ends.
+ */
 function connector(address: string): Open {
   const { protocol, hostname, port, pathname } = new URL(address);
-  const send = protocol === 'https:' ? requestHttps : requestHttp;
+  const secure = protocol === 'https:';
+  const send = secure ? requestHttps : requestHttp;
+  const Agent = secure ? HttpsAgent : HttpAgent;
   const target = {
     protocol,
     hostname: hostname.replace(/^\[|\]$/g, ''),
     port,
-    agent: false as const,
   };
-  return (method, path, headers) =>
-    send({ ...target, method, path: pathname.replace(/\/$/, '') + path, headers });
+  return (method, path, headers) => {
+    const agent = new Agent({ keepAlive: true });
+    const options = { ...target, agent, method, path: pathname.replace(/\/$/, '') + path, headers };
+    // Closed once both the reply and the upload are over.
+    return send(options).once('close', () => agent.destroy());
+  };
 }
 
 const collect = (open: Open, { method, path, headers, body }: Message) =>
@@ -63,6 +71,7 @@ export function remote(address: string): Service {
   const open = connector(address);
   return {
     forward: (message) => collect(open, message),
-    stream: (incoming, outgoing) => relay(() => onward(open, incoming), incoming, outgoing),
+    stream: (incoming, outgoing, tap) =>
+      relay(() => onward(open, incoming), [incoming, outgoing], tap),
   };
 }

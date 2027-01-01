@@ -35,7 +35,9 @@ export function createReport(
 ): SurvivalReport {
   const broken = tries.filter(({ result }) => result === 'broken');
   const report = { tries, broken, ...facts };
-  return { ...report, toString: () => render(report, usedUp, [...refused]) };
+  // What the proxy refuses from now on is not part of this report.
+  const carried = [...refused];
+  return { ...report, toString: () => render(report, usedUp, carried) };
 }
 
 function show(value: unknown): string {

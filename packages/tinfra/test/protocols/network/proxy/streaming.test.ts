@@ -25,6 +25,16 @@ function pour(to: NodeJS.WritableStream) {
   return poured;
 }
 
+/** What the writer had handed over once it stopped moving: the closed gate holds it. */
+async function held(poured: { readonly bytes: number }) {
+  await until(async () => {
+    const before = poured.bytes;
+    await sleep(100);
+    return before > 0 && poured.bytes === before;
+  });
+  return poured.bytes;
+}
+
 it('downloads only as fast as the caller reads', async () => {
   let poured = { bytes: 0 };
   const bank = await upstream((_, response) => {
@@ -35,10 +45,11 @@ it('downloads only as fast as the caller reads', async () => {
   const { sent, replied } = call(url);
   sent.end();
   const reply = await replied;
-  await sleep(300);
-  expect(poured.bytes).toBeLessThan(SIZE / 2);
+  // The caller does not read yet: that is the closed gate.
+  expect(await held(poured)).toBeLessThan(SIZE / 2);
 
   expect((await buffer(reply)).length).toBe(SIZE);
+  expect(poured.bytes).toBe(SIZE);
 });
 
 it('uploads only as fast as the service reads', async () => {
@@ -51,13 +62,14 @@ it('uploads only as fast as the service reads', async () => {
   const { sent, replied } = call(url, { method: 'PUT' });
   const poured = pour(sent);
   await until(() => arrived !== undefined);
-  await sleep(300);
-  expect(poured.bytes).toBeLessThan(SIZE / 2);
+  // The service does not read yet: that is the closed gate.
+  expect(await held(poured)).toBeLessThan(SIZE / 2);
 
   if (!arrived) throw new Error('The upload never arrived');
   const [request, response] = arrived;
   response.end(String((await buffer(request)).length));
   expect(await text(await replied)).toBe(String(SIZE));
+  expect(poured.bytes).toBe(SIZE);
 });
 
 const events = (response: ServerResponse) => {

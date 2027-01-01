@@ -121,6 +121,45 @@ Both tests pass, the second because it expects the rejection. Its printed report
 
 To record how long the scenario took, read `report.durationMs` on the report that `survives` returns, or `error.report.durationMs` if it throws `Fragile`. The value is rounded to the nearest millisecond. The printed report shows seconds.
 
+## Break the call you choose
+
+`http.faults(net)` from `tinfra/protocols` breaks the calls you name while your own code runs:
+
+```ts
+const net = await open(network({ services: { billing: 'http://localhost:4001' } }));
+const faults = http.faults(net);
+
+const lost = faults.loseReply({ method: 'POST', path: '/charges' }).once();
+await lost.during(() => pay(net.url.billing));
+```
+
+| Fault         | What happens                                                                  |
+| ------------- | ----------------------------------------------------------------------------- |
+| `loseReply`   | The service does the work and the caller gets no reply                        |
+| `unreachable` | The service never receives the call and the caller gets no response           |
+| `respond`     | The service never receives the call and the caller gets the `status` you give |
+| `latency`     | The call reaches the service after `delayMs`, or never if the caller gives up |
+
+Select calls with `method` and `path` (`/orders/:id` matches one segment), or with `operation`, a route of your contract. Name the `service` when the network has more than one. `once()` breaks the first call that qualifies and `always()` every one. The other calls pass through as usual.
+
+`during` returns what your function returns. It rejects with `scenario_failed` when no call could be broken, so a test cannot pass without its failure. It also rejects when a lost reply is not confirmed: the service did not finish within five seconds.
+
+### When the network was used before
+
+A network does not know which of your code sent a call. On a network that already ran a fault or `survives`, a late call from earlier could be broken instead, so `during` breaks nothing and rejects. Use a new network, or tell the calls apart with `when`:
+
+```ts
+const lost = faults
+  .loseReply({
+    method: 'POST',
+    path: '/charges',
+    when: (request) => request.headers['idempotency-key'] === order.id,
+  })
+  .once();
+```
+
+`when` can read `method`, `path`, `query`, `headers` and `body`. The body is a copy of at most 1 MiB: a larger or compressed body reaches the service unchanged, but reading it fails and nothing is broken.
+
 ## Point it at a running service
 
 To test a real service, pass its address instead of a function, as in `network({ services: { billing: 'http://localhost:4001' } })`. The service must run on this machine, and you start and stop it yourself. Open that declaration and give `net.url.billing` to your application so its calls pass through the proxy. If the application expects a fixed port, set `ports: { billing: 4101 }` in the declaration. Leaving the `await using` scope frees the port, even when an assertion fails.
@@ -144,6 +183,6 @@ A full run makes several attempts. If the runner stops the test after five secon
 
 ## Limits
 
-Outside `survives`, the proxy passes bodies on in both directions as they arrive, so server-sent events and large files work. While `survives` runs, it reads each call and reply whole: only HTTP/1.1 calls with complete bodies are broken, and streaming calls are not. WebSocket and other upgrades get status 501, an HTTP/2 connection is closed, and database connections cannot go through. The report lists what was refused. Each attempt breaks a single call. If the scenario fails with nothing broken, or the application never calls `url`, `survives` rejects with `scenario_failed`: fix the scenario or point the application at `net.url` first. Attempts leave their data behind, so `check` should look only at what belongs to its `id`. A passing run shows that `check` held in the attempts that ran, not that the application has no retry defects.
+Outside `survives`, the proxy passes bodies on in both directions as they arrive, so server-sent events and large files work. While `survives` runs, it reads each HTTP/1.1 call and reply whole before breaking it. A chunked upload or a server-sent stream that ends can be broken too; one that never ends never arrives. WebSocket and other upgrades get status 501, an HTTP/2 connection is closed, and database connections cannot go through. The report lists what was refused. Each attempt breaks a single call. If the scenario fails with nothing broken, or the application never calls `url`, `survives` rejects with `scenario_failed`: fix the scenario or point the application at `net.url` first. Attempts leave their data behind, so `check` should look only at what belongs to its `id`. A passing run shows that `check` held in the attempts that ran, not that the application has no retry defects.
 
 The [Go checkout example](/recipes/retry-after-lost-response) takes a different approach: it tests a lost reply with its own proxy and does not use `network()`. For signatures, see the [network source](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/packages/tinfra/src/protocols/network).
