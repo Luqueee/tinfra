@@ -55,6 +55,31 @@ function borrow(resources: Environment, outputs: SessionOutputs): Environment {
   };
 }
 
+/** What a scope knows of its own resources. */
+interface Downed {
+  readonly failed: ReadonlyMap<string, unknown>;
+  readonly forked: ReadonlySet<string>;
+  readonly outputs: SessionOutputs;
+  readonly state: State;
+}
+
+/**
+ * The first of what was asked for, or of what it depends on, that failed. A dependency that is up
+ * only lost its client, and what depends on it still reaches it.
+ */
+export function brokenIn(
+  { failed, forked, outputs, state }: Downed,
+  asked: readonly string[],
+  dependencies: readonly string[],
+) {
+  const down = (name: string) => {
+    const entry = state.entries.get(name);
+    const uncopied = entry?.kind === 'resource' && entry.isolate && !forked.has(name);
+    return failed.has(name) && (uncopied || !Object.hasOwn(outputs, name));
+  };
+  return asked.find((name) => failed.has(name)) ?? dependencies.find(down);
+}
+
 export function checkValueScopes(state: State, plan: ScopedPlan, values: readonly string[]) {
   for (const name of values) {
     const entry = state.entries.get(name);
