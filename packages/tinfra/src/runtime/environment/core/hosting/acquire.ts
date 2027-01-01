@@ -1,5 +1,5 @@
 import { select } from '../../../execution/graph';
-import { combineFailures, TinfraError } from '../../../errors';
+import { combineFailures, listedFailures, TinfraError } from '../../../errors';
 import { openSession, ResourceError, runSession } from '../../../execution';
 import { cleanupDeadline, missingBinaries, requireBinaries } from '../../../resources';
 import type { Capabilities, Environment, Resource } from '../../../resources';
@@ -14,6 +14,8 @@ export interface Acquired {
   /** The views of its local resources; absent when nothing was started here. */
   readonly views?: ReadonlyMap<string, object>;
   readonly kept: () => Promise<readonly string[]>;
+  /** Says when a resource that was up dies. */
+  readonly live?: LiveSession;
   /**
    * Checks `expect` (unless `failed`), releases everything, then throws what failed. `deadline` is
    * that of a cleanup already under way, which this release is part of.
@@ -75,14 +77,18 @@ function sessionOptions(options: AcquireOptions): HostedOptions {
 
 /** A session that stays open until `close`, which throws what its release failed with. */
 function holdSession(wanted: Environment, options: AcquireOptions, closing: () => Deadline) {
-  const ready = deferred<{ session: Session; views: ReadonlyMap<string, object> }>();
+  const ready = deferred<{
+    session: Session;
+    views: ReadonlyMap<string, object>;
+    live: LiveSession;
+  }>();
   const held = deferred<void>();
   let releaseError: unknown;
   let releaseFailed = false;
   return Effect.gen(function* () {
     const scope = yield* Scope.make();
-    const use = async (session: Session, views: ReadonlyMap<string, object>) => {
-      ready.resolve({ session, views });
+    const use = async (session: Session, views: ReadonlyMap<string, object>, live: LiveSession) => {
+      ready.resolve({ session, views, live });
       await held.promise;
     };
     const finished = runSession(wanted, use, sessionOptions(options), closing);
@@ -156,17 +162,35 @@ export function stopped(reason: unknown, error: unknown) {
   return error.cleanup.length ? combineFailures([reason, ...error.cleanup]) : reason;
 }
 
+/**
+ * Throws what closing adds to `failure`. A resource that died while the test ran fails the test, and
+ * releasing its session says the same death again.
+ */
+export function throwNews(cleanup: unknown, failure: unknown) {
+  const listed = listedFailures(cleanup);
+  const repeats = (item: unknown): item is ResourceError =>
+    item instanceof ResourceError &&
+    failure instanceof ResourceError &&
+    item.id === failure.id &&
+    item.phase === failure.phase &&
+    Object.is(item.cause, failure.cause);
+  if (!listed.some(repeats)) throw cleanup;
+  const news = listed.flatMap((item) => (repeats(item) ? item.cleanup : [item]));
+  if (news.length) throw combineFailures(news);
+}
+
 export async function runAcquire(wanted: Environment, options: AcquireOptions): Promise<Acquired> {
   let closing: Deadline | undefined;
   const { cleanupTimeoutMs } = options;
   const program = Effect.map(
     holdSession(wanted, options, () => (closing ??= cleanupDeadline(cleanupTimeoutMs))),
-    ({ session, views, close }) => {
+    ({ session, views, live, close }) => {
       let closed: Promise<void> | undefined;
       return {
         outputs: session.outputs,
         views,
         kept: () => session.kept(),
+        live,
         release(how?: CloseOptions, deadline?: Deadline) {
           closing ??= deadline ?? cleanupDeadline(cleanupTimeoutMs);
           const checked = { failed: how?.failed === true, deadline: closing };
@@ -204,10 +228,13 @@ export function guard<A>(session: LiveSession, work: () => Promise<A>) {
   );
 }
 
-/** Calls `tell` once if a resource that was up dies; returns how to stop listening. */
+/** Calls `tell` once if a resource that was up dies, for as long as it is run. */
+export function heeding(session: LiveSession, tell: () => void) {
+  return died(session).pipe(Effect.catch(() => Effect.sync(() => tell())));
+}
+
+/** `heeding` from outside Effect; returns how to stop listening. */
 export function onDeath(session: LiveSession, tell: () => void) {
-  const listening = Effect.runFork(
-    died(session).pipe(Effect.catch(() => Effect.sync(() => tell()))),
-  );
+  const listening = Effect.runFork(heeding(session, tell));
   return () => void Effect.runFork(Fiber.interrupt(listening));
 }

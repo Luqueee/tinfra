@@ -87,6 +87,7 @@ interface Own {
   readonly failed: Map<string, unknown>;
   /** What is done already, also in a request that failed later. */
   readonly forked: Set<string>;
+  /** The bindings whose client of this test it already has. */
   readonly testClients: Set<string>;
 }
 
@@ -219,6 +220,7 @@ export async function openChild(
     deadline: options.deadline ?? cleanupDeadline(parent.state.cleanupTimeoutMs),
     cancelled: signal,
     ...(options.ends ? { ends: options.ends } : {}),
+    lost: new AbortController(),
   };
   const hold = holding(parent, lifetime, cancel);
   const own: Own = {

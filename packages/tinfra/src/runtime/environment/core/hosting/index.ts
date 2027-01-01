@@ -2,10 +2,12 @@ export {
   acquire,
   growSession,
   guard,
+  heeding,
   missingIn,
   onDeath,
   retryable,
   standaloneFailure,
+  throwNews,
 } from './acquire';
 export { closeChecked } from './expect';
 export { demandGraph } from './demand';

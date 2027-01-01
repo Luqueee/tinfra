@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { external } from '../../../../src/infrastructure';
 import { tinfra } from '../../../../src/runtime/environment';
+import { ref } from '../../../../src/runtime/resources';
 import type { Runner } from '../../../../src/runtime/environment';
 
 const opened: string[] = [];
@@ -26,14 +27,14 @@ function manual() {
   return { runner, run };
 }
 
-function file() {
+function file<B>(target: { test(runner: Runner): B }) {
   const { runner, run } = manual();
-  return { test: project.test(runner), run };
+  return { test: target.test(runner), run };
 }
 
 it('starts nothing for an empty callback, and only what is asked for otherwise', async () => {
   opened.length = 0;
-  const { test, run } = file();
+  const { test, run } = file(project);
   const seen: string[][] = [];
   const shared = ({ db }: { db: { url: string } }) => void seen.push([db.url]);
   test('empty', () => {});
@@ -48,7 +49,7 @@ it('starts nothing for an empty callback, and only what is asked for otherwise',
 });
 
 it('adds what `get` asks for to what the test already has', async () => {
-  const { test, run } = file();
+  const { test, run } = file(project);
   let got: string | undefined;
   test('a', { needs: ['db'] }, async (_values, { get }) => {
     got = (await get('cache')).url;
@@ -59,7 +60,7 @@ it('adds what `get` asks for to what the test already has', async () => {
 
 it('fails a callback it cannot read with what to write, starting nothing', async () => {
   opened.length = 0;
-  const { test, run } = file();
+  const { test, run } = file(project);
   let ran = false;
   test('opaque', (values) => {
     ran = values !== undefined;
@@ -96,4 +97,23 @@ it('keeps what did not fail available after a request in which something else fa
   await run('a');
   expect(got).toEqual(['fine', 'later']);
   expect(builds).toEqual(['fine', 'broken']);
+});
+
+it.each([
+  ['api', 'db'],
+  ['db', 'api'],
+] as const)('gives a test client to `get` of %s and then of %s', async (first, second) => {
+  const db = resource('db');
+  const dependent = tinfra
+    .bind('db', db, { ...client('db'), clientScope: 'test' })
+    .bind('api', { ...resource('api'), inputs: { DB: ref(db, 'url') } });
+  const { test, run } = file(dependent);
+  let got: unknown;
+  test('a', { needs: [] }, async (_values, { get }) => {
+    await get(first);
+    await get(second);
+    got = await get('db');
+  });
+  await run('a');
+  expect(got).toHaveProperty('client');
 });

@@ -1,7 +1,7 @@
 import { TinfraError } from '../errors';
 import { cleanupDeadline, refsOf } from '../resources';
 import type { Plugin, Resource } from '../resources';
-import { closeFailed, openChild, openSession, present, standaloneFailure } from './core';
+import { closeFailed, openChild, openSession, present, standaloneFailure, throwNews } from './core';
 import type { Attachable, Open, Presented, State, TestFile, TestScope } from './core';
 import type { CloseOptions, Tinfra, ViewOf } from './types';
 
@@ -95,12 +95,17 @@ async function openTest(
     await test.extend(names);
     return names.map((name) => test.all.get(name));
   };
-  const got = await get(needs).catch((error: unknown) =>
-    closeFailed(error, () => test.close({ failed: true })),
-  );
+  const got = await test
+    .guard(() => get(needs))
+    .catch((error: unknown) =>
+      closeFailed(error, () =>
+        test.close({ failed: true }).catch((closing: unknown) => throwNews(closing, error)),
+      ),
+    );
   return {
     values: Object.freeze(Object.fromEntries(needs.map((name, index) => [name, got[index]]))),
     get,
+    guard: (work) => test.guard(work),
     close: (options) => test.close(options),
   };
 }
@@ -113,7 +118,6 @@ async function openTestFile(state: State, connection?: string): Promise<TestFile
     closeFailed(error, () => session.close(undefined, deadline)),
   );
   return {
-    guard: (work) => session.owner.guard(work),
     test: (needs, ends) => openTest(suite, needs, ends),
     close: () => session.close(),
   };

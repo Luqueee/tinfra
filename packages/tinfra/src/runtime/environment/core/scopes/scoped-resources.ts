@@ -3,7 +3,7 @@ import { external } from '../../../resources/providers';
 import { failuresAfter, listedFailures, TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
 import type { ScopeKind, SessionOutputs } from '../../types';
-import { acquire } from '../hosting';
+import { acquire, heeding } from '../hosting';
 import type { Acquired, ScopedPlan } from '../hosting';
 import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
@@ -117,6 +117,12 @@ function startScoped(parts: ForkParts, roots: readonly string[]) {
         }),
       ),
     );
+    const { scope, lost } = parts.lifetime;
+    const { live } = owned;
+    if (lost && live) {
+      const told = heeding(live, () => lost.abort(live.death()));
+      yield* Effect.forkIn(told, scope, { startImmediately: true });
+    }
     const fresh = newOutputs(owned.outputs, parts.outputs);
     const values = yield* withClients(parts.state, parts.resources, fresh, parts);
     Object.assign(parts.outputs, fresh);

@@ -1,4 +1,11 @@
-export { acquire, managedConnection, needsRequired, select, standaloneFailure } from './hosting';
+export {
+  acquire,
+  managedConnection,
+  needsRequired,
+  select,
+  standaloneFailure,
+  throwNews,
+} from './hosting';
 export type { Attachable, TestFile, TestScope } from './hosting';
 export {
   cancelStarting,
