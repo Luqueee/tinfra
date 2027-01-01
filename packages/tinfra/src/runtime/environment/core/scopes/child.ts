@@ -2,6 +2,7 @@ import { Effect, Scope } from 'effect';
 import { TinfraError } from '../../../errors';
 import { cleanupDeadline } from '../../../resources';
 import { scopedPlan, scopedResources } from '../hosting';
+import type { ScopedPlan } from '../hosting';
 import { attempt, run, SessionError } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import { closure, environment, rank } from '../state';
@@ -108,10 +109,9 @@ function inherit({ parent, all, outputs }: Own, names: readonly string[]) {
 }
 
 /** Gives the scope its private copies, its own resources and its clients of `needed`. */
-function enter(own: Own, needed: ReturnType<typeof closure>) {
+function enter(own: Own, needed: ReturnType<typeof closure>, plan: ScopedPlan) {
   const { parent, ready } = own;
   const { state } = parent;
-  const plan = scopedPlan(environment(state), needed.resources);
   const { forks, deferred } = scopedResources(plan, needed.resources);
   const fresh = (name: string) => !ready.has(name);
   // With the dependencies, which the names that were asked for do not list.
@@ -128,6 +128,23 @@ function enter(own: Own, needed: ReturnType<typeof closure>) {
   ).pipe(Effect.tap(() => Effect.sync(() => resources.forEach((name) => ready.add(name)))));
 }
 
+/**
+ * The first of what was asked for, or of what it depends on, that failed. A dependency that is up
+ * only lost its client, and what depends on it still reaches it.
+ */
+function brokenIn(
+  { failed, forked, outputs, parent }: Own,
+  asked: readonly string[],
+  dependencies: readonly string[],
+) {
+  const down = (name: string) => {
+    const entry = parent.state.entries.get(name);
+    const uncopied = entry?.kind === 'resource' && entry.isolate && !forked.has(name);
+    return failed.has(name) && (uncopied || !Object.hasOwn(outputs, name));
+  };
+  return asked.find((name) => failed.has(name)) ?? dependencies.find(down);
+}
+
 /** Builds in the scope what `names` need and it does not have yet. */
 function grow(own: Own, names: readonly string[]) {
   const { parent, kind, lifetime, all, ready, failed } = own;
@@ -135,12 +152,13 @@ function grow(own: Own, names: readonly string[]) {
   return Effect.gen(function* () {
     const needed = closure(state, names);
     const wanted = [...needed.resources, ...needed.values];
-    const broken = wanted.find((name) => failed.has(name));
+    const plan = scopedPlan(environment(state), needed.resources);
+    const broken = brokenIn(own, wanted, Object.keys(plan.resources));
     if (broken !== undefined)
       return yield* Effect.fail(new SessionError({ cause: failed.get(broken) }));
     const fresh = wanted.filter((name) => !ready.has(name));
     inherit(own, fresh);
-    yield* enter(own, needed);
+    yield* enter(own, needed, plan);
     for (const name of needed.values) {
       const entry = state.entries.get(name);
       if (!ready.has(name) && entry?.kind === 'value' && rank[entry.scope] === rank[kind]) {
