@@ -2,7 +2,7 @@
 
 The maintainer approved this list. The inventory gate in `bun run check:api` reads its machine-readable form, `tooling/policies/public-inventory.json`: change both together. It says where each original export goes; it is a design decision, not an approved API report. Withdrawn names disappear in 0.12, the release that brings their replacements. The [plan](plan.md) holds the reasons and the [execution plan](execution-plan.md#progress) tracks implementation.
 
-Block 2C adds `open` and removes `StackHandle`, `StackOptions`, `StackUse` and `UseBindings` from the pending list. Scripts use `start({ needs })`, `env.values`, `env.get` and `run`. Block 3 removes `SessionOutputs`: a runner returns the `connection` of the host, approved on 2027-01-01. `withSession` remains pending until phase 3 ends.
+Block 2C adds `open` and removes `StackHandle`, `StackOptions`, `StackUse` and `UseBindings` from the pending list. Scripts use `start({ needs })`, `env.values`, `env.get` and `run`. Block 3 removes `SessionOutputs`: a runner returns the `connection` of the host, approved on 2027-01-01. `withSession` left the public API at the start of wave 4.
 
 Wave 2.5 adds **`Requested`** as an importable type from `tinfra` so consumers can emit declarations for generic selections. It distinguishes guaranteed bindings from those a dynamic `needs` list may omit. It is new, not one of the baseline names counted below.
 

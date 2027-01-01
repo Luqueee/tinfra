@@ -1,5 +1,5 @@
 {
-  "finishedPhases": [1, 2],
+  "finishedPhases": [1, 2, 3, 4, 5, 8, 9, 10],
   "entries": {
     "tinfra": {
       "values": ["CycleError", "open", "ref", "ResourceError", "template", "tinfra", "TinfraError"],
@@ -680,8 +680,7 @@
       "Fragile": 7,
       "SurvivalReport": 7,
       "SurvivalScenario": 7,
-      "SurvivalTry": 7,
-      "withSession": 3
+      "SurvivalTry": 7
     },
     "tinfra/vitest": {
       "sweep": 6,

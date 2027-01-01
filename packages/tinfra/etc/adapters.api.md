@@ -2974,8 +2974,8 @@ export type ContainerOutputs<Extra extends string = string, E extends Endpoints 
 /**
  * A container that Tinfra starts for the session and removes afterwards.
  *
- * It needs the `containers` capability (`tinfra.use(docker())`, or `capabilities.containers` in
- * `withSession`); without it the session fails with a message that says so. The container is
+ * It needs the `containers` capability (`tinfra.use(docker())`);
+ * without it the session fails with a message that says so. The container is
  * labelled with `tinfra.session` and `tinfra.resource`, and removed even when the session fails.
  *
  * @typeParam Extra - Names of the outputs declared in `expose`.

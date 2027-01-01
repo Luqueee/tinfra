@@ -867,12 +867,12 @@ export declare function plan(environment: Environment): readonly (readonly strin
  *
  * @param environment - Resources by name.
  * @param names - The resources to keep.
- * @returns A new environment in declaration order, ready for `plan` or `withSession`.
+ * @returns A new environment in declaration order, ready for `plan`.
  * @throws If a name, or a binding referenced along the way, is not in the environment.
  */
 export declare function select(environment: Environment, names: readonly string[]): Environment;
 
-/** What the callback of `withSession` receives. */
+/** What the work of a session receives. */
 export interface Session {
     /** Unique id of this session, also the `tinfra.session` label of the containers it created. */
     readonly id: string;
@@ -883,7 +883,7 @@ export interface Session {
 }
 
 export interface SessionOptions {
-    /** Cancels the session: what was acquired is released and `withSession` rejects with the reason. */
+    /** Cancels the session: what was acquired is released and the session rejects with the reason. */
     readonly signal?: AbortSignal;
     /** How many resources of the same level start at once; default 4. */
     readonly concurrency?: number;

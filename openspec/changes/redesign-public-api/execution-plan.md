@@ -466,6 +466,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **Wave 3 measurements.** One contract with 300 operations and 1,600 schemas, on the Linux workstation of the maintainer: `generate` takes 22 s, `tsc` 2.0 s and the first completion 815 ms. Importing `tinfra` takes 94 to 99 ms on Node and 55 ms on Bun. A first HTTP client and its first call take 8 to 11 ms on Node and 3 ms on Bun, without a contract.
 
+**Closed phases.** At the start of wave 4, `finishedPhases` adds 3, 4, 5, 8, 9 and 10. The gate found one name left, `withSession`, whose withdrawal was already approved. `tinfra kit probe` now opens its session with `project.runtime.session`. Inside Tinfra the function stays, without a public entry.
+
 **What wave 3 leaves unproven.**
 
 - Firefox and WebKit were not run. Block 11 validates them.

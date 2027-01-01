@@ -8,7 +8,6 @@ import type {
   tinfra,
   ref as facadeRef,
   ref,
-  withSession,
   CycleError,
   Ref,
   Resource,
@@ -113,7 +112,6 @@ export const rowShape: Same<Row<Users>, { readonly id: number }> = true;
 export type RuntimeExports = [
   typeof infra.plan,
   typeof ref,
-  typeof withSession,
   typeof conformance.container,
   typeof infra.reapOrphans,
   typeof handle,
@@ -130,13 +128,9 @@ export type RuntimeExports = [
   CycleError,
   Lease<{ url: string }>,
   Provider<unknown, { url: string }>,
-  [Ref, Resource, ResourceError, RunningContainer, Session],
+  [Ref, Resource, ResourceError, RunningContainer, Session, SessionOptions],
 ];
 export const environment: Same<Parameters<typeof infra.plan>[0], Environment> = true;
-export const sessionOptions: Same<
-  NonNullable<Parameters<typeof withSession>[2]>,
-  SessionOptions
-> = true;
 export const outputs: Same<
   keyof ContainerOutputs<'dsn', { api: { protocol: 'http'; port: 8080 } }>,
   'api' | 'dsn'

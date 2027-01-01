@@ -8,4 +8,3 @@ Cleaning up now has one deadline for everything a session owns: 60 seconds by de
 - When something fails to open and releasing what was opened fails too, the `AggregateError` now keeps the original failure first, as its `cause`, followed by each release failure in one flat list. A release failure on its own is thrown as it is.
 - `start` and `session` stopped by their `signal` now reject with the signal's reason instead of an internal interrupt error, after releasing what they had opened.
 - A custom `Runner` receives that timeout as the second argument of `afterAll`.
-- `withSession` no longer waits without a limit: its `cleanupTimeoutMs` defaults to 60,000 ms, and a value that is not a whole number of milliseconds a timer can wait for is a `RangeError`.
