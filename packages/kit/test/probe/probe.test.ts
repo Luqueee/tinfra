@@ -246,3 +246,28 @@ describe('a service on a fixed port', () => {
     expect(await readFile(seen, 'utf8')).toBe('{port}');
   });
 });
+
+it('uses a container runtime that is a class instance', async () => {
+  class Engine {
+    readonly #reason = 'no room in this engine';
+    async run(): Promise<never> {
+      throw new Error(this.#reason);
+    }
+    async build(): Promise<never> {
+      throw new Error(this.#reason);
+    }
+    async list() {
+      return [];
+    }
+    async listByLabel() {
+      return [];
+    }
+    async removeAll() {}
+  }
+  const declared = manifest.plan().container('cache', { image: 'redis:7' });
+  const result = await probe(declared, {
+    confirm: true,
+    capabilities: { containers: new Engine() },
+  });
+  expect(JSON.stringify(problems(result))).toContain('no room in this engine');
+});
