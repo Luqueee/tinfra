@@ -1,4 +1,4 @@
-import type { Handle, ProgressEvent, Resource } from '../../resources';
+import type { Handle, ImplicitClient, ProgressEvent, Resource } from '../../resources';
 
 /**
  * How long a binding lives.
@@ -19,7 +19,6 @@ export interface ResourceBinding<Outputs extends Record<string, string>> {
 
 /**
  * A bound resource that also hands the test a typed client; see `Tinfra.bind` with a `client`.
- *
  * @typeParam Client - The type of the `client` the test receives next to the outputs.
  */
 export interface ClientBinding<
@@ -67,8 +66,10 @@ type LocalPart<R> = R extends {
 /** What a test receives from `R`: the view of a local resource, the outputs of any other. */
 export type ViewOf<R> = LocalPart<R> extends { readonly view: infer V } ? V : OutputsOf<R>;
 
-/** The record `bind` adds for a resource. */
-export type BoundResource<R> = ResourceBinding<OutputsOf<R>> & LocalPart<R>;
+/** The record `bind` adds for a resource; its condition always holds, and hides an unexported name. */
+export type BoundResource<R> = [R] extends [unknown]
+  ? ResourceBinding<OutputsOf<R>> & LocalPart<R> & ImplicitClient<R>
+  : never;
 
 /** Refuses client options on a local resource: the test receives its view, not `{ url, client }`. */
 export type NoLocalClient<R> =

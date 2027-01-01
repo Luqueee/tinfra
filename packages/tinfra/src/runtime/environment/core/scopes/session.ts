@@ -3,7 +3,7 @@ import { cleanupDeadline } from '../../../resources';
 import { scopedPlan } from '../hosting';
 import { attempt, own, ownViews, run } from '../lifetime';
 import type { Lifetime } from '../lifetime';
-import { closure, environment } from '../state';
+import { clientsFor, closure, environment } from '../state';
 import type { State } from '../state';
 import type { StartOptions } from '../../types';
 import { onDemand } from './on-demand';
@@ -79,7 +79,9 @@ const hasClient = (record: unknown) =>
 function unviewed(open: Open, inherited: Presented | undefined) {
   return open.names.flatMap((name) => {
     const entry = open.state.entries.get(name);
-    const clients = entry?.kind === 'resource' ? entry.clients : undefined;
+    const resource = open.plan.resources[name];
+    const clients =
+      entry?.kind === 'resource' && resource ? clientsFor(resource, entry.clients) : undefined;
     const shared = open.all.get(name);
     const made = inherited?.get(name)?.shared === shared;
     // Outputs alone are those of a binding whose clients each test makes.

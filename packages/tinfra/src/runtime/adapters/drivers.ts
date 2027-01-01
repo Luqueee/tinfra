@@ -9,9 +9,7 @@ export {
 } from '../../infrastructure/drivers';
 export {
   documentClient,
-  documentSource,
   keyValueClient,
-  keyValueSource,
   relationalClient,
   relationalSchemaSource,
 } from '../databases';

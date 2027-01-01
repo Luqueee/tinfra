@@ -5,6 +5,13 @@
 ## Exports
 
 ````text
+/**
+ * The MongoDB identity. Its own name, so that a project that emits declarations can write it without
+ * depending on `bson`: strict package layouts do not let it name a dependency of Tinfra.
+ */
+export interface ObjectId extends BsonObjectId {
+}
+
 /** Options of the MongoDB resource. */
 export interface MongoOptions {
     /** Root user, created on first start; give it together with `password`. */
@@ -22,17 +29,18 @@ export interface MongoOptions {
  * @param options - `username` and `password` for the root user, plus `container` (image, port and the
  * rest of how it runs); all optional.
  * @returns A resource with the outputs `url` (credentials URL-encoded, `authSource=admin`), `host`, `port` and `address`.
- * @remarks Bind it with `{ documents: { database } }` for a typed `client` of its documents.
+ * @remarks With `database`, each test receives a typed `client` of its documents; `collections`
+ * validates them. Without `database` there is no client.
  * @example
  * ```ts
  * const t = tinfra
  *   .use(docker())
- *   .bind('mongo', mongo({ username: 'app', password: 's3cret' }), { documents: { database: 'app' } });
+ *   .bind('mongo', mongo({ username: 'app', password: 's3cret', database: 'app' }));
  * ```
  */
-export declare const mongo: import("../index.js").ContainerResourceFactory<MongoOptions, "url", {
+export declare const mongo: import("../index.js").DocumentResourceFactory<MongoOptions, "url", {
     readonly isolation?: never;
-}, "mongodb">;
+}, "mongodb", import("../index.js").DocumentDriver<import("../index.js").ObjectId, true, true>>;
 
 /**
  * A Dragonfly server in a container, ready when it answers `PING`.
@@ -44,14 +52,12 @@ export declare const mongo: import("../index.js").ContainerResourceFactory<Mongo
  * @returns A resource with the outputs `url`, `host`, `port` and `address`.
  * @example
  * ```ts
- * const t = tinfra.use(docker()).bind('cache', dragonfly(), { store: true });
+ * const t = tinfra.use(docker()).bind('cache', dragonfly());
  * ```
  */
-export declare const dragonfly: import("../index.js").ContainerResourceFactory<RedisOptions, "url", {
+export declare const dragonfly: import("../index.js").KeyValueResourceFactory<RedisOptions, "url", {
     readonly isolation?: never;
-} & {
-    readonly store: import("../../../runtime/index.js").KeyValueSource<import("../../../runtime/index.js").KeyValueConnection & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "select">> & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "publish" | "channels" | "subscribe">>>;
-}, "redis">;
+}, "redis", import("../index.js").KeyValueConnection & Required<Pick<import("../index.js").KeyValueConnection, "select">> & Required<Pick<import("../index.js").KeyValueConnection, "publish" | "channels" | "subscribe">>>;
 
 /**
  * A Redis server in a container, ready when it answers `PING`.
@@ -61,18 +67,16 @@ export declare const dragonfly: import("../index.js").ContainerResourceFactory<R
  * @param options - `password`, `args` and `container` (image, port and the rest of how it runs);
  * all optional.
  * @returns A resource with the outputs `url` (the password, if any, is URL-encoded), `host`, `port` and `address`.
- * @remarks With a password, `container.command` is refused: it would drop it. Bind it with
- * `{ store: true }` for a typed `client` of its keys.
+ * @remarks With a password, `container.command` is refused: it would drop it. A test
+ * that binds it gets `client`, a typed client of its keys that connects when first used.
  * @example
  * ```ts
- * const t = tinfra.use(docker()).bind('cache', redis({ password: 's3cret' }), { store: true });
+ * const t = tinfra.use(docker()).bind('cache', redis({ password: 's3cret' }));
  * ```
  */
-export declare const redis: import("../index.js").ContainerResourceFactory<RedisOptions, "url", {
+export declare const redis: import("../index.js").KeyValueResourceFactory<RedisOptions, "url", {
     readonly isolation?: never;
-} & {
-    readonly store: import("../../../runtime/index.js").KeyValueSource<import("../../../runtime/index.js").KeyValueConnection & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "select">> & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "publish" | "channels" | "subscribe">>>;
-}, "redis">;
+}, "redis", import("../index.js").KeyValueConnection & Required<Pick<import("../index.js").KeyValueConnection, "select">> & Required<Pick<import("../index.js").KeyValueConnection, "publish" | "channels" | "subscribe">>>;
 
 /**
  * A Valkey server in a container, ready when it answers `PING`.
@@ -84,14 +88,12 @@ export declare const redis: import("../index.js").ContainerResourceFactory<Redis
  * @returns A resource with the outputs `url`, `host`, `port` and `address`.
  * @example
  * ```ts
- * const t = tinfra.use(docker()).bind('cache', valkey(), { store: true });
+ * const t = tinfra.use(docker()).bind('cache', valkey());
  * ```
  */
-export declare const valkey: import("../index.js").ContainerResourceFactory<RedisOptions, "url", {
+export declare const valkey: import("../index.js").KeyValueResourceFactory<RedisOptions, "url", {
     readonly isolation?: never;
-} & {
-    readonly store: import("../../../runtime/index.js").KeyValueSource<import("../../../runtime/index.js").KeyValueConnection & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "select">> & Required<Pick<import("../../../runtime/index.js").KeyValueConnection, "publish" | "channels" | "subscribe">>>;
-}, "redis">;
+}, "redis", import("../index.js").KeyValueConnection & Required<Pick<import("../index.js").KeyValueConnection, "select">> & Required<Pick<import("../index.js").KeyValueConnection, "publish" | "channels" | "subscribe">>>;
 
 /**
  * What a technology contributes to its container: environment, command, readiness, outputs and how
@@ -138,9 +140,9 @@ export interface MysqlOptions {
  * const t = tinfra.use(docker()).bind('db', mysql({ database: 'shop' }), { isolate: 'test' });
  * ```
  */
-export declare const mysql: import("../index.js").ContainerResourceFactory<MysqlOptions, "url", {
+export declare const mysql: import("../index.js").RelationalResourceFactory<MysqlOptions, "url", {
     readonly isolation: import("../../../runtime/index.js").Isolation;
-}, "mysql">;
+}, "mysql", import("../../../runtime/index.js").SqlDriver<"named">>;
 
 /** Options specific to PostgreSQL. */
 export interface PostgresOptions {
@@ -176,9 +178,9 @@ export interface PostgresOptions {
  * lab.values.db.url; // postgres://postgres:tinfra@127.0.0.1:49153/shop
  * ```
  */
-export declare const postgres: import("../index.js").ContainerResourceFactory<PostgresOptions, "url", {
+export declare const postgres: import("../index.js").RelationalResourceFactory<PostgresOptions, "url", {
     readonly isolation: import("../../../runtime/index.js").Isolation;
-}, "postgres">;
+}, "postgres", import("../../../runtime/index.js").SqlDriver<"named">>;
 
 /** Options of a server that speaks the Redis protocol (Redis, Valkey, Dragonfly). */
 export interface RedisOptions {
@@ -266,6 +268,16 @@ export interface Network<Name extends string = string> extends AsyncDisposable {
  * await net.survives({ example, run, check });
  */
 export declare function network<const Name extends string = never>(options?: NetworkOptions<Name>): Resource<Record<Name, string>, NetworkOptions<Name>, Network<Name>>;
+
+/** Opens a data client on the outputs of a running resource; `signal` cancels it and closes it. */
+export type DataClient<Client> = (outputs: Readonly<Record<string, string>>, context: {
+    readonly signal: AbortSignal;
+}) => Promise<Client>;
+
+/** A resource whose tests get a `client` without the binding asking for one. */
+export interface DataResource<Client> {
+    readonly dataClient: DataClient<Client>;
+}
 
 /** What a test can do with the output of a service or a job. */
 export interface ServiceLogs {
@@ -931,13 +943,13 @@ export interface ContainerResourceSpec<Options, Extra extends string, Protocol e
 }
 
 /** The one endpoint of a container resource; its default value is the `url` output. */
-type Listener<Protocol extends string> = Readonly<Record<'url', {
+export type Listener<Protocol extends string> = Readonly<Record<'url', {
     readonly protocol: Protocol;
     readonly port: number;
     readonly hostPort?: number;
 }>>;
 
-type Derived = keyof typeof derived;
+export type Derived = keyof typeof derived;
 
 type Described<Extra extends string, Protocol extends string> = Omit<ReturnType<typeof container<Extra | Derived, Listener<Protocol>>>, 'isolation'>;
 
@@ -951,6 +963,39 @@ export type ContainerResourceFactory<Options, Extra extends string, Offers = unk
 }) => Offers & Described<Extra, Protocol>) & {
     readonly spec: ContainerResourceSpec<Options, Extra, Protocol>;
 };
+
+/**
+ * The factory of a relational database: its declaration takes the generated `schema` of its rows.
+ * Without `schema` the client has no tables, only `sql` if the driver proves it.
+ */
+export type RelationalResourceFactory<Options, Extra extends string, Offers, Protocol extends string, Driver extends RelationalDriver> = (<const Schema extends DatabaseSchema>(options: Options & {
+    readonly container?: ContainerOverrides;
+    readonly schema: Schema;
+}) => Offers & Described<Extra, Protocol> & DataResource<RelationalClient<Schema, Driver>>) & ((options?: Options & {
+    readonly container?: ContainerOverrides;
+}) => Offers & Described<Extra, Protocol> & DataResource<SqlMember<Driver> & AsyncDisposable>) & {
+    readonly spec: ContainerResourceSpec<Options, Extra, Protocol>;
+};
+
+/**
+ * The factory of a key-value store: its tests get a client of what the connection of its driver
+ * offers.
+ */
+export type KeyValueResourceFactory<Options, Extra extends string, Offers, Protocol extends string, Connection extends KeyValueConnection> = ((options?: Options & {
+    readonly container?: ContainerOverrides;
+}) => Offers & Described<Extra, Protocol> & DataResource<KeyValueClient<Connection>>) & {
+    readonly spec: ContainerResourceSpec<Options, Extra, Protocol>;
+};
+
+/**
+ * The factory of a document database: its declaration takes the logical `database` of the client
+ * and, for validated documents, their `collections`. Without `database` there is no client.
+ */
+export type DocumentResourceFactory<Options, Extra extends string, Offers, Protocol extends string, Driver extends DocumentDriver> = (<const Collections extends DocumentSchemas | undefined = undefined>(options: Options & {
+    readonly container?: ContainerOverrides;
+    readonly database: string;
+    readonly collections?: Collections;
+}) => Offers & Described<Extra, Protocol> & DataResource<DocumentClient<Collections, Driver>>) & ContainerResourceFactory<Options, Extra, Offers, Protocol>;
 
 /**
  * What the `container` option of a container resource can change; what the user passes wins over
@@ -1071,53 +1116,140 @@ export interface SurvivalReport {
     toString(): string;
 }
 
-/** A document as a store holds it; an `_id` that the store generated is given back as a string. */
+/** A driver that says nothing about its identities adds none to what a filter takes. */
+type Known<Id> = unknown extends Id ? never : Id;
+
+type AnyId<Id> = Id | string | number | boolean;
+
+type Names<C> = C extends DocumentSchemas ? keyof C & string : string;
+
+type Dynamic<Id> = Document & {
+    readonly _id: AnyId<Id>;
+};
+
+/**
+ * An output with its declared `_id`. One that may be left out can hold the identity the driver
+ * generated, when the schema drops it instead of refusing it, so the type says so.
+ */
+type Declared<O, Id> = undefined extends O[keyof O & '_id'] ? {
+    [F in keyof O as F extends '_id' ? never : F]: O[F];
+} & {
+    readonly _id: Exclude<O[keyof O & '_id'], undefined> | Id;
+} : O;
+
+/** The output of a schema with its identity, which the schema may leave out. */
+type StoredOutput<O, Id> = O extends object ? '_id' extends keyof O ? Declared<O, Id> : O & {
+    readonly _id: AnyId<Id>;
+} : Dynamic<Id>;
+
+/** The input of a schema, which may carry the identity to store it under. */
+type StoredInput<I, Id> = I extends object ? '_id' extends keyof I ? I : I & {
+    readonly _id?: AnyId<Id>;
+} : Document;
+
+/** A document of a collection as the client gives it back. */
+export type Stored<C, K, Id> = C extends DocumentSchemas ? StoredOutput<StandardSchemaV1.InferOutput<C[K & keyof C]>, Id> : Dynamic<Id>;
+
+type Input<C, K, Id> = C extends DocumentSchemas ? StoredInput<StandardSchemaV1.InferInput<C[K & keyof C]>, Id> : Document;
+
+/** Equality on the top-level fields that compare: scalars and identities, typed as they are read. */
+export type Filter<C, K, Id> = C extends DocumentSchemas ? {
+    readonly [F in keyof Stored<C, K, Id> as [Extract<Stored<C, K, Id>[F], FilterValue | Id>] extends [
+        never
+    ] ? never : F]?: Extract<Stored<C, K, Id>[F], FilterValue | Id>;
+} : DocumentFilter<Id>;
+
+/**
+ * A name typed as a union takes only a value that suits every collection it may be, so it cannot
+ * take the document or the identity of another collection.
+ */
+type InputOf<C, K, Id> = (K extends unknown ? (document: Input<C, K, Id>) => void : never) extends (document: infer V) => void ? V : never;
+
+type IdOf<C, K, Id> = (K extends unknown ? (id: Stored<C, K, Id>['_id']) => void : never) extends (id: infer V) => void ? V : never;
+
+export interface Collections<C, Id> {
+    /** Every match, in ascending `_id` order when the driver has one. */
+    find<const K extends Names<C>>(collection: K, filter?: Filter<C, K, Id>): Promise<readonly Stored<C, K, Id>[]>;
+    /** The only match; rejects when there is none or more than one. */
+    one<const K extends Names<C>>(collection: K, filter?: Filter<C, K, Id>): Promise<Stored<C, K, Id>>;
+    count<const K extends Names<C>>(collection: K, filter?: Filter<C, K, Id>): Promise<number>;
+    /** Stores the output of the schema and gives back the stored document with its `_id`. */
+    insert<const K extends Names<C>>(collection: K, document: InputOf<C, K, Id>): Promise<Stored<C, K, Id>>;
+}
+
+export interface CollectionById<C, Id> {
+    /** The document stored under exactly this identity, or `undefined`. */
+    get<const K extends Names<C>>(collection: K, id: IdOf<C, K, Id>): Promise<Stored<C, K, Id> | undefined>;
+}
+
+export interface CollectionFirst<C, Id> {
+    /** The match with the lowest `_id`, or `undefined`. */
+    first<const K extends Names<C>>(collection: K, filter?: Filter<C, K, Id>): Promise<Stored<C, K, Id> | undefined>;
+}
+
+/**
+ * Typed access to the collections of a document database, for assertions and fixtures; there is no
+ * update or delete. `get` and `first` exist only where the type of the driver proves them. Without a
+ * driver type it is that of a database with exact identities and order.
+ *
+ * @typeParam C - The Standard Schemas given by collection; without them documents are plain.
+ * @remarks Disposing it, or the scope that built it, closes its connection. Only resources that
+ * Tinfra itself starts offer one, so fixtures are never written to a borrowed database.
+ */
+export type DocumentClient<C extends DocumentSchemas | undefined = undefined, D extends DocumentDriver = DocumentDriver<object, true, true>> = D extends DocumentDriver<infer Id, infer Identity, infer Ordered> ? Collections<C, Known<Id>> & ([Identity] extends [true] ? CollectionById<C, Known<Id>> : object) & ([Ordered] extends [true] ? CollectionFirst<C, Known<Id>> : object) & AsyncDisposable : never;
+
+/** A document as a store holds it, with its identity in `_id`. */
 export type Document = Readonly<Record<string, unknown>>;
 
 /** The values a filter can compare with equality. */
 export type FilterValue = string | number | boolean | null;
 
-/** Equality on top-level fields; every field must match. */
-export type DocumentFilter = Readonly<Record<string, FilterValue>>;
+/** Standard Schemas by collection name, to type and validate what a document client reads and inserts. */
+export type DocumentSchemas = Readonly<Record<string, StandardSchemaV1>>;
 
-/** One open connection to a document database; disposing it closes the connection. */
-export interface DocumentConnection extends AsyncDisposable {
-    /** The documents of a collection that match the filter, ordered by `_id`; at most `limit` when given. */
-    find(collection: string, filter: DocumentFilter, limit: number | undefined): Promise<readonly Document[]>;
-    /** How many documents match the filter. */
-    count(collection: string, filter: DocumentFilter): Promise<number>;
-    /** Stores a document, creating the collection when it is new, and returns it as stored. */
+/** Equality on top-level fields, with a scalar or one of the identities of the driver. */
+export type DocumentFilter<Id = never> = Readonly<Record<string, FilterValue | Id>>;
+
+/**
+ * One open connection to a document database; disposing it closes the connection. Every document it stores or gives back holds in
+ * `_id` the identity the database keeps it under, with its native type: a string never stands for an
+ * identity of another type that is spelled the same.
+ */
+export interface DocumentConnection<Id = unknown> extends AsyncDisposable {
+    /** Whether `value` is an identity this technology defines besides strings, numbers and booleans. */
+    identifies(value: unknown): value is Id;
+    /** An identity no stored document has, for a document that comes without one. */
+    newIdentity(): Id;
+    /**
+     * The matches of a filter, at most `limit` when given, in ascending `_id` order when the driver is
+     * `ordered`. A field matches only an equal value: an array that holds it does not.
+     */
+    find(collection: string, filter: DocumentFilter<Id>, limit: number | undefined): Promise<readonly Document[]>;
+    count(collection: string, filter: DocumentFilter<Id>): Promise<number>;
+    /** Stores a document that has its `_id`, and gives it back as the database holds it. */
     insert(collection: string, document: Document): Promise<Document>;
     /**
-     * Prepares a write without writing or changing `document`. Implement it when the database gives
-     * some values back in another form: the client validates `stored` first, hands `document` to
-     * `insert` only when the schema accepts it, and gives the validated `stored` back.
+     * `document` as a later read would give it back, without writing it: a new value that shares
+     * nothing with the one given. Implement it when the database gives some values back in another
+     * form: the client then writes nothing that the schema would refuse to read.
      */
-    prepare?(document: Document): {
-        /** What `insert` has to be given, with its `_id` already assigned. */
-        readonly document: Document;
-        /** What a read gives after that insert: a new value that shares nothing with the others. */
-        readonly stored: Document;
-    };
+    stored?(document: Document): Document;
 }
 
 /**
- * How Tinfra talks to one document database. A technology is a value that implements this port;
- * the client imports no technology, so a driver can live outside this repository.
+ * How Tinfra talks to one document database: a technology is a value that implements this port, so
+ * a driver can live outside this repository. `identity` gives clients `get` and `ordered` gives them
+ * `first`; a driver that cannot keep the promise says `false`.
  */
-export interface DocumentDriver {
-    /**
-     * Opens a connection to a running server.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param options - The `database` to use and a `signal` that aborts the attempt.
-     * @returns The connection; the caller disposes it.
-     * @throws With a message that never includes the connection URL or credentials.
-     */
+export interface DocumentDriver<Id = unknown, Identity extends boolean = boolean, Ordered extends boolean = boolean> {
+    /** A filter on `_id` matches only the document stored under exactly that value and type. */
+    readonly identity: Identity;
+    /** `find` gives one total order by `_id`. */
+    readonly ordered: Ordered;
     connect(outputs: Readonly<Record<string, string>>, options: {
         readonly database: string;
         readonly signal: AbortSignal;
-    }): Promise<DocumentConnection>;
+    }): Promise<DocumentConnection<Id>>;
 }
 
 /** The options of a write. */
@@ -1337,24 +1469,6 @@ export type KeyValueClient<C extends KeyValueConnection = Required<KeyValueConne
     }): Promise<Subscription<StandardSchemaV1.InferOutput<S>>>;
 } : unknown);
 
-/**
- * How a resource that holds keys offers its {@link KeyValueClient}.
- *
- * @typeParam C - The connection of its driver, which decides what the client offers.
- */
-export interface KeyValueSource<C extends KeyValueConnection = KeyValueConnection> {
-    /**
-     * Opens access to the running resource; see `Tinfra.bind` with `store`.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param options - `signal` is the owner's: aborting it closes the client and everything it opened.
-     * @returns The client; the scope that holds it disposes it.
-     */
-    client(outputs: Readonly<Record<string, string>>, options?: {
-        readonly signal?: AbortSignal;
-    }): Promise<KeyValueClient<C>>;
-}
-
 /** What a resource declares about preparing its database before anything depends on it. */
 export interface DatabasePreparation {
     /**
@@ -1375,51 +1489,14 @@ export interface DatabasePreparation {
 }
 
 /**
- * Typed access to the rows of a database, generated from its schema. For assertions on persisted
- * state and for inserting fixtures; there is no update or delete.
+ * Typed access to the rows of a database, generated from its schema, for assertions and fixtures;
+ * there is no update or delete. Only resources that Tinfra itself starts offer one.
  *
  * @typeParam S - The generated `schema`, so table names, keys, filters and rows are checked.
- * @remarks Disposing it (`await using`, or the scope that built it) closes its connection.
+ * @typeParam D - The driver, which proves whether the client has `sql`.
+ * @remarks Disposing it, or the scope that built it, closes its connection.
  */
-export interface RelationalClient<S extends DatabaseSchema> extends AsyncDisposable {
-    /**
-     * One row by primary key.
-     *
-     * @param table - A table of the schema; it needs a primary key.
-     * @param key - The key value, or an object of the key columns when the key has several.
-     * @returns The row, or `undefined` when none has that key.
-     * @throws If the table has no primary key, or the row does not match the schema (stale `schema.ts`).
-     */
-    get<const T extends keyof S & string>(table: T, key: Key<S[T]>): Promise<Row<S[T]> | undefined>;
-    /**
-     * The rows whose columns equal the filter, ordered by primary key.
-     *
-     * @param table - A table of the schema.
-     * @param where - Equality filter; every row when omitted.
-     * @returns The rows.
-     * @throws If a row does not match the schema (stale `schema.ts`).
-     */
-    find<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<readonly Row<S[T]>[]>;
-    /**
-     * How many rows equal the filter.
-     *
-     * @param table - A table of the schema.
-     * @param where - Equality filter; every row when omitted.
-     * @returns The count.
-     */
-    count<const T extends keyof S & string>(table: T, where?: Where<S[T]>): Promise<number>;
-    /**
-     * Inserts one row and returns it as stored, with the values the database generated.
-     *
-     * @param table - A table of the schema.
-     * @param values - The columns to set; the database fills defaults and identities for the rest.
-     * @returns The stored row.
-     * @throws If a column is unknown or always generated, or the database rejects the row (constraint).
-     * @remarks Only resources that Tinfra itself starts offer a client, so fixtures are never written to
-     * a borrowed database.
-     */
-    insert<const T extends keyof S & string>(table: T, values: Insert<S[T]>): Promise<Row<S[T]>>;
-}
+export type RelationalClient<S extends DatabaseSchema, D extends RelationalDriver = RelationalDriver> = Tables<S> & SqlMember<D> & AsyncDisposable;
 
 /**
  * How a resource tells its schema, for `Tinfra.introspect`. Only resources that hold structured data
@@ -1436,83 +1513,6 @@ export interface SchemaSource {
     introspect(outputs: Readonly<Record<string, string>>, options: {
         readonly signal: AbortSignal;
     }): Promise<DatabaseSchema>;
-    /**
-     * Opens read access to the running resource, typed by its generated schema; see `Tinfra.bind` with `schema`.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param schema - The generated `schema`, which names the tables, columns and keys to read.
-     * @returns The client; the scope that holds it disposes it.
-     */
-    client?<S extends DatabaseSchema>(outputs: Readonly<Record<string, string>>, schema: S): Promise<RelationalClient<S>>;
-}
-
-/** Standard Schemas by collection name, to type and validate what a document client reads and inserts. */
-export type DocumentSchemas = Readonly<Record<string, StandardSchemaV1>>;
-
-/** No collection has a schema: the default of {@link DocumentClient}. */
-export type NoSchemas = Readonly<Record<string, never>>;
-
-type Output<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferOutput<C[K]> : Document;
-
-type Input<C extends DocumentSchemas, K extends string> = K extends keyof C ? [C[K]] extends [never] ? Document : StandardSchemaV1.InferInput<C[K]> : Document;
-
-/**
- * Typed access to the collections of a document database, for assertions and fixtures. It offers
- * no update, delete, aggregation or operator: a filter is equality on top-level fields.
- *
- * @typeParam C - The Standard Schemas given by collection; their collections are typed and validated, the others are plain {@link Document}s.
- * @remarks Disposing it (`await using`, or the scope that built it) closes its connection. Only
- * resources that Tinfra itself starts offer one, so fixtures are never written to a borrowed database.
- */
-export interface DocumentClient<C extends DocumentSchemas = NoSchemas> extends AsyncDisposable {
-    /**
-     * The first document that matches, by `_id` order.
-     *
-     * @param collection - A non-empty name without `$` or NUL, not starting with `system.`.
-     * @param filter - Equality on top-level fields (string, number, boolean or null).
-     * @returns The document, or `undefined` when none matches.
-     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
-     */
-    get<const K extends string>(collection: K, filter: DocumentFilter): Promise<Output<C, K> | undefined>;
-    /**
-     * The documents that match, ordered by `_id`.
-     *
-     * @param collection - A collection name.
-     * @param filter - Equality on top-level fields; every document when omitted.
-     * @throws If the collection or filter is invalid, or a stored document does not match its schema.
-     */
-    find<const K extends string>(collection: K, filter?: DocumentFilter): Promise<readonly Output<C, K>[]>;
-    /**
-     * How many documents match.
-     *
-     * @param collection - A collection name.
-     * @param filter - Equality on top-level fields; every document when omitted.
-     */
-    count(collection: string, filter?: DocumentFilter): Promise<number>;
-    /**
-     * Stores one document, creating the collection when it is new.
-     *
-     * @param collection - A collection name.
-     * @param document - An object whose fields do not start with `$`; checked against the collection's schema if it has one.
-     * @returns The document as stored, with the `_id` the database generated (as a string) when none was given.
-     * @throws If the document does not match its schema or the database rejects it.
-     */
-    insert<const K extends string>(collection: K, document: Input<C, K>): Promise<Output<C, K>>;
-}
-
-/** How a resource that holds documents offers its {@link DocumentClient}. */
-export interface DocumentSource {
-    /**
-     * Opens access to the running resource; see `Tinfra.bind` with `documents`.
-     *
-     * @param outputs - The outputs of the acquired resource, such as `url`.
-     * @param options - The `database` to use and a Standard Schema per collection.
-     * @returns The client; the scope that holds it disposes it.
-     */
-    client<C extends DocumentSchemas>(outputs: Readonly<Record<string, string>>, options: {
-        readonly database: string;
-        readonly collections?: C;
-    }): Promise<DocumentClient<C>>;
 }
 
 /**
@@ -1589,6 +1589,86 @@ export interface RelationalDriver {
     connect(outputs: Readonly<Record<string, string>>, options: {
         readonly signal: AbortSignal;
     }): Promise<RelationalConnection>;
+}
+
+/** A value the SQL tag binds as a parameter. Exact large integers and decimals travel as strings. */
+export type SqlValue = string | number | boolean | Date | Uint8Array | null;
+
+/**
+ * What a statement's rows look like before any validation: `named` records keyed by column name,
+ * checked for every row, or `unknown` when the driver promises nothing.
+ */
+export type SqlRows = 'named' | 'unknown';
+
+export type NamedRow = Readonly<Record<string, unknown>>;
+
+export interface SqlConnection extends RelationalConnection {
+    /**
+     * Runs the one statement written around the values and gives back its rows, or none for a
+     * statement that returns no rows. Values are bound by the technology's own parameters.
+     *
+     * @param text - The pieces of the statement; a value goes between each two of them.
+     */
+    sql(text: readonly string[], values: readonly SqlValue[]): Promise<readonly unknown[]>;
+}
+
+/** The optional SQL capability of a relational driver. */
+export interface SqlDriver<Rows extends SqlRows = SqlRows> extends RelationalDriver {
+    readonly sqlRows: Rows;
+    connect(outputs: Readonly<Record<string, string>>, options: {
+        readonly signal: AbortSignal;
+    }): Promise<SqlConnection>;
+}
+
+type Tag<Result> = (text: TemplateStringsArray, ...values: readonly SqlValue[]) => Promise<Result>;
+
+/** `sql.one`: exactly one returned row, validated when a schema is given. */
+export interface SqlOne<Raw> extends Tag<Raw> {
+    <S extends StandardSchemaV1>(schema: S): Tag<StandardSchemaV1.InferOutput<S>>;
+}
+
+/** The SQL template tag. A schema validates every returned row and types the result. */
+export interface Sql<Raw = unknown> extends Tag<readonly Raw[]> {
+    <S extends StandardSchemaV1>(schema: S): Tag<readonly StandardSchemaV1.InferOutput<S>[]>;
+    readonly one: SqlOne<Raw>;
+}
+
+/** The `sql` member a client has when the type of its driver proves the capability. */
+export type SqlMember<D extends RelationalDriver> = D extends SqlDriver<infer Rows> ? {
+    readonly sql: Sql<[Rows] extends ['named'] ? NamedRow : unknown>;
+} : object;
+
+type Names<S> = keyof S & string;
+
+/** The tables whose schema has a primary key, which `get` and `first` need. */
+type Keyed<S extends DatabaseSchema> = {
+    [T in Names<S>]: S[T]['primaryKey'] extends readonly [] ? never : T;
+}[Names<S>];
+
+/** The key of a table; one whose key columns are not known by type is checked at run time only. */
+type DeclaredKey<T extends TableSchema> = number extends T['primaryKey']['length'] ? unknown : Key<T>;
+
+/**
+ * A name typed as a union takes only a value that suits every table it may be, so it cannot take
+ * the key or the row of another table.
+ */
+type KeyOf<S extends DatabaseSchema, T extends keyof S> = (T extends unknown ? (key: DeclaredKey<S[T]>) => void : never) extends (key: infer K) => void ? K : never;
+
+type InsertOf<S extends DatabaseSchema, T extends keyof S> = (T extends unknown ? (values: Insert<S[T]>) => void : never) extends (values: infer V) => void ? V : never;
+
+/** Table helpers for scalar lookups and simple inserts; anything richer is SQL. */
+export interface Tables<S extends DatabaseSchema> {
+    /** The row with this whole primary key, or `undefined`. */
+    get<const T extends Keyed<S>>(table: T, key: KeyOf<S, T>): Promise<Row<S[T]> | undefined>;
+    /** The match with the lowest primary key, or `undefined`. */
+    first<const T extends Keyed<S>>(table: T, where?: Where<S[T]>): Promise<Row<S[T]> | undefined>;
+    /** The only match; rejects when there is none or more than one. */
+    one<const T extends Names<S>>(table: T, where?: Where<S[T]>): Promise<Row<S[T]>>;
+    /** Every match, in ascending primary key order where the table has one. */
+    find<const T extends Names<S>>(table: T, where?: Where<S[T]>): Promise<readonly Row<S[T]>[]>;
+    count<const T extends Names<S>>(table: T, where?: Where<S[T]>): Promise<number>;
+    /** The stored row, including what the database filled in. */
+    insert<const T extends Names<S>>(table: T, values: InsertOf<S, T>): Promise<Row<S[T]>>;
 }
 
 /** The kinds of value a column holds in TypeScript, whatever its database type is. */
@@ -2072,10 +2152,11 @@ export interface Resource<Outputs extends Record<string, string> = Record<string
     readonly missing?: () => readonly Requirement[];
     /** Present on resources that hold structured data; read by `Tinfra.introspect`. */
     readonly schema?: SchemaSource;
-    /** Present on resources that hold keys; read by `Tinfra.bind` with `store`. */
-    readonly store?: KeyValueSource;
-    /** Present on resources that hold documents; read by `Tinfra.bind` with `documents`. */
-    readonly documents?: DocumentSource;
+    /**
+     * Builds the `client` a test receives when the binding asks for none of its own. Only resources
+     * that Tinfra starts have one, so nothing is ever written to a borrowed target.
+     */
+    readonly dataClient?: DataClient<unknown>;
     /** Present on resources that can give each test or file a private copy of themselves. */
     readonly isolation?: Isolation;
     /** Set by `bind(..., { isolate })`: the scope that gets its own copy. */

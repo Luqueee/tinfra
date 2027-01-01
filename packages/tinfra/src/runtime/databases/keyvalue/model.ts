@@ -125,22 +125,3 @@ export type KeyValueClient<C extends KeyValueConnection = Required<KeyValueConne
           ): Promise<Subscription<StandardSchemaV1.InferOutput<S>>>;
         }
       : unknown);
-
-/**
- * How a resource that holds keys offers its {@link KeyValueClient}.
- *
- * @typeParam C - The connection of its driver, which decides what the client offers.
- */
-export interface KeyValueSource<C extends KeyValueConnection = KeyValueConnection> {
-  /**
-   * Opens access to the running resource; see `Tinfra.bind` with `store`.
-   *
-   * @param outputs - The outputs of the acquired resource, such as `url`.
-   * @param options - `signal` is the owner's: aborting it closes the client and everything it opened.
-   * @returns The client; the scope that holds it disposes it.
-   */
-  client(
-    outputs: Readonly<Record<string, string>>,
-    options?: { readonly signal?: AbortSignal },
-  ): Promise<KeyValueClient<C>>;
-}

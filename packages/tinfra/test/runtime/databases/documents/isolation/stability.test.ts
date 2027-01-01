@@ -1,11 +1,10 @@
 import { Binary } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { documentClient } from '../../../../../src/runtime/databases/documents/client';
-import { openCollections } from '../../../../../src/runtime/databases/documents/collections';
-import type { CollectionDriver } from '../../../../../src/runtime/databases/documents/driver';
+import { documentClient } from '../../../../../src/runtime/databases/documents/collections';
+import type { DocumentDriver } from '../../../../../src/runtime/databases/documents/driver';
 import { misuse } from '../../support';
-import { bsonCollections, bsonDocuments } from '../bson';
+import { bsonCollections } from '../bson';
 import { memoryCollections } from '../memory-collections';
 import { cycles, reverseInPlace, reversed, reversing, stable } from './reordering';
 
@@ -23,13 +22,13 @@ interface Stored {
 type Open = (things: z.ZodType) => Promise<Stored>;
 
 interface Memory {
-  readonly driver: CollectionDriver;
+  readonly driver: DocumentDriver;
   readonly collections: ReadonlyMap<string, readonly unknown[]>;
 }
 
 const collections = (memory: Memory): Open => {
   return async (things) => {
-    const db = await openCollections(
+    const db = await documentClient(
       memory.driver,
       {},
       { database: 'app', collections: { things }, signal: new AbortController().signal },
@@ -38,13 +37,6 @@ const collections = (memory: Memory): Open => {
   };
 };
 
-const published: Open = async (things) => {
-  const { driver, collections: stored } = bsonDocuments();
-  const db = await documentClient(driver, {}, { database: 'app', collections: { things } });
-  return { db, rows: () => stored.get('things') ?? [] };
-};
-
-const client: [string, Open] = ['the document client', published];
 const codecCollections: [string, Open] = [
   'the collections with a codec',
   async (things) => collections(bsonCollections())(things),
@@ -53,9 +45,7 @@ const plainCollections: [string, Open] = [
   'the collections without a codec',
   async (things) => collections(memoryCollections(true, true))(things),
 ];
-const withCodec = [client, codecCollections];
 const internal = [codecCollections, plainCollections];
-const every = [client, ...internal];
 
 const nested = () => ({ a: 1, b: 2 });
 
@@ -85,7 +75,7 @@ const reordering: [string, z.ZodType, () => Fields][] = [
   ],
 ];
 
-describe.each(every)('the order of nested keys for %s', (_route, open) => {
+describe.each(internal)('the order of nested keys for %s', (_route, open) => {
   it.each(reordering)('refuses a schema that changes it %s', async (_name, things, made) => {
     const { db, rows } = await open(things);
     await using _ = db;
@@ -134,7 +124,7 @@ const later: [string, z.ZodType][] = [
   ],
 ];
 
-describe.each(withCodec)(
+describe.each([codecCollections])(
   'a schema that reads the stored form as another document, %s',
   (_r, open) => {
     it.each(later)('is refused before writing when %s', async (_name, things) => {
@@ -193,17 +183,7 @@ describe.each(internal)('the order inside maps and classes for %s', (_route, ope
   });
 });
 
-// The client validates what the database reads back, which holds no map or class of the schema.
-describe('the order inside maps and classes for the document client', () => {
-  it.each(reversing)('keeps the first order of a schema that %s', async (_name, things, made) => {
-    const { db, rows } = await published(things);
-    await using _ = db;
-    await misuse(db, 'insert', 'things', made());
-    expect(JSON.stringify(rows())).toContain(JSON.stringify(made()).slice(1, -1));
-  });
-});
-
-describe.each(every)('a stable map or class for %s', (_route, open) => {
+describe.each(internal)('a stable map or class for %s', (_route, open) => {
   it.each(stable)('is accepted when the schema %s', async (_name, things, made) => {
     const { db, rows } = await open(things);
     await using _ = db;

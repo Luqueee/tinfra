@@ -5,8 +5,10 @@ import { keyCommands } from './commands';
 import type { Opened } from './commands';
 import { pubsubCommands } from './pubsub/commands';
 import { DatabaseError } from '../relational/errors';
+import { viewable } from '../view';
 import { combineFailures } from '../../errors';
-import { attempt, refuse, session, settle } from '../relational/open';
+import { attempt, onDemand, refuse, session, settle } from '../relational/open';
+import type { Opener } from '../relational/open';
 
 const checkDatabase = (database: unknown) =>
   typeof database === 'number' && Number.isInteger(database) && database >= 0
@@ -96,6 +98,8 @@ const select = (opened: Opened, database: number) =>
 interface Owner {
   readonly signal?: AbortSignal | undefined;
   readonly closing?: AbortSignal;
+  /** How the first connection is opened; one a client derives is always opened at once. */
+  readonly opener?: Opener;
 }
 
 const closed = () => new DatabaseError({ message: 'The key-value client is closed' });
@@ -118,6 +122,7 @@ const selectOrClose = (opened: Opened, database: number) =>
 
 /** How a connection is opened: by whose controller, and for which client that derives it. */
 interface Opening {
+  readonly opener: Opener;
   readonly owner: AbortController;
   readonly stopped: AbortSignal;
   readonly deriving?: AbortSignal | undefined;
@@ -130,7 +135,7 @@ interface Opening {
 function openConnection(
   driver: KeyValueDriver,
   outputs: Outputs,
-  { owner, stopped, deriving }: Opening,
+  { opener, owner, stopped, deriving }: Opening,
   database?: number,
 ): Promise<Opened> {
   const abandon = () => owner.abort(closed());
@@ -140,7 +145,7 @@ function openConnection(
       () => Effect.sync(() => deriving?.removeEventListener('abort', abandon)),
     );
     const opened = yield* Effect.tryPromise({
-      try: () => session<KeyValueConnection>(driver, outputs, stopped),
+      try: () => opener<KeyValueConnection>(driver, outputs, stopped),
       catch: (error) => error,
     });
     if (database !== undefined) yield* selectOrClose(opened, database);
@@ -149,20 +154,26 @@ function openConnection(
   return settle(Effect.scoped(opening));
 }
 
-/** One client over its own connection; with `database`, that connection acts on that logical database. */
-async function connectClient(
+/** The signals of one face of a connection: the client itself, or a view of it. */
+interface Face {
+  /** Aborted by the face once its subscriptions and derived clients are closed. */
+  readonly owner: AbortController;
+  /** Aborted by whoever ends the face: what waits rejects with its reason. */
+  readonly stopped: AbortSignal;
+  /** Aborted as soon as the owner of the face starts to close. */
+  readonly closing: AbortSignal | undefined;
+}
+
+/** The client of one face; disposing it closes what it opened, then `opened`. */
+function faceOf(
   driver: KeyValueDriver,
   outputs: Outputs,
-  from: Owner,
-  database?: number,
-): Promise<AsyncDisposable> {
-  const owner = new AbortController();
+  opened: Opened,
+  { owner, stopped, closing: told }: Face,
+): AsyncDisposable {
   // Aborted before anything closes, unlike `owner`: whatever is still opening is refused.
   const leaving = new AbortController();
-  const stopped = any(from.signal, owner.signal);
-  const closing = any(stopped, from.closing, leaving.signal);
-  const opening = { owner, stopped, deriving: from.closing };
-  const opened = await openConnection(driver, outputs, opening, database);
+  const closing = any(stopped, told, leaving.signal);
   // Subscriptions and derived clients live in this scope, so they close before the connection.
   const scope = Scope.makeUnsafe();
   const close = Effect.promise(() => {
@@ -177,13 +188,33 @@ async function connectClient(
     ));
   };
   const open = (next: number) => connectClient(driver, outputs, { signal: stopped, closing }, next);
-  const client = {
+  return {
     ...keyCommands(opened),
     ...pubsubCommands(opened, { stopped, closing, parent: scope }),
     database: derivedDatabases(opened, open, { scope, closing }),
     [Symbol.asyncDispose]: dispose,
-  };
-  return client;
+  } as AsyncDisposable;
+}
+
+/** One client over its own connection; with `database`, that connection acts on that logical database. */
+async function connectClient(
+  driver: KeyValueDriver,
+  outputs: Outputs,
+  from: Owner,
+  database?: number,
+): Promise<AsyncDisposable> {
+  const owner = new AbortController();
+  const stopped = any(from.signal, owner.signal);
+  const opening = { opener: from.opener ?? session, owner, stopped, deriving: from.closing };
+  const opened = await openConnection(driver, outputs, opening, database);
+  return viewable(opened, (own, until) => {
+    const face = until ? new AbortController() : owner;
+    return faceOf(driver, outputs, own, {
+      owner: face,
+      stopped: any(stopped, face.signal, until),
+      closing: any(from.closing, until),
+    });
+  });
 }
 
 /**
@@ -209,4 +240,13 @@ export function keyValueClient(
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<unknown> {
   return connectClient(driver, outputs, { signal: options.signal });
+}
+
+/** {@link keyValueClient} that connects when a test first uses it. */
+export function onDemandKeyValueClient(
+  driver: KeyValueDriver,
+  outputs: Readonly<Record<string, string>>,
+  { signal }: { readonly signal: AbortSignal },
+): Promise<unknown> {
+  return connectClient(driver, outputs, { signal, opener: onDemand });
 }

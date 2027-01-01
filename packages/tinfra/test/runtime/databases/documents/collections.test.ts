@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { openCollections } from '../../../../src/runtime/databases/documents/collections';
-import { runCollectionDriverConformance } from '../../../../src/runtime/databases/documents/conformance';
-import type { CollectionDriver } from '../../../../src/runtime/databases/documents/driver';
+import { documentClient } from '../../../../src/runtime/databases/documents/collections';
+import { runDocumentDriverConformance } from '../../../../src/runtime/databases/documents/conformance';
+import type { DocumentDriver } from '../../../../src/runtime/databases/documents/driver';
 import { MemoryId, generating, memoryCollections } from './memory-collections';
 import { DatabaseError } from '../../../../src/runtime/databases/relational/errors';
 import { misuse } from '../support';
@@ -28,7 +28,7 @@ class Tally {
 
 const open = async <C extends Record<string, z.ZodType>>(collections: C) => {
   const memory = memoryCollections(true, true);
-  const db = await openCollections(
+  const db = await documentClient(
     memory.driver,
     {},
     {
@@ -42,21 +42,21 @@ const open = async <C extends Record<string, z.ZodType>>(collections: C) => {
 
 const plain = async () => {
   const memory = memoryCollections(true, true);
-  const db = await openCollections(memory.driver, {}, { database: 'app', signal: signal() });
+  const db = await documentClient(memory.driver, {}, { database: 'app', signal: signal() });
   return { ...memory, db };
 };
 
 const options = { outputs: {}, database: 'app', prefix: 'conf_' };
 let numbered = 0;
 
-const drivers: [string, CollectionDriver][] = [
+const drivers: [string, DocumentDriver][] = [
   ['identities of its own', memoryCollections(true, true).driver],
   ['generated strings', generating(() => randomUUID())],
   ['generated numbers', generating(() => (numbered += 1))],
 ];
 
 describe.each(drivers)('the collection port with %s', (_kind, driver) => {
-  for (const check of runCollectionDriverConformance(driver, options))
+  for (const check of runDocumentDriverConformance(driver, options))
     it(check.name, () => check.run());
 });
 
@@ -343,7 +343,7 @@ describe('collection clients', () => {
       [true, false],
     ] as const) {
       const { driver } = memoryCollections(identity, ordered);
-      await using db = await openCollections(driver, {}, { database: 'app', signal: signal() });
+      await using db = await documentClient(driver, {}, { database: 'app', signal: signal() });
       expect('get' in db).toBe(identity);
       expect('first' in db).toBe(ordered);
     }
@@ -357,7 +357,7 @@ describe('collection clients', () => {
     await expect(closed.db.count('a')).rejects.toThrow('The database client is closed');
     const controller = new AbortController();
     const memory = memoryCollections(true, true);
-    await using db = await openCollections(
+    await using db = await documentClient(
       memory.driver,
       {},
       {
@@ -368,5 +368,30 @@ describe('collection clients', () => {
     controller.abort(new Error('the test timed out'));
     await expect(db.count('a')).rejects.toThrow('the test timed out');
     await expect.poll(() => memory.log.closes).toBe(1);
+  });
+});
+
+describe('opening a collection client', () => {
+  it.each(['', 'a$b', 'system.users', 1])(
+    'refuses the collection name %o before the driver',
+    async (name) => {
+      const { db, log } = await plain();
+      await using _ = db;
+      await expect(misuse(db, 'count', name)).rejects.toThrow('A collection must be');
+      expect(log).toStrictEqual({ closes: 0, finds: 0, inserts: 0 });
+    },
+  );
+
+  it('fails to open with the message of the driver', async () => {
+    const { driver } = memoryCollections(true, true);
+    const refusing: typeof driver = {
+      ...driver,
+      connect: async () => {
+        throw new Error('connection refused');
+      },
+    };
+    await expect(
+      documentClient(refusing, {}, { database: 'app', signal: signal() }),
+    ).rejects.toThrow('connection refused');
   });
 });

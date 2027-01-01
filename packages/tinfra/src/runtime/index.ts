@@ -1,5 +1,10 @@
 export { checkResourceSpec, defineContainerResource } from '../infrastructure/resources';
-export type { ContainerResourceSpec } from '../infrastructure/resources';
+export type {
+  ContainerResourceSpec,
+  DocumentResourceFactory,
+  KeyValueResourceFactory,
+  RelationalResourceFactory,
+} from '../infrastructure/resources';
 export { defineComponent } from '../infrastructure/components';
 export type {
   Component,
@@ -21,18 +26,17 @@ export type {
   Dialect,
   DocumentConnection,
   DocumentDriver,
-  DocumentSource,
   InsertStatement,
   IsolationSpec,
   KeyValueConnection,
   KeyValueDriver,
   KeyValueDriverSpec,
-  KeyValueSource,
   RelationalConnection,
   RelationalDriver,
   RelationalDriverSpec,
   SchemaSource,
   SelectStatement,
+  SqlDriver,
 } from './databases';
 export { defineSourceAdapter } from '../sources/core';
 export type {
@@ -53,6 +57,8 @@ export { handle } from './resources';
 export type {
   AcquireContext,
   Capabilities,
+  DataClient,
+  DataResource,
   GeneratorCapability,
   GeneratorContext,
   GeneratorPlan,

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openTables } from '../../../../src/runtime/databases/relational/tables';
+import { relationalClient } from '../../../../src/runtime/databases/relational/tables';
 import { ConstraintViolation } from '../../../../src/runtime/databases';
 import type { DatabaseSchema } from '../../../../src/runtime/databases/schema';
 import { postgresSql } from '../../../../src/infrastructure/drivers/postgres/driver';
@@ -58,7 +58,8 @@ afterAll(() => {
   if (container) docker('rm', '-f', '-v', container);
 });
 
-const open = (abort = signal()) => openTables(postgresSql, outputs, { schema, signal: abort });
+const open = (abort = signal()) =>
+  relationalClient(postgresSql, outputs, { schema, signal: abort });
 
 describe('table helpers on PostgreSQL', () => {
   it('keeps bigint, numeric, dates, bytes, JSON and null exact', async () => {
@@ -163,7 +164,7 @@ describe('statements on PostgreSQL', () => {
     await using db = await open();
     await db.sql`CREATE TABLE drifting (id int PRIMARY KEY, label text)`;
     await db.sql`INSERT INTO drifting VALUES (1, 'secret')`;
-    const stale = await openTables(postgresSql, outputs, {
+    const stale = await relationalClient(postgresSql, outputs, {
       schema: {
         drifting: {
           columns: {

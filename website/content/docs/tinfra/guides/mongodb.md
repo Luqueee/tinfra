@@ -25,11 +25,10 @@ import { tinfra } from 'tinfra';
 import { mongo } from 'tinfra/resources';
 import { docker } from 'tinfra/engines';
 
-export default tinfra.use(docker()).bind('db', mongo(), {
-  documents: { database: 'app' },
-  fresh: 'test',
-});
+export default tinfra.use(docker()).bind('db', mongo({ database: 'app' }), { fresh: 'test' });
 ```
+
+The `database` is what gives tests their `db.client`. A `mongo()` without it, or a borrowed database, gets no client.
 
 The server has no password and is reachable on `127.0.0.1`. To create a root user, pass both fields: `mongo({ username: 'app', password: 'secret' })`.
 
@@ -44,7 +43,7 @@ const test = t.test(vitest);
 
 test('stores a user', async ({ db }) => {
   const ana = await db.client.insert('users', { name: 'Ana' });
-  expect(await db.client.get('users', { name: 'Ana' })).toEqual(ana);
+  expect(await db.client.get('users', ana._id)).toEqual(ana);
   expect(await db.client.find('users', { name: 'Ana' })).toHaveLength(1);
 });
 
@@ -82,7 +81,7 @@ AssertionError: expected 1 to be +0 // Object.is equality
 
 ## Validate documents
 
-MongoDB accepts documents of any shape. To catch mistakes, give a collection a [Standard Schema](https://standardschema.dev): it types `insert`, `get` and `find`, and the client checks what is written and read. This example uses Zod (`npm install -D zod`).
+MongoDB accepts documents of any shape. To catch mistakes, give a collection a [Standard Schema](https://standardschema.dev): it types `insert` and the reads, and the client checks what is written and read. Once you list `collections`, the client's types accept only those names. This example uses Zod (`npm install -D zod`).
 
 ```ts title="tinfra.config.ts"
 import { tinfra } from 'tinfra';
@@ -90,13 +89,14 @@ import { mongo } from 'tinfra/resources';
 import { docker } from 'tinfra/engines';
 import { z } from 'zod';
 
-export default tinfra.use(docker()).bind('db', mongo(), {
-  documents: {
+export default tinfra.use(docker()).bind(
+  'db',
+  mongo({
     database: 'app',
     collections: { users: z.object({ _id: z.string().optional(), name: z.string() }) },
-  },
-  fresh: 'test',
-});
+  }),
+  { fresh: 'test' },
+);
 ```
 
 Inserting a document without `name` then fails the test:
@@ -107,13 +107,13 @@ DatabaseError: The document for users does not match its schema: name: Invalid i
 
 The schema must also accept what MongoDB returns. For example, MongoDB reads a Node.js `Buffer` back as BSON `Binary`. A schema that only accepts `Buffer` now rejects the insert **before writing**. To store bytes, accept both representations or use `Binary` for both. Tinfra keeps binary subtypes, including UUIDs.
 
-When a schema validates a prepared insert, such as with the MongoDB driver, it works on a copy. Writing to a typed array backed by `SharedArrayBuffer` in that copy does not change the bytes you passed to `insert`, even if validation fails. For a custom driver without `prepare`, the client gives the schema your values without making this copy.
+When a schema validates an insert, such as with the MongoDB driver, it works on a copy. Writing to a typed array backed by `SharedArrayBuffer` in that copy does not change the bytes you passed to `insert`, even if validation fails. For a custom driver without `stored`, the client gives the schema your values without making this copy.
 
 The copy protects bytes, not every memory relationship. Views of the same `SharedArrayBuffer` object can share one copy, but two objects over the same memory, such as two separate `structuredClone` results, are copied separately. The copy of a growable buffer has a fixed size: the size the buffer had when copied. Do not write a schema that relies on seeing a write through another view or on the buffer growing.
 
-Omit an optional field rather than passing `undefined` if your schema rejects `null`. The MongoDB client can read an explicit `undefined` back as `null`.
+The MongoDB client does not store a field whose value is `undefined`, so it is absent when you read the document.
 
-For a collection with a schema, `insert` returns the validated read representation after MongoDB confirms the write. If your schema accepts both `Buffer` and `Binary` unchanged, you get `Binary` from both `insert` and `get`. The check uses the BSON codec. It cannot predict changes made by the server or a custom `toBSON` method that returns different results on successive calls.
+`insert` returns the document as MongoDB stored it. If your schema accepts both `Buffer` and `Binary` unchanged, you get `Binary` from both `insert` and `get`. Before writing, the client checks the schema against what the BSON codec would give back. It cannot predict changes made by the server or a custom `toBSON` method that returns different results on successive calls.
 
 Choose a schema that accepts its own output. A default for a missing field works. You can also convert `Binary` to `Buffer` if storing the result preserves the same bytes and subtype. Adding one to a counter on every validation does not work: the value you read would differ from the value you stored. Tinfra rejects that insert before writing. MongoDB returns `_id` first, so avoid relying on the order of the fields you pass to `insert`.
 
@@ -123,14 +123,16 @@ If your schema returns `_id`, keep its type and value. For example, changing `42
 
 ## Client methods and limits
 
-| Method                         | Returns                                        |
-| ------------------------------ | ---------------------------------------------- |
-| `get(collection, filter)`      | The first match in `_id` order, or `undefined` |
-| `find(collection, filter?)`    | Matches in `_id` order                         |
-| `count(collection, filter?)`   | Number of matches                              |
-| `insert(collection, document)` | The stored document, with `_id`                |
+| Method                         | Returns                                                   |
+| ------------------------------ | --------------------------------------------------------- |
+| `get(collection, id)`          | The document with exactly that `_id`, or `undefined`      |
+| `first(collection, filter?)`   | The match with the lowest `_id`, or `undefined`           |
+| `one(collection, filter?)`     | The only match; rejects when there is none or are several |
+| `find(collection, filter?)`    | Matches in `_id` order                                    |
+| `count(collection, filter?)`   | Number of matches                                         |
+| `insert(collection, document)` | The stored document, with `_id`                           |
 
 - There is no update, delete or aggregation, and Tinfra runs no migrations.
-- A filter compares top-level fields by equality with a string, number, boolean or `null`. Operators and dotted paths are rejected.
-- A generated `_id` comes back as a hex string, and you can filter by that string. A 24-digit hexadecimal filter matches both a string and the corresponding `ObjectId`. Avoid using both for different documents in the same collection.
+- A filter compares top-level fields by equality with a string, number, boolean, `null` or `ObjectId`. Operators and dotted paths are rejected.
+- A generated `_id` comes back as an `ObjectId`. A string with the same hex digits is a different identity: it does not find that document.
 - Only a server that Tinfra starts has a client. An `external` MongoDB belongs to you and has none: connect with your own driver.

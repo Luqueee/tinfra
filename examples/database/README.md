@@ -10,12 +10,12 @@ bun run example:database
 
 `tinfra introspect db --check` compares without writing and fails when the file is stale: run it in CI. Commit the generated file, and keep formatters away from `.tinfra/`. Needs Docker and the `pg` package in the project.
 
-**2. Bind the schema.** Pass the generated `schema` to `bind` and the test gets a typed `client`:
+**2. Declare the schema.** Pass the generated `schema` to `postgres` and the test gets a typed `client`:
 
 ```ts
 import { schema } from './schema';
 
-export default tinfra.use(docker()).bind('db', postgres({ migrate: [...] }), { schema });
+export default tinfra.use(docker()).bind('db', postgres({ migrate: [...], schema }));
 ```
 
 ```ts

@@ -3,6 +3,7 @@ import { bounded, releaseLate, startupTimeout, unlessExpired } from '../../../re
 import type { Environment, Isolation, IsolationScope, Resource, Startup } from '../../../resources';
 import { own, ownClients, SessionError } from '../lifetime';
 import type { Lifetime } from '../lifetime';
+import { clientsFor } from '../state';
 import type { State } from '../state';
 import type { ScopeKind } from '../../types';
 import { forkTimeoutMs, settle } from './settle';
@@ -76,7 +77,8 @@ function forkOne(parts: ForkParts, name: string, resource: Resource, copies: Sco
     const entry = parts.state.entries.get(name);
     const { isolation } = resource;
     if (entry?.kind !== 'resource' || !entry.isolate || !isolation) return;
-    const { isolate, clients } = entry;
+    const { isolate } = entry;
+    const clients = clientsFor(resource, entry.clients);
     if (!forksHere(isolate, parts.kind, parts.parent)) return;
     const shared = parts.outputs[name];
     if (!shared) throw new Error(`Missing shared outputs for isolated binding "${name}"`);
@@ -93,7 +95,7 @@ function forkOne(parts: ForkParts, name: string, resource: Resource, copies: Sco
     });
     // The clients of the copy close together, before the copy goes.
     const view =
-      clients && entry.clientScope !== 'test'
+      clients.length && entry.clientScope !== 'test'
         ? yield* ownClients(lifetime, {
             name,
             resource,

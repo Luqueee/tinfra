@@ -2,7 +2,7 @@ import { expectTypeOf } from 'vitest';
 import { z } from 'zod';
 import type { RelationalDriver } from '../../../src/runtime/databases/relational/driver';
 import type { NamedRow, SqlDriver } from '../../../src/runtime/databases/relational/sql';
-import { openTables } from '../../../src/runtime/databases/relational/tables';
+import { relationalClient } from '../../../src/runtime/databases/relational/tables';
 import type { DatabaseSchema } from '../../../src/runtime/databases/schema';
 
 const schema = {
@@ -38,7 +38,7 @@ declare const plain: RelationalDriver;
 declare const signal: AbortSignal;
 declare const either: 'users' | 'invoices';
 
-const db = await openTables(named, {}, { schema, signal });
+const db = await relationalClient(named, {}, { schema, signal });
 
 const user = await db.one('users', { email: 'a', bio: null });
 expectTypeOf(user.email).toEqualTypeOf<string>();
@@ -96,20 +96,24 @@ db.sql('SELECT 1');
 (await db.sql`SELECT 1`).push({});
 
 const wide: SqlDriver = named;
-const unnamed = await openTables(wide, {}, { schema, signal });
+const unnamed = await relationalClient(wide, {}, { schema, signal });
 expectTypeOf(await unnamed.sql`SELECT 1`).toEqualTypeOf<readonly unknown[]>();
-expectTypeOf(await (await openTables(dynamic, {}, { signal })).sql.one`x`).toEqualTypeOf<unknown>();
+expectTypeOf(
+  await (
+    await relationalClient(dynamic, {}, { signal })
+  ).sql.one`x`,
+).toEqualTypeOf<unknown>();
 
 const erased: RelationalDriver = named;
 // The capability is not proven by the type of an erased driver, nor had by a plain one.
-expectTypeOf(await openTables(erased, {}, { schema, signal })).not.toHaveProperty('sql');
-expectTypeOf(await openTables(plain, {}, { schema, signal })).not.toHaveProperty('sql');
+expectTypeOf(await relationalClient(erased, {}, { schema, signal })).not.toHaveProperty('sql');
+expectTypeOf(await relationalClient(plain, {}, { schema, signal })).not.toHaveProperty('sql');
 
-const bare = await openTables(named, {}, { signal });
+const bare = await relationalClient(named, {}, { signal });
 await bare.sql`SELECT 1`;
 // @ts-expect-error -- without a generated schema there are no table helpers
 await bare.find('users');
 
 const broad: DatabaseSchema = schema;
-const generic = await openTables(plain, {}, { schema: broad, signal });
+const generic = await relationalClient(plain, {}, { schema: broad, signal });
 await generic.get('anything', 'key');

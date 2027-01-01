@@ -15,20 +15,24 @@ export async function projectComponents(
 }
 
 /**
- * Reads the schema of a database binding of a `tinfra` project and writes `.tinfra/<name>/schema.ts`
+ * Reads the schema of a database binding of a `tinfra` project and writes `<output>/<name>/schema.ts`
  * (`tinfra introspect <name>`); with `check` it only compares.
  */
 export async function introspectProject(
   options: CommandOptions & { readonly name: string; readonly check: boolean },
 ): Promise<string> {
-  const { cwd, tinfra, signal } = await context(options);
-  const { path, stale } = await tinfra.introspect(options.name, {
-    dir: resolve(cwd, '.tinfra'),
+  // The generated schema is what this writes, so the configuration is loaded without reading it.
+  const { cwd, output, tinfra, signal } = await context(options, { emptySchemas: true });
+  const { path, stale, changes } = await tinfra.introspect(options.name, {
+    dir: output ?? resolve(cwd, '.tinfra'),
     check: options.check,
     cwd,
     signal,
   });
-  if (stale) throw new Error(`${path} is out of date. Run tinfra introspect ${options.name}.`);
+  if (stale) {
+    const list = changes.map((change) => `\n  ${change}`).join('');
+    throw new Error(`${path} is out of date. Run tinfra introspect ${options.name}.${list}`);
+  }
   return path;
 }
 

@@ -29,3 +29,5 @@ export type {
 export type { ComposeImporter } from '../project/generation/compose-adapter';
 export type { ContainerBuild } from './resources';
 export type { JobConfig, PortReady, ProcessConfig } from '../runtime/resources/processes';
+export type { DataClient, DataResource } from './resources';
+export type { ObjectId } from './resources';

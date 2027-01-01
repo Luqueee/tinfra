@@ -1,6 +1,5 @@
-import type { DatabaseSchema, RelationalClient } from '../../databases';
-import type { Resource } from '../../resources';
-import type { ClientOptions, DocumentOptions, KeyedClient, KeyedClientOf } from '../clients';
+import type { DataResource, Resource } from '../../resources';
+import type { ClientOptions } from '../clients';
 import type { BoundResource, ClientBinding, NoLocalClient, OutputsOf } from './bindings';
 import type { BindingOptions } from './options';
 
@@ -12,7 +11,7 @@ import type { BindingOptions } from './options';
 /** Everything `bind` accepts next to a resource. */
 export type BindOptions = ClientOptions & BindingOptions;
 
-type ClientKey = 'client' | 'schema' | 'store' | 'documents';
+type ClientKey = 'client';
 
 export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true]
   ? { readonly [K in Key]: never }
@@ -103,7 +102,9 @@ type ClientRules<R, O> = ('client' extends keyof O
   ? unknown
   : 'clients' extends keyof O
     ? unknown
-    : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
+    : R extends DataResource<unknown>
+      ? unknown
+      : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
   ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
 
 type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fresh'> &
@@ -114,7 +115,6 @@ type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fre
 
 /** The options that are objects, whose own keys a captured `O` would not check. */
 interface Nested {
-  readonly documents: DocumentOptions;
   readonly expect: NonNullable<Resource['expect']>;
 }
 
@@ -183,11 +183,7 @@ type ViewClient<F> = 'scoped' extends keyof F
 
 type PrimaryOf<O> = O extends { readonly client: infer F }
   ? { readonly client: ViewClient<F> }
-  : O extends { readonly schema: infer S extends DatabaseSchema }
-    ? { readonly client: RelationalClient<S> }
-    : O extends KeyedClient
-      ? { readonly client: KeyedClientOf<O> }
-      : unknown;
+  : unknown;
 
 type NamedOf<O> = O extends { readonly clients: infer M }
   ? [keyof M] extends [never]

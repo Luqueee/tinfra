@@ -1,8 +1,8 @@
 import { Binary } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { documentClient } from '../../../../../src/runtime/databases/documents/client';
-import { bsonDocuments } from '../bson';
+import { documentClient } from '../../../../../src/runtime/databases/documents/collections';
+import { bsonCollections } from '../bson';
 
 type Given = Record<string, unknown>;
 
@@ -59,7 +59,7 @@ const memories: [string, () => ArrayBufferLike][] = [
 
 /** Inserts through a client whose schema sees the document, writes into it and may reject it. */
 async function inserted(document: Given, write: (given: Given) => void, rejects: boolean) {
-  const { driver, collections } = bsonDocuments();
+  const { driver, collections } = bsonCollections();
   let calls = 0;
   const things = z.custom<Given>().superRefine((given, context) => {
     // The first call has the caller's document; the next one has what would be read back.
@@ -67,7 +67,9 @@ async function inserted(document: Given, write: (given: Given) => void, rejects:
     write(given);
     if (rejects) context.addIssue({ code: 'custom', message: 'no' });
   });
-  await using db = await documentClient(driver, {}, { database: 'app', collections: { things } });
+  const signal = new AbortController().signal;
+  const options = { database: 'app', collections: { things }, signal };
+  await using db = await documentClient(driver, {}, options);
   const insert = db.insert('things', document);
   if (rejects) await expect(insert).rejects.toThrow('does not match its schema');
   else await insert;

@@ -71,8 +71,9 @@ export default tinfra.use(docker()).bind(
   'db',
   postgres({
     migrate: [process.execPath, fileURLToPath(new URL('./migrate.ts', import.meta.url))],
+    schema,
   }),
-  { schema, isolate: 'test' },
+  { isolate: 'test' },
 );
 ```
 
@@ -114,7 +115,7 @@ The summary reports 2 passed files and 2 passed tests. Both inserts succeeded, a
 
 ## Break it
 
-To run the same tests against one database, remove `isolate: 'test'` from the binding options, leaving `{ schema }`. Keep `migrate` unchanged. Tinfra now creates the `users` table once on the shared database instead of on a template.
+To run the same tests against one database, remove the binding options. Keep `schema` on `postgres`. Keep `migrate` unchanged. Tinfra now creates the `users` table once on the shared database instead of on a template.
 
 Run `npx tinfra test` again. Whichever test inserts user `1` second now violates the primary key, even if the files run one after the other. Restore the original configuration before continuing.
 

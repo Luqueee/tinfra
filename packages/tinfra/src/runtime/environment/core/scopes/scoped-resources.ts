@@ -9,7 +9,7 @@ import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
 import { attemptOwned, own, ownClients, ownViews } from '../lifetime';
 import type { Lifetime } from '../lifetime';
-import { rank } from '../state';
+import { clientsFor, rank } from '../state';
 import type { State } from '../state';
 import type { Values } from './open';
 
@@ -26,17 +26,15 @@ export function withClients(
     for (const [name, ownOutputs] of Object.entries(outputs)) {
       const entry = state.entries.get(name);
       const resource = resources[name];
-      if (
-        entry?.kind !== 'resource' ||
-        !entry.clients ||
-        entry.clientScope === 'test' ||
-        entry.isolate ||
-        !resource
-      ) {
+      const made =
+        entry?.kind !== 'resource' || entry.clientScope === 'test' || entry.isolate || !resource
+          ? []
+          : clientsFor(resource, entry.clients);
+      if (!resource || !made.length) {
         all.set(name, ownOutputs);
         continue;
       }
-      const request = { name, resource, outputs: ownOutputs, clients: entry.clients };
+      const request = { name, resource, outputs: ownOutputs, clients: made };
       const view = yield* ownClients(lifetime, { ...request, state, scope: clients }).pipe(
         Effect.tapError((error) => Effect.sync(() => failed?.set(name, error.cause))),
       );
@@ -183,12 +181,13 @@ function consumerClients(
   parts: ForkParts,
   { name, entry, scopes }: { name: string; entry: ResourceEntry; scopes: Scopes },
 ) {
-  const { clients = [], clientScope } = entry;
+  const { clientScope } = entry;
   const resource = parts.resources[name];
   const outputs = parts.outputs[name];
+  const clients = resource ? clientsFor(resource, entry.clients) : [];
   const views = clients.some((client) => client.scoped);
   return Effect.gen(function* () {
-    if (clientScope === 'test' && resource && outputs) {
+    if (clientScope === 'test' && resource && outputs && clients.length) {
       const request = { name, resource, outputs, clients, state: parts.state };
       const made = { ...request, scope: scopes.clients, interruptible: true };
       parts.all.set(name, yield* ownClients(parts.lifetime, made));
@@ -206,7 +205,7 @@ function consumerClients(
 function testClient(parts: ForkParts, name: string, scopes: Scopes) {
   return Effect.gen(function* () {
     const entry = parts.state.entries.get(name);
-    if (entry?.kind !== 'resource' || !entry.clients || !parts.outputs[name]) return;
+    if (entry?.kind !== 'resource' || !parts.outputs[name]) return;
     if (!parts.resources[name] || parts.testClients?.has(name)) return;
     const given = yield* consumerClients(parts, { name, entry, scopes }).pipe(
       Effect.tapError((error) => Effect.sync(() => parts.failed?.set(name, error.cause))),

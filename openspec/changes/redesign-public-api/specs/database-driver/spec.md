@@ -57,3 +57,12 @@ A driver providing SQL SHALL pass the base and SQL conformance cases. Cancellati
 - **WHEN** execution fails, is cancelled or produces invalid output and closing the resource also fails
 - **THEN** the original cause or cancellation remains identifiable, cleanup is attempted once and reported separately, and diagnostics expose no credentials, parameter values or rows
 - **AND** a borrowed override cannot recover the former driver's client through a stale binding or by omitting the schema
+
+### Requirement: Dial again after a refused connection
+
+A data client that connects on first use SHALL share one pending attempt among its calls. A refused attempt SHALL fail them all, release what it took once and not be kept: the next call SHALL dial again. A disposed or cancelled client SHALL NOT dial. Reconnecting a lost, already opened connection is the driver's matter.
+
+#### Scenario: The server recovers between two tests
+
+- **WHEN** the first call of a relational, document or key-value client is refused and the server then accepts connections
+- **THEN** the next call, from the same or a later test sharing that client, connects and answers

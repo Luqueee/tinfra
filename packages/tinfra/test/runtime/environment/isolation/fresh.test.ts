@@ -2,6 +2,7 @@ import { external } from '../../../../src/infrastructure';
 import { ref } from '../../../../src';
 import type { KeyValueClient } from '../../../../src/protocols';
 import type { Resource } from '../../../../src';
+import type { DataClient } from '../../../../src/runtime/resources';
 import type { BindingOptions } from '../../../../src/runtime/environment/types';
 import { describe, expect, it } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
@@ -96,31 +97,28 @@ describe('fresh', () => {
 
   it('hands each test a client of its own server and closes it before the server stops', async () => {
     const log: string[] = [];
-    const store: Resource<Outputs> = server(log, {
-      store: {
-        client: async ({ url }) => {
-          log.push(`open ${url}`);
-          const client: KeyValueClient = {
-            get: async () => url,
-            set: async () => {},
-            delete: async () => true,
-            exists: async () => true,
-            count: async () => 0,
-            keys: async () => [],
-            ttl: async () => null,
-            database: async () => client,
-            publish: async () => 0,
-            channels: async () => [],
-            subscribe: async () => {
-              throw new Error('not used');
-            },
-            [Symbol.asyncDispose]: async () => void log.push(`close ${url}`),
-          };
-          return client;
+    const dataClient: DataClient<KeyValueClient> = async ({ url }) => {
+      log.push(`open ${url}`);
+      const client: KeyValueClient = {
+        get: async () => url,
+        set: async () => {},
+        delete: async () => true,
+        exists: async () => true,
+        count: async () => 0,
+        keys: async () => [],
+        ttl: async () => null,
+        database: async () => client,
+        publish: async () => 0,
+        channels: async () => [],
+        subscribe: async () => {
+          throw new Error('not used');
         },
-      },
-    });
-    const t = tinfra.bind('cache', store, { fresh: 'test', store: true });
+        [Symbol.asyncDispose]: async () => void log.push(`close ${url}`),
+      };
+      return client;
+    };
+    const store = { ...server(log), dataClient };
+    const t = tinfra.bind('cache', store, { fresh: 'test' });
     await using session = await t.runtime.session(['cache']);
     const test = await session.test(['cache']);
     expect(await test.values.cache.client.get('k')).toBe('server1');

@@ -1,32 +1,10 @@
+import { expect, expectTypeOf, it } from 'vitest';
 import { external } from '../../../../src/infrastructure';
-import type { RelationalClient, DatabaseSchema } from '../../../../src/protocols';
-import type { SchemaSource } from '../../../../src/runtime';
-import { expect, it } from 'vitest';
+import { mongo, postgres } from '../../../../src/infrastructure/resources';
 import { tinfra } from '../../../../src/runtime/environment';
 
-const schema = {
-  users: {
-    columns: { id: { type: 'number', nullable: false }, name: { type: 'string', nullable: false } },
-    primaryKey: ['id'],
-  },
-} as const satisfies DatabaseSchema;
-
-/** A resource that offers a database client and records what happens to it. */
+/** A resource that offers a data client and records what happens to it. */
 function database(order: string[]) {
-  const source: SchemaSource = {
-    introspect: async () => schema,
-    client: async (outputs, given) => {
-      order.push(`open ${outputs['url']} ${Object.keys(given).join()}`);
-      const client: RelationalClient<typeof given> = {
-        get: async () => undefined,
-        find: async () => [],
-        count: async () => 0,
-        insert: () => Promise.reject(new Error('not used')),
-        [Symbol.asyncDispose]: async () => void order.push('close client'),
-      };
-      return client;
-    },
-  };
   return {
     kind: 'fake',
     config: {},
@@ -41,30 +19,47 @@ function database(order: string[]) {
         release: async () => void order.push('release'),
       }),
     },
-    schema: source,
+    dataClient: async (outputs: Readonly<Record<string, string>>) => {
+      order.push(`open ${outputs['url']}`);
+      return {
+        count: async () => 0,
+        [Symbol.asyncDispose]: async () => void order.push('close client'),
+      };
+    },
   };
 }
 
-it('hands the test a client built from the schema, and closes it before the resource is released', async () => {
+it('hands the test the client of the resource, closed before the resource is released', async () => {
   const order: string[] = [];
-  const t = tinfra.bind('db', database(order), { schema });
+  const t = tinfra.bind('db', database(order));
   await using env = await t.start({ needs: ['db'] });
   expect(env.values.db.url).toBe('fake://db');
-  expect(await env.values.db.client.count('users')).toBe(0);
+  expect(await env.values.db.client.count()).toBe(0);
   await env[Symbol.asyncDispose]();
-  expect(order).toEqual(['open fake://db users', 'close client', 'release']);
+  expect(order).toEqual(['open fake://db', 'close client', 'release']);
 });
 
-it('keeps the client when a binding is redefined with with()', async () => {
+it('leaves the client of the resource unopened when the binding brings its own', async () => {
   const order: string[] = [];
-  const t = tinfra
-    .bind('db', external({ url: 'x' }), { schema, startupTimeoutMs: 1000 })
-    .with({ db: database(order) });
+  const t = tinfra.bind('db', database(order), { client: async () => 'mine' });
   await using env = await t.start({ needs: ['db'] });
-  expect(await env.values.db.client.find('users')).toEqual([]);
+  expect(env.values.db.client).toBe('mine');
+  expect(order).toEqual([]);
 });
 
-it('says so when the resource offers no client', async () => {
-  const t = tinfra.bind('db', external({ url: 'x' }), { schema });
-  await expect(t.start({ needs: ['db'] })).rejects.toThrow('offers no database client');
+it('takes the client of a replacement, and none from a borrowed one', async () => {
+  const order: string[] = [];
+  const t = tinfra.bind('db', database(order));
+  await using borrowed = await t.with({ db: external({ url: 'x' }) }).start({ needs: ['db'] });
+  expect(borrowed.values.db).toEqual({ url: 'x' });
+  expectTypeOf(borrowed.values.db).not.toHaveProperty('client');
+  const owned = tinfra.bind('db', external({ url: 'x' })).with({ db: database(order) });
+  await using env = await owned.start({ needs: ['db'] });
+  expect(await env.values.db.client.count()).toBe(0);
+});
+
+it('gives a document resource a client only when it names the database', () => {
+  expect(mongo().dataClient).toBeUndefined();
+  expect(mongo({ database: 'app' }).dataClient).toBeTypeOf('function');
+  expect(postgres().dataClient).toBeTypeOf('function');
 });

@@ -1,15 +1,7 @@
-import type { DatabaseSchema } from '../../databases';
 import type { Resource } from '../../resources';
-import { databaseClient } from './database';
-import { documentsClient } from './documents';
-import type { DocumentOptions } from './documents';
-import { storeClient } from './store';
 
 /** What a binding can add next to the outputs of its resource. */
 export interface ClientOptions {
-  readonly schema?: DatabaseSchema;
-  readonly store?: true;
-  readonly documents?: DocumentOptions;
   readonly client?: ClientFactory<unknown>;
   /** More clients, each under its alias in the test's `clients`; the primary stays `client`. */
   readonly clients?: Readonly<Record<string, ClientFactory<unknown>>>;
@@ -51,23 +43,4 @@ export interface ClientFactory<Client, View = Client> {
    */
   // A method, so that a factory of any client is still a `ClientFactory<unknown>`.
   scoped?(client: Client, context: { readonly signal: AbortSignal }): View | Promise<View>;
-}
-
-/** The client a resource gives itself: its key-value store or its documents. */
-function resourceClient(options: ClientOptions): ResourceClientFactory | undefined {
-  if (options.store) return storeClient;
-  return options.documents ? documentsClient(options.documents) : undefined;
-}
-
-/** The client factory of a binding's options, if it asked for one. */
-export function clientOf(options: ClientOptions | undefined): ResourceClientFactory | undefined {
-  if (!options) return undefined;
-  if (options.client) {
-    if ([options.schema, options.store, options.documents].some(Boolean))
-      throw new TypeError('A client factory cannot be combined with schema, store or documents');
-    const factory = options.client;
-    return (outputs, _resource, context) => factory(outputs, context);
-  }
-  if (options.schema) return databaseClient(options.schema);
-  return resourceClient(options);
 }

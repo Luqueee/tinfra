@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it } from 'vitest';
-import { openTables } from '../../../../src/runtime/databases/relational/tables';
+import { relationalClient } from '../../../../src/runtime/databases/relational/tables';
 import type { SqlDriver, SqlRows } from '../../../../src/runtime/databases/relational/sql';
 import type { SqlValue } from '../../../../src/runtime/databases/relational/sql';
 import { memoryDriver } from './memory-driver';
@@ -33,7 +33,7 @@ async function open<Rows extends SqlRows>(
   signal = new AbortController().signal,
 ) {
   const fake = sqlDriver(rows, typeof answer === 'function' ? answer : async () => answer);
-  return { ...fake, db: await openTables(fake.driver, {}, { signal }) };
+  return { ...fake, db: await relationalClient(fake.driver, {}, { signal }) };
 }
 
 interface Total {

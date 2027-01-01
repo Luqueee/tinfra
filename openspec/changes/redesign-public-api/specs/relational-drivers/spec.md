@@ -48,6 +48,15 @@ A schema-aware client SHALL offer `get(table, key)` by complete primary key, `fi
 - **WHEN** a test omits a defaulted identity but supplies the required non-null columns
 - **THEN** `insert` returns the actual stored row including its generated identity even on a driver without `RETURNING`; generated-only columns are not writable and constraint failures retain the portable kind and cause
 
+### Requirement: Refuse a filter with an undefined value
+
+`find`, `first`, `one` and `count` of a table SHALL refuse a filter that names a column with an `undefined` value, before the driver runs. The column is never dropped, since that would select more rows. `insert` SHALL still leave an `undefined` value out.
+
+#### Scenario: A value missing at run time
+
+- **WHEN** a test filters a table by `{ email: undefined }`
+- **THEN** the call rejects and the driver receives no statement
+
 ### Requirement: Offer parameterized SQL with optional result validation
 
 A capable driver SHALL expose `client.sql` as a tag even without a generated catalog. `sql(schema)` SHALL validate every returned row using Standard Schema and infer readonly arrays of its output. Without a validator the raw representation follows the [driver contract](../database-driver/spec.md). Interpolations SHALL bind values using the active dialect, never identifiers or SQL fragments. No plain-string executor or unchecked result generic is provided.

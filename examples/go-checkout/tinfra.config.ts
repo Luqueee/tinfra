@@ -60,8 +60,9 @@ const t = tinfra
         '.',
         'migrate',
       ],
+      schema,
     }),
-    { isolate: 'test', schema },
+    { isolate: 'test' },
   )
   .bind('billing', ({ db }) =>
     service({

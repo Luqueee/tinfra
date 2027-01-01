@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TinfraError } from 'tinfra';
-import { openTables } from '../../../../src/runtime/databases/relational/tables';
+import { relationalClient } from '../../../../src/runtime/databases/relational/tables';
 import { memoryDriver } from './memory-driver';
 import { misuse } from '../support';
 
@@ -50,7 +50,7 @@ const open = async (
   tables: Parameters<typeof memoryDriver>[1] = data(),
 ) => {
   const memory = memoryDriver(schema, tables, { users: { bio: null, seen: null, slug: null } });
-  const db = await openTables(memory.driver, {}, { schema, signal });
+  const db = await relationalClient(memory.driver, {}, { schema, signal });
   return { ...memory, db };
 };
 
@@ -170,8 +170,35 @@ describe('table clients', () => {
     expect(log.closes).toBe(1);
     const late = memoryDriver(schema, data());
     await expect(
-      openTables(late.driver, {}, { schema, signal: controller.signal }),
+      relationalClient(late.driver, {}, { schema, signal: controller.signal }),
     ).rejects.toThrow('the test timed out');
     expect(late.log.connects).toBe(0);
+  });
+});
+
+describe('table requests', () => {
+  it('filters a nullable column by null', async () => {
+    const { db, log } = await open();
+    await using _ = db;
+    expect(await db.count('users', { bio: null })).toBe(2);
+    expect(log.statements.at(-1)).toMatchObject({ where: { bio: null } });
+  });
+
+  it('leaves an undefined value out of an insert', async () => {
+    const { db, log } = await open();
+    await using _ = db;
+    await misuse(db, 'insert', 'users', { email: 'c@x.test', id: 3, settings: {}, bio: undefined });
+    expect(log.statements.at(-1)).toStrictEqual({
+      table: 'users',
+      values: { email: 'c@x.test', id: 3, settings: {} },
+    });
+  });
+
+  it('fails to open with the message of the driver', async () => {
+    const { driver, log } = memoryDriver(schema, data());
+    log.failWith = new Error('connection failed');
+    await expect(
+      relationalClient(driver, {}, { schema, signal: new AbortController().signal }),
+    ).rejects.toThrow('connection failed');
   });
 });
