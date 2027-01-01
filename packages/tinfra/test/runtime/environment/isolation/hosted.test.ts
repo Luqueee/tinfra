@@ -68,8 +68,8 @@ it('asks a worker only for the executables of what it starts itself', async () =
   const absent = { ...recorded(log, 'db'), missing: () => [{ bin: 'absent-in-the-worker' }] };
   const { connection } = host;
   const { runner, run } = manual(connection);
-  project(absent).test(runner)('uses the service', async ({ use }) => {
-    await use('api');
+  project(absent).test(runner)('uses the service', { needs: [] }, async (_, { get }) => {
+    await get('api');
   });
   await run();
   await host.close();

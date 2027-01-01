@@ -107,6 +107,8 @@ export function growingHost(
     /** What was started so far. */
     outputs: (): SessionOutputs => ({ ...owner.outputs }),
     kept: owner.kept,
+    /** Fails what is still starting; what is up stays until `close`. */
+    cancel: owner.cancel,
     /** Cancels what is still starting, checks `expect` and releases everything. */
     close: (options: CloseOptions = {}) => owner.close(options),
   };
@@ -116,6 +118,18 @@ export function growingHost(
 const started = Symbol.for('tinfra.startedOutputs');
 
 const isReader = (value: unknown): value is () => SessionOutputs => typeof value === 'function';
+
+const cancelling = Symbol.for('tinfra.cancelStarting');
+
+const isCancel = (value: unknown): value is (reason: unknown) => void =>
+  typeof value === 'function';
+
+/** Fails what `host` is still starting, without releasing what its workers may be using. */
+export function cancelStarting(host: Host, reason: unknown): void {
+  const cancel: unknown = Reflect.get(host, cancelling);
+  if (!isCancel(cancel)) throw new TypeError('Not a Tinfra host');
+  cancel(reason);
+}
 
 /** The outputs of what `host` has started, for `tinfra test` to keep the logs of. */
 export function startedOutputs(host: Host): SessionOutputs {
@@ -144,6 +158,7 @@ export async function serveHost(
     kept: source.kept,
     [Symbol.asyncDispose]: () => run.close(),
     [started]: source.outputs,
+    [cancelling]: source.cancel,
   };
   return host;
 }

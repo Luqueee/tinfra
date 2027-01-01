@@ -8,14 +8,7 @@ import type {
   StartOptions,
 } from './bindings';
 import type { IntrospectOptions, IntrospectResult } from '../introspect';
-import type { Runner, TestContext } from './adapter';
-
-export interface TinfraTesting<Description> {
-  /** Reads the configuration of this project's managed test runner. */
-  testing(): { readonly inferNeeds: boolean };
-  /** The managed runner infers test bindings by default. Set `inferNeeds` to false to host all resources without analysis. */
-  testing(options: { readonly inferNeeds: boolean }): Description;
-}
+import type { Runner } from './adapter';
 
 /** Options of a test declared through {@link TinfraTest}: the runner's own, plus the bindings it uses. */
 export type TinfraTestOptions<N extends readonly string[], O extends object> = O & {
@@ -26,9 +19,16 @@ export type TinfraTestOptions<N extends readonly string[], O extends object> = O
 /** `get`, as `Running.start` declares it inline: a consumer's declarations cannot name it. */
 export type Get<B extends Bindings> = Awaited<ReturnType<Running<B>['start']>>['get'];
 
-type TestBindings<B extends Bindings> = Omit<Selected<B, Names<B>>, 'use'> & {
-  readonly use: Get<B>;
-};
+/** What a test gets besides its bindings, as its second argument. */
+export interface TestContext<B extends Bindings = Bindings> {
+  /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
+  readonly signal: AbortSignal;
+  /**
+   * Acquires, on first ask, any binding of the project in the scope of the test: one, or a tuple of
+   * them in the order asked. What the test already has is returned as it is.
+   */
+  readonly get: Get<B>;
+}
 
 /** What `Tinfra.start` and `Tinfra.run` need. */
 interface Selection<N extends readonly string[]> {
@@ -38,15 +38,22 @@ interface Selection<N extends readonly string[]> {
   readonly signal?: AbortSignal;
 }
 
-/** Declares one test with inferred or explicitly selected bindings. */
+/**
+ * Declares one test. Without `needs`, it gets the bindings its callback destructures in its first
+ * parameter; `needs` says them instead.
+ */
 export interface TinfraRegister<B extends Bindings, O extends object> {
+  (name: string, fn: (values: Selected<B, Names<B>>, context: TestContext<B>) => unknown): void;
+  (
+    name: string,
+    options: O & { readonly needs?: never },
+    fn: (values: Selected<B, Names<B>>, context: TestContext<B>) => unknown,
+  ): void;
   <const N extends readonly Names<B>[]>(
     name: string,
     options: TinfraTestOptions<N, O>,
-    fn: (values: Requested<Selected<B, N[number]>, N>, context: TestContext) => unknown,
+    fn: (values: Requested<Selected<B, N[number]>, N>, context: TestContext<B>) => unknown,
   ): void;
-  /** Infer the callback bindings with `tinfra test`, or use the standalone `use` helper. */
-  (name: string, fn: (values: TestBindings<B>, context: TestContext) => unknown): void;
 }
 
 /** `test` of a project: declare tests that use its bindings. `skip` and `only` work as in the runner. */
@@ -188,11 +195,13 @@ export interface Running<B extends Bindings> {
    *
    * @typeParam O - The runner's own per-test options, which `test` accepts next to `needs`.
    * @param runner - The runner: `vitest` from `tinfra/vitest`, or your own {@link Runner}.
-   * @returns A `test` function. Destructure the bindings in an inline callback in the same file.
-   * @throws When a test runs outside `tinfra test`: the resources would not exist.
-   * @remarks `tinfra test` acquires the resources once; each file opens its own suite scope and each
-   * test its own test scope, closed when it ends. The callback receives the bindings, not the
-   * runner's context. Concurrent tests are not offered.
+   * @returns A `test` function. Destructure the bindings in the first parameter of the callback,
+   * pass `needs`, or ask `get`.
+   * @throws When a test runs: if its first parameter does not say what it asks for and it has no
+   * `needs`, or a resource it asks for cannot be acquired.
+   * @remarks Only the tests that run acquire anything. Under `tinfra test` the run shares the
+   * resources; without it each file acquires its own. Each file opens its own suite scope and each
+   * test its own test scope, closed when it ends. Concurrent tests are not offered.
    * @example
    * ```ts
    * const test = t.test(vitest);

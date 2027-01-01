@@ -7,10 +7,7 @@ const hooks = {
   onWebConsent: askWebConsent,
   onProgress: reportProgress,
   onStart: () => log.start('Starting resources'),
-  onReady: (outputs: Readonly<Record<string, Readonly<Record<string, string>>>>) => {
-    const ready = Object.entries(outputs).filter(([, values]) => Object.keys(values).length > 0);
-    log.success(`Ready: ${ready.map(([name]) => name).join(', ') || 'no resources'}`);
-  },
+  onReady: () => log.success('Ready: resources start when a test asks for them'),
   onWaitForKept: waitForKept,
   onWarning: (message: string) => log.warn(message),
   onOutput: (stream: 'stdout' | 'stderr', chunk: string) => {

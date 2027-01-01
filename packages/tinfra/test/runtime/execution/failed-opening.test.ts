@@ -1,6 +1,6 @@
 import { assert, describe, expect, it } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
-import type { Runner, TestContext } from '../../../src/runtime/environment';
+import type { Runner } from '../../../src/runtime/environment';
 import { ResourceError, withSession } from '../../../src/runtime/execution';
 import { combineFailures } from '../../../src/runtime/resources';
 import type { Resource } from '../../../src/runtime/resources';
@@ -28,31 +28,23 @@ function broken(open: () => unknown) {
 
 type Project = ReturnType<typeof broken>['project'];
 
-/** Declares one test that needs `bad` and runs the file as a runner would. */
-async function inRunner(project: Project): Promise<void> {
-  const tests: ((context?: Partial<TestContext>) => unknown)[] = [];
+/** Declares one test that needs `bad`, as a runner would; `end` is the last hook of its file. */
+function inRunner(project: Project) {
+  const tests: ((context?: { readonly signal?: AbortSignal }) => unknown)[] = [];
   const hooks: (() => unknown)[] = [];
-  const declare = (
-    _name: string,
-    _options: object,
-    fn: (context?: Partial<TestContext>) => unknown,
-  ) => void tests.push(fn);
+  const declare = (_name: string, _options: object, fn: (typeof tests)[number]) =>
+    void tests.push(fn);
   const runner: Runner = {
     test: Object.assign(declare, { skip: noop, only: noop }),
     afterAll: (fn) => void hooks.push(fn),
     connection: () => undefined,
   };
   project.test(runner)('a', { needs: ['bad'] }, noop);
-  try {
-    await tests[0]?.();
-  } finally {
-    await hooks[0]?.();
-  }
+  return { test: async () => tests[0]?.(), end: async () => hooks[0]?.() };
 }
 
 const paths: [string, (project: Project) => Promise<unknown>][] = [
   ['start', (project) => project.start({ needs: ['bad'] })],
-  ['a test of a runner', inRunner],
   ['run', (project) => project.run({ needs: ['bad'] }, noop)],
 ];
 
@@ -68,6 +60,20 @@ const unreleased = (name: string) => ({
 });
 
 describe('an opening that fails, and then fails to release', () => {
+  it('fails the test of a runner with the opening, and its file with the releases', async () => {
+    const { project, refused } = broken(() => {
+      throw 0;
+    });
+    const file = inRunner(project);
+    expect(await caught(file.test())).toBe(0);
+    const error = await caught(file.end());
+    assert(error instanceof AggregateError);
+    expect(error.errors).toHaveLength(3);
+    expect(error.errors[0]).toMatchObject(unreleased('hangs'));
+    expect(error.errors[1]).toBe(refused);
+    expect(error.errors[2]).toMatchObject(unreleased('stuck'));
+  });
+
   it.each(paths)(
     'lists the original failure first and every release after it, within one deadline, in %s',
     async (_name, execute) => {

@@ -1,12 +1,12 @@
 import { afterAll, test } from 'bun:test';
 import type { TestOptions } from 'bun:test';
-import type { Runner, TestContext } from '../../../environment/types';
+import type { Runner } from '../../../environment/types';
 import { readConnection } from '../connection';
 
 /** The options of `bun:test` for one test: `timeout`, `retry` and `repeats`. */
 export type BunTestOptions = TestOptions;
 
-type Body = (context?: Partial<TestContext>) => unknown;
+type Body = (context?: { readonly signal?: AbortSignal }) => unknown;
 
 /** `bun:test` gives the body no signal, so it comes from the `timeout` of the test, when it has one. */
 const timed =

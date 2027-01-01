@@ -1048,7 +1048,9 @@ export type ClientFactory<Client> = (outputs: Readonly<Record<string, string>>, 
 }) => Promise<Client>;
 
 /** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
-export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: Partial<TestContext>) => unknown) => unknown;
+export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: {
+    readonly signal?: AbortSignal;
+}) => unknown) => unknown;
 
 /**
  * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;
@@ -2512,12 +2514,6 @@ export type Where<T extends TableSchema> = {
 
 /** The primary key of a table: the value of a single-column key, or an object of its columns. */
 export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
-
-/** What a test gets besides its bindings, as its second argument. */
-export interface TestContext {
-    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
-    readonly signal: AbortSignal;
-}
 
 /** How a build runs. */
 export interface BuildOptions {

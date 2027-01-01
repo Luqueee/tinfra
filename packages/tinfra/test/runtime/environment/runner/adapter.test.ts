@@ -1,12 +1,12 @@
 import { external } from '../../../../src/infrastructure';
 import { assert, expect, it, vi } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
-import type { Runner, TestContext } from '../../../../src/runtime/environment';
+import type { Runner } from '../../../../src/runtime/environment';
 
 const t = tinfra.bind('db', external({ url: 'postgres://db' }));
 
 /** A runner that records its calls and runs the file by hand, like a real one does. */
-type Body = (context?: Partial<TestContext>) => unknown;
+type Body = (context?: { readonly signal?: AbortSignal }) => unknown;
 
 function fake(connection?: string) {
   const tests: { name: string; options: object; fn: Body; kind: string }[] = [];
@@ -45,7 +45,7 @@ it('passes the signal of the runner on, or one that never aborts', async () => {
   const test = t.test(runner);
   const seen: AbortSignal[] = [];
   test('explicit', { needs: ['db'] }, (_, { signal }) => seen.push(signal));
-  test('on demand', (_, { signal }) => seen.push(signal));
+  test('inferred', ({ db: _db }, { signal }) => seen.push(signal));
   const { signal } = new AbortController();
   for (const { fn } of tests) await fn({ signal });
   expect(seen).toEqual([signal, signal]);
@@ -80,8 +80,8 @@ it.each([
     const test = watched.test(runner);
     if ('needs' in options) test('a', { needs: ['db'] }, () => {});
     else
-      test('a', async ({ use }) => {
-        await use('db');
+      test('a', { needs: [] }, async (_, { get }) => {
+        await get('db');
       });
     vi.stubEnv('TINFRA_OUTPUT_PROJECT', '/project');
     try {
@@ -120,7 +120,7 @@ it('opens the resources of tests declared after the first one: nothing is opened
   expect(seen).toEqual(['postgres://db', 'redis://cache']);
 });
 
-it('reuses values across standalone requests and disposes them after a failure', async () => {
+it('reuses values across requests of `get` and disposes them after a failure', async () => {
   const { runner, tests } = fake();
   const closed: object[] = [];
   const local = t.value('conn', ({ db }) => ({ db }), {
@@ -131,9 +131,9 @@ it('reuses values across standalone requests and disposes them after a failure',
     },
   });
   let saved: object | undefined;
-  local.test(runner)('standalone', async ({ use }) => {
-    const connection = await use('conn');
-    const [db, reused] = await use(['db', 'conn']);
+  local.test(runner)('a', { needs: [] }, async (_, { get }) => {
+    const connection = await get('conn');
+    const [db, reused] = await get(['db', 'conn']);
     expect(db).toBe(connection.db);
     expect(reused).toBe(connection);
     saved = connection;
@@ -143,7 +143,7 @@ it('reuses values across standalone requests and disposes them after a failure',
   expect(closed).toEqual([saved]);
 });
 
-it('reuses a test-scoped factory client across standalone requests', async () => {
+it('reuses a test-scoped factory client across requests of `get`', async () => {
   const { runner, tests } = fake();
   let created = 0;
   const closed: number[] = [];
@@ -154,9 +154,9 @@ it('reuses a test-scoped factory client across standalone requests', async () =>
       return { id, [Symbol.asyncDispose]: async () => void closed.push(id) };
     },
   });
-  project.test(runner)('standalone', async ({ use }) => {
-    const site = await use('site');
-    const [db, again] = await use(['db', 'site']);
+  project.test(runner)('a', { needs: [] }, async (_, { get }) => {
+    const site = await get('site');
+    const [db, again] = await get(['db', 'site']);
     expect(db.url).toBe('postgres://db');
     expect(again.client).toBe(site.client);
   });
@@ -194,8 +194,8 @@ function declared(project: Project, needs: boolean, body: () => unknown) {
   const { runner, tests } = fake();
   if (needs) project.test(runner)('a', { needs: ['leak'] }, body);
   else
-    project.test(runner)('a', async ({ use }) => {
-      await use('leak');
+    project.test(runner)('a', { needs: [] }, async (_, { get }) => {
+      await get('leak');
       await body();
     });
   return async () => tests[0]?.fn();
@@ -205,7 +205,7 @@ type Path = [name: string, execute: (project: Project, body: () => unknown) => P
 
 const paths: Path[] = [
   ['a test with needs', (project, body) => declared(project, true, body)()],
-  ['a test without needs', (project, body) => declared(project, false, body)()],
+  ['a test that asks `get`', (project, body) => declared(project, false, body)()],
   ['run', (project, body) => project.run({ needs: ['leak'] }, body)],
 ];
 

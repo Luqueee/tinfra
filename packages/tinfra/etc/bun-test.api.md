@@ -36,14 +36,10 @@ export declare const bunTest: Runner<BunTestOptions>;
 ## Referenced, not exported
 
 ```text
-/** What a test gets besides its bindings, as its second argument. */
-export interface TestContext {
-    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
-    readonly signal: AbortSignal;
-}
-
 /** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
-export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: Partial<TestContext>) => unknown) => unknown;
+export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: {
+    readonly signal?: AbortSignal;
+}) => unknown) => unknown;
 
 /**
  * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;

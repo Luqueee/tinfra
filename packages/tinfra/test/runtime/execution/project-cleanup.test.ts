@@ -79,11 +79,9 @@ describe('the cleanup deadline of a project', () => {
     const derived = configured
       .value('v', () => 1, { scope: 'test' })
       .with({ db: external({ url: 'postgres://other' }) })
-      .testing({ inferNeeds: false })
       .include('other', base.configure({ cleanupTimeoutMs: 1 }))
       .configure({});
     expect(hookTimeout(derived)).toBe(95_000);
-    expect(derived.testing()).toEqual({ inferNeeds: false });
   });
 
   it.each([0, 1.5, Number.NaN, 2 ** 31 - 5000])('cannot be %p', (cleanupTimeoutMs) => {

@@ -166,16 +166,6 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return inheritOutput(this, new Root<B>(configure(this.#state, settings)));
   }
 
-  testing(): { readonly inferNeeds: boolean };
-  testing(options: { readonly inferNeeds: boolean }): Root<B>;
-  testing(options?: { readonly inferNeeds: boolean }) {
-    if (options === undefined) return { inferNeeds: this.#state.testing?.inferNeeds ?? true };
-    return inheritOutput(
-      this,
-      new Root<B>({ ...this.#state, testing: { inferNeeds: options.inferNeeds } }),
-    );
-  }
-
   /** A script that releases what it used; each one has its own owner. */
   readonly #script = () => onDemand(sessionState(this.#state, this), { listed: true });
 
@@ -198,10 +188,8 @@ class Root<B extends Bindings> implements Tinfra<B> {
   }
 
   test<O extends object>(runner: Runner<O>): TinfraTest<B, O> {
-    const local = (connection: string | undefined) =>
-      onDemand(sessionState(this.#state, this), { retries: false, connection });
-    const files = testFiles<B>(() => sessionState(this.#state, this));
-    return createTest(files, runner, local, hookTimeoutMs(this.#state));
+    const files = testFiles(() => sessionState(this.#state, this));
+    return createTest(files, runner, hookTimeoutMs(this.#state));
   }
 
   clean(options: Pick<StartOptions, 'signal'> = {}): Promise<readonly string[]> {

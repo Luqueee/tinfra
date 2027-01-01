@@ -25,13 +25,6 @@ const test = t.test(bunTest);
 test('reads the api', async ({ api }) => {});
 `,
   );
-  await mkdir(join(cwd, 'all'));
-  await writeFile(
-    join(cwd, 'all', 'tinfra.config.ts'),
-    `import t from '../tinfra.config.ts';
-export default t.testing({ inferNeeds: false });
-`,
-  );
   // Each resource leaves a marker file when it is acquired; `api` depends on `db`.
   await writeFile(
     join(cwd, 'tinfra.config.ts'),
@@ -68,16 +61,10 @@ afterAll(async () => {
   if (cwd) await rm(cwd, { recursive: true, force: true });
 });
 
-it('hosts only the selected bindings and their dependencies, and rejects unknown names', async () => {
+it('rejects unknown names and starts nothing that no test asks for', async () => {
   await expect(run(['missing'])).rejects.toThrow('missing');
-  expect(['db', 'cache', 'api'].some(acquired)).toBe(false);
   await run(['api']);
-  expect([acquired('db'), acquired('api'), acquired('cache')]).toEqual([true, true, false]);
-});
-
-it('hosts every resource when the project opts out of inference', async () => {
-  await testProjects({ cwd: join(cwd, 'all'), runner: 'node:test', files: ['../noop.test.mjs'] });
-  expect(['db', 'cache', 'api'].every(acquired)).toBe(true);
+  expect(['db', 'cache', 'api'].some(acquired)).toBe(false);
 });
 
 // A `bun` that records how it was started and exits 3 when an argument contains "fail".
@@ -95,20 +82,20 @@ case "$*" in *fail*) exit 3;; esac
   process.env['PATH'] = [bin, path].join(delimiter);
 }
 
-it('runs bun test isolated, hosting what the matched files need', async () => {
+it('runs bun test isolated over the matched files', async () => {
   await fakeBun();
   // `a.test` names no file: like `bun test`, it selects the test files whose path contains it.
   await testProjects({ cwd, runner: 'bun:test', files: ['a.test', 'b.spec.ts'], signal });
   const call = (await readFile(join(cwd, 'call'), 'utf8')).split('\n');
   expect(call.slice(0, 3)).toEqual(['test', '--isolate', '--preload']);
-  expect(call.slice(6, 8).map((file) => basename(file))).toEqual(['a.test.ts', 'b.spec.ts']);
+  expect(call.slice(4, 6).map((file) => basename(file))).toEqual(['a.test.ts', 'b.spec.ts']);
   // What a test starts inherits the environment of `bun test`: the connection comes in a preload.
   expect(call).toContain('CONNECTION=none');
   expect(
     call.some((line) => line.startsWith("globalThis[Symbol.for('tinfra.connection')] = ")),
   ).toBe(true);
   expect(call.some((line) => line.startsWith('CWD=') && line.endsWith(basename(cwd)))).toBe(true);
-  expect([acquired('db'), acquired('api'), acquired('cache')]).toEqual([true, true, false]);
+  expect(['db', 'cache', 'api'].some(acquired)).toBe(false);
 });
 
 it('passes the exit status of bun test on', async () => {
