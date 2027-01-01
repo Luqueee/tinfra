@@ -175,7 +175,7 @@ test('billing does not see a call that never reaches it', async () => {
 
 Select calls with `method` and `path` (`/orders/:id` matches one segment), or with `operation`, an operation that you declared with `http.define`. Then the `body` that `when` reads has the type of its body schema. Name the `service` when the network has more than one. `once()` breaks the first call that qualifies and `always()` every one. The other calls pass through as usual.
 
-`during` returns what your function returns. It rejects with `scenario_failed` when no call could be broken, so a test cannot pass without its failure. It also rejects when a lost reply is not confirmed: the service did not finish within five seconds.
+`during` returns what your function returns. When your function completes but no call could be broken, it rejects with `scenario_failed` instead, so a test cannot pass without its failure. It also does so when a lost reply is not confirmed: the service did not finish within five seconds. When your function throws, `during` rejects with that error and does not say whether a call was broken, so check the error that you expect.
 
 ### When the network was used before
 

@@ -311,7 +311,7 @@ In `check.idempotency` and `check.resilience` a fault SHALL excuse only HTTP 502
 
 ### Requirement: Attribute a fault before it excuses a concurrent submission
 
-When two concurrent submissions run and passing needs a fault to excuse one, the check SHALL end `incomplete` unless the evidence proves which submission the fault reached. It is proven when no other submission was open as the fault acted, or when the fault cut the submission's own connection. The report SHALL name both answers, the fault and the missing proof. A failure that needs no attribution stays `failed`.
+When two concurrent submissions run and passing needs a fault to excuse one, the check SHALL end `incomplete` unless the evidence proves which submission the fault reached. It is proven when no other submission was open as the broken call arrived, or when the fault cut the submission's own connection. The report SHALL name both answers, the fault and the missing proof. A failure that needs no attribution stays `failed`.
 
 #### Scenario: A fault on one submission hides a bug in the other
 
@@ -327,6 +327,16 @@ When two concurrent submissions run and passing needs a fault to excuse one, the
 
 - **WHEN** one of the two answers 500, both answer 502 with one fault, or `verify` fails
 - **THEN** the check is `failed`, not `incomplete`
+
+#### Scenario: A call whose caller has already answered
+
+- **WHEN** a submission answers before its call loses its reply, and the next submission is open by then and answers 502
+- **THEN** the fault excuses neither, and the 502 fails the check
+
+#### Scenario: Another connection lost at the same address
+
+- **WHEN** a submission handles an injected reply loss, and then gets no response because the service drops another of its calls
+- **THEN** the check does not pass: it is `incomplete`
 
 #### Scenario: The same fault one submission at a time
 
