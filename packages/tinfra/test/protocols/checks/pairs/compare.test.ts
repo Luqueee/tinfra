@@ -129,6 +129,7 @@ describe('check.concurrency, with what it cannot judge', () => {
     ['one operation', { a: ok }, 1, 'exactly two operations, and has 1'],
     ['three operations', { a: ok, b: ok, c: ok }, 1, 'exactly two operations, and has 3'],
     ['no attempts', { a: ok, b: ok }, 0, '`attempts` must be a positive integer'],
+    ['attempts that cannot be planned', { a: ok, b: ok }, 2 ** 32, 'up to 10000, not 4294967296'],
   ])('rejects %s before doing anything', async (_, run, attempts, message) => {
     let prepared = 0;
     const check = concurrency({

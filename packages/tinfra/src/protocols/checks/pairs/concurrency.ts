@@ -11,6 +11,8 @@ import { reference } from './references';
 import type { Reference } from './references';
 
 const ATTEMPTS = 100;
+/** They are all planned before the first one runs. */
+const MAX_ATTEMPTS = 10_000;
 
 type Operations<Data> = readonly (readonly [name: string, operation: Operation<Data>])[];
 
@@ -22,8 +24,8 @@ function operationsOf<Input, Data, State>(script: PairScript<Input, Data, State>
     const message = `\`run\` needs exactly two operations, and has ${operations.length}.`;
     return Effect.fail(new TinfraError('scenario_failed', message));
   }
-  if (!Number.isInteger(attempts) || attempts <= 0) {
-    const message = `\`attempts\` must be a positive integer, not ${attempts}.`;
+  if (!Number.isInteger(attempts) || attempts <= 0 || attempts > MAX_ATTEMPTS) {
+    const message = `\`attempts\` must be a positive integer up to ${MAX_ATTEMPTS}, not ${attempts}.`;
     return Effect.fail(new TinfraError('scenario_failed', message));
   }
   return Effect.succeed({ operations, attempts });
