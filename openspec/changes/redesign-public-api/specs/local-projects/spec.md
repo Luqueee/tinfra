@@ -157,6 +157,11 @@
 - **WHEN** a managed run uses the default Vitest integration, `--runner=node:test` or `--runner=bun:test` with two workers
 - **THEN** it starts only one host, shares each requested session resource until run completion, keeps private resources local, and closes the host after execution even on failure
 
+#### Scenario: Announce the run
+
+- **WHEN** the host of `tinfra test` accepts requests and no resource has started
+- **THEN** the CLI prints `Ready: resources start when a test asks for them`, and it lists no binding as ready
+
 #### Scenario: Cancel programmatic execution
 
 - **WHEN** a programmatic command is aborted
