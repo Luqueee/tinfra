@@ -39,7 +39,6 @@ const config = `
 import { tinfra } from 'tinfra';
 import { external, service } from 'tinfra/resources';
 
-// The tests are declared in users.ts and need inference only reads the test files.
 const project = tinfra
   .bind(
     'api',
@@ -47,8 +46,7 @@ const project = tinfra
       command: [process.execPath, 'server.cjs'],
       ready: { type: 'http', path: '/health', timeoutMs: 10_000 },
     }),
-  )
-  .testing({ inferNeeds: false });
+  );
 
 export default process.env.API_URL
   ? project.with({ api: external({ url: process.env.API_URL }) })

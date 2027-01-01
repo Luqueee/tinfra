@@ -1,12 +1,26 @@
 import { TinfraError } from '../../../errors';
-import type { Bindings, Names, SessionScope, SuiteScope } from '../../types';
+import type { CloseOptions } from '../../types';
 
-/** The part of a `Tinfra` that connects it to a runner: the session and suite scopes of a file. */
-export interface Attachable<B extends Bindings> {
-  openFile(
-    names: readonly Names<B>[],
-    connection?: string,
-  ): Promise<{ session: SessionScope<B, Names<B>>; suite: SuiteScope<B, Names<B>> }>;
+/** One test's scope. */
+export interface TestScope {
+  /** The bindings of `needs`, by name. */
+  readonly values: Readonly<Record<string, unknown>>;
+  /** Acquires what of `names` the scope does not have yet and returns their values in order. */
+  get(names: readonly string[]): Promise<unknown[]>;
+  close(options: CloseOptions): Promise<void>;
+}
+
+/** What a test file shares between its tests: the session and suite scopes. */
+export interface TestFile {
+  /** Runs `work` while what the session shares stays up. */
+  guard<A>(work: () => Promise<A>): Promise<A>;
+  test(needs: readonly string[]): Promise<TestScope>;
+  close(): Promise<void>;
+}
+
+/** The part of a `Tinfra` that connects it to a runner. */
+export interface Attachable {
+  openFile(connection?: string): Promise<TestFile>;
 }
 
 /**
@@ -22,10 +36,10 @@ export function managedConnection(connection: string | undefined): string | unde
   return connection;
 }
 
-export async function openScopes<B extends Bindings>(
-  t: Attachable<B>,
-  connection: () => string | undefined,
-  names: readonly Names<B>[],
-) {
-  return t.openFile(names, managedConnection(connection()));
+/** A test whose callback does not say what it asks for, and that does not say it either. */
+export function needsRequired(test: string) {
+  return new TinfraError(
+    'needs_required',
+    `Test "${test}": its first parameter does not say which bindings it asks for. Destructure them, as in ({ api }) => ..., or pass { needs: ['api'] } as options`,
+  );
 }

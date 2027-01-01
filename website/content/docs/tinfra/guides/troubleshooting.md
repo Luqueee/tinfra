@@ -40,7 +40,7 @@ The `node:test` runner does not need Vitest.
 
 ### `tinfra test` started this process but its test runner got no connection to the run host
 
-Tinfra stops here so that it does not start the same resources a second time. Check that the adapter the test file imports matches `--runner`, and that `tinfra` and `@tinfra/cli` have the same version. You get the same error when a test starts another test run from inside `tinfra test`.
+Tinfra stops here so that it does not start the same resources a second time. Check that the adapter the test file imports matches `--runner`, and that `tinfra` and `@tinfra/cli` have the same version. You get the same error when a test inside `tinfra test` starts a test runner directly, such as `node --test`.
 
 ### Bun is required to run tests with --runner=bun:test
 
@@ -56,9 +56,9 @@ No `bun` is on `PATH`. Install Bun, or switch the tests to the Vitest or `node:t
 
 `Unknown binding "api"` means no binding has that name. Check the spelling in the test callback and in `--only`, and check which `tinfra.config.ts` was loaded.
 
-### The host did not acquire
+### The host does not serve
 
-The message is `The host did not acquire: <names>; add them to its names`. A test needs a binding that `--only` left out. Add the listed names to `--only`, or run only the files that don't need them.
+The message is `The host does not serve: <names>; add them to its names`. A test needs a binding that `--only` left out. Add the listed names to `--only`, or run only the files that don't need them.
 
 ### Resource dependency cycle
 
@@ -66,9 +66,9 @@ The message is `The host did not acquire: <names>; add them to its names`. A tes
 
 ### A callback does not receive a binding
 
-A test receives only what its callback destructures. A service that reads a database URL does not give the database to the test; destructure the database binding too if the test needs it.
+A test receives only what its callback destructures or lists in `needs`. A service that reads a database URL does not give the database to the test; ask for the database too if the test needs it.
 
-`Binding "api" is inferred only by tinfra test, for a test declared in the same file` means the test was not analyzed. Declare the test in the test file itself and run it with `tinfra test`, without `inferNeeds: false` in the config, or get the binding with `await use('api')`. See [what Tinfra can analyze](/guides/projects#how-tinfra-infers-what-a-test-uses).
+`Write the needs of test "…"` (code `needs_required`) means Tinfra could not read the names from the callback. Destructure the names in its first argument, or pass `{ needs: ['api'] }`. See [how a test says what it uses](/guides/projects#how-a-test-says-what-it-uses).
 
 ## Startup
 

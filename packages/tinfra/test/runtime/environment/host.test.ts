@@ -376,35 +376,36 @@ describe('bind expect.used in handles, sessions and runs', () => {
   });
 });
 
-/** A runner outside any run, so `use()` starts the bindings itself, per test. */
 function standalone() {
   const tests: (() => unknown)[] = [];
+  const hooks: (() => unknown)[] = [];
   const runner: Runner = {
     test: Object.assign((_name: string, _options: object, fn: () => unknown) => tests.push(fn), {
       skip: () => {},
       only: () => {},
     }),
-    afterAll: () => {},
+    afterAll: (fn) => void hooks.push(fn),
     connection: () => undefined,
   };
-  return { runner, tests };
+  return { runner, tests, end: async () => hooks[0]?.() };
 }
 
 describe('bind expect.used outside tinfra test', () => {
   it.each([
     { answer: true, outcome: 'passes' },
     { answer: false, outcome: 'fails' },
-  ])('$outcome when the use() scope closes and the probe answers $answer', async ({ answer }) => {
+  ])('$outcome when the file ends and the probe answers $answer', async ({ answer }) => {
     const log: string[] = [];
-    const { runner, tests } = standalone();
+    const { runner, tests, end } = standalone();
     const t = tinfra.bind('sim', owned(log, 'sim'), {
       expect: usedBy(log, 'sim', answer),
     });
-    t.test(runner)('t', async ({ use }) => {
-      await use('sim');
+    t.test(runner)('t', { needs: [] }, async (_, { get }) => {
+      await get('sim');
       log.push('body');
     });
-    const outcome = tests[0]?.();
+    await tests[0]?.();
+    const outcome = end();
     if (answer) await outcome;
     else await expect(outcome).rejects.toMatchObject({ code: 'expectation_failed' });
     expect(log).toEqual(['acquire sim', 'body', 'check sim url:sim', 'release sim']);
@@ -412,16 +413,17 @@ describe('bind expect.used outside tinfra test', () => {
 
   it('skips a binding the test never asked for', async () => {
     const log: string[] = [];
-    const { runner, tests } = standalone();
+    const { runner, tests, end } = standalone();
     const t = tinfra
       .bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', true) })
       .bind('other', owned(log, 'other'), {
         expect: usedBy(log, 'other', false),
       });
-    t.test(runner)('t', async ({ use }) => {
-      await use('sim');
+    t.test(runner)('t', { needs: [] }, async (_, { get }) => {
+      await get('sim');
     });
     await tests[0]?.();
+    await end();
     expect(log).toEqual(['acquire sim', 'check sim url:sim', 'release sim']);
   });
 });

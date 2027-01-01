@@ -20,8 +20,6 @@ const bound = tinfra.bind('db', {
   },
 });
 
-const project = bound.testing({ inferNeeds: false });
-
 const passing = "it('passes', () => {});";
 const failing = "it('fails', () => { throw new Error('assertion'); });";
 
@@ -37,7 +35,7 @@ async function run(config: string, test = passing, setup = ''): Promise<unknown>
     await writeFile(join(cwd, 'vitest.config.mjs'), `export default { ${config} };`);
     await writeFile(join(cwd, 'setup.mjs'), setup);
     await writeFile(join(cwd, 'a.test.mjs'), `import { it } from 'vitest'; ${test}`);
-    return await runTinfra(project, {
+    return await runTinfra(bound, {
       cwd,
       runner: 'vitest',
       files: ['a.test.mjs'],

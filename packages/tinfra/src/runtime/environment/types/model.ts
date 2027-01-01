@@ -11,7 +11,7 @@ import type {
   Values,
 } from './bindings';
 import type { TinfraInspection, ValueOptions } from './options';
-import type { TinfraTesting, Running } from './runner';
+import type { Running } from './runner';
 import type { Checked, Overrides, Replaced, TinfraDerivation } from './derivation';
 
 /**
@@ -35,7 +35,7 @@ import type { Checked, Overrides, Replaced, TinfraDerivation } from './derivatio
  * ```
  */
 export interface Tinfra<B extends Bindings = NoBindings>
-  extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<Tinfra<B>> {
+  extends Running<B>, TinfraInspection, TinfraDerivation<Tinfra<B>> {
   /**
    * Registers a platform capability, such as where containers run.
    *

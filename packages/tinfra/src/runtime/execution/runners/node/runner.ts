@@ -1,25 +1,44 @@
 import { after, test } from 'node:test';
 import type { TestOptions } from 'node:test';
-import type { Runner, TestContext } from '../../../environment/types';
+import type { Runner } from '../../../environment/types';
 import { readConnection } from '../connection';
 
-type Body = (context?: Partial<TestContext>) => unknown;
+type Body = (context?: { readonly signal?: AbortSignal }) => unknown;
 
-/** `node:test` wants a body that returns nothing; ours may return anything. */
-const awaited = (fn: Body) => async (context?: Partial<TestContext>) => {
-  await fn(context);
+/** Tests and `afterAll` hooks that have not finished. */
+let running = 0;
+let releaseFailed = false;
+
+/** Ends the process, unless a suite that runs later is still at work: that one calls this again. */
+const end = () => {
+  if (running === 0) process.exit(1);
 };
 
 /** `node --test` waits for what a hung release left open, so a failed one ends the process itself. */
-const failing = (fn: () => unknown) => async () => {
+async function tracked(work: () => unknown): Promise<void> {
+  running += 1;
   try {
-    await fn();
-  } catch (error) {
+    await work();
+  } finally {
+    running -= 1;
     // Unreferenced: a process with nothing left open ends on its own, with the failure reported.
-    setTimeout(() => process.exit(1), 500).unref();
-    throw error;
+    if (releaseFailed) setTimeout(end, 500).unref();
   }
-};
+}
+
+/** `node:test` wants a body that returns nothing; ours may return anything. */
+const awaited = (fn: Body) => (context?: { readonly signal?: AbortSignal }) =>
+  tracked(() => fn(context));
+
+const released = (fn: () => unknown) => () =>
+  tracked(async () => {
+    try {
+      await fn();
+    } catch (error) {
+      releaseFailed = true;
+      throw error;
+    }
+  });
 
 /**
  * `node:test` as a Tinfra {@link Runner}: pass it to `Tinfra.test`.
@@ -53,6 +72,6 @@ export const nodeTest: Runner<TestOptions> = {
       only: (name: string, options: TestOptions, fn: Body) => test.only(name, options, awaited(fn)),
     },
   ),
-  afterAll: (fn, timeoutMs) => after(awaited(failing(fn)), timeoutMs ? { timeout: timeoutMs } : {}),
+  afterAll: (fn, timeoutMs) => after(released(fn), timeoutMs ? { timeout: timeoutMs } : {}),
   connection: readConnection,
 };

@@ -95,15 +95,14 @@ See [Diagnose a failed run](/guides/troubleshooting) to narrow down the cause. W
 
 ## Common mistakes
 
-| Mistake                                              | Correct                                                                                                   |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Importing `vitest` from `tinfra`                     | Import from `tinfra/vitest`                                                                               |
-| Importing `service` or `docker` from `tinfra`        | Import from `tinfra/resources` and `tinfra/engines`; see the [public API](/reference/api)                 |
-| Running `vitest` directly for a test without `needs` | `npx tinfra test`                                                                                         |
-| Options that do not exist                            | Check the [API reports](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/packages/tinfra/etc) |
-| Assuming no Docker is needed                         | Container, database, cache and Compose resources need it                                                  |
-| Different `tinfra` and `@tinfra/cli` versions        | Install the same version                                                                                  |
-| Treating `network()` or `atOnce()` as stable         | They are previews whose API can change in a minor version                                                 |
+| Mistake                                       | Correct                                                                                                   |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Importing `vitest` from `tinfra`              | Import from `tinfra/vitest`                                                                               |
+| Importing `service` or `docker` from `tinfra` | Import from `tinfra/resources` and `tinfra/engines`; see the [public API](/reference/api)                 |
+| Options that do not exist                     | Check the [API reports](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/packages/tinfra/etc) |
+| Assuming no Docker is needed                  | Container, database, cache and Compose resources need it                                                  |
+| Different `tinfra` and `@tinfra/cli` versions | Install the same version                                                                                  |
+| Treating `network()` or `atOnce()` as stable  | They are previews whose API can change in a minor version                                                 |
 
 ## Limits
 

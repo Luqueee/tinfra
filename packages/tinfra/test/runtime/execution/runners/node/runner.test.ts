@@ -47,6 +47,38 @@ it('fails the run when a release fails in a process that something keeps alive',
   }
 });
 
+it('lets the other releases finish before it ends a process whose release failed', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'tinfra-node-releases-'));
+  try {
+    const entry = pathToFileURL(
+      resolve('packages/tinfra/dist/runtime/execution/runners/node/index.js'),
+    );
+    await writeFile(
+      join(root, 'releases.test.mjs'),
+      `import { describe } from 'node:test';
+      import { nodeTest } from '${entry.href}';
+      setInterval(() => {}, 1_000);
+      describe('first', () => {
+        nodeTest.test('passes', {}, () => {});
+        nodeTest.afterAll(() => Promise.reject(new Error('release failed')), 5_000);
+      });
+      describe('second', () => {
+        nodeTest.test('is slow', {}, () => new Promise((done) => setTimeout(done, 1_500)));
+        nodeTest.afterAll(() => console.log('second released'), 5_000);
+      });`,
+    );
+    const { status, stdout } = spawnSync('node', ['--test', 'releases.test.mjs'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
+    expect(status).toBe(1);
+    expect(stdout).toContain('second released');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it('aborts the signal of a test that times out', async () => {
   const root = await mkdtemp(join(tmpdir(), 'tinfra-node-signal-'));
   try {

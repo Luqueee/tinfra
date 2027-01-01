@@ -46,8 +46,8 @@ const direct = project.test(runner(() => undefined));
 direct('reads', { needs: ['db'] }, ({ db }) => {
   expectTypeOf(db).toEqualTypeOf<{ readonly url: string }>();
 });
-direct('asks', async ({ use }) => {
-  expectTypeOf(await use('db')).toEqualTypeOf<{ readonly url: string }>();
+direct('asks', { needs: [] }, async (_, { get }) => {
+  expectTypeOf(await get('db')).toEqualTypeOf<{ readonly url: string }>();
 });
 
 // A script attaches the same way.

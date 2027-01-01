@@ -5,9 +5,6 @@ import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type * as VitestNode from 'vitest/node';
-import { withCleanup } from '../../cleanup';
-import { readPlan } from '../../plan';
 import type { LaunchOptions, Launcher } from '../model';
 
 const vitestConfigs = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map((ext) => `vitest.config.${ext}`);
@@ -40,37 +37,12 @@ export function vitestRequire(cwd: string): NodeJS.Require {
   }
 }
 
-function isVitestNode(module: unknown): module is typeof VitestNode {
-  return typeof module === 'object' && module !== null && 'createVitest' in module;
-}
-
-async function planVitest(cwd: string, filters: readonly string[]) {
-  // Vitest is an optional peer, needed only when this runner is selected.
-  const vitestNode: unknown = vitestRequire(cwd)('vitest/node');
-  if (!isVitestNode(vitestNode)) throw new Error('The installed Vitest has no createVitest');
-  const runner = await vitestNode.createVitest('test', {
-    root: cwd,
-    run: true,
-    config: await vitestConfig(cwd),
-  });
-  const files = await withCleanup(
-    () => runner.globTestSpecifications([...filters]),
-    () => runner.close(),
-  );
-  const { needs, changes } = await readPlan([...new Set(files.map((spec) => spec.moduleId))]);
-  return {
-    needs,
-    run: (options: LaunchOptions) => runVitest(cwd, filters, { ...options, changes }),
-    close: () => Promise.resolve(),
-  };
-}
-
 async function runVitest(
   cwd: string,
   filters: readonly string[],
-  options: LaunchOptions & { readonly changes?: ReadonlyMap<string, string> },
+  options: LaunchOptions,
 ): Promise<void> {
-  const { connection, outputRoot, signal, changes } = options;
+  const { connection, outputRoot, signal } = options;
   signal.throwIfAborted();
   const vitest = pathToFileURL(vitestRequire(cwd).resolve('vitest/node')).href;
   const child = spawn(process.execPath, ['--input-type=module', '-e', vitestWorker], {
@@ -89,7 +61,6 @@ async function runVitest(
     filters,
     connection,
     outputRoot,
-    changes: changes ? [...changes] : undefined,
   });
   if (signal.aborted && child.connected) child.send({ cancel: true });
   await promise;
@@ -182,15 +153,11 @@ process.on('message', async (message) => {
   const failures = [];
   try {
     const { createVitest } = await import(message.vitest);
-    const changes = message.changes ? new Map(message.changes) : undefined;
     runner = await createVitest('test', {
       root: message.cwd, run: true, config: message.config,
       provide: { tinfraConnection: message.connection },
       env: { TINFRA_OUTPUT_ROOT: message.outputRoot, TINFRA_OUTPUT_PROJECT: message.cwd },
-    }, changes ? { plugins: [{
-      name: 'tinfra:infer-needs', enforce: 'pre',
-      transform: (_source, id) => changes.get(id),
-    }] } : undefined);
+    });
     if (!cancelled) {
       const result = await runner.start(message.filters);
       if (result.unhandledErrors.length || result.testModules.some((module) => module.state() === 'failed'))
@@ -215,6 +182,5 @@ process.on('message', async (message) => {
 
 /** Vitest through its Node API: it hands the connection over with `provide`. */
 export const vitest: Launcher = {
-  run: (cwd, files, options) => runVitest(cwd, files, options),
-  plan: planVitest,
+  run: runVitest,
 };
