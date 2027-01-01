@@ -87,7 +87,7 @@ function uploadOf(incoming: IncomingMessage, abandoned: () => void) {
 
 /** The body of the `Request`, and what to do with the upload once the reply is over. */
 async function bodyOf(incoming: IncomingMessage, abandoned: () => void) {
-  const none = { body: null, done: () => { } };
+  const none = { body: null, done: () => {} };
   if (!hasBody(incoming)) return none;
   if (incoming.method !== 'GET' && incoming.method !== 'HEAD') {
     const { stream, done } = uploadOf(incoming, abandoned);
