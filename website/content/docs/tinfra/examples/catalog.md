@@ -59,9 +59,9 @@ See [Test a site in a browser](/guides/browser).
 
 ## Workspaces
 
-| Example                                                                                                        | Shows                                                                                                    | Run               |
-| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----------------- |
-| [oci-workspace-http](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/oci-workspace-http) | One typed HTTP test against an executable, as a local process or in a Nestlet workspace (Linux with KVM) | Follow its README |
+| Example                                                                                                        | Shows                                                                                                           | Run               |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------- |
+| [oci-workspace-http](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/oci-workspace-http) | One HTTP test with `fetch` against an executable, as a local process or in a Nestlet workspace (Linux with KVM) | Follow its README |
 
 Both modes use a workload built from Nestlet's fixtures. Choose local mode if KVM is unavailable. See [Run in a workspace](/guides/workspaces) for setup instructions.
 
