@@ -139,28 +139,28 @@ Built-in web drivers provision Chromium only on launch if no compatible executab
 ### 4.2 Raw and manual clients (illustrative)
 
 ```ts
-import { http } from 'tinfra/http';
+import { http } from 'tinfra/protocols';
 
-const api = http.client({ baseUrl: 'http://localhost:8080' });
-const result = await api.get('/health');
-// Assert result.status using your own test runner.
+const api = http.client({ baseUrl: 'http://localhost:8080', contract: {} });
+const response = await http.transport(api).get('/health');
+// Assert response.status using your own test runner.
 ```
 
 ```ts
-import { http } from 'tinfra/http';
+import { http } from 'tinfra/protocols';
 import { z } from 'zod';
 
 const users = http.define({
   getUser: {
     method: 'GET',
-    path: '/users/:id',
-    params: z.object({ id: z.string() }),
-    response: z.object({ id: z.string(), name: z.string() }),
+    path: '/users/{id}',
+    input: { path: z.object({ id: z.string() }) },
+    responses: { 200: z.object({ id: z.string(), name: z.string() }) },
   },
 });
 
 const api = http.client({ baseUrl: 'http://localhost:8080', contract: users });
-const user = await api.getUser({ id: '123' });
+const user = await api.getUser.call({ path: { id: '123' } });
 ```
 
 The manual path MUST work without the compiler package, file generation or global registration. Third-party schema support is capability-dependent: validation/inference alone does not guarantee serialization, introspection or generation.
@@ -194,7 +194,7 @@ export default tinfra
   );
 ```
 
-This describes a managed environment. A child created with `with` binds the same logical names to other infrastructure, such as existing endpoints (see 4.7). `ref(db, 'url')` is a reference descriptor whose value is resolved only when the corresponding resource is available; the parameter of a `bind` callback is a typed handle, so a misspelled name or output does not compile. The process provider must either support configurable ports/isolation or reject unsafe parallel duplication. No implicit shell evaluation of command arrays. `tinfra.bind('api', service(...), { client: http.bind(contract) })` gives the test `api.client`, an HTTP client typed by a manual contract, and `{ client: http.bindGenerated(), source }` one of the contract that generation writes; deriving the contract from the service, database migrations and `web` resources come in later steps (ADR 0012). `defineProject` and `defineTestConfig` remain as sugar over the same object until a separate deprecation decision. Generation also writes `<root>/project.mjs` and `project.d.mts`, which export the same project as `project`, with each generated client typed from its contract module, so tests need no type cast. The view is built from the intact contract modules of the declared bindings; an absent or edited one leaves only its own client untyped, and a view of another configuration is never overwritten. The configuration never imports the view.
+This describes a managed environment. A child created with `with` binds the same logical names to other infrastructure, such as existing endpoints (see 4.7). `ref(db, 'url')` is a reference descriptor whose value is resolved only when the corresponding resource is available; the parameter of a `bind` callback is a typed handle, so a misspelled name or output does not compile. The process provider must either support configurable ports/isolation or reject unsafe parallel duplication. No implicit shell evaluation of command arrays. `tinfra.bind('api', service(...), { client: http.bind(contract) })` gives the test `api.client`, an HTTP client typed by a manual contract, and `{ client: http.bindGenerated(), source }` one of the contract that generation writes; deriving the contract from the service, database migrations and `web` resources come in later steps (ADR 0012). `defineProject` and `defineTestConfig` remain as sugar over the same object until a separate deprecation decision.
 
 ### 4.4 Generate and test
 
@@ -219,7 +219,7 @@ test('creates a user', async ({ api, db }) => {
 });
 ```
 
-`tinfra test` infers bindings from inline test callbacks by default. It acquires the selected resources and their dependencies once in the main process and hands their outputs to workers. Each file opens a suite scope and each test opens a test scope. Explicit selection is supported. Set `.testing({ inferNeeds: false })` to disable analysis and host every resource unless overridden with `--only`. Running managed files directly with Vitest is not supported.
+A resource starts when a test first asks for it, through its callback's destructured first argument, `needs` or `get`; `tinfra test` does not analyze test files. The main process acquires shared resources once and hands their outputs to workers. Each file opens a suite scope and each test opens a test scope. `--only` limits what may be served. A callback whose names cannot be read and that has no `needs` fails with `needs_required`.
 
 `t.test(runner)` takes a `Runner`, the port of a test runner: `test` (with `skip` and `only`), `afterAll` and `outputs`. `vitest` from `tinfra/vitest` is a value that implements it with Vitest's own functions, and the runner's options (`timeout`, `retry`...) are typed per runner and travel with explicit selection. `node:test` is the second implementation (`nodeTest` from `tinfra/node-test`, run with `tinfra test --runner=node:test`) and needed no change in the core. `bun:test` is the third (`bunTest` from `tinfra/bun-test`, run with `tinfra test --runner=bun:test`); like `node:test` it reads the outputs from `TINFRA_OUTPUTS`, and it maps Bun's argument order. `node:test` showed that a runner may run its `before` hook before the file declares its tests, so scopes are opened by the first test that runs, not in a hook.
 

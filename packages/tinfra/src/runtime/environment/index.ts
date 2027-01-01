@@ -30,5 +30,6 @@ export type {
   ValueOptions,
   WebBindingMetadata,
   Values,
+  SourceBinding,
 } from './types';
 export { runRunnerConformance } from './runner';
