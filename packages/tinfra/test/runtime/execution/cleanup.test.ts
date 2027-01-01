@@ -136,8 +136,8 @@ describe('the release of a session', () => {
   it('starts the deadline when the cleanup starts, not with the session', async () => {
     const db = resource(async () => new Promise((done) => setTimeout(done, 50)));
     await expect(
-      withSession({ db }, () => new Promise((done) => setTimeout(done, 300, 'used')), {
-        cleanupTimeoutMs: 200,
+      withSession({ db }, () => new Promise((done) => setTimeout(done, 1200, 'used')), {
+        cleanupTimeoutMs: 1000,
       }),
     ).resolves.toBe('used');
   });

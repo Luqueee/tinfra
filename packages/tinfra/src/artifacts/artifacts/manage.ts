@@ -99,7 +99,11 @@ export function prior(root: string, generator: string) {
       catch: (error) => error,
     });
     if (manifest.generator !== generator)
-      return yield* Effect.fail(new Error('Artifact manifest belongs to a different generator'));
+      return yield* Effect.fail(
+        new Error(
+          `${root} has files of generator ${manifest.generator}, not ${generator}. If an earlier version of Tinfra wrote them, delete that folder and generate again.`,
+        ),
+      );
     for (const [name, hash] of Object.entries(manifest.files)) {
       if (!safeName(name) || !/^[a-f0-9]{64}$/.test(hash))
         return yield* Effect.fail(new Error(`Invalid manifest entry: ${name}`));
