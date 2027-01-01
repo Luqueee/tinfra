@@ -449,6 +449,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **Block 8I, data, approved 2027-01-01.** A database resource takes `schema`, `database` and `collections`, and its tests get `client` without more configuration. The client connects when a test first uses it, so a refused connection fails at the first call. Each test has its own view of the shared connection. The `schema` and `documents` options of `bind` are gone.
 
+**Block 9I, key-value, approved 2027-01-01.** `redis()`, `valkey()` and `dragonfly()`, and a component resource with a `keyValueDriver`, give `client` without more configuration. `store: true`, `Resource.store` and the `store` option of `bind` are gone. Redis has no `isolate`; a private instance is `fresh: 'test'`.
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks
