@@ -14,6 +14,8 @@ export interface Failure {
   /** Names and codes only: what may leave the process. */
   readonly detail?: Readonly<Record<string, string | number>>;
   readonly cause?: unknown;
+  /** Failures that share it are one line of the message, with the number of scenarios. */
+  readonly group?: string;
 }
 
 export interface Scene {
@@ -24,6 +26,8 @@ export interface Scene {
   excuse(answer: string, fault: string): void;
   /** Takes one injection from the budget of the whole check. */
   readonly admit: () => boolean;
+  /** Starts no further scenario: what this one proved needs no more of them. */
+  halt(): void;
   /** Keeps a submission beside the failures of this scenario. */
   observe(observation: Observation): void;
   /**
@@ -63,6 +67,8 @@ export interface Ledger {
   injections: number;
   /** An injection was asked for and the budget had none left. */
   spent: boolean;
+  /** A scenario asked to start no further one. */
+  halted: boolean;
   /** A rejected reference that the time budget cut off before it could fail the check. */
   invalid?: TinfraError | undefined;
 }
@@ -85,6 +91,7 @@ export const openLedger = (check: string, settings: Settings, cleanup: unknown[]
   deadline: 0n,
   injections: 0,
   spent: false,
+  halted: false,
 });
 
 const inTime = (ledger: Ledger) =>
@@ -119,6 +126,9 @@ const play = (ledger: Ledger, entry: Entry) =>
       },
       excuse: (answer, fault) => ledger.excused.push({ scenario: entry.name, answer, fault }),
       admit: () => admit(ledger),
+      halt: () => {
+        ledger.halted = true;
+      },
       observe: (observation) => attempts.push(observation),
       inTime: inTime(ledger),
     };
@@ -133,7 +143,7 @@ const play = (ledger: Ledger, entry: Entry) =>
 
 /** Why nothing more may start, if that is so. */
 function halted(ledger: Ledger, started: number): boolean {
-  if (ledger.spent || ledger.cleanup.length > 0) return true;
+  if (ledger.halted || ledger.spent || ledger.cleanup.length > 0) return true;
   if (started < ledger.allowance.maxScenarios.value) return false;
   ledger.reasons.add(exhausted('maxScenarios', ledger.allowance.maxScenarios));
   return true;
@@ -152,9 +162,24 @@ const playAll = (ledger: Ledger) =>
     }
   });
 
+/** One line for each failure, or for each group of them. */
+function told(failures: Ledger['failures']): string[] {
+  const groups = new Map<unknown, { readonly line: string; count: number }>();
+  for (const one of failures) {
+    const key = one.group ?? one;
+    const seen = groups.get(key);
+    if (seen) seen.count += 1;
+    else groups.set(key, { line: `  ${one.scenario}: ${one.text}`, count: 1 });
+  }
+  return [...groups.values()].map(({ line, count }) =>
+    count > 1 ? `${line} (in ${count} scenarios)` : line,
+  );
+}
+
 function summary(ledger: Ledger, { scenarios }: CheckEvidence): string {
-  const lines = ledger.failures.slice(0, 8).map((one) => `  ${one.scenario}: ${one.text}`);
-  const more = ledger.failures.length - lines.length;
+  const all = told(ledger.failures);
+  const lines = all.slice(0, 8);
+  const more = all.length - lines.length;
   if (more > 0) lines.push(`  … and ${more} more`);
   lines.push(...ledger.cleanup.map((error) => `  A fault could not be released: ${brief(error)}`));
   const open = scenarios.filter(({ result }) => result !== 'passed' && result !== 'failed');

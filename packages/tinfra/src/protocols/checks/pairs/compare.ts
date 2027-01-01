@@ -1,5 +1,19 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { Outcome, Reply, Serial } from './model';
+import type { Injection } from '../fault';
+
+/** What `read` saw and which operations the application accepted. */
+export interface Observed {
+  /** The names of the accepted operations, sorted. */
+  readonly accepted: readonly string[];
+  readonly read: unknown;
+}
+
+/** What one operation after the other leaves. */
+export interface Serial {
+  /** The names of the operations, first to last. */
+  readonly order: readonly string[];
+  readonly outcome: Observed;
+}
 
 /** Stands for the id of an attempt, which Tinfra made new and so must not count as a difference. */
 export const ID = '‹id›';
@@ -50,7 +64,10 @@ export function differences(
   return [{ path: path.join('.'), expected, got }];
 }
 
-export const outcomeOf = (replies: readonly Reply[], read: unknown): Outcome => ({
+export const observedOf = (
+  replies: readonly { readonly name: string; readonly ok: boolean }[],
+  read: unknown,
+): Observed => ({
   accepted: replies
     .filter(({ ok }) => ok)
     .map(({ name }) => name)
@@ -58,11 +75,11 @@ export const outcomeOf = (replies: readonly Reply[], read: unknown): Outcome => 
   read,
 });
 
-export const matches = (serial: readonly Serial[], got: Outcome): boolean =>
+export const matches = (serial: readonly Serial[], got: Observed): boolean =>
   serial.some(({ outcome }) => isDeepStrictEqual(outcome, got));
 
 /** The order whose `read` differs least, then the one that accepted the most alike. */
-export function closest([one, other]: readonly [Serial, Serial], got: Outcome) {
+export function closest([one, other]: readonly [Serial, Serial], got: Observed) {
   const score = ({ order, outcome }: Serial) => ({
     order,
     accepted: outcome.accepted,
@@ -75,4 +92,53 @@ export function closest([one, other]: readonly [Serial, Serial], got: Outcome) {
   const nearer =
     second.differences.length - first.differences.length || second.mismatches - first.mismatches;
   return nearer < 0 ? second : first;
+}
+
+/** Which operation a fault reached, by its place in `run`, and what it did to it. */
+export interface Hit {
+  readonly who: number | 'unproven';
+  readonly label: string;
+}
+
+/**
+ * The calls that a fault broke. A delay is a condition of every run with these faults: how many
+ * calls met it, and how far it got when a submission ended, follows from what the application does.
+ */
+export const exposureOf = (injections: readonly Injection[]): readonly Hit[] =>
+  injections.flatMap(({ submission, label, effect }) =>
+    effect === 'failed' || effect === 'cut' ? [{ who: submission, label }] : [],
+  );
+
+const each = ({ who, label }: Hit) => `${who} ${label}`;
+const labels = (hits: readonly Hit[]) => hits.map(({ label }) => label).toSorted();
+
+export const sameExposure = (one: readonly Hit[], other: readonly Hit[]): boolean =>
+  isDeepStrictEqual(one.map(each).toSorted(), other.map(each).toSorted());
+
+/** Every hit that names its operation is also one of `whole`, as many times. */
+function within(part: readonly Hit[], whole: readonly Hit[]): boolean {
+  const left = whole.map(each);
+  return part
+    .filter(({ who }) => who !== 'unproven')
+    .every((hit) => {
+      const at = left.indexOf(each(hit));
+      if (at >= 0) left.splice(at, 1);
+      return at >= 0;
+    });
+}
+
+/**
+ * The orders that ran under the conditions of a pair. A hit that names no operation is only
+ * comparable when both orders exposed each operation alike, so it does not matter whose it was.
+ */
+export function comparable<Order extends { readonly exposure: readonly Hit[] }>(
+  got: readonly Hit[],
+  orders: readonly [Order, Order],
+): Order[] {
+  const [one, other] = orders;
+  const alike = sameExposure(one.exposure, other.exposure);
+  if (!alike && got.some(({ who }) => who === 'unproven')) return [];
+  return orders.filter(
+    ({ exposure }) => isDeepStrictEqual(labels(exposure), labels(got)) && within(got, exposure),
+  );
 }
