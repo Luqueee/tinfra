@@ -184,8 +184,6 @@ export function openSession(options: SessionOptions) {
         state.signal.reason instanceof ResourceFailure
           ? resourceError(state.signal.reason)
           : undefined),
-    /** A resource that another process acquired, so that those of this session can refer to it. */
-    borrow: (id: string, resource: Resource) => void (state.environment[id] = resource),
     acquire: (id: string, resource: Resource, from: Pick<Attempt, 'controller' | 'outputs'>) =>
       Effect.suspend(() => {
         state.environment[id] = resource;

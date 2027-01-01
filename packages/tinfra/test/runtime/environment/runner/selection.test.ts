@@ -12,7 +12,8 @@ const project = tinfra
   .bind('db', resource('db'), client('db'))
   .bind('cache', resource('cache'), client('cache'));
 
-function file() {
+/** A runner that keeps the tests of a file, to run one by name. */
+function manual() {
   const bodies = new Map<string, () => unknown>();
   const declare = (kind: string) => (name: string, _options: object, fn: () => unknown) =>
     void bodies.set(`${kind}${name}`, fn);
@@ -22,6 +23,11 @@ function file() {
     connection: () => undefined,
   };
   const run = async (name: string) => bodies.get(name)?.();
+  return { runner, run };
+}
+
+function file() {
+  const { runner, run } = manual();
   return { test: project.test(runner), run };
 }
 
@@ -66,4 +72,28 @@ it('fails a callback it cannot read with what to write, starting nothing', async
       message: expect.stringContaining("pass { needs: ['api'] }") as unknown,
     });
   expect([ran, opened]).toEqual([false, []]);
+});
+
+it('keeps what did not fail available after a request in which something else failed', async () => {
+  const builds: string[] = [];
+  const each = { scope: 'test' } as const;
+  const record = (name: string) => () => {
+    builds.push(name);
+    if (name === 'broken') throw new Error('broken on purpose');
+    return name;
+  };
+  const t = tinfra
+    .value('fine', record('fine'), each)
+    .value('broken', record('broken'), each)
+    .value('later', () => 'later', each);
+  const { runner, run } = manual();
+  let got: unknown;
+  t.test(runner)('a', { needs: [] }, async (_, { get }) => {
+    for (const attempt of [1, 2])
+      await expect(get(['fine', 'broken', 'later']), `${attempt}`).rejects.toThrow('on purpose');
+    got = await get(['fine', 'later']);
+  });
+  await run('a');
+  expect(got).toEqual(['fine', 'later']);
+  expect(builds).toEqual(['fine', 'broken']);
 });

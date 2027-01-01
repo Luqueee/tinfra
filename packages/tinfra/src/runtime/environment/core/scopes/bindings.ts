@@ -112,7 +112,7 @@ function present(bound: Bound, name: string, plan: ScopedPlan, lifetime: Lifetim
   const { state, session, all, outputs } = bound;
   return Effect.gen(function* () {
     const own = { [name]: outputs[name] ?? {} };
-    const opened = yield* withClients(state, plan.resources, own, lifetime);
+    const opened = yield* withClients(state, plan.resources, own, { lifetime });
     for (const [key, value] of opened) all.set(key, session.views.get(key) ?? value);
     if (bound.shares) bound.shared.set(name, all.get(name));
     else yield* enterScopes(bound, name, plan, lifetime);
@@ -127,11 +127,7 @@ function openResource(bound: Bound, name: string, plan: ScopedPlan): Binding['op
       yield* forget(bound, name, lifetime);
       // What the run shares is the host's to release; its clients are still cancelled with the node.
       const borrowed = plan.deferred.has(name) ? undefined : attached;
-      const resource = plan.resources[name];
-      if (borrowed && resource) {
-        session.borrow(name, resource);
-        yield* cancellation(node);
-      }
+      if (borrowed) yield* cancellation(node);
       const leased = borrowed ? undefined : yield* lease(bound, node, name, plan);
       outputs[name] = (borrowed ?? session.outputs)[name] ?? {};
       if (!bound.hosts) yield* present(bound, name, plan, lifetime);

@@ -85,6 +85,9 @@ interface Own {
   readonly ready: Set<string>;
   /** What failed stays failed: the next one to ask does not repeat it. */
   readonly failed: Map<string, unknown>;
+  /** What is done already, also in a request that failed later. */
+  readonly forked: Set<string>;
+  readonly testClients: Set<string>;
 }
 
 /** Where `extend` finds the scope it belongs to. */
@@ -135,21 +138,16 @@ function grow(own: Own, names: readonly string[]) {
       return yield* Effect.fail(new SessionError({ cause: failed.get(broken) }));
     const fresh = wanted.filter((name) => !ready.has(name));
     inherit(own, fresh);
-    const values = Effect.gen(function* () {
-      yield* enter(own, needed);
-      for (const name of needed.values) {
-        const entry = state.entries.get(name);
-        if (!ready.has(name) && entry?.kind === 'value' && rank[entry.scope] === rank[kind])
-          yield* build(name, entry, all, lifetime);
+    yield* enter(own, needed);
+    for (const name of needed.values) {
+      const entry = state.entries.get(name);
+      if (!ready.has(name) && entry?.kind === 'value' && rank[entry.scope] === rank[kind]) {
+        yield* build(name, entry, all, lifetime).pipe(
+          Effect.tapError((error) => Effect.sync(() => failed.set(name, error.cause))),
+        );
+        ready.add(name);
       }
-    });
-    yield* values.pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          for (const name of fresh) failed.set(name, error.cause);
-        }),
-      ),
-    );
+    }
     for (const name of fresh) ready.add(name);
     return undefined;
   });
@@ -224,6 +222,8 @@ export async function openChild(
     outputs: {},
     ready: new Set(),
     failed: new Map(),
+    forked: new Set(),
+    testClients: new Set(),
   };
   const self: Self = {};
   const extend = extending(own, { cancel, signal, self });
