@@ -54,7 +54,7 @@ export interface Tinfra<B extends Bindings = NoBindings>
    * @param options - What the test receives and how long the resource lives:
    *
    * - `client`: the primary client, `(outputs, { signal }) => Promise<Client>`. Its siblings build
-   *   it from what the resource declares instead: `contract` (with optional `credentials`), `schema`
+   *   it from what the resource declares instead: a generated `contract` (with `credentials`), `schema`
    *   for typed reads of a database, `store: true` for a key-value store and
    *   `documents: { database, collections? }` for a document database. At most one of them.
    * - `clients`: more client factories, each under its alias in `clients`. A factory that states an
@@ -65,6 +65,8 @@ export interface Tinfra<B extends Bindings = NoBindings>
    *   `isolate`) keeps the copy of a failed test. `fresh` starts a new instance instead.
    * - `startupTimeoutMs`, `expect`, `source` and `openapi`.
    *
+   * `http.bind(contract)` is a client factory for a manual or standalone generated contract.
+   *
    * `with` keeps all of them and asks them of the replacement.
    * @returns A new `Tinfra` that knows the name, the resource's outputs and the clients.
    * @throws If the name is already bound; redefine it in a child with `Tinfra.with`. Using the binding
@@ -74,7 +76,7 @@ export interface Tinfra<B extends Bindings = NoBindings>
    * ```ts
    * tinfra
    *   .bind('db', postgres(), { schema, isolate: 'test' })
-   *   .bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'url') } }), { contract });
+   *   .bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'url') } }), { client: http.bind(contract) });
    * ```
    */
   bind<const Name extends string, R extends Resource>(

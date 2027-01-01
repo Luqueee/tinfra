@@ -103,7 +103,7 @@ export default tinfra.bind(
 );
 ```
 
-A generated client has one method per operation ID, and each method returns the status, the data and the raw response. Unlike the client of a handwritten contract, it has no `call`.
+A generated client has one method per operation ID, and each method returns the status, the data and the raw response. Unlike the client of a handwritten contract, its operations are called directly and have no `call`, `result` or `exchange`.
 
 ```ts title="items.test.ts"
 import { expect } from 'vitest';

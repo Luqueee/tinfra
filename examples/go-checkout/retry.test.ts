@@ -11,7 +11,7 @@ test('retries checkout after billing commits but its reply is lost', async ({ ch
     headers: { 'idempotency-key': purchase.key },
     body: { totalCents: purchase.totalCents },
   };
-  const first = await checkout.client.result('createOrder', input);
+  const first = await checkout.client.createOrder.result(input);
   assert.equal(first.status, 502);
   assert.deepEqual(first.data, { error: 'billing unavailable' });
 
@@ -26,14 +26,14 @@ test('retries checkout after billing commits but its reply is lost', async ({ ch
     orders: [],
   });
 
-  const retried = await checkout.client.result('createOrder', input);
+  const retried = await checkout.client.createOrder.result(input);
   assert.equal(retried.status, 201);
   assert.equal(retried.data.invoiceId, invoice.invoiceId);
 
-  const repeat = await checkout.client.result('createOrder', input);
+  const repeat = await checkout.client.createOrder.result(input);
   assert.equal(repeat.status, 201);
   assert.deepEqual(repeat.data, retried.data);
-  const conflict = await checkout.client.result('createOrder', {
+  const conflict = await checkout.client.createOrder.result({
     ...input,
     body: { totalCents: purchase.totalCents + 1 },
   });

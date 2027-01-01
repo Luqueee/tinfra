@@ -1,8 +1,6 @@
 import { tinfra } from 'tinfra';
 import { service } from 'tinfra/resources';
-import { http } from 'tinfra/protocols';
 import { nestlet, workspaces } from '@tinfra/workspaces';
-import { z } from 'zod';
 
 const env = { EXTRA: JSON.stringify('hello from Tinfra') };
 const port = 8080;
@@ -29,6 +27,4 @@ function application() {
   });
 }
 
-const contract = http.define({ health: { method: 'GET', path: '/health', response: z.string() } });
-
-export default tinfra.bind('api', application(), { contract });
+export default tinfra.bind('api', application());

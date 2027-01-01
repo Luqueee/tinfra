@@ -137,7 +137,7 @@ describe.concurrent('atOnce, when an operation crashes at once', () => {
     const scenario = through(app, (got) =>
       http
         .client({ baseUrl: 'http://counter.test', contract, fetch: async () => got })
-        .call('change'),
+        .change.call(),
     );
     const run = atOnce({ ...scenario, tries: 2 });
     if (verdict === 'passes') return expect(run).resolves.toBeUndefined();

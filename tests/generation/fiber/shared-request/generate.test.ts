@@ -61,8 +61,8 @@ import { createClient as strictClient } from ${JSON.stringify(strict)};
 import { createClient as relaxedClient } from ${JSON.stringify(relaxed)};
 
 const baseUrl = ${JSON.stringify(baseUrl)};
-const { strict } = strictClient({ baseUrl });
-const { relaxed } = relaxedClient({ baseUrl });
+const strict = strictClient({ baseUrl }).strict.call;
+const relaxed = relaxedClient({ baseUrl }).relaxed.call;
 type Assert<T extends true> = T;
 type Strict = Parameters<typeof strict>[0];
 type EmailRequired = Assert<{ body: {} } extends Strict ? false : true>;

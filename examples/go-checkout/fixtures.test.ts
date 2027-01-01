@@ -13,7 +13,7 @@ test('checkout reuses an invoice inserted as a fixture', async ({ db, checkout, 
   });
   assert.ok(invoice.id > 0);
 
-  const result = await checkout.client.result('createOrder', {
+  const result = await checkout.client.createOrder.result({
     headers: { 'idempotency-key': 'seeded' },
     body: { totalCents: 2500 },
   });

@@ -78,7 +78,7 @@ it('tells a wrong scenario from a fragile application', async () => {
   );
 });
 
-it.each(['result', 'raw'] as const)('sees a refusal in `client.%s`', async (method) => {
+it.each(['result', 'exchange'] as const)('sees a refusal in `client.%s`', async (method) => {
   await using net = await open(network());
   const client = http.client({
     baseUrl: 'http://shop.test',
@@ -88,7 +88,7 @@ it.each(['result', 'raw'] as const)('sees a refusal in `client.%s`', async (meth
     fetch: async () => new Response(null, { status: 422 }),
   });
   await expect(
-    net.survives({ run: () => client[method]('buy'), check: () => {}, patience }),
+    net.survives({ run: () => client.buy[method](), check: () => {}, patience }),
   ).rejects.toThrow('scenario fails on its own, before breaking anything: the client saw 422');
 });
 

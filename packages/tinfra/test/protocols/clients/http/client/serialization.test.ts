@@ -76,7 +76,7 @@ describe('structured HTTP operations', () => {
       });
       const client = http.client({ baseUrl: 'https://example.test/api', contract, fetch });
       expect(
-        await client.call('edit', {
+        await client.edit.call({
           path: { id: 'a/b' },
           query: { tags: ['a b', 'x/y'], active: false },
           body: false,
@@ -96,11 +96,13 @@ describe('structured HTTP operations', () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json('ok'));
     const client = http.client({
       baseUrl: 'https://example.test',
-      contract: http.define({ read: { method: 'GET', path: '/x', response: stringSchema } }),
+      contract: http.define({
+        read: { method: 'GET', path: '/x', responses: { 200: stringSchema } },
+      }),
       credentials: { type: 'bearer', token: 'secret' },
       fetch,
     });
-    await client.call('read');
+    await client.read.call();
     expect(fetch.mock.calls[0]?.[1]?.redirect).toBe('error');
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('authorization')).toBe(
       'Bearer secret',
@@ -137,6 +139,8 @@ describe('structured HTTP operations', () => {
   });
 });
 
+const jsonType = { 'content-type': 'application/json' };
+
 describe('HTTP JSON response serialization', () => {
   it.each([
     ['1000000000000000', 1000000000000000],
@@ -146,10 +150,10 @@ describe('HTTP JSON response serialization', () => {
   ])('accepts supported JSON number %s', async (json, expected) => {
     const client = http.client({
       baseUrl: 'https://example.test',
-      contract: http.define({ read: { method: 'GET', path: '/x', response: wire } }),
-      fetch: async () => new Response(json),
+      contract: http.define({ read: { method: 'GET', path: '/x', responses: { 200: wire } } }),
+      fetch: async () => new Response(json, { headers: jsonType }),
     });
-    expect(await client.call('read')).toBe(expected);
+    expect(await client.read.call()).toBe(expected);
   });
 
   it.each([
@@ -162,10 +166,10 @@ describe('HTTP JSON response serialization', () => {
   ])('rejects JSON number %s that exceeds supported precision', async (json) => {
     const client = http.client({
       baseUrl: 'https://example.test',
-      contract: http.define({ read: { method: 'GET', path: '/x', response: wire } }),
-      fetch: async () => new Response(json),
+      contract: http.define({ read: { method: 'GET', path: '/x', responses: { 200: wire } } }),
+      fetch: async () => new Response(json, { headers: jsonType }),
     });
-    await expect(client.call('read')).rejects.toMatchObject({
+    await expect(client.read.call()).rejects.toMatchObject({
       name: 'HttpValidationError',
       phase: 'response',
     });
@@ -184,8 +188,8 @@ describe('HTTP JSON response serialization', () => {
         },
       }),
     });
-    await client.call('send', { body: null, headers: { 'X-Test': 'one' } });
-    await client.call('send', { body: 0, headers: { 'x-test': 'two' } });
+    await client.send.call({ body: null, headers: { 'X-Test': 'one' } });
+    await client.send.call({ body: 0, headers: { 'x-test': 'two' } });
     expect(fetch.mock.calls.map(([, init]) => init?.body)).toEqual(['null', '0']);
     expect(fetch.mock.calls.map(([, init]) => new Headers(init?.headers).get('X-TEST'))).toEqual([
       'one',
@@ -193,22 +197,22 @@ describe('HTTP JSON response serialization', () => {
     ]);
   });
 
-  it('bounds legacy bodies and accepts ordinary floating-point values', async () => {
-    const contract = http.define({ read: { method: 'GET', path: '/', response: wire } });
+  it('bounds response bodies and accepts ordinary floating-point values', async () => {
+    const contract = http.define({ read: { method: 'GET', path: '/', responses: { 200: wire } } });
     const client = http.client({
       baseUrl: 'https://example.test',
       contract,
-      fetch: async () => new Response(' '.repeat(1048577)),
+      fetch: async () => new Response(' '.repeat(1048577), { headers: jsonType }),
     });
-    await expect(client.call('read')).rejects.toMatchObject({
+    await expect(client.read.call()).rejects.toMatchObject({
       name: 'HttpValidationError',
       phase: 'response',
     });
     const decimal = http.client({
       baseUrl: 'https://example.test',
       contract,
-      fetch: async () => new Response('0.1'),
+      fetch: async () => new Response('0.1', { headers: jsonType }),
     });
-    expect(await decimal.call('read')).toBe(0.1);
+    expect(await decimal.read.call()).toBe(0.1);
   });
 });
