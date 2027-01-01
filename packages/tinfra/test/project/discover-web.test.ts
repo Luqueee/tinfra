@@ -7,7 +7,7 @@ import { generateWebModel } from 'tinfra/codegen';
 import type { WebDiscoveryAdapter } from 'tinfra/adapters';
 import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
 import { checkSources } from '../../src/project/generation/generate';
-import { context } from '../../src/project/generation/context';
+import { context } from '../../src/project/generation/adapters';
 import { discoverWeb, resolveWebModel } from '../../src/project/observation';
 
 const resources = resolve('packages/tinfra/src/infrastructure/index.ts');

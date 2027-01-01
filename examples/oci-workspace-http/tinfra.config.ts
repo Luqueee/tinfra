@@ -1,8 +1,6 @@
 import { tinfra } from 'tinfra';
 import { service } from 'tinfra/resources';
-import { http } from 'tinfra/protocols';
 import { nestlet, workspaces } from '@tinfra/workspaces';
-import { z } from 'zod';
 
 const env = { EXTRA: JSON.stringify('hello from Tinfra') };
 const port = 8080;
@@ -26,12 +24,7 @@ function application() {
     env,
     listen: { port },
     ready: { type: 'http', path: '/health' },
-    endpoints: { url: { protocol: 'http' } },
   });
 }
 
-const contract = http.define({
-  health: { method: 'GET', path: '/health', responses: { 200: z.string() } },
-});
-
-export default tinfra.bind('api', application(), { client: http.bind(contract) });
+export default tinfra.bind('api', application());

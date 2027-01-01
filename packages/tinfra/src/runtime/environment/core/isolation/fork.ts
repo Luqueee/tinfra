@@ -17,6 +17,9 @@ export interface ForkParts {
   readonly resources: Environment;
   readonly lifetime: Lifetime;
   readonly testClients?: Set<string>;
+  /** In a scope that grows: what has its copy, and what failed and stays failed. */
+  readonly forked?: Set<string>;
+  readonly failed?: Map<string, unknown>;
   readonly parent?: { readonly kind: ScopeKind };
 }
 
@@ -114,7 +117,11 @@ export function fork(parts: ForkParts, resources: readonly string[]) {
     const copies = yield* Scope.fork(parts.lifetime.scope, 'parallel');
     for (const name of resources) {
       const resource = parts.resources[name];
-      if (resource) yield* forkOne(parts, name, resource, copies);
+      if (!resource || parts.forked?.has(name)) continue;
+      yield* forkOne(parts, name, resource, copies).pipe(
+        Effect.tapError((error) => Effect.sync(() => parts.failed?.set(name, error.cause))),
+      );
+      parts.forked?.add(name);
     }
   });
 }

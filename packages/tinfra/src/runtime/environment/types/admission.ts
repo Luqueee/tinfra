@@ -1,6 +1,5 @@
-import type { HttpCredentials } from '../../../protocols/clients/http';
 import type { DataResource, Resource } from '../../resources';
-import type { ClientOptions, Generated } from '../clients';
+import type { ClientOptions } from '../clients';
 import type { BoundResource, ClientBinding, NoLocalClient, OutputsOf } from './bindings';
 import type { BindingOptions } from './options';
 
@@ -12,7 +11,7 @@ import type { BindingOptions } from './options';
 /** Everything `bind` accepts next to a resource. */
 export type BindOptions = ClientOptions & BindingOptions;
 
-type ClientKey = 'client' | 'contract';
+type ClientKey = 'client';
 
 export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true]
   ? { readonly [K in Key]: never }
@@ -46,14 +45,6 @@ export type Borrowed<R> = R extends { readonly provider: { readonly ownership: i
     : false
   : false;
 
-// A widened resource names no outputs, so nothing is certain about its `url`. TypeScript also checks
-// the options against that widened `R` before it has read a factory, and a refusal there is final.
-export type LacksUrl<R> = string extends keyof OutputsOf<R>
-  ? false
-  : OutputsOf<R> extends { readonly url: string }
-    ? false
-    : true;
-
 /** The endpoints `R` certainly offers; `unknown` leaves the question to planning. */
 type Offered<R> = 'endpoints' extends keyof R
   ? [Exclude<R['endpoints'], undefined>] extends [never]
@@ -66,11 +57,8 @@ type Offered<R> = 'endpoints' extends keyof R
 
 type OrUrl<N> = [N] extends [never] ? 'url' : N;
 
-type WantedName<Q> = 'name' extends keyof Q
-  ? Q extends { readonly name?: infer N }
-    ? OrUrl<Exclude<N, undefined>>
-    : 'url'
-  : 'url';
+// Indexed rather than inferred: `infer` reads the `name?: never` of an unnamed factory as `unknown`.
+type WantedName<Q> = 'name' extends keyof Q ? OrUrl<Exclude<Q['name'], undefined>> : 'url';
 
 /** The endpoint a client factory states it needs; nothing for any other factory. */
 type Requirement<F> = F extends {
@@ -110,17 +98,13 @@ type Reachable<R, O> = (O extends { readonly client?: infer F }
     ? { readonly clients?: { readonly [A in keyof M]: Reach<R, Requirement<M[A]>> } }
     : unknown);
 
-type ClientRules<R, O> = ('contract' extends keyof O
+type ClientRules<R, O> = ('client' extends keyof O
   ? unknown
-  : Refuse<Has<O, 'credentials'>, 'credentials'>) &
-  Refuse<Both<Has<O, 'contract'>, LacksUrl<R>>, 'contract'> &
-  ('client' extends keyof O
+  : 'clients' extends keyof O
     ? unknown
-    : 'clients' extends keyof O
+    : R extends DataResource<unknown>
       ? unknown
-      : R extends DataResource<unknown>
-        ? unknown
-        : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
+      : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
   ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
 
 type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fresh'> &
@@ -131,7 +115,6 @@ type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fre
 
 /** The options that are objects, whose own keys a captured `O` would not check. */
 interface Nested {
-  readonly credentials: HttpCredentials;
   readonly expect: NonNullable<Resource['expect']>;
 }
 
@@ -193,19 +176,38 @@ export type Suggested<R> = ClientOptions &
 
 type ClientOf<F> = F extends (...args: never[]) => infer P ? Awaited<P> : never;
 
-type ContractClient<C> = C extends Generated<infer G> ? G : never;
+/** What a test receives of the client of `F`: its view, where the factory states `scoped`. */
+type ViewClient<F> = 'scoped' extends keyof F
+  ? Awaited<ClientOf<NonNullable<F['scoped']>>>
+  : ClientOf<F>;
 
 type PrimaryOf<O> = O extends { readonly client: infer F }
-  ? { readonly client: ClientOf<F> }
-  : O extends { readonly contract: infer C }
-    ? { readonly client: ContractClient<C> }
-    : unknown;
+  ? { readonly client: ViewClient<F> }
+  : unknown;
 
 type NamedOf<O> = O extends { readonly clients: infer M }
   ? [keyof M] extends [never]
     ? unknown
-    : { readonly clients: { readonly [A in keyof M]: ClientOf<M[A]> } }
+    : { readonly clients: { readonly [A in keyof M]: ViewClient<M[A]> } }
   : unknown;
+
+type Scoped<F> = 'scoped' extends keyof F ? true : never;
+
+type Views<O> =
+  | (O extends { readonly client: infer F } ? Scoped<F> : never)
+  | (O extends { readonly clients: infer M } ? { [A in keyof M]: Scoped<M[A]> }[keyof M] : never);
+
+/** The clients behind the views, which the factories of longer-lived values receive. */
+type Unscoped<O> = [Views<O>] extends [never]
+  ? unknown
+  : {
+      readonly unscoped: (O extends { readonly client: infer F }
+        ? { readonly client: ClientOf<F> }
+        : unknown) &
+        (O extends { readonly clients: infer M }
+          ? { readonly clients: { readonly [A in keyof M]: ClientOf<M[A]> } }
+          : unknown);
+    };
 
 type ScopeOf<O> = [Has<O, 'clientScope'>] extends [true]
   ? { readonly clientScope: 'test' }
@@ -224,7 +226,6 @@ type Mark<Set extends boolean, Key extends string> = [Set] extends [true]
 /** What the binding options ask of the resource, kept so that `with` can ask its replacement. */
 type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> &
   Mark<Has<O, 'fresh'>, 'freshens'> &
-  Mark<Has<O, 'contract'>, 'needsUrl'> &
   ([Requires<O>] extends [never]
     ? unknown
     : {
@@ -241,6 +242,7 @@ export type Bound<R, O> = [O] extends [unknown]
       ? ClientBinding<OutputsOf<R>, C>
       : BoundResource<R>) &
       NamedOf<O> &
+      Unscoped<O> &
       ScopeOf<O> &
       Demands<O>
   : never;

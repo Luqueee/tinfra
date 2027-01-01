@@ -63,7 +63,7 @@ export const repeated = await started.get(['cache', 'db', 'cache']);
 export const stopping = () => started.close();
 export const hosted = await project.runtime.host(['api']);
 export const session = await project.runtime.session(['db', 'api']);
-export const attached = await project.runtime.session(['db'], { outputs: hosted.outputs });
+export const attached = await project.runtime.session(['db'], { connection: hosted.connection });
 export const suite = await session.suite(['db']);
 export const suiteValues = suite.values;
 export const perTest = await suite.test(['api']);

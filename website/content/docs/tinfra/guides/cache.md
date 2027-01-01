@@ -58,13 +58,13 @@ npx tinfra test
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: no resources
+[success] Ready: resources start when a test asks for them
 …
  Test Files  1 passed (1)
       Tests  2 passed (2)
 ```
 
-`Ready: no resources` is expected here: with `fresh: 'test'`, no server exists before a test asks for one.
+No server exists before a test asks for one. With `fresh: 'test'`, each test gets its own.
 
 The first test checks that the server stores, returns, counts and deletes a key. It does not wait for the 60-second expiry. The second test expects an empty server, but the first one deletes its own key, so this result alone would not show that the two tests used different servers. That guarantee comes from `fresh: 'test'`.
 

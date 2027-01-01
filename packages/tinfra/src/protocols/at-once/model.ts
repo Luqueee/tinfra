@@ -1,3 +1,5 @@
+import type { Observed } from '../checks';
+
 /**
  * Two operations to send at the same time, and how to see what they left.
  *
@@ -62,19 +64,6 @@ export type Seen =
   | { readonly value: unknown; readonly error?: undefined }
   | { readonly error: { readonly said: string; readonly cause: unknown } };
 
-export interface Outcome {
-  /** The names of the operations that the application accepted. */
-  readonly accepted: readonly string[];
-  readonly read: unknown;
-}
-
-/** What one operation after the other leaves. */
-export interface Serial {
-  /** The names of the operations, first to last. */
-  readonly order: readonly string[];
-  readonly outcome: Outcome;
-}
-
 /** An attempt that no order explains. */
 export interface Broken {
   readonly attempt: number;
@@ -83,5 +72,5 @@ export interface Broken {
   readonly replies: readonly Reply[];
   /** What the refused operations got when they were sent once more. */
   readonly again: readonly Reply[];
-  readonly got: Outcome | { readonly threw: string };
+  readonly got: Observed | { readonly threw: string };
 }

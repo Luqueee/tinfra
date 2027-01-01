@@ -31,6 +31,7 @@ function service(id: string, method: 'GET' | 'PUT' | 'DELETE') {
       cwd: root,
       command: [process.execPath, 'server.mjs'],
       ready: { type: 'http' as const, path: '/health', timeoutMs: 5000 },
+      endpoints: { url: { protocol: 'http' as const } },
     },
   };
 }
@@ -50,31 +51,22 @@ it('generates typed clients for GET, PUT and DELETE routes and calls them', () =
     writer: service('putUser', 'PUT'),
     remover: service('deleteUser', 'DELETE'),
   };
-  const configure = (contracts: boolean) => {
-    const imports = contracts
-      ? Object.keys(services)
-          .map((name) => `import { contract as ${name} } from './.tinfra/${name}/contract';`)
-          .join('\n')
-      : '';
-    const bindings = Object.entries(services)
-      .map(
-        ([name, value]) =>
-          `.bind('${name}', service(${JSON.stringify(value.process)}), { source: ${JSON.stringify(value.source)}${contracts ? `, contract: ${name}` : ''} })`,
-      )
-      .join('');
-    writeFileSync(
-      join(root, 'tinfra.config.ts'),
-      `import { tinfra } from 'tinfra'; import { service } from 'tinfra/resources';\n${imports}\nexport default tinfra${bindings};\n`,
-    );
-  };
-  configure(false);
+  const bindings = Object.entries(services)
+    .map(
+      ([name, value]) =>
+        `.bind('${name}', service(${JSON.stringify(value.process)}), { source: ${JSON.stringify(value.source)}, client: http.bindGenerated() })`,
+    )
+    .join('');
+  writeFileSync(
+    join(root, 'tinfra.config.ts'),
+    `import { tinfra } from 'tinfra'; import { http } from 'tinfra/protocols'; import { service } from 'tinfra/resources';\nexport default tinfra${bindings};\n`,
+  );
 
   const generation = run('generate');
   expect(generation.status, generation.stdout + generation.stderr).toBe(0);
-  const manifest = readFileSync(join(root, '.tinfra/reader/contract.ts'), 'utf8');
+  const manifest = readFileSync(join(root, '.tinfra/contracts/reader.mjs'), 'utf8');
   expect(manifest).toContain('getUser');
-  expect(readFileSync(join(root, '.tinfra/remover/contract.ts'), 'utf8')).toContain('deleteUser');
-  configure(true);
+  expect(readFileSync(join(root, '.tinfra/contracts/remover.mjs'), 'utf8')).toContain('deleteUser');
   execFileSync(
     'node',
     [
@@ -91,7 +83,6 @@ it('generates typed clients for GET, PUT and DELETE routes and calls them', () =
       'esnext',
       '--types',
       'node',
-      ...Object.keys(services).map((name) => join(root, `.tinfra/${name}/contract.ts`)),
       join(root, 'resource.test.ts'),
     ],
     { cwd: root, stdio: 'inherit', timeout: 20_000 },

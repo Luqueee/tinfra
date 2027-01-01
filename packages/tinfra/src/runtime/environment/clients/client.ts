@@ -1,14 +1,7 @@
-import type { HttpCredentials } from '../../../protocols/clients/http';
 import type { Resource } from '../../resources';
-import { isGenerated } from './manifest';
-import type { Generated } from './manifest';
 
 /** What a binding can add next to the outputs of its resource. */
 export interface ClientOptions {
-  /** A generated project contract. Bind a manual one with `client: http.bind(contract)`. */
-  readonly contract?: Generated<unknown>;
-  /** Authenticates every request of the `contract` client; needs a `contract`. */
-  readonly credentials?: HttpCredentials;
   readonly client?: ClientFactory<unknown>;
   /** More clients, each under its alias in the test's `clients`; the primary stays `client`. */
   readonly clients?: Readonly<Record<string, ClientFactory<unknown>>>;
@@ -21,49 +14,33 @@ export type ResourceClientFactory = (
   outputs: Readonly<Record<string, string>>,
   resource: Resource,
   context: {
+    /** The name of the binding, with the prefix of `include`. */
+    readonly binding: string;
     readonly signal: AbortSignal;
     readonly outputRoot: string;
     readonly outputProject?: string;
   },
 ) => Promise<unknown>;
 
-export type ClientFactory<Client> = (
-  outputs: Readonly<Record<string, string>>,
-  context: {
-    readonly signal: AbortSignal;
-    readonly outputRoot: string;
-    readonly outputProject?: string;
-  },
-) => Promise<Client>;
-
-function generatedClient(
-  contract: Generated<unknown>,
-  credentials?: HttpCredentials,
-): ResourceClientFactory {
-  return async (outputs) => {
-    if (outputs['url'] === undefined) throw new TypeError('A resource with a contract needs a url');
-    // Keep the HTTP adapter out of a cold import.
-    const { bindService } = await import('./manifest');
-    return bindService(outputs['url'], contract.service, credentials);
-  };
-}
-
-/** The client factory of a binding's options, if it asked for one. */
-export function clientOf(options: ClientOptions | undefined): ResourceClientFactory | undefined {
-  if (!options) return undefined;
-  if (options.client) {
-    if (options.contract) throw new TypeError('A client factory cannot be combined with contract');
-    const factory = options.client;
-    return (outputs, _resource, context) => factory(outputs, context);
-  }
-  if (options.credentials && !options.contract)
-    throw new TypeError('credentials need a contract: they authenticate its client');
-  if (options.contract) {
-    if (!isGenerated(options.contract))
-      throw new TypeError(
-        '`contract` takes a generated contract; bind another with `client: http.bind(contract)`',
-      );
-    return generatedClient(options.contract, options.credentials);
-  }
-  return undefined;
+export interface ClientFactory<Client, View = Client> {
+  (
+    outputs: Readonly<Record<string, string>>,
+    context: {
+      /** The name of the binding, with the prefix of `include`. */
+      readonly binding: string;
+      readonly signal: AbortSignal;
+      readonly outputRoot: string;
+      readonly outputProject?: string;
+    },
+  ): Promise<Client>;
+  /**
+   * Gives each consumer its own view of the client, which is made once: every test that uses the
+   * binding receives what this returns, as do a direct session and a script, once for their life.
+   * `signal` aborts when that consumer ends, fails, times out or is cancelled; calls pending
+   * through the view should then end as cancelled. A view that is `AsyncDisposable`, and is not
+   * the client itself, is disposed before the client. Factories of longer-lived values receive
+   * the client.
+   */
+  // A method, so that a factory of any client is still a `ClientFactory<unknown>`.
+  scoped?(client: Client, context: { readonly signal: AbortSignal }): View | Promise<View>;
 }

@@ -32,6 +32,7 @@ export type {
 export type { KeyValueClient } from './keyvalue/model';
 export { keyValueClient, onDemandKeyValueClient } from './keyvalue/client';
 export { onDemand } from './relational/open';
+export { dataView } from './view';
 export { runKeyValueDriverConformance } from './lazy';
 export { defineKeyValueDriver } from './keyvalue/spec/define';
 export type {

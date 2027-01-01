@@ -1,4 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { viewable } from '../view';
 import { session } from '../relational/open';
 import type { Opener } from '../relational/open';
 import { commands } from './commands';
@@ -177,12 +178,13 @@ export async function documentClientWith(
     connect: (given: Readonly<Record<string, string>>, abort: { readonly signal: AbortSignal }) =>
       driver.connect(given, { database, ...abort }),
   };
-  const opened = await opener(connector, outputs, signal);
-  const { get, first, ...reads } = commands(opened, collections);
-  return {
-    ...reads,
-    ...(driver.identity ? { get } : {}),
-    ...(driver.ordered ? { first } : {}),
-    [Symbol.asyncDispose]: () => opened[Symbol.asyncDispose](),
-  };
+  return viewable(await opener(connector, outputs, signal), (own) => {
+    const { get, first, ...reads } = commands(own, collections);
+    return {
+      ...reads,
+      ...(driver.identity ? { get } : {}),
+      ...(driver.ordered ? { first } : {}),
+      [Symbol.asyncDispose]: () => own[Symbol.asyncDispose](),
+    };
+  });
 }

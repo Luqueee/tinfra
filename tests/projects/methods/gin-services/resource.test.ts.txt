@@ -1,28 +1,28 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
+import { project } from './.tinfra/project.mjs';
 
-const test = t.test(vitest);
+const test = project.test(vitest);
 const authorization = `Basic ${Buffer.from('ada:secret').toString('base64')}`;
 
 test('calls real Gin routes with parameters, binding rules and basic auth', { needs: ['api'] }, async ({ api }) => {
-  const read = await api.client.getUser({ path: { id: 'ada' }, query: { lang: 'fr' } });
+  const read = await api.client.getUser.result({ path: { id: 'ada' }, query: { lang: 'fr' } });
   expect(read).toMatchObject({ status: 200, data: { id: 'ada', lang: 'fr' } });
-  const fallback = await api.client.getUser({ path: { id: 'grace' } });
+  const fallback = await api.client.getUser.result({ path: { id: 'grace' } });
   expect(fallback).toMatchObject({ status: 200, data: { id: 'grace', lang: 'en' } });
-  const missing = await api.client.getUser({ path: { id: 'missing' } });
+  const missing = await api.client.getUser.result({ path: { id: 'missing' } });
   expect(missing).toMatchObject({ status: 404, data: { error: 'user not found' } });
-  const created = await api.client.createUser({ body: { name: 'Ada', role: 'admin', age: 36 } });
+  const created = await api.client.createUser.result({ body: { name: 'Ada', role: 'admin', age: 36 } });
   expect(created).toMatchObject({ status: 201, data: { name: 'Ada', role: 'admin' } });
-  const taken = await api.client.createUser({ body: { name: 'taken', role: 'member', age: 20 } });
+  const taken = await api.client.createUser.result({ body: { name: 'taken', role: 'member', age: 20 } });
   expect(taken).toMatchObject({ status: 400, data: { error: 'name taken', field: 'name' } });
-  const updated = await api.client.putUser({
+  const updated = await api.client.putUser.result({
     path: { id: 'ada' },
     body: { name: 'Ada', role: 'member', age: 36 },
   });
   expect(updated).toMatchObject({ status: 200, data: { id: 'ada', role: 'member' } });
-  const removed = await api.client.deleteUser({ path: { id: 'ada' } });
+  const removed = await api.client.deleteUser.result({ path: { id: 'ada' } });
   expect(removed).toMatchObject({ status: 200, data: { deleted: 'ada' } });
-  const stats = await api.client.stats({ headers: { Authorization: authorization, 'X-Viewer': 'ada' } });
+  const stats = await api.client.stats.result({ headers: { Authorization: authorization, 'X-Viewer': 'ada' } });
   expect(stats).toMatchObject({ status: 200, data: { users: 1, viewer: 'ada' } });
 });

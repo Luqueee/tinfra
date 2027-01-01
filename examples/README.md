@@ -6,7 +6,7 @@ Most projects are a `tinfra.config.ts` (the resources) plus a test file (which b
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------- |
 | [object](object)                         | `tinfra.bind`, a borrowed resource, a service that reads it, a value built per test, `t.test(vitest)`         | Node                |
 | [http](http)                             | A manual HTTP contract (Standard Schema) and a typed client bound as a per-test value                         | Node                |
-| [oci-workspace-http](oci-workspace-http) | One typed HTTP test against the same executable locally or in a Nestlet workspace                             | Linux; KVM optional |
+| [oci-workspace-http](oci-workspace-http) | One HTTP test with `fetch` against the same executable locally or in a Nestlet workspace                      | Linux; KVM optional |
 | [containers](containers)                 | A real Postgres started by `docker()`, shared by the service and the tests, released at the end               | Docker              |
 | [compose](compose)                       | A Docker Compose file as the infrastructure: every service is a binding, started by the real `docker compose` | Docker              |
 | [node-test](node-test)                   | The same project as `object`, run with `node:test` instead of Vitest (`--runner=node:test`)                   | Node                |

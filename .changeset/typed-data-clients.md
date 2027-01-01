@@ -14,6 +14,7 @@ Breaking changes:
 - `documentSource`, `DocumentSource` and `SchemaSource.client` are removed. A hand-written resource offers a data client with `dataClient`.
 - Key-value stores: `store: true` is gone. `redis()`, `valkey()` and `dragonfly()`, and a component resource with a `keyValueDriver`, give tests a `client` by default. `Resource.store`, `KeyValueSource` and `drivers.keyValueSource` are removed.
 - A data client connects when a test first uses it, so a binding nobody reads through loads no database library and opens no connection. A server that refuses the connection now fails that first call, not `start`.
+- Tests that share a server share one connection, and each test has its own view of the client: when it ends, what it still waits for is rejected and its subscriptions and `database(n)` clients are closed. A command already sent may still run.
 
 Also:
 

@@ -57,7 +57,11 @@ model Id {}
 @get op list(@query kind?: Kind): { @body body: Id };
 `;
 
-const load = (root: string) => importOpenApi(join(root, 'main.tsp'), { roots: [root] });
+const load = async (root: string) => {
+  const context = { cwd: root, signal: new AbortController().signal };
+  const source = { kind: 'typespec', entry: 'main.tsp' };
+  return (await typespecSourceAdapter.discover(source, context)).contract;
+};
 
 it('imports the OpenAPI a TypeSpec file compiles to, without writing it', async () => {
   await withProject(listKinds, async (root) => {
@@ -72,6 +76,14 @@ it('imports the OpenAPI a TypeSpec file compiles to, without writing it', async 
       'root0/main.tsp',
     ]);
     expect(await readdir(root)).toEqual(before);
+  });
+});
+
+it('refuses a .tsp file in importOpenApi and names the TypeSpec source', async () => {
+  await withProject(listKinds, async (root) => {
+    await expect(importOpenApi(join(root, 'main.tsp'), { roots: [root] })).rejects.toThrow(
+      "use a TypeSpec source, { kind: 'typespec', entry }",
+    );
   });
 });
 
@@ -109,7 +121,10 @@ it('reports the contract stale when an imported TypeSpec file changes', async ()
     await prepareBinding({ ...options, write: true });
     expect(await prepareBinding({ ...options, write: false })).toEqual([]);
     await writeFile(join(cwd, 'kind.tsp'), 'enum Kind { kena, custom, guest }\n');
-    expect(await prepareBinding({ ...options, write: false })).toEqual(['.tinfra/api/contract.ts']);
+    expect(await prepareBinding({ ...options, write: false })).toEqual([
+      '.tinfra/contracts/api.d.mts',
+      '.tinfra/contracts/api.mjs',
+    ]);
   });
 });
 
@@ -121,8 +136,8 @@ it('generates and checks a binding that declares a typespec source', async () =>
 export default tinfra.bind('pets', external({ url: 'http://pets' }), { source: { kind: 'typespec', entry: 'main.tsp' } });\n`,
     );
     await generateProjects({ cwd });
-    expect(await readFile(join(cwd, '.tinfra/pets/contract.ts'), 'utf8')).toContain('/pets');
-    expect(await checkProjects({ cwd })).toEqual([{ project: 'pets', stale: [] }]);
+    expect(await readFile(join(cwd, '.tinfra/contracts/pets.mjs'), 'utf8')).toContain('/pets');
+    expect((await checkProjects({ cwd })).flatMap(({ stale }) => stale)).toEqual([]);
   });
 });
 

@@ -129,8 +129,10 @@ tinfra generate [name] [--type web] [--output <path>] [--check]
 | `--check`         | Compares and writes nothing; exits 1 on a difference    |
 
 ```text title="Output"
-[success] Generated .tinfra/api/contract.ts, docs/api.json
+[success] Generated .tinfra/contracts/api.d.mts, .tinfra/contracts/api.mjs, docs/api.json
+[success] Generated .tinfra/project.d.mts, .tinfra/project.mjs
 [success] Up to date: api
+[success] Up to date: project view
 ```
 
 With no sources it prints `Nothing to generate: this config has no sources`. An unknown name fails with `Unknown source binding or generator: <name>`. See [Generate a contract](/guides/generation).

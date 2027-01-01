@@ -6,6 +6,7 @@ import type { DatabaseFailure } from './errors';
 import { attempt, refuse, session, single } from './open';
 import type { Opener, Session } from './open';
 import { isSqlDriver, sqlTag } from './sql';
+import { viewable } from '../view';
 import type { SqlMember } from './sql';
 
 type Names<S> = keyof S & string;
@@ -249,7 +250,10 @@ export async function relationalClientWith(
   outputs: Readonly<Record<string, string>>,
   { schema = {}, signal }: { readonly schema?: DatabaseSchema; readonly signal: AbortSignal },
 ): Promise<unknown> {
-  if (!isSqlDriver(driver)) return helpers(await opener(driver, outputs, signal), schema);
-  const opened = await opener(driver, outputs, signal);
-  return { ...helpers(opened, schema), sql: sqlTag(opened, driver.sqlRows) };
+  if (!isSqlDriver(driver))
+    return viewable(await opener(driver, outputs, signal), (own) => helpers(own, schema));
+  return viewable(await opener(driver, outputs, signal), (own) => ({
+    ...helpers(own, schema),
+    sql: sqlTag(own, driver.sqlRows),
+  }));
 }

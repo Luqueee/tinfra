@@ -67,8 +67,14 @@ export async function settle<A>(
 
 /** The connection one client holds. */
 export interface Session<C> extends AsyncDisposable {
-  /** Runs on the connection, unless the client is closed or cancelled. */
-  run<A>(program: (connection: C) => Effect.Effect<A, DatabaseFailure>): Promise<A>;
+  /**
+   * Runs on the connection, unless the client is closed or cancelled. `until` ends only this wait:
+   * the connection stays open.
+   */
+  run<A>(
+    program: (connection: C) => Effect.Effect<A, DatabaseFailure>,
+    until?: AbortSignal,
+  ): Promise<A>;
 }
 
 /** Runs a program until `stopped` aborts, which every waiting call hears at once. */
@@ -118,9 +124,12 @@ function lazySession<C extends AsyncDisposable>(
   stopped.addEventListener('abort', () => void close(), { once: true });
   return {
     connect,
-    run(program) {
-      if (connection) return guard(program(connection));
-      return connect().then((made) => guard(program(made)));
+    run(program, until) {
+      const answer = until ? guarded(AbortSignal.any([stopped, until])) : guard;
+      if (connection) return answer(program(connection));
+      // A consumer that ends stops waiting for the connection, which the others still get.
+      const dialled = until ? answer(attempt(connect)) : connect();
+      return dialled.then((made) => answer(program(made)));
     },
     async [Symbol.asyncDispose]() {
       closed.abort(new DatabaseError({ message: 'The database client is closed' }));

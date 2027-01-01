@@ -4,7 +4,7 @@ import type { Entry, ResourceEntry, State } from './entries';
 
 export type Settings = Pick<
   ResourceEntry,
-  'startupTimeoutMs' | 'isolate' | 'fresh' | 'keep' | 'expect' | 'source' | 'openapi'
+  'startupTimeoutMs' | 'isolate' | 'fresh' | 'keep' | 'expect' | 'source' | 'openapi' | 'transform'
 >;
 
 /** Refuses the former name of `startupTimeoutMs`, which plain JavaScript can still write. */
@@ -16,9 +16,16 @@ export function checkRenamed(options?: Settings) {
     );
 }
 
-export function checkSource(options?: Settings) {
+/** The options that only mean something for a source. */
+function checkEmission(options?: Settings) {
   if (options?.openapi !== undefined && options.source === undefined)
     throw new TinfraError('invalid_binding', 'OpenAPI output requires a source');
+  if (options?.transform !== undefined && (options.source?.kind ?? 'web') === 'web')
+    throw new TinfraError('invalid_binding', '`transform` requires a source of an HTTP contract');
+}
+
+export function checkSource(options?: Settings) {
+  checkEmission(options);
   if (options?.fresh !== undefined && options.isolate !== undefined)
     throw new TinfraError(
       'invalid_binding',
@@ -60,6 +67,7 @@ export function settings(options?: Settings): Settings {
     ...ownSettings(options),
     ...(options?.source === undefined ? {} : { source: options.source }),
     ...(options?.openapi === undefined ? {} : { openapi: options.openapi }),
+    ...(options?.transform === undefined ? {} : { transform: options.transform }),
   };
 }
 

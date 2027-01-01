@@ -1,5 +1,5 @@
 export { open, tinfra } from './tinfra';
-export { selectedResources } from './core';
+export { selectedResources, cancelStarting, startedOutputs } from './core';
 export type { MissingBinary } from '../resources';
 export type {
   Bindings,
@@ -15,13 +15,14 @@ export type {
   NoBindings,
   ResourceBinding,
   Runner,
+  RunnerConformanceCheck,
+  RunnerConformanceOptions,
   RunnerTest,
   TestContext,
   Scope,
   SessionScope,
   SuiteScope,
   ScopeKind,
-  SessionOutputs,
   Selected,
   StartOptions,
   ValueBinding,
@@ -29,4 +30,6 @@ export type {
   ValueOptions,
   WebBindingMetadata,
   Values,
+  SourceBinding,
 } from './types';
+export { runRunnerConformance } from './runner';

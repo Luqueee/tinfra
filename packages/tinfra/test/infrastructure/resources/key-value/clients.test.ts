@@ -10,9 +10,7 @@ const fresh = (name: keyof typeof servers) =>
   tinfra.use(docker()).bind('store', servers[name](), { fresh: 'test' });
 
 async function rest(events: Subscription) {
-  const seen: string[] = [];
-  for await (const { message } of events) seen.push(message);
-  return seen;
+  for await (const event of events) expect(event).toBeDefined();
 }
 
 describe.each(['redis', 'valkey', 'dragonfly'] as const)('the client of a %s binding', (name) => {
@@ -35,17 +33,18 @@ describe.each(['redis', 'valkey', 'dragonfly'] as const)('the client of a %s bin
     await leased.set('job', 'leased');
     expect(await (await b.database(1)).exists('job')).toBe(false);
 
-    const pending = expect(inA.receive({ timeoutMs: 60_000 })).rejects.toThrow('closed');
+    const pending = expect(inA.receive({ timeoutMs: 60_000 })).rejects.toThrow('aborted');
     await first.close({ failed: true });
     await pending;
     await expect(a.get('job')).rejects.toThrow('closed');
-    await expect(leased.get('job')).rejects.toThrow('closed');
+    await expect(leased.get('job')).rejects.toThrow('aborted');
 
     await b.publish('jobs', 'still here');
-    const iterated = rest(inB);
-    await expect.poll(() => b.channels('jobs')).toEqual(['jobs']);
+    expect((await inB.receive({ timeoutMs: 5000 })).message).toBe('still here');
+    // A loop that still waits when its test ends is cancelled, like any other read.
+    const iterating = expect(rest(inB)).rejects.toThrow('aborted');
     await second.close();
-    expect(await iterated).toEqual(['still here']);
+    await iterating;
   }, 300_000);
 
   it('ends a pending read when the run is cancelled', async () => {

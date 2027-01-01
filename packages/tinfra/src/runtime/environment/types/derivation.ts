@@ -1,5 +1,5 @@
 import type { Resource } from '../../resources';
-import type { Borrowed, Lacks, LacksUrl, Reach, Refuse, Reserved } from './admission';
+import type { Borrowed, Lacks, Reach, Refuse, Reserved } from './admission';
 import type {
   Bindings,
   BoundResource,
@@ -57,7 +57,6 @@ type Replacement<X> = X extends (...args: never[]) => infer R ? R : X;
 type Recheck<Old, R> = R extends Resource
   ? Reserved<R> &
       (Old extends { readonly requires: infer Q } ? Reach<R, Q> : unknown) &
-      (Old extends { readonly needsUrl: true } ? Refuse<LacksUrl<R>, 'missingUrl'> : unknown) &
       (Old extends { readonly isolates: true }
         ? Refuse<Lacks<R, 'isolation'>, 'cannotIsolate'> & Refuse<Borrowed<R>, 'cannotIsolate'>
         : unknown) &
@@ -84,7 +83,7 @@ export type Rechecked<B extends Bindings, V> = {
     : never;
 };
 
-type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'needsUrl' | 'requires';
+type OptionKey = 'clients' | 'unscoped' | 'clientScope' | 'isolates' | 'freshens' | 'requires';
 
 type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never]
   ? unknown

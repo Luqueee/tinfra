@@ -1,7 +1,7 @@
 import type { onDemand } from '../core';
 import type { Bindings, Get, Names, Requested, Running, Selected } from '../types';
 import { closeFailed } from '../core';
-import { useOf } from './create';
+import { getOf } from './create';
 
 /** Makes the owner of one script. */
 type Create = () => ReturnType<typeof onDemand>;
@@ -92,7 +92,7 @@ async function open<B extends Bindings>(
         then();
       }),
     );
-  const get = useOf<B>(resources);
+  const get = getOf<B>(resources);
   const { guard } = resources;
   return { got, get, signal: cancelled.signal, interrupted, guard, watch, stop };
 }

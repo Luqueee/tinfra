@@ -137,7 +137,7 @@ npx tinfra test users.test.ts
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: api
+[success] Ready: resources start when a test asks for them
 …
  Test Files  1 passed (1)
       Tests  2 passed (2)
@@ -187,11 +187,12 @@ paths:
                   message: { type: string }
 ```
 
-In `tinfra.config.ts`, replace the hand-written schemas and `{ client: http.bind(contract) }` with the source:
+In `tinfra.config.ts`, replace the hand-written schemas and `{ client: http.bind(contract) }` with the source and `http.bindGenerated()`:
 
-```ts title="tinfra.config.ts"
+```ts title="tinfra.config.ts" {12,15}
 import { fileURLToPath } from 'node:url';
 import { tinfra } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import { service } from 'tinfra/resources';
 
 export default tinfra.bind(
@@ -199,8 +200,12 @@ export default tinfra.bind(
   service({
     command: [process.execPath, fileURLToPath(new URL('./server.ts', import.meta.url))],
     ready: { type: 'http', path: '/health', timeoutMs: 5000 },
+    endpoints: { url: { protocol: 'http' } },
   }),
-  { source: { kind: 'openapi', files: ['openapi.yaml'] } },
+  {
+    client: http.bindGenerated(),
+    source: { kind: 'openapi', files: ['openapi.yaml'] },
+  },
 );
 ```
 
@@ -209,44 +214,26 @@ npx tinfra generate api
 ```
 
 ```text title="Output"
-[success] Generated .tinfra/api/contract.ts
+[success] Generated .tinfra/contracts/api.d.mts, .tinfra/contracts/api.mjs
+[success] Generated .tinfra/project.d.mts, .tinfra/project.mjs
 ```
 
-Generation only writes the file; the tests use it once you import it. Add the generated contract to the binding, and keep `source` so that `generate --check` can report drift:
+The configuration stays as it is: it never imports a generated file, and keeping `source` lets `generate --check` report drift.
 
-```ts title="tinfra.config.ts" {3,12}
-import { fileURLToPath } from 'node:url';
-import { tinfra } from 'tinfra';
-import { service } from 'tinfra/resources';
-import { contract } from './.tinfra/api/contract';
-
-export default tinfra.bind(
-  'api',
-  service({
-    command: [process.execPath, fileURLToPath(new URL('./server.ts', import.meta.url))],
-    ready: { type: 'http', path: '/health', timeoutMs: 5000 },
-  }),
-  {
-    contract,
-    source: { kind: 'openapi', files: ['openapi.yaml'] },
-  },
-);
-```
-
-A generated client has one method per `operationId`. It resolves for every status the document declares, including failures such as 404, so assert on `status`. An undeclared status or an invalid body rejects the call.
+A generated client works like the client of a hand-written contract. `result` resolves for every status the document declares, including failures such as 404, so assert on `status`. An undeclared status or an invalid body rejects the call. Import `project` from the generated `.tinfra/project.mjs`: it is your project with the generated client typed, as [Generate a contract](/guides/generation#use-the-generated-client) explains:
 
 ```ts title="generated.test.ts"
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
+import { project } from './.tinfra/project.mjs';
 
-const test = t.test(vitest);
+const test = project.test(vitest);
 
 test('the generated client reads a user', async ({ api }) => {
-  const ada = await api.client.getUser({ path: { id: 'ada' } });
-  expect(ada.data).toEqual({ id: 'ada', name: 'Ada Lovelace' });
+  const ada = await api.client.getUser.call({ path: { id: 'ada' } });
+  expect(ada).toEqual({ id: 'ada', name: 'Ada Lovelace' });
 
-  const nobody = await api.client.getUser({ path: { id: 'nobody' } });
+  const nobody = await api.client.getUser.result({ path: { id: 'nobody' } });
   expect(nobody.status).toBe(404);
 });
 ```
@@ -255,6 +242,6 @@ test('the generated client reads a user', async ({ api }) => {
 npx tinfra test generated.test.ts
 ```
 
-Expect one passing test. The earlier `users.test.ts` calls `call` and `result`, which exist on the client of a hand-written contract but not on a generated one. In CI, `npx tinfra generate api --check` fails when the generated file no longer matches `openapi.yaml`; regenerate and review the diff. It does not check that the service follows the document, which is what running the tests does for the operations they call. For several documents, unsupported fields or generation from code, see [Generate a contract](/guides/generation#import-an-openapi-or-protobuf-file).
+Expect one passing test. In CI, `npx tinfra generate api --check` fails when the generated file no longer matches `openapi.yaml`; regenerate and review the diff. It does not check that the service follows the document, which is what running the tests does for the operations they call. For several documents, unsupported fields or generation from code, see [Generate a contract](/guides/generation#import-an-openapi-or-protobuf-file).
 
 Next: [A PostgreSQL database per test](/examples/isolated-postgres).

@@ -4,7 +4,18 @@ import { Schema } from 'effect';
 import { generateClients } from '../../artifacts';
 import { mergeContracts } from '../../protocols/contracts/http';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
-import { defineSourceAdapter, importCancellableOpenApi, importDescriptorSet } from '../../sources';
+import {
+  defineSourceAdapter,
+  importCancellableOpenApi,
+  importDescriptorSet,
+  SourceError,
+} from '../../sources';
+import {
+  expressSourceAdapter,
+  fastifySourceAdapter,
+  fiberSourceAdapter,
+  ginSourceAdapter,
+} from '../../sources';
 import type {
   OpenApiImportOptions,
   OpenApiSourceOptions,
@@ -12,6 +23,12 @@ import type {
   TypeSpecSourceOptions,
 } from '../../sources';
 import type { SourceContext } from '../../sources/core';
+import { realpath } from 'node:fs/promises';
+import type { Bindings, Tinfra } from '../../runtime/environment';
+import { projects, resolveOutputRoot } from '../config';
+import type { AdapterRegistry, LoadOptions } from '../config';
+import type { CommandOptions } from '../config/options';
+import { webAdapter } from '../observation';
 
 async function descriptorBytes(path: string, signal: AbortSignal): Promise<Buffer> {
   const maximum = 1_048_576;
@@ -46,12 +63,12 @@ function descriptorSource(source: unknown): { path: string; methods?: readonly s
 
 export const descriptorAdapter = {
   kind: 'descriptor',
-  async plan(source: unknown, context: SourceContext) {
+  async plan(source: unknown, input: SourceContext) {
     const { path: sourcePath, methods } = descriptorSource(source);
-    const path = resolve(context.cwd, sourcePath);
-    context.signal.throwIfAborted();
+    const path = resolve(input.cwd, sourcePath);
+    input.signal.throwIfAborted();
     const contract = await importDescriptorSet(path, {
-      roots: [context.cwd],
+      roots: [input.cwd],
       ...(methods === undefined ? {} : { methods }),
     });
     const selected = methods === undefined ? undefined : new Set(methods);
@@ -62,7 +79,7 @@ export const descriptorAdapter = {
             ...service,
             methods: service.methods.filter((method) => selected.has(method.fullName)),
           }));
-    const bytes = await descriptorBytes(path, context.signal);
+    const bytes = await descriptorBytes(path, input.signal);
     return generateClients({ ...contract, services }, bytes);
   },
 };
@@ -107,22 +124,26 @@ function importOptions(
 }
 
 async function importFile(
+  kind: 'openapi' | 'typespec',
   file: string,
   settings: OpenApiImportOptions,
   { cwd, signal }: SourceContext,
 ): Promise<PortableHttpContract> {
+  signal.throwIfAborted();
   try {
     return await importCancellableOpenApi(resolve(cwd, file), settings, signal);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    throw new Error(`${file}: ${message}`, { cause });
+    signal.throwIfAborted();
+    throw new SourceError(kind, `${kind}_import_failed`, `${file}: ${message}`, { cause });
   }
 }
 
-async function discover(options: OpenApiSourceOptions, context: SourceContext) {
-  const settings = importOptions(options, context.cwd);
+async function discover(options: OpenApiSourceOptions, input: SourceContext) {
+  const settings = importOptions(options, input.cwd);
   const contracts: PortableHttpContract[] = [];
-  for (const file of options.files) contracts.push(await importFile(file, settings, context));
+  for (const file of options.files)
+    contracts.push(await importFile('openapi', file, settings, input));
   return { contract: mergeContracts(contracts), diagnostics: [] };
 }
 
@@ -154,9 +175,49 @@ export const typespecSourceAdapter: SourceAdapter<PortableHttpContract> = define
       throw new Error(`A TypeSpec source needs a .tsp entry: ${options.entry}`);
     return options;
   },
-  async discover(options, context) {
-    const settings = importOptions(options, context.cwd);
-    return { contract: await importFile(options.entry, settings, context), diagnostics: [] };
+  async discover(options, input) {
+    const settings = importOptions(options, input.cwd);
+    return {
+      contract: await importFile('typespec', options.entry, settings, input),
+      diagnostics: [],
+    };
   },
   fingerprint: uncached,
 });
+
+export interface ProjectContext {
+  readonly cwd: string;
+  readonly registry: AdapterRegistry;
+  readonly tinfra: Tinfra<Bindings>;
+  readonly output: string | undefined;
+  readonly signal: AbortSignal;
+}
+export async function context(
+  options: CommandOptions,
+  load: LoadOptions = {},
+): Promise<ProjectContext> {
+  options.signal?.throwIfAborted();
+  const cwd = await realpath(options.cwd ?? process.cwd());
+  const {
+    registry,
+    tinfra,
+    output: configuredOutput,
+  } = await projects(
+    cwd,
+    options.project,
+    [
+      expressSourceAdapter,
+      fastifySourceAdapter,
+      fiberSourceAdapter,
+      ginSourceAdapter,
+      openApiSourceAdapter,
+      typespecSourceAdapter,
+      descriptorAdapter,
+      webAdapter,
+    ],
+    load,
+  );
+  const configured = options.output ?? configuredOutput;
+  const output = configured === undefined ? undefined : await resolveOutputRoot(cwd, configured);
+  return { cwd, registry, tinfra, output, signal: options.signal ?? new AbortController().signal };
+}

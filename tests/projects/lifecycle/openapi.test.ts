@@ -53,10 +53,11 @@ it('checks generated files without writing and reports drift', async () => {
   const directory = join(context.root, '.tinfra', 'orders');
   rmSync(directory, { recursive: true, force: true });
   const spec = join(context.root, 'specs', 'checked.yaml');
-  const contract = join(directory, 'contract.ts');
+  const contract = join(context.root, '.tinfra', 'contracts', 'orders.mjs');
+  rmSync(contract, { force: true });
   const missing = run(context, 'generate', 'orders', '--check');
   expect(missing.status).toBe(1);
-  expect(missing.stderr).toContain('.tinfra/orders/contract.ts');
+  expect(missing.stderr).toContain('.tinfra/contracts/orders.mjs');
   expect(missing.stderr).toContain('specs/checked.yaml');
   expect(existsSync(directory)).toBe(false);
   expect(existsSync(spec)).toBe(false);
@@ -71,14 +72,15 @@ it('checks generated files without writing and reports drift', async () => {
   appendFileSync(spec, '# edited\n');
   const stale = run(context, 'generate', 'orders', '--check');
   expect(stale.status).toBe(1);
-  expect(stale.stderr).toContain('.tinfra/orders/contract.ts');
+  expect(stale.stderr).toContain('.tinfra/contracts/orders.mjs');
   expect(stale.stderr).toContain('specs/checked.yaml');
   expect(stale.stderr).toContain('tinfra generate');
   expect(readFileSync(contract, 'utf8')).toBe('corrupt');
   expect(readFileSync(spec, 'utf8')).toContain('# edited');
   const { checkProjects } = await import('tinfra/project');
   expect(await checkProjects({ cwd: context.root, project: 'orders' })).toEqual([
-    { project: 'orders', stale: ['.tinfra/orders/contract.ts', 'specs/checked.yaml'] },
+    { project: 'orders', stale: ['.tinfra/contracts/orders.mjs', 'specs/checked.yaml'] },
+    { project: 'project view', stale: [] },
   ]);
   expect(run(context, 'generate', '--check', '--check').stderr).toContain('Usage: tinfra');
   expect(run(context, 'test', '--check').stderr).toContain('Usage: tinfra');

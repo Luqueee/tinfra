@@ -18,8 +18,7 @@ export interface ResourceBinding<Outputs extends Record<string, string>> {
 }
 
 /**
- * A bound resource that also hands the test a typed client; see `Tinfra.bind` with a `contract`.
- *
+ * A bound resource that also hands the test a typed client; see `Tinfra.bind` with a `client`.
  * @typeParam Client - The type of the `client` the test receives next to the outputs.
  */
 export interface ClientBinding<
@@ -67,8 +66,7 @@ type LocalPart<R> = R extends {
 /** What a test receives from `R`: the view of a local resource, the outputs of any other. */
 export type ViewOf<R> = LocalPart<R> extends { readonly view: infer V } ? V : OutputsOf<R>;
 
-/** The record `bind` adds for a resource. */
-// The condition always holds; it keeps the unexported name out of the declarations a project emits.
+/** The record `bind` adds for a resource; its condition always holds, and hides an unexported name. */
 export type BoundResource<R> = [R] extends [unknown]
   ? ResourceBinding<OutputsOf<R>> & LocalPart<R> & ImplicitClient<R>
   : never;
@@ -113,6 +111,9 @@ export type ValueOf<Binding, S extends ScopeKind = 'test'> =
       ? V
       : never;
 
+/** A binding as a longer-lived factory sees it: its clients, not a test's views of them. */
+type Behind<B> = B extends { readonly unscoped: infer U } ? Omit<B, 'client' | 'clients'> & U : B;
+
 /** The values a factory of scope `S` may be given: resources, and values that live at least as long. */
 export type Values<B extends Bindings, S extends ScopeKind = 'test'> = {
   readonly [
@@ -121,7 +122,7 @@ export type Values<B extends Bindings, S extends ScopeKind = 'test'> = {
         ? K
         : never
       : K
-  ]: ValueOf<B[K], S>;
+  ]: ValueOf<S extends 'test' ? B[K] : Behind<B[K]>, S>;
 };
 
 /** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
@@ -132,11 +133,11 @@ export interface StartOptions {
   /** Cancels the start, or a running session, and releases everything that was acquired. */
   readonly signal?: AbortSignal;
   /**
-   * Attaches to shared resources acquired by `Tinfra.runtime.host`. Shorter scopes still start and release
-   * their own dependents of isolated resources. Every requested resource must be present in the
-   * host's outputs; an empty record marks one that starts in a shorter scope.
+   * The `Host.connection` of a run. What the run shares is asked of that host, which starts it once
+   * and releases it; this session only starts and releases what is its own, such as copies of
+   * isolated resources.
    */
-  readonly outputs?: SessionOutputs;
+  readonly connection?: string;
   /** Called while resources are acquired, for example with the lines of an image build. */
   readonly onProgress?: (event: ProgressEvent) => void;
 }
@@ -149,10 +150,10 @@ export interface CloseOptions {
   readonly name?: string;
 }
 
-/** Resources acquired by a process on behalf of others; see `Tinfra.runtime.host`. */
+/** Resources that a process shares with others; see `Tinfra.runtime.host`. */
 export interface Host extends AsyncDisposable {
-  /** Shared outputs and deferred binding names, to pass unchanged as `StartOptions.outputs`. */
-  readonly outputs: SessionOutputs;
+  /** What the workers attach with, as `StartOptions.connection`; a secret of this run. */
+  readonly connection: string;
   /**
    * Checks the `expect` of the resources, releases them in reverse order, and throws what failed.
    * `failed: true` skips the checks: the run already failed. Calling it again returns the same result.

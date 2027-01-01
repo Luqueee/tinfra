@@ -1,7 +1,6 @@
 import type {
   Host,
   MissingBinary,
-  SessionOutputs,
   StartOptions,
   WebBindingMetadata,
 } from '../../../runtime/environment';
@@ -48,7 +47,8 @@ export interface CommandOptions {
   ) => Promise<boolean>;
   readonly onProgress?: StartOptions['onProgress'];
   readonly onStart?: () => void;
-  readonly onReady?: (outputs: SessionOutputs) => void;
+  /** Called when the run accepts requests, with the outputs of what was started ahead of them. */
+  readonly onReady?: (outputs: Readonly<Record<string, Readonly<Record<string, string>>>>) => void;
   readonly onWaitForKept?: (host: Pick<Host, 'kept'>, signal: AbortSignal) => Promise<void>;
   readonly onWarning?: (message: string) => void;
   readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;

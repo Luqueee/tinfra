@@ -34,11 +34,13 @@ export const expressSourceAdapter: SourceAdapter<PortableHttpContract> = defineS
   kind: 'express',
   version: '1',
   decode,
-  discover: (input, context) =>
-    expressSourceImporter.load({
+  discover: async (input, context) => {
+    context.signal.throwIfAborted();
+    return expressSourceImporter.load({
       root: resolve(context.cwd, input.root),
       entry: input.entry,
       operation: input.operation,
-    }),
+    });
+  },
   fingerprint: (input, context) => expressFingerprint(input, context.cwd),
 });

@@ -1,5 +1,6 @@
 import type { container } from '../../runtime/resources/providers';
 import {
+  dataView,
   documentClientWith,
   onDemand,
   onDemandKeyValueClient,
@@ -99,7 +100,7 @@ export type ContainerResourceFactory<
   Protocol extends string = string,
 > = ((
   options?: Options & { readonly container?: ContainerOverrides },
-  // Offers first: its `store` is the precise one, so its signature is the one a call picks.
+  // Offers first: its signature is the one a call picks.
 ) => Offers & Described<Extra, Protocol>) & {
   readonly spec: ContainerResourceSpec<Options, Extra, Protocol>;
 };
@@ -185,7 +186,14 @@ export function dataClientOf(
   },
   data?: DataOptions,
 ): DataClient<unknown> | undefined {
-  const { relationalDriver, keyValueDriver, documentDriver } = drivers;
+  const connect = connectedDataClient(drivers, data);
+  return connect && Object.assign(connect, { scoped: dataView });
+}
+
+function connectedDataClient(
+  { relationalDriver, keyValueDriver, documentDriver }: Parameters<typeof dataClientOf>[0],
+  data?: DataOptions,
+): DataClient<unknown> | undefined {
   if (keyValueDriver)
     return (outputs, context) => onDemandKeyValueClient(keyValueDriver, outputs, context);
   if (relationalDriver) {
