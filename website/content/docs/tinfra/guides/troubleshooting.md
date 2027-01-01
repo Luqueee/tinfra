@@ -98,7 +98,9 @@ Raise `ready.timeoutMs` only if the service is slow to start; a longer timeout d
 
 `Test timed out in 5000ms` in the first test that uses a resource, while later tests pass, usually means that the resource took longer to start than the limit of the test. The start happens inside the test that first asks for it. Vitest and Bun give a test 5 seconds by default; `node:test` sets no limit.
 
-Give those tests a limit that covers a cold start. For Vitest, set `test.testTimeout` in `vitest.config.ts`. For one test, in Vitest or Bun, pass `{ timeout: 60_000 }` before the callback. Pull large images before the run.
+With `fresh: 'test'`, every test starts its own copy, so any of them can time out.
+
+Give every affected test a limit that covers a cold start. For Vitest, set `test.testTimeout` in `vitest.config.ts`. For one test, in Vitest or Bun, pass `{ timeout: 60_000 }` before the callback. Pull large images before the run.
 
 ### Could not start the container reaper
 
