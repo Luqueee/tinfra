@@ -1,6 +1,7 @@
 import { external } from '../../../src/infrastructure';
 import { ref, TinfraError } from '../../../src';
 import type { Resource } from '../../../src';
+import type { Bindings, Names, Tinfra } from '../../../src/runtime/environment';
 import type { Runner } from '../../../src/runtime/environment';
 import { describe, expect, it, vi } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
@@ -43,22 +44,44 @@ function project(log: string[]) {
     });
 }
 
+/** A host whose `names` a worker asked for, which is what starts them. */
+async function hosted<B extends Bindings>(t: Tinfra<B>, names: readonly Names<B>[]) {
+  const host = await t.runtime.host();
+  const worker = await t.runtime.session(names, { connection: host.connection });
+  await worker.close();
+  return host;
+}
+
 describe('host and attach', () => {
-  it('acquires every resource, hands out serializable outputs and releases on close', async () => {
+  it('starts each resource once, when first asked for, and releases on close', async () => {
     const log: string[] = [];
-    const host = await project(log).runtime.host();
-    expect(JSON.parse(JSON.stringify(host.outputs))).toEqual(host.outputs);
-    expect(Object.keys(host.outputs).toSorted()).toEqual(['api', 'cache', 'db']);
+    const t = project(log);
+    const host = await t.runtime.host();
+    expect(log).toEqual([]);
+    for (let worker = 0; worker < 2; worker++) {
+      await using session = await t.runtime.session(['api', 'cache', 'db'], {
+        connection: host.connection,
+      });
+      expect(session.values.db.url).toBe('url:db');
+    }
     await host.close();
     await host.close();
-    expect(log).toEqual(['acquire db', 'acquire cache', 'release cache', 'release db']);
+    expect(log.toSorted()).toEqual(['acquire cache', 'acquire db', 'release cache', 'release db']);
   });
 
-  it('acquires only what the names need when given names', async () => {
+  it('starts ahead of any worker only what `preload` names need', async () => {
     const log: string[] = [];
-    await using host = await project(log).runtime.host(['users']);
-    expect(Object.keys(host.outputs)).toEqual(['db']);
+    const host = await project(log).runtime.host(undefined, { preload: ['users'] });
     expect(log).toEqual(['acquire db']);
+    await host.close();
+  });
+
+  it('refuses to preload what it does not serve, before starting it', async () => {
+    const log: string[] = [];
+    await expect(
+      project(log).runtime.host(['users'], { preload: ['cache'] }),
+    ).rejects.toMatchObject({ code: 'missing_resource' });
+    expect(log).toEqual([]);
   });
 
   it('lets another process attach to the outputs without starting or releasing anything', async () => {
@@ -68,37 +91,38 @@ describe('host and attach', () => {
     const worker = project(workerLog);
     {
       await using session = await worker.runtime.session(['users', 'db'], {
-        outputs: host.outputs,
+        connection: host.connection,
       });
       await using test = await session.test(['users', 'db']);
       expect(test.values.users.via).toBe('url:db');
       expect(test.values.db.url).toBe('url:db');
     }
     expect(workerLog).toEqual([]);
-    expect(hostLog).toEqual(['acquire db', 'acquire cache']);
+    expect(hostLog).toEqual(['acquire db']);
     await host.close();
   });
 
-  it('keeps an attached session, and its suite and test scopes, within what was acquired', async () => {
-    const host = await project([]).runtime.host(['db']);
+  it('keeps an attached session, and its suite and test scopes, within what is served', async () => {
+    const hostLog: string[] = [];
+    await using host = await project(hostLog).runtime.host(['db']);
     const log: string[] = [];
     const worker = project(log);
-    await expect(worker.runtime.session(['cache'], { outputs: host.outputs })).rejects.toThrow(
-      'The host did not acquire: cache',
+    const options = { connection: host.connection };
+    await expect(worker.runtime.session(['cache'], options)).rejects.toThrow(
+      'The host does not serve: cache',
     );
-    await using session = await worker.runtime.session(['db'], { outputs: host.outputs });
+    await using session = await worker.runtime.session(['db'], options);
     await expect(session.test(['cache'])).rejects.toThrow(/cache/);
     await using suite = await session.suite(['db']);
     await expect(suite.test(['cache'])).rejects.toThrow(/cache/);
     expect(log).toEqual([]);
-    await host.close();
+    expect(hostLog).toEqual(['acquire db']);
   });
 
-  it('says which resources the host did not acquire', async () => {
-    const t = project([]);
-    await expect(t.runtime.session(['users'], { outputs: {} })).rejects.toThrow(
-      'The host did not acquire: db',
-    );
+  it('acquires nothing itself when the connection leads to no host', async () => {
+    const log: string[] = [];
+    await expect(project(log).runtime.session(['users'], { connection: '' })).rejects.toThrow();
+    expect(log).toEqual([]);
   });
 
   it('builds session values in the attaching process and disposes them there', async () => {
@@ -114,7 +138,7 @@ describe('host and attach', () => {
       { scope: 'session', needs: ['db'] },
     );
     const host = await t.runtime.host();
-    const session = await t.runtime.session(['pool'], { outputs: host.outputs });
+    const session = await t.runtime.session(['pool'], { connection: host.connection });
     expect(session.values.pool.url).toBe('url:db');
     await session.close();
     expect(disposed).toEqual(['pool']);
@@ -134,14 +158,13 @@ function usedBy(log: string[], name: string, answer: boolean | Error) {
 
 describe('bind expect.used deadline', () => {
   it('fails a probe that never settles once the deadline passes, and still releases', async () => {
+    const log: string[] = [];
+    const t = tinfra.bind('sim', owned(log, 'sim'), {
+      expect: { used: () => new Promise<boolean>(() => {}) },
+    });
+    const host = await hosted(t, ['sim']);
     vi.useFakeTimers();
     try {
-      const log: string[] = [];
-      const host = await tinfra
-        .bind('sim', owned(log, 'sim'), {
-          expect: { used: () => new Promise<boolean>(() => {}) },
-        })
-        .runtime.host();
       const closing = host.close().catch((error: unknown) => error);
       await vi.advanceTimersByTimeAsync(30_000);
       const failure = await closing;
@@ -161,13 +184,12 @@ const slow = () => new Promise<boolean>((done) => setTimeout(() => done(true), 4
 
 describe('bind expect.timeoutMs', () => {
   it('fails a probe slower than the declared deadline and says that deadline', async () => {
+    const t = tinfra.bind('sim', owned([], 'sim'), {
+      expect: { used: never, timeoutMs: 1000 },
+    });
+    const host = await hosted(t, ['sim']);
     vi.useFakeTimers();
     try {
-      const host = await tinfra
-        .bind('sim', owned([], 'sim'), {
-          expect: { used: never, timeoutMs: 1000 },
-        })
-        .runtime.host();
       const closing = host.close().catch((error: unknown) => error);
       await vi.advanceTimersByTimeAsync(999);
       let settled = false;
@@ -185,13 +207,12 @@ describe('bind expect.timeoutMs', () => {
   });
 
   it('lets a probe use the whole declared deadline, longer than the default', async () => {
+    const t = tinfra.bind('sim', owned([], 'sim'), {
+      expect: { used: slow, timeoutMs: 60_000 },
+    });
+    const host = await hosted(t, ['sim']);
     vi.useFakeTimers();
     try {
-      const host = await tinfra
-        .bind('sim', owned([], 'sim'), {
-          expect: { used: slow, timeoutMs: 60_000 },
-        })
-        .runtime.host();
       const closing = host.close();
       await vi.advanceTimersByTimeAsync(40_000);
       await closing;
@@ -207,7 +228,7 @@ describe('bind expect.timeoutMs', () => {
       const bound = tinfra.bind('sim', owned(log, 'sim'), {
         expect: { used: async () => true, timeoutMs },
       });
-      const failure = await bound.runtime.host().catch((error: unknown) => error);
+      const failure = await hosted(bound, ['sim']).catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(TinfraError);
       expect(failure).toMatchObject({
         code: 'invalid_binding',
@@ -225,7 +246,7 @@ describe('bind expect.used in workers', () => {
       expect: usedBy(log, 'sim', true),
     });
     const host = await t.runtime.host();
-    const session = await t.runtime.session(['sim'], { outputs: host.outputs });
+    const session = await t.runtime.session(['sim'], { connection: host.connection });
     await session.close();
     expect(log).toEqual(['acquire sim']);
     await host.close();
@@ -236,9 +257,10 @@ describe('bind expect.used in workers', () => {
 describe('bind expect.used', () => {
   it('checks after the tests and before the resource is released', async () => {
     const log: string[] = [];
-    const host = await tinfra
-      .bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', true) })
-      .runtime.host();
+    const host = await hosted(
+      tinfra.bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', true) }),
+      ['sim'],
+    );
     log.push('tests');
     await host.close();
     expect(log).toEqual(['acquire sim', 'tests', 'check sim url:sim', 'release sim']);
@@ -246,14 +268,10 @@ describe('bind expect.used', () => {
 
   it('fails the close naming the binding and the reason, and still releases', async () => {
     const log: string[] = [];
-    const host = await tinfra
-      .bind('sim', owned(log, 'sim'), {
-        expect: {
-          ...usedBy(log, 'sim', false),
-          reason: 'the Core never reached it',
-        },
-      })
-      .runtime.host();
+    const t = tinfra.bind('sim', owned(log, 'sim'), {
+      expect: { ...usedBy(log, 'sim', false), reason: 'the Core never reached it' },
+    });
+    const host = await hosted(t, ['sim']);
     const failure = await host.close().catch((error: unknown) => error);
     expect(failure).toEqual(
       expect.objectContaining({
@@ -266,21 +284,22 @@ describe('bind expect.used', () => {
     expect(JSON.stringify(failure)).not.toContain('url:sim');
   });
 
-  it('skips a binding that was not started in the session', async () => {
+  it('skips a binding that no worker asked for, even a preloaded one', async () => {
     const log: string[] = [];
     const t = tinfra
       .bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', false) })
       .bind('db', owned(log, 'db'));
-    await t.runtime.host(['db']).then((host) => host.close());
-    expect(log).toEqual(['acquire db', 'release db']);
+    await t.runtime.host(undefined, { preload: ['sim'] }).then((host) => host.close());
+    expect(log).toEqual(['acquire sim', 'release sim']);
   });
 
   it('counts a throwing probe as a failure and keeps its cause', async () => {
     const log: string[] = [];
     const probe = new Error('connect ECONNREFUSED');
-    const host = await tinfra
-      .bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', probe) })
-      .runtime.host();
+    const host = await hosted(
+      tinfra.bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', probe) }),
+      ['sim'],
+    );
     const failure = await host.close().catch((error: unknown) => error);
     expect(failure).toEqual(
       expect.objectContaining({
@@ -294,11 +313,11 @@ describe('bind expect.used', () => {
 
   it('reports every unused binding at once', async () => {
     const log: string[] = [];
-    const host = await tinfra
+    const t = tinfra
       .bind('a', owned(log, 'a'), { expect: usedBy(log, 'a', false) })
       .bind('b', owned(log, 'b'), { expect: usedBy(log, 'b', true) })
-      .bind('c', owned(log, 'c'), { expect: usedBy(log, 'c', false) })
-      .runtime.host();
+      .bind('c', owned(log, 'c'), { expect: usedBy(log, 'c', false) });
+    const host = await hosted(t, ['a', 'b', 'c']);
     const failure = await host.close().catch((error: unknown) => error);
     if (!(failure instanceof AggregateError)) throw new Error('Expected an AggregateError');
     expect(failure.errors.map((error: Error) => error.message)).toEqual([
@@ -309,9 +328,10 @@ describe('bind expect.used', () => {
 
   it('does not check when the session already failed', async () => {
     const log: string[] = [];
-    const host = await tinfra
-      .bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', false) })
-      .runtime.host();
+    const host = await hosted(
+      tinfra.bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', false) }),
+      ['sim'],
+    );
     await host.close({ failed: true });
     expect(log).toEqual(['acquire sim', 'release sim']);
   });
@@ -356,35 +376,36 @@ describe('bind expect.used in handles, sessions and runs', () => {
   });
 });
 
-/** A runner with no host outputs, so `use()` starts the bindings itself, per test. */
 function standalone() {
   const tests: (() => unknown)[] = [];
+  const hooks: (() => unknown)[] = [];
   const runner: Runner = {
     test: Object.assign((_name: string, _options: object, fn: () => unknown) => tests.push(fn), {
       skip: () => {},
       only: () => {},
     }),
-    afterAll: () => {},
-    outputs: () => undefined,
+    afterAll: (fn) => void hooks.push(fn),
+    connection: () => undefined,
   };
-  return { runner, tests };
+  return { runner, tests, end: async () => hooks[0]?.() };
 }
 
 describe('bind expect.used outside tinfra test', () => {
   it.each([
     { answer: true, outcome: 'passes' },
     { answer: false, outcome: 'fails' },
-  ])('$outcome when the use() scope closes and the probe answers $answer', async ({ answer }) => {
+  ])('$outcome when the file ends and the probe answers $answer', async ({ answer }) => {
     const log: string[] = [];
-    const { runner, tests } = standalone();
+    const { runner, tests, end } = standalone();
     const t = tinfra.bind('sim', owned(log, 'sim'), {
       expect: usedBy(log, 'sim', answer),
     });
-    t.test(runner)('t', async ({ use }) => {
-      await use('sim');
+    t.test(runner)('t', { needs: [] }, async (_, { get }) => {
+      await get('sim');
       log.push('body');
     });
-    const outcome = tests[0]?.();
+    await tests[0]?.();
+    const outcome = end();
     if (answer) await outcome;
     else await expect(outcome).rejects.toMatchObject({ code: 'expectation_failed' });
     expect(log).toEqual(['acquire sim', 'body', 'check sim url:sim', 'release sim']);
@@ -392,16 +413,17 @@ describe('bind expect.used outside tinfra test', () => {
 
   it('skips a binding the test never asked for', async () => {
     const log: string[] = [];
-    const { runner, tests } = standalone();
+    const { runner, tests, end } = standalone();
     const t = tinfra
       .bind('sim', owned(log, 'sim'), { expect: usedBy(log, 'sim', true) })
       .bind('other', owned(log, 'other'), {
         expect: usedBy(log, 'other', false),
       });
-    t.test(runner)('t', async ({ use }) => {
-      await use('sim');
+    t.test(runner)('t', { needs: [] }, async (_, { get }) => {
+      await get('sim');
     });
     await tests[0]?.();
+    await end();
     expect(log).toEqual(['acquire sim', 'check sim url:sim', 'release sim']);
   });
 });

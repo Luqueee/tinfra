@@ -127,7 +127,7 @@ npx tinfra test
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: api
+[success] Ready: resources start when a test asks for them
 …
  Test Files  1 passed (1)
       Tests  1 passed (1)

@@ -20,8 +20,9 @@ test('does not get what it did not ask for', { needs: ['db'] }, (values) => {
 // @ts-expect-error -- not a bound name
 test('unknown', { needs: ['missing'] }, () => {});
 
-// @ts-expect-error -- explicit options require a `needs` list
-test('no needs', {}, () => {});
+test('takes options without needs', { timeout: 1000 }, ({ db }) => {
+  expectTypeOf(db.url).toEqualTypeOf<string>();
+});
 
 test.skip('can be skipped', { needs: ['db'] }, () => {});
 test.only('takes the options of Vitest', { needs: ['db'], timeout: 1000 }, () => {});
@@ -41,11 +42,16 @@ test('gets the signal without options', ({ db }, { signal }) => {
   expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
 });
 
-test('resolves a typed binding or an ordered tuple', async ({ use }) => {
-  expectTypeOf(await use('length')).toEqualTypeOf<number>();
-  const [length, db] = await use(['length', 'db']);
+test('resolves a typed binding or an ordered tuple', { needs: [] }, async (_, { get }) => {
+  expectTypeOf(await get('length')).toEqualTypeOf<number>();
+  const [length, db] = await get(['length', 'db']);
   expectTypeOf(length).toEqualTypeOf<number>();
   expectTypeOf(db.url).toEqualTypeOf<string>();
   // @ts-expect-error -- not a bound name
-  await use(['missing']);
+  await get(['missing']);
+});
+
+test('gets beyond its needs', { needs: ['db'] }, async (values, { get }) => {
+  expectTypeOf(values).not.toHaveProperty('length');
+  expectTypeOf(await get('length')).toEqualTypeOf<number>();
 });

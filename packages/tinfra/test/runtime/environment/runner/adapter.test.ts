@@ -1,14 +1,14 @@
 import { external } from '../../../../src/infrastructure';
-import { assert, expect, it } from 'vitest';
+import { assert, expect, it, vi } from 'vitest';
 import { tinfra } from '../../../../src/runtime/environment';
-import type { Runner, TestContext } from '../../../../src/runtime/environment';
+import type { Runner } from '../../../../src/runtime/environment';
 
 const t = tinfra.bind('db', external({ url: 'postgres://db' }));
 
 /** A runner that records its calls and runs the file by hand, like a real one does. */
-type Body = (context?: Partial<TestContext>) => unknown;
+type Body = (context?: { readonly signal?: AbortSignal }) => unknown;
 
-function fake(outputs: ReturnType<Runner['outputs']>) {
+function fake(connection?: string) {
   const tests: { name: string; options: object; fn: Body; kind: string }[] = [];
   const hooks: { after?: () => unknown } = {};
   const declare = (kind: string) => (name: string, options: object, fn: Body) => {
@@ -17,13 +17,15 @@ function fake(outputs: ReturnType<Runner['outputs']>) {
   const runner: Runner<{ timeout?: number }> = {
     test: Object.assign(declare('test'), { skip: declare('skip'), only: declare('only') }),
     afterAll: (fn) => (hooks.after = fn),
-    outputs: () => outputs,
+    connection: () => connection,
   };
   return { runner, tests, hooks };
 }
 
 it('opens only what the declared tests need, once per file, and hands each test its values', async () => {
-  const { runner, tests, hooks } = fake({ db: { url: 'postgres://shared' } });
+  const shared = tinfra.bind('db', external({ url: 'postgres://shared' }));
+  await using host = await shared.runtime.host();
+  const { runner, tests, hooks } = fake(host.connection);
   const test = t.bind('unused', external({ url: 'http://skipped' })).test(runner);
   const seen: unknown[] = [];
   test('a', { needs: ['db'], timeout: 5 }, (values) => seen.push(values.db.url));
@@ -39,11 +41,11 @@ it('opens only what the declared tests need, once per file, and hands each test 
 });
 
 it('passes the signal of the runner on, or one that never aborts', async () => {
-  const { runner, tests } = fake({ db: { url: 'x' } });
+  const { runner, tests } = fake();
   const test = t.test(runner);
   const seen: AbortSignal[] = [];
   test('explicit', { needs: ['db'] }, (_, { signal }) => seen.push(signal));
-  test('on demand', (_, { signal }) => seen.push(signal));
+  test('inferred', ({ db: _db }, { signal }) => seen.push(signal));
   const { signal } = new AbortController();
   for (const { fn } of tests) await fn({ signal });
   expect(seen).toEqual([signal, signal]);
@@ -51,15 +53,49 @@ it('passes the signal of the runner on, or one that never aborts', async () => {
   expect(seen.slice(2).map(({ aborted }) => aborted)).toEqual([false, false]);
 });
 
-it('fails with a clear message outside tinfra test', async () => {
-  const { runner, tests } = fake(undefined);
-  t.test(runner)('a', { needs: ['db'] }, () => {});
-  await expect(async () => tests[0]?.fn()).rejects.toThrow('tinfra test');
+it('acquires what its tests need itself when no run started the file', async () => {
+  const { runner, tests, hooks } = fake();
+  const seen: string[] = [];
+  t.test(runner)('a', { needs: ['db'] }, ({ db }) => seen.push(db.url));
+  await tests[0]?.fn();
+  await hooks.after?.();
+  expect(seen).toEqual(['postgres://db']);
 });
+
+it.each([
+  ['with needs', { needs: ['db'] }],
+  ['without needs', {}],
+] as const)(
+  'acquires nothing %s when `tinfra test` started the file without a connection',
+  async (_name, options) => {
+    const log: string[] = [];
+    const db = external({ url: 'postgres://db' });
+    const watched = tinfra.bind('db', db, {
+      client: () => {
+        log.push('opened');
+        return Promise.resolve({});
+      },
+    });
+    const { runner, tests } = fake();
+    const test = watched.test(runner);
+    if ('needs' in options) test('a', { needs: ['db'] }, () => {});
+    else
+      test('a', { needs: [] }, async (_, { get }) => {
+        await get('db');
+      });
+    vi.stubEnv('TINFRA_OUTPUT_PROJECT', '/project');
+    try {
+      await expect(async () => tests[0]?.fn()).rejects.toMatchObject({ code: 'missing_resource' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(log).toEqual([]);
+  },
+);
 
 it('releases the test scope when the body fails', async () => {
   const closed: string[] = [];
-  const { runner, tests } = fake({ db: { url: 'x' } });
+  const { runner, tests } = fake();
   const withValue = t.value(
     'conn',
     () => ({ [Symbol.asyncDispose]: async () => void closed.push('conn') }),
@@ -74,18 +110,18 @@ it('releases the test scope when the body fails', async () => {
 
 it('opens the resources of tests declared after the first one: nothing is opened before a test runs', async () => {
   const two = t.bind('cache', external({ url: 'redis://cache' }));
-  const { runner, tests } = fake({ db: { url: 'x' }, cache: { url: 'y' } });
+  const { runner, tests } = fake();
   const test = two.test(runner);
   const seen: string[] = [];
   test('first', { needs: ['db'] }, ({ db }) => seen.push(db.url));
   test('second', { needs: ['cache'] }, ({ cache }) => seen.push(cache.url));
   await tests[0]?.fn();
   await tests[1]?.fn();
-  expect(seen).toEqual(['x', 'y']);
+  expect(seen).toEqual(['postgres://db', 'redis://cache']);
 });
 
-it('reuses values across standalone requests and disposes them after a failure', async () => {
-  const { runner, tests } = fake(undefined);
+it('reuses values across requests of `get` and disposes them after a failure', async () => {
+  const { runner, tests } = fake();
   const closed: object[] = [];
   const local = t.value('conn', ({ db }) => ({ db }), {
     scope: 'test',
@@ -95,9 +131,9 @@ it('reuses values across standalone requests and disposes them after a failure',
     },
   });
   let saved: object | undefined;
-  local.test(runner)('standalone', async ({ use }) => {
-    const connection = await use('conn');
-    const [db, reused] = await use(['db', 'conn']);
+  local.test(runner)('a', { needs: [] }, async (_, { get }) => {
+    const connection = await get('conn');
+    const [db, reused] = await get(['db', 'conn']);
     expect(db).toBe(connection.db);
     expect(reused).toBe(connection);
     saved = connection;
@@ -107,8 +143,8 @@ it('reuses values across standalone requests and disposes them after a failure',
   expect(closed).toEqual([saved]);
 });
 
-it('reuses a test-scoped factory client across standalone requests', async () => {
-  const { runner, tests } = fake(undefined);
+it('reuses a test-scoped factory client across requests of `get`', async () => {
+  const { runner, tests } = fake();
   let created = 0;
   const closed: number[] = [];
   const project = t.bind('site', external({ url: 'u' }), {
@@ -118,9 +154,9 @@ it('reuses a test-scoped factory client across standalone requests', async () =>
       return { id, [Symbol.asyncDispose]: async () => void closed.push(id) };
     },
   });
-  project.test(runner)('standalone', async ({ use }) => {
-    const site = await use('site');
-    const [db, again] = await use(['db', 'site']);
+  project.test(runner)('a', { needs: [] }, async (_, { get }) => {
+    const site = await get('site');
+    const [db, again] = await get(['db', 'site']);
     expect(db.url).toBe('postgres://db');
     expect(again.client).toBe(site.client);
   });
@@ -155,11 +191,11 @@ function leaky(releaseFails = true) {
 type Project = ReturnType<typeof leaky>['project'];
 
 function declared(project: Project, needs: boolean, body: () => unknown) {
-  const { runner, tests } = fake({ db: { url: 'x' } });
+  const { runner, tests } = fake();
   if (needs) project.test(runner)('a', { needs: ['leak'] }, body);
   else
-    project.test(runner)('a', async ({ use }) => {
-      await use('leak');
+    project.test(runner)('a', { needs: [] }, async (_, { get }) => {
+      await get('leak');
       await body();
     });
   return async () => tests[0]?.fn();
@@ -169,7 +205,7 @@ type Path = [name: string, execute: (project: Project, body: () => unknown) => P
 
 const paths: Path[] = [
   ['a test with needs', (project, body) => declared(project, true, body)()],
-  ['a test without needs', (project, body) => declared(project, false, body)()],
+  ['a test that asks `get`', (project, body) => declared(project, false, body)()],
   ['run', (project, body) => project.run({ needs: ['leak'] }, body)],
 ];
 

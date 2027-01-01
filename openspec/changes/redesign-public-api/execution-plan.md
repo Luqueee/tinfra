@@ -222,7 +222,6 @@ If the joint tests fail, the wave stays open.
 
 | Value                         | Before   |
 | ----------------------------- | -------- |
-| Body copy that `when` reads   | Block 6F |
 | Capture limits of the browser | Block 11 |
 
 They are measured first and proposed with the figures. The other open points are in [plan.md](plan.md#q06--approved-release-plan).
@@ -271,7 +270,7 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 2    | 2D2 readiness and startup deadlines       | merged      | [#313](https://github.com/tinfra-dev/tinfra/pull/313)                                                        | `f64e827d`; six API reports approved     |
 | 2.6  | Document follow-ups                       | merged      | [#324](https://github.com/tinfra-dev/tinfra/pull/324), [#325](https://github.com/tinfra-dev/tinfra/pull/325) | `24133feb`; last macOS check waived      |
 | 3    | 3, 4I                                     | in progress |                                                                                                              | Lanes A and B                            |
-| 3    | 6F                                        | pending     |                                                                                                              | Measuring the body copy; needs approval  |
+| 3    | 6F                                        | pending     |                                                                                                              | Body copy approved: 1 MiB                |
 | 3    | 5, 7K, 8I, 9I, 10                         | pending     |                                                                                                              | Wait for the blocks named above          |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                                                                              |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending     |                                                                                                              |                                          |
@@ -431,6 +430,10 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **Wave 2 integration, 2026-12-31.** #311, #312 and #313 each passed CI, distribution and the fast checks. The final environment block passed 1,013 focused checks and 2,816 fast checks, with one skip in each run. The installed declaration checks passed for all 13 consumers. The local component rehearsal, Compose and container examples passed. The closing sync brings in #300, #302 and #303 through `e89a3bcd` with both push branches, the planner in shadow mode and no change to the required checks. Phase 2 now enforces the public inventory. The later integration blocks of phases 4, 6, 8 and 9 are still pending.
 
 **Wave 2.6 closed and wave 3 authorized, 2027-01-01.** #324 and #325 merged, the second as `24133feb`. CI, previews, distribution and the ten example projects passed on that commit, on Linux. [The evidence and the macOS steps](https://github.com/tinfra-dev/tinfra/pull/325#issuecomment-8265507886) stay on #325. The maintainer decided not to run the last macOS check and authorized all of wave 3. `main` has no commits that the shared branch lacks, so this wave starts without a sync.
+
+**Block 3, connection of the host, approved 2027-01-01.** `Runner.connection()` replaces `outputs()`, `Host.connection` replaces `Host.outputs` and `StartOptions.connection` replaces `outputs`. `project.runtime.host(names, { preload })` starts only what `preload` lists, and `names` is what workers may ask for. The type `SessionOutputs` is gone. The member names of `conformance.runner` still need approval. Bun passes its original environment to child processes even after a variable is deleted, so `bun test` receives the connection in a file of a private temporary folder that the run removes.
+
+**Block 3, selection in tests, approved 2027-01-01.** A test acquires what its callback destructures, what `needs` lists or what `get` asks for. `testing()` and `TinfraTesting` are gone, `TestContext` has `get`, and `tinfra test` starts nothing in advance. Connecting a container on a normal network to a process on the host stays out of 0.12: it fails with an error that proposes `network: 'host'`.
 
 **Block 4I, HTTP client, approved 2027-01-01.** `http.define`, `client`, `merge`, `transport` and `bind` replace `createHttpClient` and `defineHttpContract`. Each operation has `call`, `result` and `exchange`. Four types join the inventory so that declarations of exported clients can be emitted: `HttpRawClient`, `HttpOperationHandle`, `HttpExchange` and `Assertable`.
 

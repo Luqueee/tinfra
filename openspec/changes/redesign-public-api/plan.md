@@ -1442,7 +1442,7 @@ export const project = tinfra
 - R2: two scenarios produced five injections, so one shared counter does not bound traffic. Four independent owners admitted 20 actions under a limit of 5, so the limit is per check.
 - R5: with a 256 MiB body on Node, the released `network()` used 881 MiB of extra memory on download and 858 on upload; the prototype used 71 and 39. It also delivered the first event of an open stream and propagated cancellation. Selection by `when` was run with small bodies only. TLS, HTTP/2, upgrades, trailers, `100-continue` and high concurrency were not run.
 
-The body copy that `when` reads still needs measurement and approval before block 6F. `when` with faults that act before forwarding has not been tried.
+**Body copy, approved 2027-01-01.** The copy that `when` reads holds 1 MiB for each request, the limit already used for responses. `when` runs once for each request, with the copy taken: a fault that acts before forwarding waits until the body ends or passes the limit. Past the limit the request is still forwarded whole, reading `body` throws and the check is `incomplete`. In the prototype, with a body of exactly 1 MiB, the copy added 13 MiB on Node and 7 MiB on Bun for one request, and 221 and 150 MiB for 64 at once. A limit of 4 MiB took Bun to 927 MiB. TLS and HTTP/2 were not measured.
 
 ### Critical defect — Vitest false positives, corrected in 0.11.0
 
@@ -1509,7 +1509,6 @@ These rules fit §21.3: a breaking change before 1.0 needs at least a minor vers
 | Name of the connection that `project.runtime.host` offers and the member names of `conformance.runner`   | API report of phase 3 |
 | Callback shape of `check.sweep` and the error type of `check.eventually` on its deadline                 | API report of phase 6 |
 | SDK function behind `tinfra discover <binding>`                                                          | Phase 4               |
-| Body copy that `when` reads                                                                              | Before block 6F       |
 | Wait before 1.0                                                                                          | After 0.12            |
 
 **Approved after the specs were brought up to date:**

@@ -4,11 +4,13 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { Effect, Option } from 'effect';
 import { TinfraError } from '../../../errors';
 import type { CloseOptions, SessionOutputs } from '../../../environment/types';
-import { maxBodyBytes, readRequest, route, version } from './protocol';
+import { maxBodyBytes, readRequest, readWatch, routes, version } from './protocol';
 
 /** What a host serves. `close` releases it and rejects what is still being acquired. */
 export interface Source {
   acquire(names: readonly string[]): Promise<SessionOutputs>;
+  /** Tells once about a shared resource that died; returns how to stop listening. */
+  onDeath(tell: (cause: unknown) => void): () => void;
   close(options?: CloseOptions): Promise<void>;
 }
 
@@ -19,10 +21,15 @@ export interface Served extends AsyncDisposable {
   close(options?: CloseOptions): Promise<void>;
 }
 
+/** Ends the response of one request with its reply. */
+type Reply = (result: object) => void;
+
 interface Run {
   readonly id: string;
   readonly authorization: Buffer;
   readonly source: Source;
+  /** The workers that wait to be told that the run failed. */
+  readonly watching: Set<Reply>;
   expired: boolean;
 }
 
@@ -46,32 +53,72 @@ async function bodyOf(incoming: IncomingMessage): Promise<string | undefined> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function send(response: ServerResponse, status: number, body?: object): void {
-  response.writeHead(status, { 'content-type': 'application/json', connection: 'close' });
-  response.end(body ? JSON.stringify(body) : undefined);
+function refuse(response: ServerResponse, status: number): void {
+  response.writeHead(status, { connection: 'close' });
+  response.end();
+}
+
+/**
+ * Starts the response now and ends it with the reply later. Blank space, which JSON allows, keeps
+ * an idle timeout of the runtime from cutting a long start.
+ */
+function replying(response: ServerResponse, head: object): Reply {
+  response.writeHead(200, { 'content-type': 'application/json', connection: 'close' });
+  response.flushHeaders();
+  const beat = setInterval(() => response.write(' '), 3000);
+  response.once('close', () => clearInterval(beat));
+  return (result) => {
+    clearInterval(beat);
+    if (!response.writableEnded) response.end(JSON.stringify({ ...head, ...result }));
+  };
+}
+
+const failure = (error: unknown) => ({
+  error: {
+    code: TinfraError.is(error) ? error.code : 'resource_failed',
+    message: error instanceof Error ? error.message : 'The host failed without an error',
+  },
+});
+
+function watch(run: Run, response: ServerResponse, reply: Reply): void {
+  run.watching.add(reply);
+  const stop = run.source.onDeath((cause) => reply(failure(cause)));
+  response.once('close', () => {
+    run.watching.delete(reply);
+    stop();
+  });
+}
+
+interface Asked {
+  readonly run: string;
+  readonly request: string;
+  /** Absent in a watch, which asks for nothing. */
+  readonly names?: readonly string[];
+}
+
+function read(run: Run, route: string, body: string): Asked | undefined {
+  const asked: Option.Option<Asked> = route === routes.watch ? readWatch(body) : readRequest(body);
+  const value = Option.getOrUndefined(asked);
+  return value?.run === run.id ? value : undefined;
 }
 
 async function answer(run: Run, incoming: IncomingMessage, response: ServerResponse) {
-  if (incoming.method !== 'POST' || incoming.url !== route) return send(response, 404);
+  const route = incoming.url ?? '';
+  const known = route === routes.acquire || route === routes.watch;
+  if (incoming.method !== 'POST' || !known) return refuse(response, 404);
   // Before the body is read: a caller without the token gets nothing parsed.
-  if (!authorized(run, incoming.headers.authorization)) return send(response, 401);
+  if (!authorized(run, incoming.headers.authorization)) return refuse(response, 401);
   const body = await bodyOf(incoming);
-  if (body === undefined) return send(response, 413);
-  const asked = Option.getOrUndefined(readRequest(body));
-  if (!asked || asked.run !== run.id) return send(response, 400);
-  if (run.expired) return send(response, 401);
-  const head = { version, run: run.id, request: asked.request };
-  const reply = await run.source.acquire(asked.names).then(
-    (outputs) => ({ ...head, outputs }),
-    (error: unknown) => ({
-      ...head,
-      error: {
-        code: TinfraError.is(error) ? error.code : 'resource_failed',
-        message: error instanceof Error ? error.message : 'The host failed without an error',
-      },
-    }),
+  if (body === undefined) return refuse(response, 413);
+  const asked = read(run, route, body);
+  if (!asked) return refuse(response, 400);
+  if (run.expired) return refuse(response, 401);
+  const reply = replying(response, { version, run: run.id, request: asked.request });
+  if (!asked.names) return watch(run, response, reply);
+  return run.source.acquire(asked.names).then(
+    (outputs) => reply({ outputs }),
+    (error: unknown) => reply(failure(error)),
   );
-  return send(response, 200, reply);
 }
 
 const listen = (server: Server) =>
@@ -89,6 +136,19 @@ const shut = (server: Server) =>
     server.closeAllConnections();
   });
 
+/** Expires the token, tells the workers that still wait, closes the source and then the server. */
+function end(run: Run, server: Server, options: CloseOptions | undefined) {
+  run.expired = true;
+  for (const reply of run.watching)
+    reply(failure(new TinfraError('missing_resource', 'The run of this host has ended')));
+  return Effect.runPromise(
+    Effect.tryPromise({
+      try: () => run.source.close(options),
+      catch: (error) => error,
+    }).pipe(Effect.ensuring(shut(server))),
+  );
+}
+
 /** Serves `source` to the workers of one run, on loopback only; `signal` ends the run as failed. */
 export async function serveRun(
   source: Source,
@@ -100,6 +160,7 @@ export async function serveRun(
     id: randomUUID(),
     authorization: Buffer.from(`Bearer ${token}`),
     source,
+    watching: new Set(),
     expired: false,
   };
   const server = createServer((incoming, response) => {
@@ -110,13 +171,8 @@ export async function serveRun(
   let closed: Promise<void> | undefined;
   const abort = () => void close({ failed: true }).catch(() => {});
   const close = (options?: CloseOptions) => {
-    run.expired = true;
     signal?.removeEventListener('abort', abort);
-    return (closed ??= Effect.runPromise(
-      Effect.tryPromise({ try: () => source.close(options), catch: (error) => error }).pipe(
-        Effect.ensuring(shut(server)),
-      ),
-    ));
+    return (closed ??= end(run, server, options));
   };
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();

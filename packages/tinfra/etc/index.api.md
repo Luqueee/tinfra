@@ -216,12 +216,6 @@ export declare const tinfra: Tinfra;
 /** Starts a self-contained resource, such as a database or a network. Release it with await using. */
 export declare const open: <R extends Resource>(resource: R, options?: import("./scope-object.js").OpenOptions) => Promise<import("./types/index.js").ViewOf<R> & AsyncDisposable>;
 
-/** What a test gets besides its bindings, as its second argument. */
-export interface TestContext {
-    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
-    readonly signal: AbortSignal;
-}
-
 /**
  * How long a binding lives.
  *
@@ -255,19 +249,16 @@ export interface ValueBinding<Value, Kind extends ScopeKind> {
     readonly scope: Kind;
 }
 
-/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
-export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
-
 /** Options for opening a run. */
 export interface StartOptions {
     /** Cancels the start, or a running session, and releases everything that was acquired. */
     readonly signal?: AbortSignal;
     /**
-     * Attaches to shared resources acquired by `Tinfra.runtime.host`. Shorter scopes still start and release
-     * their own dependents of isolated resources. Every requested resource must be present in the
-     * host's outputs; an empty record marks one that starts in a shorter scope.
+     * The `Host.connection` of a run. What the run shares is asked of that host, which starts it once
+     * and releases it; this session only starts and releases what is its own, such as copies of
+     * isolated resources.
      */
-    readonly outputs?: SessionOutputs;
+    readonly connection?: string;
     /** Called while resources are acquired, for example with the lines of an image build. */
     readonly onProgress?: (event: ProgressEvent) => void;
 }
@@ -310,7 +301,7 @@ export type NoBindings = {
  * await using lab = await t.start({ needs: ['api'] });
  * ```
  */
-export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<Tinfra<B>> {
+export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, TinfraInspection, TinfraDerivation<Tinfra<B>> {
     /**
      * Registers a platform capability, such as where containers run.
      *
@@ -468,6 +459,17 @@ export type TinfraTestOptions<N extends readonly string[], O extends object> = O
     /** The bindings the test receives, and what they need. Only these are opened. */
     readonly needs: N;
 };
+
+/** What a test gets besides its bindings, as its second argument. */
+export interface TestContext<B extends Bindings = Bindings> {
+    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
+    readonly signal: AbortSignal;
+    /**
+     * Acquires, on first ask, any binding of the project in the scope of the test: one, or a tuple of
+     * them in the order asked. What the test already has is returned as it is.
+     */
+    readonly get: Get<B>;
+}
 
 /** `test` of a project: declare tests that use its bindings. `skip` and `only` work as in the runner. */
 export interface TinfraTest<B extends Bindings, O extends object> extends TinfraRegister<B, O> {
@@ -1440,7 +1442,9 @@ export interface OpenOptions {
 }
 
 /** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
-export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: Partial<TestContext>) => unknown) => unknown;
+export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: {
+    readonly signal?: AbortSignal;
+}) => unknown) => unknown;
 
 /**
  * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;
@@ -1449,7 +1453,7 @@ export type RunnerTest<O extends object> = (name: string, options: O, fn: (conte
  * @typeParam O - The runner's own per-test options (timeouts, retries...), passed through untouched.
  * @remarks `afterAll` must be per test file. Scopes are opened by the first test that runs, never in
  * a hook, because a runner may run hooks before the file has declared its tests (`node:test` does).
- * `outputs` returns what `tinfra test` handed to this process.
+ * `connection` returns what `tinfra test` handed to this process.
  */
 export interface Runner<O extends object = object> {
     /** Declares a test; `skip` and `only` declare a skipped or focused one. */
@@ -1463,8 +1467,11 @@ export interface Runner<O extends object = object> {
      * was not released, arrives before that of the runner. Pass it on as the timeout of the hook.
      */
     afterAll(fn: () => unknown, timeoutMs?: number): unknown;
-    /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
-    outputs(): SessionOutputs | undefined;
+    /**
+     * The `Host.connection` that `tinfra test` handed to this process; `undefined` outside it, where
+     * each file acquires what its tests need. It is a secret: return it, and put it nowhere else.
+     */
+    connection(): string | undefined;
 }
 
 /** Everything `bind` accepts next to a resource. */
@@ -1756,10 +1763,10 @@ export interface CloseOptions {
     readonly name?: string;
 }
 
-/** Resources acquired by a process on behalf of others; see `Tinfra.runtime.host`. */
+/** Resources that a process shares with others; see `Tinfra.runtime.host`. */
 export interface Host extends AsyncDisposable {
-    /** Shared outputs and deferred binding names, to pass unchanged as `StartOptions.outputs`. */
-    readonly outputs: SessionOutputs;
+    /** What the workers attach with, as `StartOptions.connection`; a secret of this run. */
+    readonly connection: string;
     /**
      * Checks the `expect` of the resources, releases them in reverse order, and throws what failed.
      * `failed: true` skips the checks: the run already failed. Calling it again returns the same result.
@@ -1992,23 +1999,8 @@ export interface TinfraInspection {
     missingBinaries(names?: readonly string[]): readonly MissingBinary[];
 }
 
-export interface TinfraTesting<Description> {
-    /** Reads the configuration of this project's managed test runner. */
-    testing(): {
-        readonly inferNeeds: boolean;
-    };
-    /** The managed runner infers test bindings by default. Set `inferNeeds` to false to host all resources without analysis. */
-    testing(options: {
-        readonly inferNeeds: boolean;
-    }): Description;
-}
-
 /** `get`, as `Running.start` declares it inline: a consumer's declarations cannot name it. */
 export type Get<B extends Bindings> = Awaited<ReturnType<Running<B>['start']>>['get'];
-
-type TestBindings<B extends Bindings> = Omit<Selected<B, Names<B>>, 'use'> & {
-    readonly use: Get<B>;
-};
 
 /** What `Tinfra.start` and `Tinfra.run` need. */
 interface Selection<N extends readonly string[]> {
@@ -2018,11 +2010,16 @@ interface Selection<N extends readonly string[]> {
     readonly signal?: AbortSignal;
 }
 
-/** Declares one test with inferred or explicitly selected bindings. */
+/**
+ * Declares one test. Without `needs`, it gets the bindings its callback destructures in its first
+ * parameter; `needs` says them instead.
+ */
 export interface TinfraRegister<B extends Bindings, O extends object> {
-    <const N extends readonly Names<B>[]>(name: string, options: TinfraTestOptions<N, O>, fn: (values: Requested<Selected<B, N[number]>, N>, context: TestContext) => unknown): void;
-    /** Infer the callback bindings with `tinfra test`, or use the standalone `use` helper. */
-    (name: string, fn: (values: TestBindings<B>, context: TestContext) => unknown): void;
+    (name: string, fn: (values: Selected<B, Names<B>>, context: TestContext<B>) => unknown): void;
+    (name: string, options: O & {
+        readonly needs?: never;
+    }, fn: (values: Selected<B, Names<B>>, context: TestContext<B>) => unknown): void;
+    <const N extends readonly Names<B>[]>(name: string, options: TinfraTestOptions<N, O>, fn: (values: Requested<Selected<B, N[number]>, N>, context: TestContext<B>) => unknown): void;
 }
 
 /**
@@ -2095,23 +2092,28 @@ export interface Running<B extends Bindings> {
     /** Manual ownership for integrations: every scope is opened and closed by hand. */
     readonly runtime: {
         /**
-         * Acquires shared resources for a process that runs tests elsewhere.
+         * Shares resources with processes that run tests elsewhere. Each starts once, when a worker
+         * first asks for it.
          *
-         * Pass the `outputs` to the workers, which attach with `runtime.session(names, { outputs })`.
-         * Each worker starts its own dependents of isolated bindings in the corresponding suite or test
-         * scope.
+         * Hand the `connection` to the workers, which attach with
+         * `runtime.session(names, { connection })`. Each worker starts its own dependents of isolated
+         * bindings in the corresponding suite or test scope.
          *
-         * @param names - Bindings to acquire, with what they need; every resource when omitted.
-         * @param options - Cancellation and progress.
-         * @returns The outputs to hand over, and `close()` (or `await using`) to release.
-         * @throws Like `Tinfra.start`.
+         * @param names - The bindings that workers may ask for, with what they need; every resource when
+         * omitted.
+         * @param options - `preload`: bindings to start before this resolves. Also cancellation and
+         * progress.
+         * @returns The `connection` to hand over, and `close()` (or `await using`) to release.
+         * @throws Like `Tinfra.start` if the project cannot be hosted or a preload fails.
          * @example
          * ```ts
          * await using host = await t.runtime.host();
-         * await runTests({ provide: { outputs: host.outputs } });
+         * await runTests({ provide: { connection: host.connection } });
          * ```
          */
-        host(names?: readonly Names<B>[], options?: Pick<StartOptions, 'signal' | 'onProgress'>): Promise<Host>;
+        host(names?: readonly Names<B>[], options?: Pick<StartOptions, 'signal' | 'onProgress'> & {
+            readonly preload?: readonly Names<B>[];
+        }): Promise<Host>;
         /**
          * Opens the longest-lived scope: acquires the resources `names` need and builds their session
          * values. Open shorter-lived scopes inside it with `SessionScope.suite` and `.test`.
@@ -2120,10 +2122,9 @@ export interface Running<B extends Bindings> {
          * test scope per test.
          *
          * @param names - The bindings to open now, with what they need. A scope inside may ask for more:
-         * what the session shares is then opened by the session and released with it. A session attached
-         * through `outputs` opens nothing beyond them.
-         * @param options - Cancellation, progress, and `outputs` to attach to resources a
-         * `runtime.host` already acquired instead of acquiring them.
+         * what the session shares is then opened by the session and released with it.
+         * @param options - Cancellation, progress, and the `connection` of a `runtime.host`, which is then
+         * asked for what is shared instead of acquiring it here.
          * @returns The session scope. Close it (or `await using`) to release everything.
          * @throws Like `Tinfra.start`.
          * @example
@@ -2141,11 +2142,13 @@ export interface Running<B extends Bindings> {
      *
      * @typeParam O - The runner's own per-test options, which `test` accepts next to `needs`.
      * @param runner - The runner: `vitest` from `tinfra/vitest`, or your own {@link Runner}.
-     * @returns A `test` function. Destructure the bindings in an inline callback in the same file.
-     * @throws When a test runs outside `tinfra test`: the resources would not exist.
-     * @remarks `tinfra test` acquires the resources once; each file opens its own suite scope and each
-     * test its own test scope, closed when it ends. The callback receives the bindings, not the
-     * runner's context. Concurrent tests are not offered.
+     * @returns A `test` function. Destructure the bindings in the first parameter of the callback,
+     * pass `needs`, or ask `get`.
+     * @throws When a test runs: if its first parameter does not say what it asks for and it has no
+     * `needs`, or a resource it asks for cannot be acquired.
+     * @remarks Only the tests that run acquire anything. Under `tinfra test` the run shares the
+     * resources; without it each file acquires its own. Each file opens its own suite scope and each
+     * test its own test scope, closed when it ends. Concurrent tests are not offered.
      * @example
      * ```ts
      * const test = t.test(vitest);

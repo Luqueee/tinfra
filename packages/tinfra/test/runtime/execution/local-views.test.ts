@@ -67,8 +67,7 @@ describe('the view of a local resource', () => {
   it('reaches each test of a manual session attached to a host, and only there', async () => {
     const { project, events } = network();
     const host = await project.runtime.host(['net', 'api']);
-    expect(host.outputs).toEqual({ net: {}, api: {} });
-    const session = await project.runtime.session(['net', 'api'], { outputs: host.outputs });
+    const session = await project.runtime.session(['net', 'api'], { connection: host.connection });
     const suite = await session.suite(['net', 'api']);
     const first = await suite.test(['net', 'api']);
     const second = await suite.test(['net']);

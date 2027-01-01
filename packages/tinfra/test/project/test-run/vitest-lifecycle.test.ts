@@ -16,80 +16,80 @@ async function waitForFile(file: string) {
   }
 }
 
-it.each([false, true])(
-  'waits for the active Vitest run before releasing resources (inference: %s)',
-  async (inferNeeds) => {
-    const cwd = await mkdtemp(resolve('.tinfra-vitest-lifecycle-'));
-    const started = join(cwd, 'started');
-    let workerAliveAtRelease = false;
-    const controller = new AbortController();
-    const reason = new Error('test cancellation');
-    const previousExitCode = process.exitCode;
-    let result: Promise<unknown> | undefined;
-    const project = tinfra
-      .bind('db', {
-        kind: 'probe',
-        config: {},
-        inputs: {},
-        provider: {
-          kind: 'probe',
-          ownership: 'owned',
-          outputs: ['url'],
-          acquire: async () => ({
-            outputs: { url: 'db' },
-            ready: async () => {},
-            release: async () => {
-              const workerPid = Number(await readFile(started, 'utf8'));
-              if (workerPid === process.pid) throw new Error('Expected Vitest to use a fork');
-              try {
-                process.kill(workerPid, 0);
-                workerAliveAtRelease = true;
-              } catch (error) {
-                if (!(error instanceof Error) || !('code' in error) || error.code !== 'ESRCH')
-                  throw error;
-              }
-            },
-          }),
+/** A file whose one test asks the host for `db` and then runs `body`. */
+const asking = (body: string) => `
+  import { tinfra } from 'tinfra';
+  import { external } from 'tinfra/resources';
+  import { vitest } from 'tinfra/vitest';
+  const test = tinfra.bind('db', external({ url: 'unused' })).test(vitest);
+  test('asks', { needs: ['db'], timeout: 10000 }, async () => { ${body} });
+`;
+
+it('waits for the active Vitest run before releasing resources', async () => {
+  const cwd = await mkdtemp(resolve('.tinfra-vitest-lifecycle-'));
+  const started = join(cwd, 'started');
+  let workerAliveAtRelease = false;
+  const controller = new AbortController();
+  const reason = new Error('test cancellation');
+  const previousExitCode = process.exitCode;
+  let result: Promise<unknown> | undefined;
+  const project = tinfra.bind('db', {
+    kind: 'probe',
+    config: {},
+    inputs: {},
+    provider: {
+      kind: 'probe',
+      ownership: 'owned',
+      outputs: ['url'],
+      acquire: async () => ({
+        outputs: { url: 'db' },
+        ready: async () => {},
+        release: async () => {
+          const workerPid = Number(await readFile(started, 'utf8'));
+          if (workerPid === process.pid) throw new Error('Expected Vitest to use a fork');
+          try {
+            process.kill(workerPid, 0);
+            workerAliveAtRelease = true;
+          } catch (error) {
+            if (!(error instanceof Error) || !('code' in error) || error.code !== 'ESRCH')
+              throw error;
+          }
         },
-      })
-      .testing({ inferNeeds });
-    try {
-      await writeFile(
-        join(cwd, 'active.test.mjs'),
-        `
-      import { it } from 'vitest';
+      }),
+    },
+  });
+  try {
+    await writeFile(
+      join(cwd, 'active.test.mjs'),
+      `
       import { writeFileSync } from 'node:fs';
-      it('holds a resource', async () => {
-        writeFileSync(${JSON.stringify(started)}, String(process.pid));
-        await new Promise(() => setInterval(() => {}, 1000));
-      }, 10000);
+      ${asking(`writeFileSync(${JSON.stringify(started)}, String(process.pid));
+        await new Promise(() => setInterval(() => {}, 1000));`)}
     `,
-      );
-      const running = runTinfra(project, {
-        cwd,
-        runner: 'vitest',
-        files: ['active.test.mjs'],
-        only: ['db'],
-        signal: controller.signal,
-        outputRoot: join(cwd, '.tinfra'),
-      });
-      result = running.then(
-        () => undefined,
-        (error: unknown) => error,
-      );
-      await waitForFile(started);
-      controller.abort(reason);
-      expect(await result).toBe(reason);
-      expect(workerAliveAtRelease).toBe(false);
-      expect(process.exitCode).toBe(previousExitCode);
-    } finally {
-      controller.abort(reason);
-      await result;
-      await rm(cwd, { recursive: true, force: true });
-    }
-  },
-  20_000,
-);
+    );
+    const running = runTinfra(project, {
+      cwd,
+      runner: 'vitest',
+      files: ['active.test.mjs'],
+      only: ['db'],
+      signal: controller.signal,
+      outputRoot: join(cwd, '.tinfra'),
+    });
+    result = running.then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await waitForFile(started);
+    controller.abort(reason);
+    expect(await result).toBe(reason);
+    expect(workerAliveAtRelease).toBe(false);
+    expect(process.exitCode).toBe(previousExitCode);
+  } finally {
+    controller.abort(reason);
+    await result;
+    await rm(cwd, { recursive: true, force: true });
+  }
+}, 20_000);
 
 it('propagates cancellation while acquiring resources', async () => {
   let markStarted!: () => void;
@@ -121,23 +121,28 @@ it('propagates cancellation while acquiring resources', async () => {
       },
     },
   });
-  // No test files here: inference would plan every test of this repository.
-  const result = runTinfra(project.testing({ inferNeeds: false }), {
-    cwd: process.cwd(),
-    runner: 'vitest',
-    files: [],
-    only: ['db'],
-    signal: controller.signal,
-    outputRoot: join(process.cwd(), '.tinfra'),
-  }).then(
-    () => undefined,
-    (error: unknown) => error,
-  );
-  await started;
-  controller.abort(new Error('cancel acquisition'));
-  expect(await result).toBeDefined();
-  expect(acquisitionAborted).toBe(true);
-});
+  const cwd = await mkdtemp(resolve('.tinfra-vitest-lifecycle-'));
+  try {
+    await writeFile(join(cwd, 'waiting.test.mjs'), asking(''));
+    const result = runTinfra(project, {
+      cwd,
+      runner: 'vitest',
+      files: ['waiting.test.mjs'],
+      only: ['db'],
+      signal: controller.signal,
+      outputRoot: join(cwd, '.tinfra'),
+    }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await started;
+    controller.abort(new Error('cancel acquisition'));
+    expect(await result).toBeDefined();
+    expect(acquisitionAborted).toBe(true);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+}, 20_000);
 
 it('preserves both runner and host cleanup failures', async () => {
   const cwd = await mkdtemp(resolve('.tinfra-vitest-lifecycle-'));
@@ -160,13 +165,7 @@ it('preserves both runner and host cleanup failures', async () => {
     },
   });
   try {
-    await writeFile(
-      join(cwd, 'failed.test.mjs'),
-      `
-      import { it } from 'vitest';
-      it('fails', () => { throw new Error('test failed'); });
-    `,
-    );
+    await writeFile(join(cwd, 'failed.test.mjs'), asking("throw new Error('test failed');"));
     const result = await runTinfra(project, {
       cwd,
       runner: 'vitest',
@@ -265,11 +264,19 @@ function expectProject(events: string[]) {
   );
 }
 
-async function runExpect(test: string, events: string[]) {
+/** Runs one test with the body `body`, which asks the host for `sim`: only that makes it checked. */
+async function runExpect(body: string, events: string[]) {
   const cwd = await mkdtemp(resolve('.tinfra-expect-used-'));
   const previousExitCode = process.exitCode;
   try {
-    await writeFile(join(cwd, 'a.test.mjs'), `import { it } from 'vitest'; ${test}`);
+    await writeFile(
+      join(cwd, 'a.test.mjs'),
+      `import { tinfra } from 'tinfra';
+       import { vitest } from 'tinfra/vitest';
+       const test = tinfra.bind('sim', { kind: 'probe', config: {}, inputs: {},
+         provider: { kind: 'probe', ownership: 'owned', outputs: ['url'] } }).test(vitest);
+       test('one', { needs: ['sim'] }, () => { ${body} });`,
+    );
     return await runTinfra(expectProject(events), {
       cwd,
       runner: 'vitest',
@@ -286,7 +293,7 @@ async function runExpect(test: string, events: string[]) {
 
 it('fails a passing run whose expected binding was not used, before releasing it', async () => {
   const events: string[] = [];
-  const result = await runExpect("it('passes', () => {});", events);
+  const result = await runExpect('', events);
   expect(result).toEqual(
     expect.objectContaining({
       code: 'expectation_failed',
@@ -299,7 +306,7 @@ it('fails a passing run whose expected binding was not used, before releasing it
 
 it('reports the failed test and does not check an expectation after it', async () => {
   const events: string[] = [];
-  const result = await runExpect("it('fails', () => { throw new Error('test failed'); });", events);
+  const result = await runExpect("throw new Error('test failed');", events);
   expect(result).toEqual(expect.objectContaining({ message: 'Vitest test run failed' }));
   expect(result).not.toBeInstanceOf(AggregateError);
   expect(events).toEqual(['release']);

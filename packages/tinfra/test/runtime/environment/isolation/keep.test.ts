@@ -99,7 +99,7 @@ describe('keep: on-failure', () => {
   it('lets the host list what remains', async () => {
     const t = tinfra.bind('db', database([]), { isolate: 'test', keep: 'on-failure' });
     await using host = await t.runtime.host();
-    await using session = await t.runtime.session(['db'], { outputs: host.outputs });
+    await using session = await t.runtime.session(['db'], { connection: host.connection });
     await (await session.test(['db'])).close({ failed: true });
     expect(await host.kept()).toEqual(['db/copy1']);
   });
@@ -114,7 +114,7 @@ describe('keep: on-failure', () => {
         only: () => {},
       }),
       afterAll: () => {},
-      outputs: () => host.outputs,
+      connection: () => host.connection,
     };
     t.test(runner)('creates a user', { needs: ['db'] }, () => {
       throw new Error('boom');

@@ -145,7 +145,7 @@ export type ExchangeIsNamed = Assert<
 export type ResultIsAssertable = Assert<
   Awaited<ReturnType<typeof client.user.result>> extends Assertable<{ status: 200 }> ? true : false
 >;
-export const rawClient: HttpRawClient = http.transport(options);
+export const rawClient: HttpRawClient = http.transport(client);
 // @ts-expect-error input must match the declared schema
 void client.user.call({ path: { id: 1 } });
 // @ts-expect-error unknown operations do not exist
