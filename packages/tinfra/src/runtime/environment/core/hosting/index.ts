@@ -2,6 +2,7 @@ export {
   acquire,
   growSession,
   guard,
+  heeding,
   missingIn,
   onDeath,
   retryable,
