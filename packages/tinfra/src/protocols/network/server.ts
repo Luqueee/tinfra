@@ -1,38 +1,14 @@
-import { createServer } from 'node:http';
-import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import { buffer } from 'node:stream/consumers';
-import { Cause, Deferred, Effect, Exit, FiberSet, Scope } from 'effect';
+import { Cause, Deferred, Effect, Exit, Scope } from 'effect';
 import { TinfraError } from '../../runtime/errors';
 import { blameCaller } from '../../runtime/resources';
 import type { Input, Provider, Resource } from '../../runtime/resources';
 import type { Network, NetworkOptions, Script } from './model';
+import { invalid, proxy } from './proxy/listen';
+import type { Target } from './proxy/listen';
 import { survive } from './survives';
-import { endToEnd, forwardTo, forwardToFunction, Wire } from './wire';
-import type { Forward, Handler } from './wire';
-
-/** A service once its address is known. */
-type Target = readonly [name: string, service: string | Handler];
+import { Wire } from './wire';
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
-
-/** Answers one call. A service that cannot be reached looks the same as a broken one. */
-const serve = (
-  name: string,
-  forward: Forward,
-  wire: Wire,
-  [incoming, outgoing]: readonly [IncomingMessage, ServerResponse],
-) =>
-  Effect.gen(function* () {
-    const { method = 'GET', url: path = '/' } = incoming;
-    const body = yield* Effect.tryPromise(() => buffer(incoming));
-    const message = { method, path, headers: endToEnd(incoming.headers), body };
-    const reply = yield* wire.pass(name, message, forward(message));
-    if (reply) outgoing.writeHead(reply.status, reply.headers).end(reply.body);
-    else incoming.socket.destroy();
-  }).pipe(Effect.catch(() => Effect.sync(() => incoming.socket.destroy())));
-
-const invalid = (message: string, cause?: unknown) =>
-  new TinfraError('invalid_network', message, cause === undefined ? undefined : { cause });
 
 /** Never repeats the address: it may carry a password. */
 function addressProblem(address: string): string | undefined {
@@ -56,52 +32,6 @@ function validate(targets: readonly Target[], { ports = {} }: NetworkOptions): v
     }
   }
 }
-
-const listen = (server: Server, name: string, port: number, host: string) =>
-  Effect.callback<string, TinfraError>((resume) => {
-    server.once('error', (error) => {
-      const message = `Service "${name}" cannot listen on ${host}:${port}: ${error.message}`;
-      resume(Effect.fail(invalid(message, error)));
-    });
-    server.listen(port, host, () => {
-      const bound = server.address();
-      const reach = host === '0.0.0.0' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
-      const used = typeof bound === 'object' && bound ? bound.port : port;
-      resume(Effect.succeed(`http://${reach}:${used}`));
-    });
-  });
-
-const stop = (server: Server) =>
-  Effect.callback<void>((resume) => {
-    server.close(() => resume(Effect.void));
-    server.closeAllConnections();
-  });
-
-/** Listens on one address per service. */
-const proxy = (targets: readonly Target[], options: NetworkOptions, wire: Wire) =>
-  Effect.gen(function* () {
-    const { ports = {}, host = '127.0.0.1' } = options;
-    const fork = yield* FiberSet.makeRuntime();
-    const addresses: (readonly [string, string])[] = [];
-    for (const [name, service] of targets) {
-      let address = '';
-      const forward =
-        typeof service === 'string'
-          ? forwardTo(service)
-          : forwardToFunction(service, () => address);
-      const server = yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          createServer((...exchange) => void fork(serve(name, forward, wire, exchange))),
-        ),
-        stop,
-      );
-      // Own keys only: a service may be called `constructor`.
-      const port = (Object.hasOwn(ports, name) ? ports[name] : undefined) ?? 0;
-      address = yield* listen(server, name, port, host);
-      addresses.push([name, address]);
-    }
-    return addresses;
-  });
 
 /** The Promise boundary: keeps cancellation and the original error. */
 async function execute<A>(effect: Effect.Effect<A, unknown>, signal?: AbortSignal): Promise<A> {
