@@ -1,9 +1,6 @@
-import { request as requestHttp } from 'node:http';
 import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
-import { request as requestHttps } from 'node:https';
-import { buffer } from 'node:stream/consumers';
 import { Deferred, Effect } from 'effect';
-import type { NetworkService, SurvivalTry } from './model';
+import type { SurvivalTry } from './model';
 
 export interface Message {
   readonly method: string;
@@ -17,6 +14,7 @@ export interface Reply {
   readonly status: number;
   readonly headers: OutgoingHttpHeaders;
   readonly body: Uint8Array;
+  readonly trailers?: IncomingHttpHeaders;
 }
 
 export const FAULTS = ['unreachable', 'reply lost', 'error 503'] as const;
@@ -99,10 +97,10 @@ const answer = <E>(attempt: Attempt, call: Call, forward: Effect.Effect<Reply, E
     if (!plan || operationKey(plan) !== operationKey(call) || plan.turn !== call.turn) {
       return yield* forward;
     }
-    attempt.broke = true;
-    if (plan.fault === 'error 503') return UNAVAILABLE;
+    // A reply is only lost once the service has given it: until then nothing is proven.
     if (plan.fault === 'reply lost') yield* forward;
-    return undefined;
+    attempt.broke = true;
+    return plan.fault === 'error 503' ? UNAVAILABLE : undefined;
   });
 
 /** Sees every call between services, and makes one of them fail when there is a plan. */
@@ -111,6 +109,13 @@ export class Wire {
   lastActivity = 0;
   #attempt: Attempt | undefined;
   readonly #past = new Set<string>();
+  /** Calls the proxy would not carry, as `service protocol`. */
+  readonly refused = new Set<string>();
+
+  /** While a scenario runs, faults may need whole calls. */
+  get armed(): boolean {
+    return this.#attempt !== undefined;
+  }
 
   begin(attempt: How & { readonly id: string; readonly given?: boolean }): Attempt {
     if (this.#attempt && this.#attempt.id !== attempt.id) this.#past.add(this.#attempt.id);
@@ -153,93 +158,3 @@ export class Wire {
     return [...this.#past].some((id) => content.includes(id));
   }
 }
-
-/** A function that plays the part of a service. */
-export type Handler = Extract<NetworkService, (request: Request) => unknown>;
-
-export type Forward = (message: Message) => Effect.Effect<Reply, unknown>;
-
-/** Headers that belong to one connection, not to the message. */
-const HOP_BY_HOP = [
-  'host',
-  'expect',
-  'connection',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'proxy-connection',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-];
-
-export function endToEnd(headers: IncomingHttpHeaders): IncomingHttpHeaders {
-  const listed = (headers.connection ?? '').split(',').map((name) => name.trim().toLowerCase());
-  const drop = new Set([...HOP_BY_HOP, ...listed]);
-  return Object.fromEntries(Object.entries(headers).filter(([name]) => !drop.has(name)));
-}
-
-/** Sends the bytes as they came, to a new connection: a reused one may already be closing. */
-export const forwardTo = (address: string): Forward => {
-  const { protocol, hostname, port, pathname } = new URL(address);
-  const send = protocol === 'https:' ? requestHttps : requestHttp;
-  const target = {
-    protocol,
-    hostname: hostname.replace(/^\[|\]$/g, ''),
-    port,
-    agent: false as const,
-  };
-  return ({ method, path, headers, body }) =>
-    Effect.callback<Reply, unknown>((resume) => {
-      const failed = (error: unknown) => resume(Effect.fail(error));
-      const length = body.length > 0 && { 'content-length': body.length };
-      const outgoing = send(
-        {
-          ...target,
-          method,
-          path: pathname.replace(/\/$/, '') + path,
-          headers: { ...headers, ...length },
-        },
-        (response) => {
-          buffer(response).then((content) => {
-            const reply = {
-              status: response.statusCode ?? 502,
-              headers: endToEnd(response.headers),
-            };
-            resume(Effect.succeed({ ...reply, body: content }));
-          }, failed);
-        },
-      );
-      outgoing.once('error', failed);
-      outgoing.end(body);
-      return Effect.sync(() => outgoing.destroy());
-    });
-};
-
-export const forwardToFunction =
-  (service: Handler, address: () => string): Forward =>
-  ({ method, path, headers, body }) =>
-    Effect.tryPromise({
-      try: async (signal) => {
-        const request = new Request(address() + path, {
-          method,
-          headers: Object.entries(headers).flatMap(([name, value]) =>
-            [value ?? []].flat().map((one): [string, string] => [name, one]),
-          ),
-          body: body.length > 0 ? new Uint8Array(body) : null,
-          signal,
-        });
-        const response = await service(request);
-        const cookies = response.headers.getSetCookie();
-        return {
-          status: response.status,
-          headers: endToEnd({
-            ...Object.fromEntries(response.headers),
-            ...(cookies.length > 0 && { 'set-cookie': cookies }),
-          }),
-          body: new Uint8Array(await response.arrayBuffer()),
-        };
-      },
-      catch: (error) => error,
-    });
