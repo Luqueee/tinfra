@@ -25,15 +25,19 @@ export class Fragile extends TinfraError {
 interface Facts extends Pick<SurvivalReport, 'durationMs' | 'seed'> {
   /** After the small changes, the application refused even the example. */
   readonly usedUp: boolean;
+  /** What the proxy would not carry, as `service protocol`. */
+  readonly refused?: ReadonlySet<string>;
 }
 
 export function createReport(
   tries: readonly SurvivalTry[],
-  { usedUp, ...facts }: Facts,
+  { usedUp, refused = new Set(), ...facts }: Facts,
 ): SurvivalReport {
   const broken = tries.filter(({ result }) => result === 'broken');
   const report = { tries, broken, ...facts };
-  return { ...report, toString: () => render(report, usedUp) };
+  // What the proxy refuses from now on is not part of this report.
+  const carried = [...refused];
+  return { ...report, toString: () => render(report, usedUp, carried) };
 }
 
 function show(value: unknown): string {
@@ -59,7 +63,11 @@ function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): M
 const ofResult = (tries: readonly SurvivalTry[], result: SurvivalTry['result']) =>
   tries.filter((one) => one.result === result);
 
-function render({ tries, broken, durationMs, seed }: SurvivalReport, usedUp: boolean): string {
+function render(
+  { tries, broken, durationMs, seed }: SurvivalReport,
+  usedUp: boolean,
+  refused: readonly string[],
+): string {
   const skipped = ofResult(tries, 'skipped').length;
   const missed = ofResult(tries, 'missed').length;
   const done = ofResult(tries, 'passed').length + broken.length;
@@ -78,6 +86,7 @@ function render({ tries, broken, durationMs, seed }: SurvivalReport, usedUp: boo
   }
   if (skipped > 0) lines.push(`– ${skipped} not tried: another variant makes the same call`);
   if (missed > 0) lines.push(`? ${missed} not tried: the call did not happen again`);
+  if (refused.length > 0) lines.push(`– refused, not carried: ${refused.join(', ')}`);
   return lines
     .map((line) => line.trimEnd())
     .join('\n')

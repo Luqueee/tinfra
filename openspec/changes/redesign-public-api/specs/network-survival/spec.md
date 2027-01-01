@@ -50,6 +50,18 @@ Outside a broken call, the network SHALL pass on the method, path, query, end-to
 
 - **WHEN** the application cancels a download or abandons an upload
 - **THEN** the service sees the call end, and an abandoned upload may have reached it in part, as without a proxy
+- **AND** a service played by a function sees `request.signal` abort, also when it already replied and was still reading the upload
+
+#### Scenario: Trailers
+
+- **WHEN** the application or the service ends its body with trailers
+- **THEN** the other side receives them
+
+#### Scenario: What the network does not carry
+
+- **WHEN** the application asks for an upgrade, a tunnel or HTTP/2, or sends a malformed request or headers that are too large
+- **THEN** it gets 501, 400 or 431 and the service receives nothing
+- **AND** the report of `survives`, and its `scenario_failed` error, name the service and a fixed protocol name after "refused, not carried", never a header value
 
 ### Requirement: Refuse a network that would mislead or reach too far
 
@@ -164,6 +176,11 @@ Automatic HTTP exploration SHALL observe HTTP/1.1 calls and exercise one applica
 
 - **WHEN** the proxy forwards a matching POST, receives the required upstream 201 and suppresses that response
 - **THEN** the upstream operation ran, the caller receives no upstream response, and the evidence records the operation and actual upstream status, not merely the planned failure
+
+#### Scenario: The service gives no reply to lose
+
+- **WHEN** `survives` plans `reply lost` for a call and the service cannot be reached or fails before replying
+- **THEN** the attempt does not count as broken by the fault, and the report does not say that the service did the work
 
 #### Scenario: Select a particular response
 
@@ -404,7 +421,7 @@ A targeted fault SHALL select either an operation or a method and path template,
 
 #### Scenario: `when` cannot decide
 
-- **WHEN** `when` throws, or needs more of the body than the bounded copy kept while it is forwarded
+- **WHEN** `when` throws, or reads the body of a request over 1 MiB, the limit of the copy kept while it is forwarded
 - **THEN** nothing is injected and the check is `incomplete`; a fault that acts before forwarding holds the call only until `when` decides, within the same bound
 
 #### Scenario: Two calls carry the same data
