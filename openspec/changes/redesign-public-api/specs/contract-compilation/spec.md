@@ -270,6 +270,11 @@ A selected `--output` root SHALL apply to every step of the command, including d
 - **WHEN** a CLI output override differs from the configured root and `.tinfra` contains another contract for the same name
 - **THEN** planning, checking and execution use only the selected project's effective root and matching binding, with no silent fallback to the other contract, its cached module or declarations
 
+#### Scenario: Files of an earlier generator
+
+- **WHEN** the folder of a binding has a manifest of another generator, such as one from an earlier version of Tinfra
+- **THEN** generation writes nothing and the error names the folder and says to delete it and generate again
+
 #### Scenario: An alias still points to another root
 
 - **WHEN** a package alias or condition, a `tsconfig` `paths` entry or a Vite alias resolves a public import outside the selected root
