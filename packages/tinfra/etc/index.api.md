@@ -296,7 +296,7 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      * @example
      * ```ts
      * tinfra
-     *   .bind('db', postgres(), { schema, isolate: 'test' })
+     *   .bind('db', postgres({ schema }), { isolate: 'test' })
      *   .bind('api', ({ db }) => service({ ..., env: { DB: ref(db, 'url') } }), { client: http.bind(contract) });
      * ```
      */
