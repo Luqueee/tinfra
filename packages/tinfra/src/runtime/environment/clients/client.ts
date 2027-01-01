@@ -2,7 +2,6 @@ import type { HttpCredentials } from '../../../protocols/clients/http';
 import type { Resource } from '../../resources';
 import { isGenerated } from './manifest';
 import type { Generated } from './manifest';
-import { storeClient } from './store';
 
 /** What a binding can add next to the outputs of its resource. */
 export interface ClientOptions {
@@ -10,7 +9,6 @@ export interface ClientOptions {
   readonly contract?: Generated<unknown>;
   /** Authenticates every request of the `contract` client; needs a `contract`. */
   readonly credentials?: HttpCredentials;
-  readonly store?: true;
   readonly client?: ClientFactory<unknown>;
   /** More clients, each under its alias in the test's `clients`; the primary stays `client`. */
   readonly clients?: Readonly<Record<string, ClientFactory<unknown>>>;
@@ -54,8 +52,7 @@ function generatedClient(
 export function clientOf(options: ClientOptions | undefined): ResourceClientFactory | undefined {
   if (!options) return undefined;
   if (options.client) {
-    if (options.contract || options.store)
-      throw new TypeError('A client factory cannot be combined with contract or store');
+    if (options.contract) throw new TypeError('A client factory cannot be combined with contract');
     const factory = options.client;
     return (outputs, _resource, context) => factory(outputs, context);
   }
@@ -68,5 +65,5 @@ export function clientOf(options: ClientOptions | undefined): ResourceClientFact
       );
     return generatedClient(options.contract, options.credentials);
   }
-  return options.store ? storeClient : undefined;
+  return undefined;
 }

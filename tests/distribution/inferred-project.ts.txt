@@ -127,7 +127,8 @@ export const audited = managed.values.shop.clients.audit;
 export const client = http.client({ baseUrl: 'http://localhost', contract });
 export const user = await client.getUser.result();
 
-export const store = await redis().store.client({ url: 'redis://127.0.0.1:6379' });
+export const cached = await tinfra.bind('cache', redis()).start({ needs: ['cache'] });
+export const store = cached.values.cache.client;
 export const events = await store.subscribe(['accounts'], { json: account });
 export const delivery = await events.receive({ timeoutMs: 1000 });
 export const accountId: string = delivery.message.id;

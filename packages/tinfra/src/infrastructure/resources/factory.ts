@@ -1,10 +1,17 @@
 import type { container } from '../../runtime/resources/providers';
-import { documentClient, relationalClient } from '../../runtime/databases';
+import {
+  documentClientWith,
+  onDemand,
+  onDemandKeyValueClient,
+  relationalClientWith,
+} from '../../runtime/databases';
 import type {
   DatabaseSchema,
   DocumentClient,
   DocumentDriver,
   DocumentSchemas,
+  KeyValueClient,
+  KeyValueConnection,
   KeyValueDriver,
   RelationalClient,
   RelationalDriver,
@@ -118,6 +125,23 @@ export type RelationalResourceFactory<
   };
 
 /**
+ * The factory of a key-value store: its tests get a client of what the connection of its driver
+ * offers.
+ */
+export type KeyValueResourceFactory<
+  Options,
+  Extra extends string,
+  Offers,
+  Protocol extends string,
+  Connection extends KeyValueConnection,
+> = ((
+  options?: Options & { readonly container?: ContainerOverrides },
+  // The data last, as for a database.
+) => Offers & Described<Extra, Protocol> & DataResource<KeyValueClient<Connection>>) & {
+  readonly spec: ContainerResourceSpec<Options, Extra, Protocol>;
+};
+
+/**
  * The factory of a document database: its declaration takes the logical `database` of the client
  * and, for validated documents, their `collections`. Without `database` there is no client.
  */
@@ -150,20 +174,34 @@ export interface DataOptions {
 }
 
 /**
- * The data client of a resource: a relational one always offers it, a document one only when its
- * declaration names the database.
+ * The data client of a resource: a relational or key-value one always offers it, a document one
+ * only when its declaration names the database. It connects when a test first uses it.
  */
 export function dataClientOf(
   drivers: {
     readonly relationalDriver?: RelationalDriver;
+    readonly keyValueDriver?: KeyValueDriver;
     readonly documentDriver?: DocumentDriver;
   },
-  { schema = {}, database, collections }: DataOptions = {},
+  data?: DataOptions,
 ): DataClient<unknown> | undefined {
-  const { relationalDriver, documentDriver } = drivers;
-  if (relationalDriver)
-    return (outputs, { signal }) => relationalClient(relationalDriver, outputs, { schema, signal });
-  if (!documentDriver || database === undefined) return undefined;
+  const { relationalDriver, keyValueDriver, documentDriver } = drivers;
+  if (keyValueDriver)
+    return (outputs, context) => onDemandKeyValueClient(keyValueDriver, outputs, context);
+  if (relationalDriver) {
+    const schema = data?.schema ?? {};
+    return (outputs, { signal }) =>
+      relationalClientWith(onDemand, relationalDriver, outputs, { schema, signal });
+  }
+  return documentDriver && documentDataClient(documentDriver, data);
+}
+
+function documentDataClient(
+  driver: DocumentDriver,
+  { database, collections }: DataOptions = {},
+): DataClient<unknown> | undefined {
+  if (database === undefined) return undefined;
   const declared = { database, ...(collections ? { collections } : {}) };
-  return (outputs, { signal }) => documentClient(documentDriver, outputs, { ...declared, signal });
+  return (outputs, { signal }) =>
+    documentClientWith(onDemand, driver, outputs, { ...declared, signal });
 }

@@ -26,7 +26,6 @@ for (const value of [
   defineRelationalDriver,
   isRow,
   drivers.keyValueClient,
-  drivers.keyValueSource,
   drivers.relationalClient,
   drivers.relationalIsolation,
   drivers.relationalSchemaSource,

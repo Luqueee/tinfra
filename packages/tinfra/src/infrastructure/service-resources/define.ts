@@ -10,6 +10,9 @@ import type {
   DocumentClient,
   DocumentDriver,
   DocumentSchemas,
+  KeyValueClient,
+  KeyValueConnection,
+  KeyValueDriver,
   RelationalClient,
   RelationalDriver,
   SqlMember,
@@ -122,6 +125,14 @@ export function defineComponentResource<
     readonly collections?: Collections;
   },
 ): ComponentResource<Output> & DataResource<DocumentClient<Collections, Driver>>;
+export function defineComponentResource<
+  const Output extends string,
+  Connection extends KeyValueConnection,
+>(
+  options: ComponentResourceOptions<Output> & {
+    readonly keyValueDriver: KeyValueDriver<Connection>;
+  },
+): ComponentResource<Output> & DataResource<KeyValueClient<Connection>>;
 export function defineComponentResource<const Output extends string>(
   options: ComponentResourceOptions<Output>,
 ): ComponentResource<Output>;

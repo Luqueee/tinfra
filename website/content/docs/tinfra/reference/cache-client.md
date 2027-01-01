@@ -6,7 +6,9 @@ group: Reference
 order: 510
 ---
 
-Set `store: true` on a Redis, Valkey or Dragonfly binding to expose a `KeyValueClient` on its `client` property. For configuration and a complete test, see [Test a Redis-compatible cache](/guides/cache).
+A `redis()`, `valkey()` or `dragonfly()` binding gives the test a `KeyValueClient` on its `client` property, which connects when first used. A borrowed store gives none. For configuration and a complete test, see [Test a Redis-compatible cache](/guides/cache).
+
+The client closes with the scope that owns it. With `fresh: 'test'`, the end of a test, a timeout or a cancellation rejects its pending reads and closes its subscriptions. On a server that tests share, pass `signal` to `receive` to stop a read with the test.
 
 ## Keys
 

@@ -15,6 +15,7 @@ import type {
   DataResource as AdapterDataResource,
   DocumentResourceFactory,
   RelationalResourceFactory,
+  KeyValueResourceFactory,
   SqlDriver,
 } from 'tinfra/adapters';
 import type {
@@ -55,7 +56,6 @@ import type {
   KeyValueConnection,
   KeyValueDriver,
   KeyValueDriverSpec,
-  KeyValueSource,
   RelationalConnection,
   RelationalDriver,
   RelationalDriverSpec,
@@ -77,10 +77,9 @@ export const twice: MysqlOptions = { migrate: ['./migrate'], migrateOn: 'start' 
 export type KeyValueExports = [
   typeof defineKeyValueDriver,
   typeof drivers.keyValueClient,
-  typeof drivers.keyValueSource,
   typeof conformance.keyValue,
   [KeyValueClient, KeyValueConnection],
-  [KeyValueDriver, KeyValueDriverSpec<null>, KeyValueSource],
+  [KeyValueDriver, KeyValueDriverSpec<null>],
 ];
 export const facadeKeyValue: Same<FacadeKeyValueClient, KeyValueClient> = true;
 export type KeyValueInspection = [
@@ -187,4 +186,5 @@ export type Named = [
   [Sql<NamedRow>, SqlOne<NamedRow>, SqlValue, SqlDriver],
   DocumentResourceFactory<never, string, unknown, string, never>['spec'],
   RelationalResourceFactory<never, string, unknown, string, never>['spec'],
+  KeyValueResourceFactory<never, string, unknown, string, KeyValueConnection>['spec'],
 ];

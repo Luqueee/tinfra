@@ -413,7 +413,7 @@
         "KeyValueConnection",
         "KeyValueDriver",
         "KeyValueDriverSpec",
-        "KeyValueSource",
+        "KeyValueResourceFactory",
         "Lease",
         "Plugin",
         "ProjectFilesPort",
@@ -470,7 +470,6 @@
           "documentClient": "documentClient",
           "documentSource": "documentSource",
           "keyValueClient": "keyValueClient",
-          "keyValueSource": "keyValueSource",
           "relationalClient": "relationalClient",
           "relationalSchemaSource": "relationalSchemaSource"
         },

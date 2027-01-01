@@ -53,10 +53,9 @@ export interface Tinfra<B extends Bindings = NoBindings>
    * a session opens, so keep it a pure description.
    * @param options - What the test receives and how long the resource lives:
    *
-   * - `client`: the primary client, `(outputs, { signal }) => Promise<Client>`. Its siblings build
-   *   it from what the resource declares instead: a generated `contract` (with `credentials`), `schema`
-   *   for typed reads of a database, `store: true` for a key-value store and
-   *   `documents: { database, collections? }` for a document database. At most one of them.
+   * - `client`: the primary client, `(outputs, { signal }) => Promise<Client>`, or the generated
+   *   `contract` (with `credentials`) in its place. Without either, a resource that holds data
+   *   gives its own `client`, which connects when first used.
    * - `clients`: more client factories, each under its alias in `clients`. A factory that states an
    *   `endpoint` needs a resource that offers it, `url` when it names none.
    * - `clientScope: 'test'`: every client is built per test.

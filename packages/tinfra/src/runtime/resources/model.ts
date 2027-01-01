@@ -1,5 +1,5 @@
 import type { ContainerRuntime } from './containers';
-import type { DatabasePreparation, KeyValueSource, SchemaSource } from '../databases';
+import type { DatabasePreparation, SchemaSource } from '../databases';
 import type { Handle, Input } from './outputs/input';
 import type { Isolation, IsolationScope } from './isolation';
 
@@ -191,8 +191,6 @@ export interface Resource<
   readonly missing?: () => readonly Requirement[];
   /** Present on resources that hold structured data; read by `Tinfra.introspect`. */
   readonly schema?: SchemaSource;
-  /** Present on resources that hold keys; read by `Tinfra.bind` with `store`. */
-  readonly store?: KeyValueSource;
   /**
    * Builds the `client` a test receives when the binding asks for none of its own. Only resources
    * that Tinfra starts have one, so nothing is ever written to a borrowed target.

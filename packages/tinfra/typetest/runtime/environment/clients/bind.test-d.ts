@@ -153,8 +153,6 @@ void tinfra.bind('api', external({ clients: 'c' }));
 void tinfra.bind('api', shop, { clinets: {} });
 // @ts-expect-error -- one primary client
 void tinfra.bind('api', shop, { client: http(), contract: generated });
-// @ts-expect-error -- one primary client
-void tinfra.bind('db', postgres(), { store: true, schema: { tables: {} } });
 // @ts-expect-error -- credentials authenticate the client of a contract
 void tinfra.bind('api', shop, { credentials: { bearer: 't' } });
 // @ts-expect-error -- a contract needs a `url`

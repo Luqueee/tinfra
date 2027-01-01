@@ -1,18 +1,18 @@
 import { container } from '../../runtime/resources/providers';
-import { keyValueSource, relationalSchemaSource } from '../../runtime/databases';
+import { relationalSchemaSource } from '../../runtime/databases';
 import type { ContainerOptions } from '../../runtime/resources/providers';
 import type {
   DatabasePreparation,
   DocumentDriver,
   KeyValueConnection,
   KeyValueDriver,
-  KeyValueSource,
   RelationalDriver,
 } from '../../runtime/databases';
 import type { Resource } from '../../runtime/resources';
 import type { IsolationFact, Written } from './facts';
 import { dataClientOf } from './factory';
 import type {
+  KeyValueResourceFactory,
   ContainerResourceFactory,
   ContainerResourceSpec,
   DataOptions,
@@ -31,6 +31,7 @@ export type {
   ContainerResourceSpec,
   DocumentResourceFactory,
   RelationalResourceFactory,
+  KeyValueResourceFactory,
   ResourceCapabilities,
 };
 
@@ -88,14 +89,13 @@ export function withCapabilities<R extends Resource>(
   preparation: DatabasePreparation = {},
   data?: DataOptions,
 ): R {
-  const { relationalDriver, keyValueDriver } = capabilities;
+  const { relationalDriver } = capabilities;
   const prepared = { ...base, ...preparation };
   const isolated = capabilities.isolation
     ? { ...prepared, isolation: capabilities.isolation() }
     : prepared;
-  const keyed = keyValueDriver ? { ...isolated, store: keyValueSource(keyValueDriver) } : isolated;
   const dataClient = dataClientOf(capabilities, data);
-  const resource = dataClient ? { ...keyed, dataClient } : keyed;
+  const resource = dataClient ? { ...isolated, dataClient } : isolated;
   if (!relationalDriver) return resource;
   return { ...resource, schema: relationalSchemaSource(relationalDriver) };
 }
@@ -140,12 +140,7 @@ export function defineContainerResource<
     ContainerResourceSpec<Options, Extra, Protocol> & {
       readonly keyValueDriver: KeyValueDriver<Connection>;
     },
-): ContainerResourceFactory<
-  Options,
-  Extra,
-  IsolationFact<S> & { readonly store: KeyValueSource<Connection> },
-  Protocol
->;
+): KeyValueResourceFactory<Options, Extra, IsolationFact<S>, Protocol, Connection>;
 export function defineContainerResource<
   Options,
   const Extra extends string,

@@ -16,7 +16,6 @@ type Outputs<R> = R extends Resource<infer O> ? keyof O : never;
 const db = postgres({ database: 'shop', container: { image: 'postgres:16', port: 5433 } });
 expectTypeOf<Outputs<typeof db>>().toEqualTypeOf<'url' | 'host' | 'port' | 'address'>();
 expectTypeOf(db.config.endpoints?.url.protocol).toEqualTypeOf<'postgres' | undefined>();
-expectTypeOf(await redis().store.client({})).not.toBeAny();
 
 // Isolation is as static as the technology: present, or absent so `isolate` is a type error.
 expectTypeOf(db.isolation).toEqualTypeOf<Isolation>();

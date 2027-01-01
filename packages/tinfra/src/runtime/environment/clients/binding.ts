@@ -64,14 +64,11 @@ function endpointRefusal(factory: unknown, what: string): Refusal | undefined {
 // What the clients Tinfra writes itself need of a resource.
 const needsUrl: Refusal = ({ provider }) =>
   provider.outputs.includes('url') ? undefined : 'A resource with a contract needs a url';
-const needsStore: Refusal = ({ store }) =>
-  store ? undefined : 'This resource offers no key-value client';
 
 /** What the primary client of these options needs of its resource. */
 function primaryRefusal(options: ClientOptions): Refusal | undefined {
   if (options.client !== undefined) return endpointRefusal(options.client, '`client`');
-  if (options.contract) return needsUrl;
-  return needsStore;
+  return options.contract ? needsUrl : undefined;
 }
 
 function primaryClient(options: ClientOptions): readonly BoundClient[] {

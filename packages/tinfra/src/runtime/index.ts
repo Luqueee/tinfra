@@ -2,6 +2,7 @@ export { checkResourceSpec, defineContainerResource } from '../infrastructure/re
 export type {
   ContainerResourceSpec,
   DocumentResourceFactory,
+  KeyValueResourceFactory,
   RelationalResourceFactory,
 } from '../infrastructure/resources';
 export { defineComponent } from '../infrastructure/components';
@@ -30,7 +31,6 @@ export type {
   KeyValueConnection,
   KeyValueDriver,
   KeyValueDriverSpec,
-  KeyValueSource,
   RelationalConnection,
   RelationalDriver,
   RelationalDriverSpec,

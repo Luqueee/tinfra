@@ -10,7 +10,6 @@ export {
 export {
   documentClient,
   keyValueClient,
-  keyValueSource,
   relationalClient,
   relationalSchemaSource,
 } from '../databases';

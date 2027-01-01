@@ -6,7 +6,8 @@ import type { Opened } from './commands';
 import { pubsubCommands } from './pubsub/commands';
 import { DatabaseError } from '../relational/errors';
 import { combineFailures } from '../../errors';
-import { attempt, refuse, session, settle } from '../relational/open';
+import { attempt, onDemand, refuse, session, settle } from '../relational/open';
+import type { Opener } from '../relational/open';
 
 const checkDatabase = (database: unknown) =>
   typeof database === 'number' && Number.isInteger(database) && database >= 0
@@ -96,6 +97,8 @@ const select = (opened: Opened, database: number) =>
 interface Owner {
   readonly signal?: AbortSignal | undefined;
   readonly closing?: AbortSignal;
+  /** How the first connection is opened; one a client derives is always opened at once. */
+  readonly opener?: Opener;
 }
 
 const closed = () => new DatabaseError({ message: 'The key-value client is closed' });
@@ -118,6 +121,7 @@ const selectOrClose = (opened: Opened, database: number) =>
 
 /** How a connection is opened: by whose controller, and for which client that derives it. */
 interface Opening {
+  readonly opener: Opener;
   readonly owner: AbortController;
   readonly stopped: AbortSignal;
   readonly deriving?: AbortSignal | undefined;
@@ -130,7 +134,7 @@ interface Opening {
 function openConnection(
   driver: KeyValueDriver,
   outputs: Outputs,
-  { owner, stopped, deriving }: Opening,
+  { opener, owner, stopped, deriving }: Opening,
   database?: number,
 ): Promise<Opened> {
   const abandon = () => owner.abort(closed());
@@ -140,7 +144,7 @@ function openConnection(
       () => Effect.sync(() => deriving?.removeEventListener('abort', abandon)),
     );
     const opened = yield* Effect.tryPromise({
-      try: () => session<KeyValueConnection>(driver, outputs, stopped),
+      try: () => opener<KeyValueConnection>(driver, outputs, stopped),
       catch: (error) => error,
     });
     if (database !== undefined) yield* selectOrClose(opened, database);
@@ -161,7 +165,7 @@ async function connectClient(
   const leaving = new AbortController();
   const stopped = any(from.signal, owner.signal);
   const closing = any(stopped, from.closing, leaving.signal);
-  const opening = { owner, stopped, deriving: from.closing };
+  const opening = { opener: from.opener ?? session, owner, stopped, deriving: from.closing };
   const opened = await openConnection(driver, outputs, opening, database);
   // Subscriptions and derived clients live in this scope, so they close before the connection.
   const scope = Scope.makeUnsafe();
@@ -209,4 +213,13 @@ export function keyValueClient(
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<unknown> {
   return connectClient(driver, outputs, { signal: options.signal });
+}
+
+/** {@link keyValueClient} that connects when a test first uses it. */
+export function onDemandKeyValueClient(
+  driver: KeyValueDriver,
+  outputs: Readonly<Record<string, string>>,
+  { signal }: { readonly signal: AbortSignal },
+): Promise<unknown> {
+  return connectClient(driver, outputs, { signal, opener: onDemand });
 }

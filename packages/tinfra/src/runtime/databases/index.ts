@@ -12,7 +12,7 @@ export type {
   Where,
 } from './schema';
 export type { RelationalClient, SchemaSource } from './model';
-export { documentClient } from './documents/collections';
+export { documentClient, documentClientWith } from './documents/collections';
 export type {
   CollectionById,
   CollectionFirst,
@@ -29,10 +29,10 @@ export type {
   DocumentSchemas,
   FilterValue,
 } from './documents/driver';
-export type { KeyValueClient, KeyValueSource } from './keyvalue/model';
-export { keyValueClient } from './keyvalue/client';
+export type { KeyValueClient } from './keyvalue/model';
+export { keyValueClient, onDemandKeyValueClient } from './keyvalue/client';
+export { onDemand } from './relational/open';
 export { runKeyValueDriverConformance } from './lazy';
-export { keyValueSource } from './keyvalue/source';
 export { defineKeyValueDriver } from './keyvalue/spec/define';
 export type {
   ChannelMessage,
@@ -43,7 +43,7 @@ export type {
 } from './keyvalue/driver';
 export type { KeyValueConformanceCheck, KeyValueConformanceOptions } from './keyvalue/conformance';
 export type { KeyValueDriverSpec } from './keyvalue/spec/model';
-export { relationalClient } from './relational/tables';
+export { relationalClient, relationalClientWith } from './relational/tables';
 export { runRelationalDriverConformance } from './lazy';
 export { relationalSchemaSource } from './relational/source';
 export type {

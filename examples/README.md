@@ -14,7 +14,7 @@ Most projects are a `tinfra.config.ts` (the resources) plus a test file (which b
 | [kit](kit)                               | `@tinfra/kit`: the script an assistant writes to inspect a project, write its configuration and probe it      | Node                |
 | [database](database)                     | `tinfra introspect`: the schema of a real Postgres as a typed file, and the typed read client built on it     | Docker              |
 | [mysql](mysql)                           | The same typed schema and per-test isolation on MySQL 8, with its own `mysql()` resource                      | Docker              |
-| [cache](cache)                           | `store: true`: one key-value client for Redis, Valkey and Dragonfly, served by a single driver                | Docker              |
+| [cache](cache)                           | One key-value `client` for Redis, Valkey and Dragonfly, served by a single driver                             | Docker              |
 | [go-checkout](go-checkout)               | Two Go services and PostgreSQL: lose a committed billing reply, retry, and verify one invoice and one order   | Go + Docker         |
 | [next-ssr](next-ssr)                     | Next.js App Router SSR with a reviewed generated web model and a real browser test                            | Node + Chromium     |
 | [react-router-ssr](react-router-ssr)     | React Router Framework SSR with static discovery, consented observation and a real browser test               | Node + Chromium     |

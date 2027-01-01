@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import {
   generated,
   TinfraError as FacadeTinfraError,
@@ -13,6 +14,8 @@ import {
 import {
   ComposeError,
   compose,
+  mongo,
+  mysql,
   postgres,
   redis,
   container as facadeContainer,
@@ -88,7 +91,7 @@ const runtime = {
   run: async () => ({
     id: 'c1',
     host: '127.0.0.1',
-    ports: { 5432: 49200 },
+    ports: { 5432: 49200, 3306: 49201, 27017: 49202, 6379: 1 },
     exec: async () => ({ exitCode: 0, stdout: '' }),
     logs: async () => '',
     remove: async () => {},
@@ -98,14 +101,12 @@ const runtime = {
   list: async () => [],
   removeAll: async () => {},
 };
-// This engine runs no server, so the data client a test would get has nothing to connect to.
-const unserved = () => ({ ...postgres(), dataClient: undefined });
-const url = await withSession({ db: unserved() }, async (session) => session.outputs.db?.url, {
+const url = await withSession({ db: postgres() }, async (session) => session.outputs.db?.url, {
   capabilities: { containers: runtime },
 });
 assert.equal(url, 'postgres://postgres:tinfra@127.0.0.1:49200/app');
 await assert.rejects(
-  withSession({ db: unserved() }, async () => {}),
+  withSession({ db: postgres() }, async () => {}),
   (error) => /capabilities\.containers/.test(String(error.cause)),
 );
 
@@ -116,7 +117,7 @@ assert.deepEqual(
 );
 const project = tinfra
   .use({ capability: 'containers', ...runtime })
-  .bind('db', unserved())
+  .bind('db', postgres())
   .bind('api', ({ db }) =>
     service({
       command: ['unused'],
@@ -132,6 +133,25 @@ const borrowed = await staging.start({ needs: ['db'] });
 assert.equal(borrowed.values.db.url, 'postgres://staging/app');
 await borrowed[Symbol.asyncDispose]();
 await assert.rejects(project.start({ needs: ['missing'] }), /Unknown binding "missing"/);
+
+// This engine runs no server. A data client connects when a test first uses it, so starting every
+// database loads no driver library and reaches nothing.
+const require = createRequire(import.meta.url);
+const libraries = () =>
+  Object.keys(require.cache).filter((file) =>
+    /node_modules[\\/](pg|mysql2|mongodb|ioredis)[\\/]/.test(file),
+  );
+const stores = await tinfra
+  .use({ capability: 'containers', ...runtime })
+  .bind('db', postgres())
+  .bind('other', mysql())
+  .bind('documents', mongo({ database: 'app' }))
+  .bind('cache', redis())
+  .start({ needs: ['db', 'other', 'documents', 'cache'] });
+assert.deepEqual(libraries(), []);
+await assert.rejects(stores.values.cache.client.get('k'));
+assert.notDeepEqual(libraries(), []);
+await stores[Symbol.asyncDispose]();
 
 // A process that runs tests elsewhere acquires once; the workers attach to the outputs it hands over.
 const host = await staging.runtime.host(['db']);

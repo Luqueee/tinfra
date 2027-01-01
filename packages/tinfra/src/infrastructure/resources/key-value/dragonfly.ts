@@ -13,7 +13,7 @@ import type { RedisOptions } from '../resp';
  * @returns A resource with the outputs `url`, `host`, `port` and `address`.
  * @example
  * ```ts
- * const t = tinfra.use(docker()).bind('cache', dragonfly(), { store: true });
+ * const t = tinfra.use(docker()).bind('cache', dragonfly());
  * ```
  */
 export const dragonfly = defineContainerResource({

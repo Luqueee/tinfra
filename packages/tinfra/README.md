@@ -435,7 +435,7 @@ that carries JSON in a string stays a `string`: parse it where you read it.
 
 ### Redis and MongoDB clients
 
-A Redis binding with `store: true` also publishes and subscribes: `client.publish(channel, message)` returns how many
+A `redis()`, `valkey()` or `dragonfly()` binding gives the test a `client` that also publishes and subscribes: `client.publish(channel, message)` returns how many
 subscribers received it, `client.channels('EVENT:*')` lists the channels somebody listens to, and
 `await using inbox = await client.subscribe(['EVENT:*'])` resolves once the subscription is confirmed, so a message
 published next is not lost; read it once with `for await (const { channel, message } of inbox)`.

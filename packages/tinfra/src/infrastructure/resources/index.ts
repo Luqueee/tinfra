@@ -7,6 +7,7 @@ export type {
   ContainerResourceSpec,
   DocumentResourceFactory,
   RelationalResourceFactory,
+  KeyValueResourceFactory,
 } from './define';
 export type { DataOptions } from './factory';
 export type { ObjectId } from '../drivers/mongodb';
@@ -15,6 +16,9 @@ export type {
   DocumentClient,
   DocumentDriver,
   DocumentSchemas,
+  KeyValueClient,
+  KeyValueConnection,
+  KeyValueDriver,
   RelationalClient,
   RelationalDriver,
   SqlMember,

@@ -12,6 +12,8 @@ Breaking changes:
 - Documents: `get(collection, filter)` is gone. Use `get(collection, id)`, `first` or `one`. A generated `_id` stays an `ObjectId`; a string with the same digits no longer matches it. Collections you declare are the only names the type accepts. A schema's output has to describe the stored document.
 - Drivers: `DocumentDriver` is the port with exact identity (`identity`, `ordered`, `newIdentity`, `identifies`, optional `stored`). The old `prepare` port and hex-string identities are removed. `documentClient` needs a `signal`.
 - `documentSource`, `DocumentSource` and `SchemaSource.client` are removed. A hand-written resource offers a data client with `dataClient`.
+- Key-value stores: `store: true` is gone. `redis()`, `valkey()` and `dragonfly()`, and a component resource with a `keyValueDriver`, give tests a `client` by default. `Resource.store`, `KeyValueSource` and `drivers.keyValueSource` are removed.
+- A data client connects when a test first uses it, so a binding nobody reads through loads no database library and opens no connection. A server that refuses the connection now fails that first call, not `start`.
 
 Also:
 

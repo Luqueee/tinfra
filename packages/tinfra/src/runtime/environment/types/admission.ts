@@ -1,5 +1,4 @@
 import type { HttpCredentials } from '../../../protocols/clients/http';
-import type { KeyValueClient } from '../../databases';
 import type { DataResource, Resource } from '../../resources';
 import type { ClientOptions, Generated } from '../clients';
 import type { BoundResource, ClientBinding, NoLocalClient, OutputsOf } from './bindings';
@@ -13,7 +12,7 @@ import type { BindingOptions } from './options';
 /** Everything `bind` accepts next to a resource. */
 export type BindOptions = ClientOptions & BindingOptions;
 
-type ClientKey = 'client' | 'contract' | 'store';
+type ClientKey = 'client' | 'contract';
 
 export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true]
   ? { readonly [K in Key]: never }
@@ -200,9 +199,7 @@ type PrimaryOf<O> = O extends { readonly client: infer F }
   ? { readonly client: ClientOf<F> }
   : O extends { readonly contract: infer C }
     ? { readonly client: ContractClient<C> }
-    : O extends { readonly store: true }
-      ? { readonly client: KeyValueClient }
-      : unknown;
+    : unknown;
 
 type NamedOf<O> = O extends { readonly clients: infer M }
   ? [keyof M] extends [never]
