@@ -162,7 +162,12 @@ export function bind<Native, const TEndpoint extends string = never>(
   const sites = new WeakMap<object, Site<Native>>();
   const create = async (
     outputs: Readonly<Record<string, string>>,
-    context: ModelLocation & { readonly signal: AbortSignal },
+    context: {
+      readonly binding: string;
+      readonly outputRoot: string;
+      readonly outputProject?: string;
+      readonly signal: AbortSignal;
+    },
   ): Promise<WebClient<Native>> => {
     const baseUrl = outputs[name ?? 'url'];
     if (baseUrl === undefined)
