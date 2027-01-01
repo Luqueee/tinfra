@@ -1410,6 +1410,9 @@ type Route = {
     readonly method: string;
     readonly path: string;
     readonly input?: {
+        readonly path?: unknown;
+        readonly query?: unknown;
+        readonly headers?: unknown;
         readonly body?: StandardSchemaV1 | undefined;
     };
 };

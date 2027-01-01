@@ -20,7 +20,13 @@ export interface FaultRequest<Body = unknown> {
 type Route = {
   readonly method: string;
   readonly path: string;
-  readonly input?: { readonly body?: StandardSchemaV1 | undefined };
+  // Every location: an input without a body shares no property with `{ body? }` and would not fit.
+  readonly input?: {
+    readonly path?: unknown;
+    readonly query?: unknown;
+    readonly headers?: unknown;
+    readonly body?: StandardSchemaV1 | undefined;
+  };
 };
 
 type FaultBody<Operation> = [Operation] extends [never]
