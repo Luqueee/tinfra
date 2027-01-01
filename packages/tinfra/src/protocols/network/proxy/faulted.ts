@@ -12,6 +12,8 @@ interface Carried {
   readonly copy: Copy | undefined;
   readonly incoming: IncomingMessage;
   readonly outgoing: ServerResponse;
+  /** Says that the reply is about to be cut by the fault. */
+  readonly cutting: () => void;
 }
 
 /** Whether `when`, if there is one, selects the call. */
@@ -37,6 +39,7 @@ function losing(carried: Carried) {
     const applied = (await matched) ? selected.take(status) : undefined;
     if (!applied) return undefined;
     Deferred.doneUnsafe(lost, Effect.void);
+    carried.cutting();
     return applied.settle;
   };
   const abandoned = Effect.andThen(Deferred.await(lost), Deferred.await(armed.cutoff));
@@ -63,6 +66,7 @@ function broken(carried: Carried, applied: Applied) {
   if (kind === 'latency') return delayed(carried, applied);
   return Effect.sync(() => {
     if (kind === 'unreachable') {
+      carried.cutting();
       incoming.socket.destroy();
       return;
     }
@@ -88,6 +92,26 @@ const before = (carried: Carried) =>
     yield* applied ? broken(carried, applied) : forward(carried);
   });
 
+/**
+ * Tells the fault of a reply that the proxy cut for a reason of its own, as when the service drops
+ * the connection: the caller cannot tell it from a cut of the fault. Returns how to say that the
+ * cut is the fault's.
+ */
+function watch(
+  name: string,
+  armed: Activation,
+  [{ socket }, outgoing]: readonly [IncomingMessage, ServerResponse],
+) {
+  let injected = false;
+  outgoing.once('close', () => {
+    const callerLeft = socket.readableEnded || socket.errored !== null;
+    if (!outgoing.writableFinished && !injected && !callerLeft) armed.dropped.add(name);
+  });
+  return () => {
+    injected = true;
+  };
+}
+
 /** One call while a fault is armed. What it does not select is streamed and never read. */
 export const faulted = (
   name: string,
@@ -97,11 +121,12 @@ export const faulted = (
 ) =>
   Effect.suspend(() => {
     const { method = 'GET', url = '/' } = incoming;
+    const cutting = watch(name, armed, [incoming, outgoing]);
     const selected = armed.select({ service: name, method, url });
     if (!selected) return service.stream(incoming, outgoing);
     const { kind, when } = selected.rule;
     const copy = when ? copied(incoming) : undefined;
-    const carried = { service, armed, selected, copy, incoming, outgoing };
+    const carried = { service, armed, selected, copy, incoming, outgoing, cutting };
     if (kind === 'loseReply') return losing(carried);
     if (kind !== 'observe') return before(carried);
     const both = [forward(carried), judged(carried)] as const;
