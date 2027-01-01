@@ -147,6 +147,7 @@ const project = tinfra
           PGSSLMODE: 'disable',
           BILLING_URL: ref(net, 'billing'),
         },
+        endpoints: { url: { protocol: 'http' } },
       }),
     { client: http.bind(orders) },
   );

@@ -38,7 +38,7 @@ assert.equal(sourceAdapters.express.kind, 'express');
 assert.equal(sourceAdapters.fastify.kind, 'fastify');
 assert.deepEqual(contracts.parseRoute('/users/:id'), { params: ['id'], template: '/users/{id}' });
 assert.equal(contracts.parseRoute('/users/*'), undefined);
-assert.match(contracts.validateSelections([{ id: 'raw', path: '/x' }]) ?? '', /raw/);
+assert.equal(contracts.validateSelections([{ id: 'raw', path: '/x' }]), undefined);
 assert.equal(
   digests.sha256('abc'),
   'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',

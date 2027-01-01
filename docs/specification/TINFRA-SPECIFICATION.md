@@ -518,9 +518,7 @@ Public APIs must expose stable, intentional signatures. Explicit return types fo
 Use type inference from descriptors and schemas, literal-preserving generics, `const` type parameters and `satisfies` where useful. Generic type parameters should be descriptive (`TContract`, `TInput`, `TOutput`, `TServices`); `T`, `A`, `B` are acceptable for small generic algorithms; `A`, `E`, `R` follow Effect semantics when applicable. Avoid overloads or recursive type machinery unless justified by measurable DX. Preserve optionality, nullability and literal unions. Type tests must verify that invalid inputs fail and correct inputs retain precise types. Do not widen to `any` to make inference compile.
 
 ```ts
-export function defineHttpContract<const TContract extends HttpContract>(
-  contract: TContract,
-): TContract {
+export function define<const TContract extends HttpContract>(contract: TContract): TContract {
   return contract;
 }
 ```

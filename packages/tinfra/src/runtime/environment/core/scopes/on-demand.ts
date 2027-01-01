@@ -113,6 +113,8 @@ interface OnDemandOptions {
   readonly retries?: boolean;
   /** Opens only what a session shares: what lives shorter is left to its children. */
   readonly shares?: boolean;
+  /** For the host of a run, which shares its resources without using them: no clients here. */
+  readonly hosts?: boolean;
   /** Reports unused bindings as a list also when there is only one, as a script is told. */
   readonly listed?: boolean;
   /** What a host acquired, attached to instead of acquiring; nothing beyond it is opened. */
@@ -124,10 +126,9 @@ interface OnDemandOptions {
  * The bindings of a script, of a test without `needs` or of a session. One session grows as they are
  * asked for, and `close` releases all of it.
  */
-export function onDemand(
-  state: State,
-  { retries = true, shares = false, listed = false, attached, onProgress }: OnDemandOptions = {},
-) {
+export function onDemand(state: State, options: OnDemandOptions = {}) {
+  const { retries = true, shares = false, hosts = false, listed = false } = options;
+  const { attached, onProgress } = options;
   const { capabilities, cleanupTimeoutMs } = state;
   const progress = onProgress ? { onProgress } : {};
   const session = growSession({ capabilities, cleanupTimeoutMs, ...progress });
@@ -135,6 +136,7 @@ export function onDemand(
     state,
     session,
     shares,
+    hosts,
     attached,
     all: new Map(),
     shared: new Map(),

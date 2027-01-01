@@ -1547,9 +1547,11 @@
       "entryPoints": [
         "packages/tinfra/src/runtime/execution/runners/bun/index.ts",
         "packages/tinfra/src/runtime/execution/runners/node/index.ts",
-        "packages/tinfra/src/runtime/execution/runners/vitest/index.ts"
+        "packages/tinfra/src/runtime/execution/runners/vitest/index.ts",
+        "packages/tinfra/src/runtime/execution/runners/exchange/index.ts"
       ],
-      "allowedModules": ["tinfra/runtime/environment/types"]
+      "allowedModules": ["tinfra/runtime/environment/types", "tinfra/runtime/errors"],
+      "effectExecution": true
     },
     {
       "id": "tinfra/sources",
