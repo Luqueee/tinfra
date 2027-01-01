@@ -19,7 +19,7 @@ npx tinfra create demo
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: service
+[success] Ready: resources start when a test asks for them
 ✔ greets over HTTP (24.547518ms)
 ℹ tests 1
 …
@@ -54,7 +54,7 @@ npm test
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: service
+[success] Ready: resources start when a test asks for them
 ✖ greets over HTTP (26.677936ms)
 …
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
@@ -66,7 +66,7 @@ npm test
 [error] node --test failed with exit code 1
 ```
 
-Restore `'Hello, Tinfra!'` and run `npm test` again from `tinfra-demo`. You should see `pass 1`. The project's test script uses `tinfra test` because invoking the runner directly would skip the setup that starts the server.
+Restore `'Hello, Tinfra!'` and run `npm test` again from `tinfra-demo`. You should see `pass 1`. The project's test script uses `tinfra test`, which shares one server between all the test files that ask for it.
 
 ## Test a service of your own
 
@@ -116,7 +116,7 @@ npx tinfra test --runner=node:test api.test.ts
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: api
+[success] Ready: resources start when a test asks for them
 ✔ api answers (10.360965ms)
 ℹ tests 1
 …
@@ -141,7 +141,7 @@ The last command builds the checkout, then runs two tests against a users servic
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: api
+[success] Ready: resources start when a test asks for them
 …
  Test Files  1 passed (1)
       Tests  2 passed (2)

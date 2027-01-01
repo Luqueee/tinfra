@@ -91,7 +91,7 @@ test('greets over HTTP', async ({ api }) => {
 npx tinfra test
 ```
 
-Vitest should report one passing test. Tinfra infers the `api` binding from the callback, starts the server on an available port and waits for a TCP connection before the test runs. The assertions check the HTTP response. Tinfra stops the server when the run ends, including after a failed assertion.
+Vitest should report one passing test. The callback names `api`, so Tinfra starts the server on an available port when the test asks and waits for a TCP connection before the test runs. The assertions check the HTTP response. Tinfra stops the server when the run ends, including after a failed assertion.
 
 For a server you already manage, [use `http.client` with its base URL](https://tinfra.dev/guides/http-contracts/#send-a-raw-request). Tinfra doesn't reset that server's data. For tests that need a private database, see [PostgreSQL isolation with Vitest](https://tinfra.dev/recipes/parallel-postgres-vitest/). Containerized resources need Docker.
 
@@ -331,7 +331,7 @@ test('a team keeps one member', async ({ signal }) => {
 </details>
 
 <details>
-<summary>Binding inference, resource lifetimes and service startup</summary>
+<summary>Selecting bindings, resource lifetimes and service startup</summary>
 
 ### Use a project from a script
 
@@ -339,11 +339,11 @@ With a project `t` that declares `api` and `db`, `await using env = await t.star
 
 Use `t.run({ needs: ['api'] }, ({ api }, { get, signal }) => ...)` when one callback owns the work. Finish requests inside the callback: the resources close before `run` returns its result. For manual runner integration, `t.runtime.host()` and `t.runtime.session(names)` control the wider scopes. Use `t.include(compose(...))` to import a stack; `t.use(docker())` installs a capability.
 
-### Binding inference and client scope
+### Selecting bindings and client scope
 
-`tinfra test` infers bindings by default. Declare `const test = t.test(vitest)` (or use `nodeTest` or `bunTest`) in the test file and destructure the bindings in the inline callback: `test('creates an order', async ({ checkout, sql }) => { … })`. Tinfra hosts those bindings and their dependencies unless `--only` overrides the selection. For dynamic registrations or projects that rely on starting every resource, set `.testing({ inferNeeds: false })` in `tinfra.config.ts` and use explicit selection.
+A resource starts when a test first asks for it. A test asks by destructuring the first argument of its callback, as in `async ({ checkout, sql }) => { … }`, or by listing the names: `{ needs: ['checkout', 'sql'] }`. When Tinfra cannot read the names from the callback and there is no `needs`, the test fails with `needs_required`. `--only` limits what may start.
 
-Outside `tinfra test`, use `test('creates an order', async ({ use }) => { … })`. `await use('checkout')` returns the typed binding; `await use(['checkout', 'sql'])` returns an ordered, typed tuple. Requests in one test share acquired dependencies and Tinfra closes them when the test ends.
+A file run without `tinfra test` acquires what its tests ask for itself, with the same declarations. A test can also ask while it runs: `test('creates an order', async ({}, { get }) => { … })`. `await get('checkout')` returns the typed binding; `await get(['checkout', 'sql'])` returns an ordered, typed tuple. Requests in one test share acquired dependencies and Tinfra closes them when the test ends.
 
 In a script, two requests for services that depend on the same database wait for one database startup, even when they arrive together. Independent services can start in parallel. Asking for a second Compose service or workspace later in the same run reuses the project or connection. If a service dies after startup, the run fails rather than handing out its old address. A failed job may already have written data, so asking for it again does not run it a second time.
 

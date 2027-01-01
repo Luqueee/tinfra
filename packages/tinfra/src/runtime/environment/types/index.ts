@@ -34,5 +34,17 @@ export type {
   ValueOptions,
   WebBindingMetadata,
 } from './options';
-export type { Runner, RunnerTest, TestContext } from './adapter';
-export type { TinfraRegister, TinfraTest, TinfraTestOptions, Running, Get } from './runner';
+export type {
+  Runner,
+  RunnerConformanceCheck,
+  RunnerConformanceOptions,
+  RunnerTest,
+} from './adapter';
+export type {
+  TinfraRegister,
+  TinfraTest,
+  TinfraTestOptions,
+  TestContext,
+  Running,
+  Get,
+} from './runner';

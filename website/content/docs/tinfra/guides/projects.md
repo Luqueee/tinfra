@@ -112,7 +112,7 @@ npx tinfra test
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: inventory, api
+[success] Ready: resources start when a test asks for them
 …
  Test Files  2 passed (2)
       Tests  3 passed (3)
@@ -124,7 +124,7 @@ A `session` value is shared within one worker process, not across workers. Files
 
 ## Start only some bindings
 
-A file argument chooses which tests run. `--only` chooses which bindings Tinfra starts; their dependencies start with them.
+A file argument chooses which tests run. `--only` limits the bindings Tinfra may start; their dependencies are included.
 
 ```sh title="Terminal"
 npx tinfra test session.test.ts --only=admin,scratch
@@ -132,27 +132,31 @@ npx tinfra test session.test.ts --only=admin,scratch
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: no resources
+[success] Ready: resources start when a test asks for them
 …
       Tests  2 passed (2)
 ```
 
-A test that uses a binding you left out fails with `The host did not acquire: inventory, api; add them to its names`. Check the names its callback destructures and the `--only` list.
+A test that uses a binding you left out fails with `The host does not serve: inventory, api; add them to its names`. Check the names the test asks for and the `--only` list.
 
-## How Tinfra infers what a test uses
+## How a test says what it uses
 
-`tinfra test` reads the test files before it starts anything. It starts the bindings their callbacks destructure, plus their dependencies. `--only` overrides that selection.
+A resource starts when a test first asks for it, not before. A test asks in one of three ways:
 
-Inference is on by default. To opt out, add `.testing({ inferNeeds: false })` after `tinfra` in the config: `tinfra test` then starts every binding, unless `--only` selects a subset, without reading the test files, and a test gets a binding by calling `await use(name)`.
+- **Destructure the first argument of the callback.** `async ({ api }) => …` asks for `api` and what `api` depends on.
+- **List the names in `needs`.** `test('…', { needs: ['api'] }, async ({ api }) => …)`.
+- **Ask while it runs.** `await get('redis')` returns one binding; `await get(['api', 'db'])` returns a tuple in that order.
 
-Because Tinfra reads the source without running it, your tests have to be written in a form it can analyze:
+```ts
+test('stores the order', async ({ api }, { get }) => {
+  await fetch(`${api.url}/orders`, { method: 'POST' });
+  const db = await get('db');
+});
+```
 
-- Import `vitest`, `nodeTest` or `bunTest` by name from its `tinfra/…` entry, and register tests in the test file with `const test = t.test(vitest)` or `t.test(vitest)(…)`.
-- Pass each callback inline and destructure its first parameter, with no rest element or computed name.
-- Only direct calls, `.only` and `.skip` are analyzed.
-- Don't reuse the name `test` for another variable or parameter in that file.
+Tinfra reads the names from the callback when the test runs, so the callback can be imported from another file or registered in a loop. When it cannot read them, the test fails with `needs_required` before anything starts. This happens when the first argument has one name (`(values) => …`), a rest element (`{ ...rest }`) or a computed name, and for a class, a bound or a native function. Write the `needs` list, or destructure the names.
 
-A callback that destructures only `use` acquires bindings while it runs. Inference covers tests only: a value in `tinfra.config.ts` that depends on another binding still names it in its own `needs`.
+A value in `tinfra.config.ts` that depends on another binding still names it in its own `needs`.
 
 ## Use Tinfra in a monorepo
 

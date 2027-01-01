@@ -2,17 +2,8 @@ import { TinfraError } from '../errors';
 import { cleanupDeadline, refsOf } from '../resources';
 import type { Plugin, Resource } from '../resources';
 import { closeFailed, openChild, openSession, standaloneFailure } from './core';
-import type { Attachable, Open, State } from './core';
-import type {
-  Bindings,
-  CloseOptions,
-  Names,
-  SessionOutputs,
-  SessionScope,
-  SuiteScope,
-  Tinfra,
-  ViewOf,
-} from './types';
+import type { Attachable, Open, State, TestFile, TestScope } from './core';
+import type { CloseOptions, Tinfra, ViewOf } from './types';
 
 export interface OpenOptions {
   readonly plugins?: readonly Plugin[];
@@ -93,24 +84,40 @@ export function standalone(root: Tinfra) {
   return open;
 }
 
-function openTestFile<B extends Bindings>(
-  state: State,
-  names: readonly Names<B>[],
-  outputs: SessionOutputs,
-): Promise<{ session: SessionScope<B, Names<B>>; suite: SuiteScope<B, Names<B>> }>;
+/** One test: a scope of its own inside the file's suite, which grows as the test asks. */
+async function openTest(suite: Open, needs: readonly string[]): Promise<TestScope> {
+  const test = await openChild(suite, 'test', []);
+  const get = async (names: readonly string[]) => {
+    await test.extend(names);
+    return names.map((name) => test.all.get(name));
+  };
+  const got = await get(needs).catch((error: unknown) =>
+    closeFailed(error, () => test.close({ failed: true })),
+  );
+  return {
+    values: Object.freeze(Object.fromEntries(needs.map((name, index) => [name, got[index]]))),
+    get,
+    close: (options) => test.close(options),
+  };
+}
+
 /** The session and suite scopes of a test file. Undoing a failure to open them has one deadline. */
-async function openTestFile(state: State, names: readonly string[], outputs: SessionOutputs) {
-  const session = await openSession(state, names, { outputs });
+async function openTestFile(state: State, connection?: string): Promise<TestFile> {
+  const session = await openSession(state, [], connection === undefined ? {} : { connection });
   const deadline = cleanupDeadline(state.cleanupTimeoutMs);
-  const suite = await openChild(session, 'suite', names, { deadline }).catch((error: unknown) =>
+  const suite = await openChild(session, 'suite', [], { deadline }).catch((error: unknown) =>
     closeFailed(error, () => session.close(undefined, deadline)),
   );
-  return { session: plain(session), suite: plain(suite) };
+  return {
+    guard: (work) => session.owner.guard(work),
+    test: (needs) => openTest(suite, needs),
+    close: () => session.close(),
+  };
 }
 
 /** What a runner opens its test files with; `state` is read when a file opens. */
-export function testFiles<B extends Bindings>(state: () => State): Attachable<B> {
-  return { openFile: (names, outputs) => openTestFile<B>(state(), names, outputs) };
+export function testFiles(state: () => State): Attachable {
+  return { openFile: (connection) => openTestFile(state(), connection) };
 }
 
 /** The untyped scope object; `Root` gives it its public type through overloads. */

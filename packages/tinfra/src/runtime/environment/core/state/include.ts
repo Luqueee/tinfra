@@ -22,13 +22,20 @@ function prefixed(generator: GeneratorCapability, prefix: string): GeneratorCapa
   };
 }
 
-/** The factory with the output folder of the including project, unless the run chose another. */
+/**
+ * The factory of an included binding. A generated contract is read from the output the run chose,
+ * or else from the included project's. Files that live beside the included project, such as a web
+ * model, are always read from `includedOutputRoot`, its own output.
+ */
 function rooted(create: BoundClient['create'], outputRoot: string): BoundClient['create'] {
-  return (outputs, resource, context) =>
-    create(outputs, resource, {
+  return (outputs, resource, context) => {
+    const included = {
       ...context,
       outputRoot: context.outputProject === undefined ? outputRoot : context.outputRoot,
-    });
+      includedOutputRoot: outputRoot,
+    };
+    return create(outputs, resource, included);
+  };
 }
 
 function renamed(entry: Entry, prefix: string, outputRoot: string): Entry {

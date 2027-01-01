@@ -18,7 +18,7 @@ For example, a project can bind PostgreSQL as `db` and a service as `api`. Using
 
 Independent resources start in parallel. A process can be running before it accepts requests, so Tinfra waits for the configured readiness check before starting a dependent service. If startup fails, Tinfra stops starting new resources and releases the ones it acquired in reverse dependency order. In the example above, the API stops before the database.
 
-With `tinfra test`, the CLI starts shared resources once and passes their outputs to test workers as strings. An `external` resource stays under its owner's control: Tinfra neither stops it nor resets its data. See [Share services between tests](/guides/projects).
+With `tinfra test`, the CLI starts each shared resource once, and the test workers ask it for their outputs, which are strings. A test file that lists `needs` also runs without the CLI; each file then starts and stops its own resources. An `external` resource stays under its owner's control: Tinfra neither stops it nor resets its data. See [Share services between tests](/guides/projects).
 
 ## Contracts and clients
 

@@ -30,17 +30,17 @@ function watch(owner: Owner, signal: AbortSignal | undefined, end: () => void) {
 }
 
 /**
- * The session scope: opens what the names need, or attaches to what the host acquired, and keeps the
+ * The session scope: opens what the names need, asking the host of a managed run for what is shared, and keeps the
  * owner its children ask for more through.
  */
 export async function openSession(
   state: State,
   names: readonly string[],
-  { signal, onProgress, outputs }: StartOptions,
+  { signal, onProgress, connection }: StartOptions,
 ): Promise<Open> {
   signal?.throwIfAborted();
   const errors: unknown[] = [];
-  const owner = onDemand(state, { shares: true, retries: false, attached: outputs, onProgress });
+  const owner = onDemand(state, { shares: true, retries: false, connection, onProgress });
   let opened: Open | undefined;
   // Whoever closes the session next gets what this one failed with.
   const end = () => void opened?.close({ failed: true }).catch(() => {});

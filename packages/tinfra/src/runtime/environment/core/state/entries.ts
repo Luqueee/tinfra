@@ -43,7 +43,6 @@ export interface State {
   readonly entries: ReadonlyMap<string, Entry>;
   readonly capabilities: Capabilities;
   readonly generators: readonly GeneratorCapability[];
-  readonly testing?: { readonly inferNeeds: boolean };
   readonly outputRoot?: string;
   readonly outputProject?: string;
   /** The one deadline of a cleanup; see `Tinfra.configure`. */

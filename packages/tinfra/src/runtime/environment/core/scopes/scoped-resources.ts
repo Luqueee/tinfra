@@ -1,6 +1,6 @@
 import { Effect, Scope } from 'effect';
 import { external } from '../../../resources/providers';
-import { failuresAfter, TinfraError } from '../../../errors';
+import { failuresAfter, listedFailures, TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
 import type { ScopeKind, SessionOutputs } from '../../types';
 import { acquire } from '../hosting';
@@ -12,11 +12,17 @@ import type { Lifetime } from '../lifetime';
 import { rank } from '../state';
 import type { State } from '../state';
 import type { Values } from './open';
+/** The id of the resource that `failure` says could not be acquired. */
+function failedResource(failure: unknown): string | undefined {
+  const failed = failure instanceof TinfraError && failure.code === 'resource_failed';
+  return failed && 'id' in failure ? String(failure.id) : undefined;
+}
+
 export function withClients(
   state: State,
   resources: Environment,
   outputs: Readonly<Record<string, Readonly<Record<string, string>>>>,
-  lifetime: Lifetime,
+  { lifetime, failed }: Pick<ForkParts, 'lifetime' | 'failed'>,
 ) {
   return Effect.gen(function* () {
     const all: Values = new Map();
@@ -36,7 +42,10 @@ export function withClients(
         continue;
       }
       const request = { name, resource, outputs: ownOutputs, clients: entry.clients };
-      all.set(name, yield* ownClients(lifetime, { ...request, state, scope: clients }));
+      const view = yield* ownClients(lifetime, { ...request, state, scope: clients }).pipe(
+        Effect.tapError((error) => Effect.sync(() => failed?.set(name, error.cause))),
+      );
+      all.set(name, view);
     }
     return all;
   });
@@ -97,9 +106,19 @@ function startScoped(parts: ForkParts, roots: readonly string[]) {
         }),
       ),
       (started, deadline) => started.release(undefined, deadline),
+    ).pipe(
+      Effect.tapError(({ cause }) =>
+        Effect.sync(() => {
+          // Only what failed: the others of the batch were released and can be asked for again.
+          for (const failure of listedFailures(cause)) {
+            const id = failedResource(failure);
+            if (id !== undefined) parts.failed?.set(id, failure);
+          }
+        }),
+      ),
     );
     const fresh = newOutputs(owned.outputs, parts.outputs);
-    const values = yield* withClients(parts.state, parts.resources, fresh, parts.lifetime);
+    const values = yield* withClients(parts.state, parts.resources, fresh, parts);
     Object.assign(parts.outputs, fresh);
     for (const [name, value] of values) parts.all.set(name, owned.views?.get(name) ?? value);
   });
@@ -133,7 +152,7 @@ function testClient(parts: ForkParts, name: string, clients: Scope.Scope) {
       state: parts.state,
       scope: clients,
       interruptible: true,
-    });
+    }).pipe(Effect.tapError((error) => Effect.sync(() => parts.failed?.set(name, error.cause))));
     parts.all.set(name, view);
     parts.testClients?.add(name);
   });

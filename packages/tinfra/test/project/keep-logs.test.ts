@@ -10,12 +10,21 @@ import { redactor } from '../../src/project/test-run/redact';
 
 let cwd = '';
 
+// A resource starts when a test asks for it: only then is there a log to keep.
+const asking = (body: string) => `import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
+import { nodeTest } from 'tinfra/node-test';
+const test = tinfra.bind('api', external({ log: 'unused' })).test(nodeTest);
+test('asks', { needs: ['api'] }, () => { ${body} });
+`;
+
 beforeAll(async () => {
-  cwd = await mkdtemp(join(tmpdir(), 'tinfra-keep-logs-'));
+  // Inside the repository, so that the test files resolve `tinfra` as an installed project does.
+  cwd = await mkdtemp(resolve('packages/tinfra/.tinfra-keep-logs-'));
   const entry = JSON.stringify(resolve('packages/tinfra/src/index.ts'));
   await writeFile(join(cwd, 'package.json'), '{"type":"module"}');
-  await writeFile(join(cwd, 'pass.test.mjs'), '');
-  await writeFile(join(cwd, 'fail.test.mjs'), "throw new Error('boom');\n");
+  await writeFile(join(cwd, 'pass.test.mjs'), asking(''));
+  await writeFile(join(cwd, 'fail.test.mjs'), asking("throw new Error('boom');"));
   // The probe service writes its own log, which is removed when it is released, as a real one is.
   await writeFile(
     join(cwd, 'tinfra.config.ts'),

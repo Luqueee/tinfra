@@ -1,12 +1,12 @@
 import { afterAll, test } from 'bun:test';
 import type { TestOptions } from 'bun:test';
-import type { Runner, TestContext } from '../../../environment/types';
-import { readOutputs } from '../outputs';
+import type { Runner } from '../../../environment/types';
+import { readConnection } from '../connection';
 
 /** The options of `bun:test` for one test: `timeout`, `retry` and `repeats`. */
 export type BunTestOptions = TestOptions;
 
-type Body = (context?: Partial<TestContext>) => unknown;
+type Body = (context?: { readonly signal?: AbortSignal }) => unknown;
 
 /** `bun:test` gives the body no signal, so it comes from the `timeout` of the test, when it has one. */
 const timed =
@@ -24,9 +24,9 @@ const awaited = (fn: () => unknown) => async (): Promise<void> => {
 /**
  * `bun:test` as a Tinfra {@link Runner}: pass it to `Tinfra.test`.
  *
- * Run the files with `tinfra test --runner=bun:test`: it acquires the resources once and starts
- * `bun test --isolate`, handing the outputs to every file through `TINFRA_OUTPUTS`. Each file
- * attaches to them. The options of `bun:test` (`timeout`, `retry`, `repeats`) go in the options of
+ * Run the files with `tinfra test --runner=bun:test`: it serves the resources of the run and starts
+ * `bun test --isolate`, handing every file the connection of that host, which each file asks for what
+ * it needs. The options of `bun:test` (`timeout`, `retry`, `repeats`) go in the options of
  * each test next to `needs`.
  *
  * @remarks The first test of a file opens its scopes, so it also pays for building the `session` and
@@ -57,5 +57,5 @@ export const bunTest: Runner<BunTestOptions> = {
     },
   ),
   afterAll: (fn, timeoutMs) => afterAll(awaited(fn), timeoutMs),
-  outputs: readOutputs,
+  connection: readConnection,
 };

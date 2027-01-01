@@ -12,3 +12,4 @@ export {
 } from '../databases';
 export { runContainerConformance as container } from '../resources/containers';
 export { runSourceAdapterConformance as source } from './source-suite';
+export { runRunnerConformance as runner } from '../environment';

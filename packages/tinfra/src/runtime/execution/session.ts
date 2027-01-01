@@ -3,6 +3,7 @@ import { Effect, Result, Semaphore } from 'effect';
 import { checkMigrations, planGraph } from './graph';
 import type { Graph } from './graph';
 import { combineFailures } from '../errors';
+import type { TinfraError } from '../errors';
 import { checkTimerMs, cleanupDeadline, defaultCleanupTimeoutMs } from '../resources';
 import type { Deadline, Environment, Resource } from '../resources';
 import { acquire, acquireLevel, sweepOrphans } from './acquire';
@@ -164,13 +165,19 @@ export function openSession(options: SessionOptions) {
   const sweep = Effect.runSync(Effect.cached(sweepOrphans(state.capabilities)));
   /** The attempt behind each resource that is not released yet. */
   const attempts = new Map<string, Attempt>();
-  let lost: ResourceError | undefined;
+  let lost: TinfraError | undefined;
   return {
     concurrency,
     /** Aborts only when the session is lost: a resource that was ready died. */
     signal: state.signal,
     outputs: state.outputs,
     views: state.views,
+    /** Ends the session with a death that another process saw. */
+    lose: (error: TinfraError) => {
+      lost ??= error;
+      state.controller.abort(error);
+    },
+    kept: () => keptBy(state.prepared),
     /** The death that ended the session, if one did. */
     death: () =>
       (lost ??=
@@ -180,7 +187,8 @@ export function openSession(options: SessionOptions) {
     acquire: (id: string, resource: Resource, from: Pick<Attempt, 'controller' | 'outputs'>) =>
       Effect.suspend(() => {
         state.environment[id] = resource;
-        const attempt: Attempt = { ...from, releases: [], cleanup: [], prepared: [] };
+        const { prepared } = state;
+        const attempt: Attempt = { ...from, releases: [], cleanup: [], prepared };
         attempts.set(id, attempt);
         return Effect.andThen(sweep, slots.withPermit(acquire(id, state, attempt)));
       }).pipe(
