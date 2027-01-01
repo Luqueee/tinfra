@@ -196,12 +196,14 @@ export default tinfra.bind(
 npx tinfra generate api
 ```
 
-This writes `.tinfra/api/client.ts` and the message types beside it. Add the generated `createClient` as the binding's client:
+The generated modules import `@bufbuild/protobuf` from your project, so it has to be a dependency of your own, next to `@grpc/grpc-js`, also with pnpm, which does not expose the dependencies of `tinfra`. Use the release that Tinfra uses, as [Call a gRPC method](/guides/rpc#before-you-start) installs it.
 
-```ts title="tinfra.config.ts" {2,12}
+This writes the message modules of the set and an `index.js` that exports them under `.tinfra/api`, all of it JavaScript with type declarations, and `.tinfra/project.mjs`. As for HTTP, the configuration imports none of it. Bind the client of one service with `grpc.bindGenerated`, and declare with `endpoints` that the output `url` speaks gRPC:
+
+```ts title="tinfra.config.ts" {2,12,14}
 import { tinfra } from 'tinfra';
+import { grpc } from 'tinfra/protocols';
 import { service } from 'tinfra/resources';
-import { createClient } from './.tinfra/api/client';
 
 export default tinfra.bind(
   'api',
@@ -209,9 +211,13 @@ export default tinfra.bind(
     command: ['node', 'server.js'],
     listen: { env: 'PORT' },
     ready: { type: 'tcp' },
+    endpoints: { url: { protocol: 'grpc' } },
   }),
   {
-    client: createClient({ security: { kind: 'insecure' } }),
+    client: grpc.bindGenerated({
+      service: 'example.v1.ExampleService',
+      security: { kind: 'insecure' },
+    }),
     source: { kind: 'descriptor', path: 'proto/service.binpb' },
   },
 );
@@ -220,10 +226,10 @@ export default tinfra.bind(
 ```ts title="grpc.test.ts"
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
+import { project } from './.tinfra/project.mjs';
 
-t.test(vitest)('gets an item', async ({ api }) => {
-  const item = await api.client['example.v1.ExampleService'].get.call({ id: '123' });
+project.test(vitest)('gets an item', async ({ api }) => {
+  const item = await api.client.get.call({ id: '123' });
   expect(item.name).toBe('Ana');
 });
 ```
@@ -232,7 +238,7 @@ t.test(vitest)('gets an item', async ({ api }) => {
 npx tinfra test grpc.test.ts
 ```
 
-Unary methods have `call` and streaming methods have `open`. To generate only some methods, list them in the source, as in `methods: ['example.v1.ExampleService.Get']`. If a reference does not resolve, build the set with its imports included.
+Methods appear by their local name: unary ones have `call` and `result`, streaming ones have `open`. To generate only some methods, list them in the source, as in `methods: ['example.v1.ExampleService.Get']`. If a reference does not resolve, build the set with its imports included.
 
 ### Generate from code
 

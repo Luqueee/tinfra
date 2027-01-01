@@ -10,6 +10,8 @@ export type PlanAdapter = {
   readonly kind: string;
   /** Generator dependencies by stable identity, never inferred from the resource graph. */
   readonly dependsOn?: readonly string[];
+  /** The planned file that exports `contract`; the binding then has `contracts/<name>.mjs`. */
+  readonly module?: string;
   readonly plan: (
     source: unknown,
     context: SourceContext & { readonly name: string },

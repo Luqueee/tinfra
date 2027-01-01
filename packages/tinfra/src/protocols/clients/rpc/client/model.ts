@@ -3,6 +3,8 @@ import type {
   DescMethodClientStreaming,
   DescMethodServerStreaming,
   DescMethodUnary,
+  DescMessage,
+  DescService,
   MessageInitShape,
   MessageShape,
 } from '@bufbuild/protobuf';
@@ -17,21 +19,29 @@ export interface UnaryStatus {
   readonly code: number;
   readonly message: string;
 }
-export type UnaryResult<T> =
-  | {
-      readonly status: UnaryStatus;
-      readonly headers: Metadata;
-      readonly trailers: Metadata;
-      readonly data: T;
-    }
-  | {
-      readonly status: UnaryStatus;
-      readonly headers: Metadata;
-      readonly trailers: Metadata;
-      readonly error: Error;
-      readonly data?: T;
-      readonly decodeError?: Error;
-    };
+/** Who ended a call on this side. Absent: its status says the rest. */
+export type EndedBy = 'caller' | 'deadline';
+/** What a unary call ended with. `expectCode` asserts the status and narrows. */
+export type UnaryResult<T> = {
+  readonly status: UnaryStatus;
+  readonly headers: Metadata;
+  readonly trailers: Metadata;
+  /** The caller's signal cancelled the call, or its own deadline ran out. */
+  readonly endedBy?: EndedBy;
+  /** Throws `UnaryCallError` on another code; `OK` also needs a decoded message. */
+  expectCode<C extends number>(
+    code: C,
+  ): [C] extends [0]
+    ? Exclude<UnaryResult<T>, { readonly error: Error }>
+    : 0 extends C
+      ? UnaryResult<T>
+      : Extract<UnaryResult<T>, { readonly error: Error }> & {
+          readonly status: { readonly code: C };
+        };
+} & (
+  | { readonly data: T }
+  | { readonly error: Error; readonly data?: T; readonly decodeError?: Error }
+);
 export interface UnaryMethod<I, O> {
   call(input: I, options?: UnaryOptions): Promise<O>;
   result(input: I, options?: UnaryOptions): Promise<UnaryResult<O>>;
@@ -62,6 +72,10 @@ export interface StreamStatus {
   readonly status: UnaryStatus;
   readonly headers: Metadata;
   readonly trailers: Metadata;
+  /** The caller cancelled the stream, or its own deadline ran out. */
+  readonly endedBy?: EndedBy;
+  /** Throws `StreamCallError` on another code. */
+  expectCode<C extends number>(code: C): StreamStatus & { readonly status: { readonly code: C } };
 }
 interface StreamCall extends AsyncDisposable {
   /** Ends the call now. Whatever the transport reports afterwards for it is absorbed, never thrown. */
@@ -107,3 +121,25 @@ export interface GrpcClient extends AsyncDisposable {
     method: M,
   ): BidiStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
 }
+/** Services to call over one channel, by the alias the client gives each one. */
+export type DescServices = Readonly<Record<string, DescService>>;
+
+type Operation<M> = M extends DescMethodUnary
+  ? UnaryMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>
+  : M extends DescMethodServerStreaming<DescMessage, infer O>
+    ? ServerStreamMethod<MessageInitShape<M['input']>, MessageShape<O>>
+    : M extends DescMethodClientStreaming
+      ? ClientStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>
+      : M extends DescMethodBiDiStreaming
+        ? BidiStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>
+        : never;
+
+type Operations<S extends DescService> = {
+  readonly [K in keyof S['method']]: Operation<S['method'][K]>;
+};
+
+/** The operations of one service by local name, or of several under their aliases. */
+export type GrpcServiceClient<S extends DescService | DescServices> = (S extends DescService
+  ? Operations<S>
+  : { readonly [K in keyof S]: S[K] extends DescService ? Operations<S[K]> : never }) &
+  AsyncDisposable;
