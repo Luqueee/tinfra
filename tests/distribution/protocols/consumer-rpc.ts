@@ -1,5 +1,8 @@
 import type {
   grpc,
+  DescServices,
+  EndedBy,
+  GrpcServiceClient,
   UnaryCallError,
   StreamCallError,
   ServerStream,
@@ -87,4 +90,25 @@ export type RpcStreamExports = [
   Assert<Equal<Awaited<ServerStream<string>['done']>, StreamStatus>>,
   Assert<Equal<Parameters<ClientStream<string, number>['send']>, [message: string]>>,
   Assert<Equal<ReturnType<BidiStream<string, number>['end']>, Promise<void>>>,
+];
+type Service = DescServices[string];
+export type RpcServiceExports = [
+  Assert<Equal<EndedBy, 'caller' | 'deadline'>>,
+  Assert<Equal<UnaryResult<string>['endedBy'], EndedBy | undefined>>,
+  Assert<Equal<StreamStatus['endedBy'], EndedBy | undefined>>,
+  Assert<Equal<(typeof grpc.status)['NOT_FOUND'], 5>>,
+  // A consumer with `declaration: true` can name the managed factories and their clients.
+  Assert<
+    Equal<Awaited<ReturnType<ReturnType<typeof grpc.bind<Service>>>>, GrpcServiceClient<Service>>
+  >,
+  Assert<
+    Equal<
+      Awaited<ReturnType<ReturnType<typeof grpc.bindGenerated<'fixture.Tree'>>>>,
+      { readonly '~grpcService'?: 'fixture.Tree' }
+    >
+  >,
+  // One view per test, on the same channel.
+  Assert<
+    Equal<ReturnType<ReturnType<typeof grpc.bind<Service>>['scoped']>, GrpcServiceClient<Service>>
+  >,
 ];

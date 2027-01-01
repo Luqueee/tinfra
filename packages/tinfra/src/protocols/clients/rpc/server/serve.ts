@@ -46,7 +46,7 @@ function register(
  * @example
  * ```ts
  * await using peer = await grpc.serve([grpc.handle(register, () => ({ accepted: true }))]);
- * const client = await grpc.client(service, { baseUrl: peer.address, security: { kind: 'insecure' } });
+ * await using client = grpc.client({ baseUrl: peer.address, security: { kind: 'insecure' }, service: Registry });
  * ```
  */
 export async function serve(

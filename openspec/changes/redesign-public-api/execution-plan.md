@@ -445,6 +445,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **Block 3, views of a shared client, approved 2027-01-01 (C1).** A client factory can state `scoped(client, { signal })`. The worker keeps one client and each test gets its own view, whose calls end with the test. HTTP, gRPC and web clients use it.
 
+**Block 5, gRPC, approved 2027-01-01.** `grpc.client({ baseUrl | socketPath, security, service | services })`, `grpc.bind` and `grpc.bindGenerated` build clients from descriptors. Results add `endedBy` and `expectCode`, and `grpc.status` names the codes. Generation writes descriptors, not a `createClient`. A gRPC project declares `@bufbuild/protobuf` and `@grpc/grpc-js`. The registry adds the private module `tinfra/protocols/clients/generated`, shared by HTTP and gRPC.
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks

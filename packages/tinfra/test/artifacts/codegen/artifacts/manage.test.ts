@@ -62,7 +62,7 @@ it('does not take ownership of another generator manifest', async () => {
   try {
     await writeArtifacts(plan, root);
     await expect(writeArtifacts({ ...plan, generator: 'other-1' }, root)).rejects.toThrow(
-      'generator',
+      'delete that folder and generate again',
     );
     expect(await readFile(join(root, 'client/user.ts'), 'utf8')).toBe(plan.files['client/user.ts']);
   } finally {

@@ -138,10 +138,38 @@ A client `cert` and `key` must be given together. Credentials in the URL are rej
 
 If the connection fails, check that the service is up and that the URL scheme matches the security kind. With TLS, check the certificate and key pair; with a Unix socket, check its permissions.
 
+## Bind the whole service
+
+Give the client the service instead of binding each method. Every method appears by its local name, with `call` and `result` when it is unary and `open` when it streams:
+
+```js
+await using client = grpc.client({
+  baseUrl: 'http://127.0.0.1:50051',
+  security: { kind: 'insecure' },
+  service: ExampleService,
+});
+const item = await client.get.call({ id: '123' });
+```
+
+To reach several services over one channel, pass them under names of your choice, as in `services: { users: UserService, billing: BillingService }`, and call `client.users.get`.
+
+## Check the status and who ended the call
+
+`grpc.status` names the codes. `expectCode` asserts one and, for `OK`, types the decoded message as `data`:
+
+```js
+const missing = await client.get.result({ id: 'missing' });
+missing.expectCode(grpc.status.NOT_FOUND);
+```
+
+A result and the `done` of a stream set `endedBy` to `'caller'` when your signal or `cancel()` ended the call, and to `'deadline'` when its `timeoutMs` ran out. It is not set when the server answered, also with `CANCELLED` or `DEADLINE_EXCEEDED`, or when the connection failed. Reading a stream that ends with a status other than `OK` throws `StreamCallError`, unless you cancelled it.
+
 ## Streaming and generated clients
 
-Client, server and bidirectional streaming methods bind the same way and use `open` instead of `call`; see [ADR 0019](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/docs/decisions/0019-grpc-streaming-clients.md). Deadlines, cancellation, metadata and disposal work as they do for unary calls.
+Client, server and bidirectional streaming methods use `open`; see [ADR 0019](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/docs/decisions/0019-grpc-streaming-clients.md). Deadlines, cancellation, metadata and disposal work as they do for unary calls.
 
-The client above connects to a service that is already running. If you want Tinfra to start the service in a test and give you a typed client for it, use the compiled descriptor set as a [project source](/guides/generation#import-an-openapi-or-protobuf-file).
+The client above connects to a service that is already running. If you want Tinfra to start the service in a test and give you a typed client for it, use the compiled descriptor set as a [project source](/guides/generation#import-an-openapi-or-protobuf-file). If you already have the generated descriptor, `grpc.bind(ExampleService, { security: { kind: 'insecure' } })` is the client of a resource, without generation.
+
+In the tests of a project, the services share one channel per worker and every test gets its own view of the client. When a test ends, its pending calls and streams end as if you had cancelled them, with `endedBy: 'caller'`, and the other tests keep theirs.
 
 Tinfra has no Kafka, MQTT or WebSocket client, and a Redis resource URL is not a generated protocol client. Use the protocol's own library for these; Tinfra can still [start and stop the server](/guides/resources).
