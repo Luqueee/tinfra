@@ -68,7 +68,7 @@ The message is `The host does not serve: <names>; add them to its names`. A test
 
 A test receives only what its callback destructures or lists in `needs`. A service that reads a database URL does not give the database to the test; ask for the database too if the test needs it.
 
-`Write the needs of test "…"` (code `needs_required`) means Tinfra could not read the names from the callback. Destructure the names in its first argument, or pass `{ needs: ['api'] }`. See [how a test says what it uses](/guides/projects#how-a-test-says-what-it-uses).
+An error that says "its first parameter does not say which bindings it asks for" (code `needs_required`) means Tinfra could not read the names from the callback. Destructure the names in its first argument, or pass `{ needs: ['api'] }`. See [how a test says what it uses](/guides/projects#how-a-test-says-what-it-uses).
 
 ## Startup
 
@@ -93,6 +93,14 @@ The lines below this message name the binding and the program. Install the progr
 | `(http: no ready marker)`         | The service has no `port` setting and never printed `TINFRA_READY <url>`        |
 
 Raise `ready.timeoutMs` only if the service is slow to start; a longer timeout does not fix a wrong port or path.
+
+### The first test times out while a resource starts
+
+`Test timed out in 5000ms` in the first test that uses a resource, while later tests pass, usually means that the resource took longer to start than the limit of the test. The start happens inside the test that first asks for it. Vitest and Bun give a test 5 seconds by default; `node:test` sets no limit.
+
+With `fresh: 'test'`, every test starts its own copy, so any of them can time out.
+
+Give every affected test a limit that covers a cold start. For Vitest, set `test.testTimeout` in `vitest.config.ts`. For one test, in Vitest or Bun, pass `{ timeout: 60_000 }` before the callback. Pull large images before the run.
 
 ### Could not start the container reaper
 
