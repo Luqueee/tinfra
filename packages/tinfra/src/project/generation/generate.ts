@@ -2,9 +2,10 @@ import type { WebBindingMetadata } from '../../runtime/environment';
 import { assertDistinctAutomaticWeb, isPathlessWeb, observeConfiguredWeb } from '../observation';
 import { orderGenerators, sourcePlan, validateDestinations } from './artifact-output';
 import type { PlannedGenerator } from './artifact-output';
-import { planAutomaticWeb, planBinding, planResourceGenerators } from './prepare';
-import { context } from './context';
-import type { ProjectContext } from './context';
+import { planAutomaticWeb, planBinding, planResourceGenerators, selectedSources } from './prepare';
+import { context } from './adapters';
+import { planProjectView, viewName } from './view';
+import type { ProjectContext } from './adapters';
 import type { CheckedProject, CommandOptions, GeneratedProject } from '../config/options';
 
 function assertSelectedType(options: CommandOptions, plans: readonly PlannedGenerator[]) {
@@ -56,16 +57,6 @@ function webRequest(
   };
 }
 
-function sources(project: Project, options: CommandOptions) {
-  return Object.entries(project.tinfra.sources())
-    .filter(([name, binding]) => {
-      if (options.project !== undefined && options.project !== name) return false;
-      if (options.type !== undefined && options.type !== binding.source.kind) return false;
-      return true;
-    })
-    .toSorted(([left], [right]) => left.localeCompare(right));
-}
-
 type WriteContext = {
   readonly project: Project;
   readonly plans: readonly PlannedGenerator[];
@@ -74,7 +65,7 @@ type WriteContext = {
 
 async function planSources(project: Project, options: CommandOptions): Promise<PlannedGenerator[]> {
   const plans: PlannedGenerator[] = [];
-  const selected = sources(project, options);
+  const selected = selectedSources(project, options);
   await assertDistinctAutomaticWeb(project.tinfra, selected);
   for (const [name, binding] of selected) {
     project.signal.throwIfAborted();
@@ -154,7 +145,10 @@ export async function generateSources(
 ): Promise<readonly GeneratedProject[]> {
   const plans = await planSources(project, options);
   validateDestinations(plans);
-  return writePlans(project, plans);
+  const view = await planProjectView(project);
+  await view?.preflight();
+  const generated = await writePlans(project, plans);
+  return view ? [...generated, { project: viewName, files: await view.write() }] : generated;
 }
 
 /** Discovers source-backed bindings and writes their generated contracts. */
@@ -169,6 +163,8 @@ type CheckExecution = {
   readonly options: CommandOptions;
   readonly plans: PlannedGenerator[];
   readonly checked: CheckedProject[];
+  /** The declarations of the checked contracts, for the project view. */
+  readonly declarations: Map<string, string>;
 };
 async function checkPathlessWebSource(execution: CheckExecution, name: string) {
   const { project, options, plans, checked } = execution;
@@ -202,6 +198,7 @@ async function checkSelectedSource(
     ...(project.output === undefined ? {} : { outputRoot: project.output }),
   });
   const dependencies = project.registry.get(binding.source.kind)?.dependsOn ?? [];
+  if (plan.declarations !== undefined) execution.declarations.set(name, plan.declarations);
   plans.push(
     sourcePlan(
       name,
@@ -224,9 +221,10 @@ export async function checkSources(
   includeAutomaticWeb = true,
 ): Promise<readonly CheckedProject[]> {
   const checked: CheckedProject[] = [];
-  const selected = sources(project, options);
+  const selected = selectedSources(project, options);
   const plans: PlannedGenerator[] = [];
-  const execution = { project, options, plans, checked };
+  const declarations = new Map<string, string>();
+  const execution = { project, options, plans, checked, declarations };
   for (const [name, binding] of selected) await checkSelectedSource(execution, name, binding);
   const discovered = includeAutomaticWeb
     ? await planAutomaticWeb(webRequest(project, options))
@@ -243,6 +241,8 @@ export async function checkSources(
   checked.push(...resources.map(({ name, stale = [] }) => ({ project: name, stale })));
   const ordered = orderGenerators(plans);
   validateDestinations(ordered);
+  const view = await planProjectView(project, declarations);
+  if (view) checked.push({ project: viewName, stale: await view.stale() });
   return checked.toSorted((left, right) => left.project.localeCompare(right.project));
 }
 

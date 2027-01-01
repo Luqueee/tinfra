@@ -7,7 +7,7 @@ export type {
 export { defineComponent, outline } from './define';
 export type { ComponentOutline } from './define';
 export type { HeldComponent } from './cache/operations';
-export { residentLaunch } from './conformance';
+export { inTemporaryDirectory, residentLaunch } from './conformance';
 export type { ResidentLaunch } from './conformance';
 export { ComponentError } from './errors';
 export type { ComponentErrorCode } from './errors';

@@ -344,24 +344,27 @@ it('generates web and Express sources together at the selected output root', asy
          }), { output: 'configured' });`,
     );
     const generated = await generateProjects({ cwd: root });
-    expect(generated.map(({ project }) => project)).toEqual(['api', 'site']);
+    expect(generated.map(({ project }) => project)).toEqual(['api', 'site', 'project view']);
     const api = await readFile(join(root, 'configured/contracts/api.mjs'), 'utf8');
     const web = await readFile(join(root, 'configured/site/web.ts'), 'utf8');
     expect(api).toContain('validateEmail');
     expect(web).toContain('export');
     expect(await checkProjects({ cwd: root })).toEqual([
       { project: 'api', stale: [] },
+      { project: 'project view', stale: [] },
       { project: 'site', stale: [] },
     ]);
     await generateProjects({ cwd: root, output: 'override' });
     expect(await checkProjects({ cwd: root, output: 'override' })).toEqual([
       { project: 'api', stale: [] },
+      { project: 'project view', stale: [] },
       { project: 'site', stale: [] },
     ]);
     expect(await readFile(join(root, 'configured/contracts/api.mjs'), 'utf8')).toBe(api);
     expect(await readFile(join(root, 'configured/site/web.ts'), 'utf8')).toBe(web);
     expect(await checkProjects({ cwd: root })).toEqual([
       { project: 'api', stale: [] },
+      { project: 'project view', stale: [] },
       { project: 'site', stale: [] },
     ]);
     expect(await readFile(join(root, 'override/contracts/api.mjs'), 'utf8')).toContain(

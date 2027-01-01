@@ -27,7 +27,13 @@ export type { Admitted, BindOptions, Bound, Reserved, Suggested } from './admiss
 export type { Checked, Overrides, Rechecked, Replaced } from './derivation';
 export type { Deadline } from '../../resources';
 export type { Tinfra } from './model';
-export type { BindingOptions, SourceBinding, ValueOptions, WebBindingMetadata } from './options';
+export type {
+  BindingOptions,
+  ContractTransform,
+  SourceBinding,
+  ValueOptions,
+  WebBindingMetadata,
+} from './options';
 export type {
   Runner,
   RunnerConformanceCheck,

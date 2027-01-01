@@ -113,10 +113,16 @@ it('does not turn incidental unsupported or unverified web detection into an HTT
       export default Object.assign(tinfra.bind('api', external({ url: 'http://example.test' }),
         { source: { kind: 'custom' } }), { adapters });`,
     );
-    expect(await generateProjects({ cwd })).toMatchObject([{ project: 'api' }]);
+    expect(await generateProjects({ cwd })).toMatchObject([
+      { project: 'api' },
+      { project: 'project view' },
+    ]);
     await expect(generateProjects({ cwd, type: 'web' })).rejects.toThrow('UNSUPPORTED_VERSION');
     rmSync(join(cwd, 'node_modules', 'next'), { recursive: true });
-    expect(await checkProjects({ cwd })).toEqual([{ project: 'api', stale: [] }]);
+    expect(await checkProjects({ cwd })).toEqual([
+      { project: 'api', stale: [] },
+      { project: 'project view', stale: [] },
+    ]);
     await expect(generateProjects({ cwd, type: 'web' })).rejects.toThrow('UNVERIFIED_VERSION');
   } finally {
     rmSync(cwd, { force: true, recursive: true });

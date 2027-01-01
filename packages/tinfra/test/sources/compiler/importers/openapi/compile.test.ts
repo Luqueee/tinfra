@@ -57,14 +57,23 @@ model Id {}
 @get op list(@query kind?: Kind): { @body body: Id };
 `;
 
-const load = (root: string) => importOpenApi(join(root, 'main.tsp'), { roots: [root] });
+const load = async (root: string) => {
+  const context = { cwd: root, signal: new AbortController().signal };
+  const source = { kind: 'typespec', entry: 'main.tsp' };
+  return (await typespecSourceAdapter.discover(source, context)).contract;
+};
 
 it('imports the OpenAPI a TypeSpec file compiles to, without writing it', async () => {
   await withProject(listKinds, async (root) => {
     const before = await readdir(root);
     const contract = await load(root);
     expect(contract.operations).toMatchObject([
-      { id: 'list', method: 'GET', path: '/pets', parameters: [{ name: 'kind', in: 'query' }] },
+      {
+        id: 'list',
+        method: 'GET',
+        path: '/pets',
+        parameters: [{ name: 'kind', in: 'query' }],
+      },
     ]);
     expect(contract.operations[0]?.parameters[0]).not.toHaveProperty('explode');
     expect(contract.sources.map((source) => source.id)).toEqual([
@@ -72,6 +81,14 @@ it('imports the OpenAPI a TypeSpec file compiles to, without writing it', async 
       'root0/main.tsp',
     ]);
     expect(await readdir(root)).toEqual(before);
+  });
+});
+
+it('refuses a .tsp file in importOpenApi and names the TypeSpec source', async () => {
+  await withProject(listKinds, async (root) => {
+    await expect(importOpenApi(join(root, 'main.tsp'), { roots: [root] })).rejects.toThrow(
+      "use a TypeSpec source, { kind: 'typespec', entry }",
+    );
   });
 });
 
@@ -125,7 +142,10 @@ export default tinfra.bind('pets', external({ url: 'http://pets' }), { source: {
     );
     await generateProjects({ cwd });
     expect(await readFile(join(cwd, '.tinfra/contracts/pets.mjs'), 'utf8')).toContain('/pets');
-    expect(await checkProjects({ cwd })).toEqual([{ project: 'pets', stale: [] }]);
+    expect(await checkProjects({ cwd })).toEqual([
+      { project: 'pets', stale: [] },
+      { project: 'project view', stale: [] },
+    ]);
   });
 });
 
@@ -134,7 +154,10 @@ it('covers the modules and installed packages the entry imports with one contrac
     await mkdir(join(cwd, 'node_modules/pet-models'));
     await writeFile(
       join(cwd, 'node_modules/pet-models/package.json'),
-      JSON.stringify({ name: 'pet-models', exports: { '.': { typespec: './main.tsp' } } }),
+      JSON.stringify({
+        name: 'pet-models',
+        exports: { '.': { typespec: './main.tsp' } },
+      }),
     );
     await writeFile(
       join(cwd, 'node_modules/pet-models/main.tsp'),
@@ -148,7 +171,9 @@ it('covers the modules and installed packages the entry imports with one contrac
       { kind: 'typespec', entry: 'main.tsp' },
       { cwd, signal: new AbortController().signal },
     );
-    expect(contract).toMatchObject({ operations: [{ id: 'owner', path: '/owners' }] });
+    expect(contract).toMatchObject({
+      operations: [{ id: 'owner', path: '/owners' }],
+    });
     expect(JSON.stringify(contract)).toContain('"name"');
   });
 });

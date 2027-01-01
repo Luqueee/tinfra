@@ -1,17 +1,14 @@
-import type { HttpClient } from 'tinfra/protocols';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
-import type { contract } from './.tinfra/contracts/forms.mjs';
+import { project } from './.tinfra/project.mjs';
 
-const test = t.test(vitest);
+const test = project.test(vitest);
 test('echoes JSON bodies through the upstream Fiber service', { needs: ['forms'] }, async ({ forms }) => {
-  const client = forms.client as HttpClient<typeof contract>;
   for (const body of [
     { name: 'Ada Lovelace', email: 'ada@example.com', age: 37 },
     { name: 'José Núñez', email: 'jose+fiber@example.net', age: 0 },
   ]) {
-    const result = await client.bindStruct.result({ body });
+    const result = await forms.client.bindStruct.result({ body });
     expect(result.status).toBe(200);
     expect(result.data).toEqual(body);
   }

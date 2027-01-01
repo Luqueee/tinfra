@@ -80,6 +80,7 @@ it('checks generated files without writing and reports drift', async () => {
   const { checkProjects } = await import('tinfra/project');
   expect(await checkProjects({ cwd: context.root, project: 'orders' })).toEqual([
     { project: 'orders', stale: ['.tinfra/contracts/orders.mjs', 'specs/checked.yaml'] },
+    { project: 'project view', stale: [] },
   ]);
   expect(run(context, 'generate', '--check', '--check').stderr).toContain('Usage: tinfra');
   expect(run(context, 'test', '--check').stderr).toContain('Usage: tinfra');

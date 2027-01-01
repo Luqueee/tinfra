@@ -69,6 +69,8 @@ export async function preflightArtifacts(
 }
 
 export interface BindingPlan {
+  /** The declarations of the contract module, if the binding has one. */
+  readonly declarations?: string;
   readonly paths: readonly string[];
   readonly stale: readonly string[];
   readonly write: () => Promise<readonly string[]>;

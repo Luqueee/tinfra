@@ -5,7 +5,7 @@ import type {
   IsolationScope,
   Resource,
 } from '../../../resources';
-import type { ScopeKind } from '../../types';
+import type { ContractTransform, ScopeKind } from '../../types';
 import type { ServiceSource } from '../../config';
 import type { BoundClient } from '../../clients';
 
@@ -26,6 +26,7 @@ export interface ResourceEntry {
   readonly expect?: NonNullable<Resource['expect']>;
   readonly source?: ServiceSource;
   readonly openapi?: string;
+  readonly transform?: ContractTransform;
 }
 
 export interface ValueEntry {

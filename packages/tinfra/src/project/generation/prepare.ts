@@ -1,9 +1,14 @@
-import { createHash } from 'node:crypto';
 import { relative, resolve, sep } from 'node:path';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
-import type { SourceAdapter, SourceContext } from '../../sources/core';
-import { sourceKey, readCached, readOwned, writeCached } from './cache';
-import { openApiDocument, planContractModule, prepareOpenApi, writeOpenApi } from './outputs';
+import type { SourceAdapter } from '../../sources/core';
+import { discoverCached, readOwned } from './cache';
+import {
+  openApiDocument,
+  planContractModule,
+  prepareOpenApi,
+  transformed,
+  writeOpenApi,
+} from './outputs';
 import {
   isGeneratorCapability,
   isGeneratorPlan,
@@ -19,7 +24,10 @@ import {
   planArtifactInputs,
 } from './artifact-output';
 import type { BindingPlan, GeneratorSelection, PlannedGenerator } from './artifact-output';
-import type { Bindings, Tinfra } from '../../runtime/environment';
+import { selectedResources } from '../../runtime/environment';
+import type { Bindings, SourceBinding, Tinfra } from '../../runtime/environment';
+import type { ProjectContext } from './adapters';
+import type { CommandOptions } from '../config/options';
 import {
   assertSafeAutomaticWebWrite,
   automaticWebInputs,
@@ -35,19 +43,12 @@ type ResourceGenerator = Tinfra<Bindings>['generators'] extends () => readonly (
   ? Generator
   : never;
 
-interface PreparedService {
-  readonly adapter: SourceAdapter<PortableHttpContract>;
-  readonly cache: string;
-  readonly contract: PortableHttpContract;
-  readonly cacheWriteKey: string | undefined;
-  readonly source: unknown;
-}
-
 interface BindingOptions {
   readonly cwd: string;
   readonly name: string;
   readonly source: { readonly kind: string };
   readonly openapi?: string;
+  readonly transform?: SourceBinding['transform'];
   readonly registry: AdapterRegistry;
   readonly signal: AbortSignal;
   readonly outputRoot?: string;
@@ -111,42 +112,6 @@ export async function planResourceGenerators(
   }
   return planned;
 }
-async function prepareService(options: {
-  readonly context: SourceContext;
-  readonly name: string;
-  readonly source: { readonly kind: string };
-  readonly adapter: SourceAdapter<PortableHttpContract>;
-}): Promise<PreparedService> {
-  const { context, name, source, adapter } = options;
-  const cache = resolve(
-    context.cwd,
-    '.tinfra',
-    name,
-    `source-${createHash('sha256').update(name).digest('hex')}.json`,
-  );
-  const key = await sourceKey(adapter, source, context);
-  const cached = key ? await readCached(cache, key) : undefined;
-  const contract = cached ?? (await adapter.discover(source, context)).contract;
-  if (!contract.operations.length) throw new Error('Service has no selected operations');
-  return {
-    adapter,
-    cache,
-    cacheWriteKey: cached === undefined ? key : undefined,
-    contract,
-    source,
-  };
-}
-
-async function writeServiceCache(context: SourceContext, service: PreparedService): Promise<void> {
-  const { cacheWriteKey } = service;
-  if (
-    cacheWriteKey === undefined ||
-    cacheWriteKey !== (await sourceKey(service.adapter, service.source, context))
-  )
-    return;
-  await writeCached(service.cache, cacheWriteKey, service.contract);
-}
-
 async function planHttpBinding(
   options: PlanBindingOptions,
   adapter: SourceAdapter<PortableHttpContract>,
@@ -154,9 +119,12 @@ async function planHttpBinding(
 ): Promise<BindingPlan> {
   const { cwd, name, source, signal, openapi, outputRoot } = options;
   const context = { cwd, signal };
-  let service: PreparedService;
+  let discovery: Awaited<ReturnType<typeof discoverCached>>;
+  let contract: PortableHttpContract;
   try {
-    service = await prepareService({ context, name, source, adapter });
+    discovery = await discoverCached(adapter, source, context, name);
+    contract = transformed(discovery.contract, options.transform);
+    if (!contract.operations.length) throw new Error('Service has no selected operations');
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
     throw new Error(`Cannot generate ${name}: ${message}`, { cause });
@@ -165,21 +133,21 @@ async function planHttpBinding(
     cwd,
     root: resolve(directory, '..'),
     name,
-    contract: service.contract,
+    contract,
     validateOwnership: options.validateOwnership,
   });
   const output = openapi === undefined ? undefined : outputPath(cwd, outputRoot, openapi);
-  const document =
-    output === undefined ? undefined : openApiDocument(output, name, service.contract);
+  const document = output === undefined ? undefined : openApiDocument(output, name, contract);
   const paths = [...module.paths, ...(document === undefined ? [] : [document.output])].toSorted();
   const staleOpenApi = await prepareOpenApi(cwd, document);
   return {
+    declarations: module.declarations,
     paths,
     stale: [...module.stale, ...staleOpenApi].toSorted(),
     write: async () => {
       signal.throwIfAborted();
       await ownedDirectory(resolve(cwd, '.tinfra'), name);
-      await writeServiceCache(context, service);
+      await discovery.write();
       if (document !== undefined) await writeOpenApi(cwd, document);
       await module.write();
       return paths;
@@ -203,6 +171,8 @@ export async function planBinding(options: PlanBindingOptions): Promise<BindingP
     throw new Error(
       `Unknown source adapter kind: ${source.kind}; known kinds: ${[...registry.keys()].join(', ')}`,
     );
+  if (isPlanAdapter(adapter) && options.transform)
+    throw new Error(`\`transform\` of ${name} requires a source of an HTTP contract`);
   return isPlanAdapter(adapter)
     ? planArtifactBinding(options, adapter, directory, prefix)
     : planHttpBinding(options, adapter, directory);
@@ -250,4 +220,18 @@ async function planAutomaticWebArtifacts(options: AutomaticWebRequest, model: Re
 export async function planAutomaticWeb(options: AutomaticWebRequest) {
   if (shouldSkipWeb(options)) return undefined;
   return planAutomaticWebArtifacts(options, await resolveWebModelForRequest(options));
+}
+
+/** The source bindings a command generates or checks, by name. */
+export function selectedSources(project: ProjectContext, options: CommandOptions) {
+  // The closure the run starts: a client of a dependency is opened too.
+  const needed = options.only && selectedResources(project.tinfra, options.only);
+  return Object.entries(project.tinfra.sources())
+    .filter(([name, binding]) => {
+      if (options.project !== undefined && options.project !== name) return false;
+      if (options.type !== undefined && options.type !== binding.source.kind) return false;
+      // `only` checks no other contract; web evidence is the run's own and always read.
+      return binding.source.kind === 'web' || needed === undefined || Object.hasOwn(needed, name);
+    })
+    .toSorted(([left], [right]) => left.localeCompare(right));
 }

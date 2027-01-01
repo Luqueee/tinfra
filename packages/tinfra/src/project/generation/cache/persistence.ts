@@ -1,8 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { Schema } from 'effect';
 import type { PortableHttpContract } from '../../../protocols/contracts/http';
-import { digest, missing } from './inputs';
+import type { SourceAdapter, SourceContext } from '../../../sources/core';
+import { digest, missing, sourceKey } from './inputs';
 
 const parameter = Schema.Struct({
   name: Schema.String,
@@ -51,10 +53,7 @@ const decodeEntry = Schema.decodeUnknownSync(
   { onExcessProperty: 'error' },
 );
 
-export async function readCached(
-  path: string,
-  key: string,
-): Promise<PortableHttpContract | undefined> {
+async function readCached(path: string, key: string): Promise<PortableHttpContract | undefined> {
   try {
     if ((await lstat(path)).isSymbolicLink()) return undefined;
     const entry = decodeEntry(JSON.parse(await readFile(path, 'utf8')));
@@ -76,7 +75,7 @@ async function writeAtomic(path: string, content: string): Promise<void> {
   }
 }
 
-export async function writeCached(
+async function writeCached(
   path: string,
   key: string,
   contract: PortableHttpContract,
@@ -106,4 +105,26 @@ export async function readOwned(path: string, header?: string): Promise<string |
     if (missing(error)) return undefined;
     throw error;
   }
+}
+
+/**
+ * The contract of a source, reused while its adapter reports the same fingerprint. `write` keeps it,
+ * unless the inputs changed since, so that a check never writes.
+ */
+export async function discoverCached(
+  adapter: SourceAdapter<PortableHttpContract>,
+  source: unknown,
+  context: SourceContext,
+  name: string,
+) {
+  const file = `source-${createHash('sha256').update(name).digest('hex')}.json`;
+  const path = resolve(context.cwd, '.tinfra', name, file);
+  const key = await sourceKey(adapter, source, context);
+  const cached = key ? await readCached(path, key) : undefined;
+  const contract = cached ?? (await adapter.discover(source, context)).contract;
+  const write = async () => {
+    if (cached || key === undefined || key !== (await sourceKey(adapter, source, context))) return;
+    await writeCached(path, key, contract);
+  };
+  return { contract, write };
 }

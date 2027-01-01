@@ -7,7 +7,7 @@
 ````text
 export * as componentSources { http: httpArtifacts, jsdelivr: jsdelivr, local: localFiles, npm: npmRegistry };
 
-export * as conformance { component: runComponentConformance, componentResource: runComponentResourceConformance, componentSource: runComponentSourceConformance, container: runContainerConformance, document: runDocumentDriverConformance, keyValue: runKeyValueDriverConformance, relational: runRelationalDriverConformance, runner: runRunnerConformance, web: runWebDriverConformance };
+export * as conformance { component: runComponentConformance, componentResource: runComponentResourceConformance, componentSource: runComponentSourceConformance, container: runContainerConformance, document: runDocumentDriverConformance, keyValue: runKeyValueDriverConformance, relational: runRelationalDriverConformance, runner: runRunnerConformance, source: runSourceAdapterConformance, web: runWebDriverConformance };
 
 export * as contracts { assembleHttp: assembleHttpContract, bundleSchemas: bundleSchemas, decodeWeb: decodeWebContract, jsonSchemaCodec: jsonSchemaCodec, parseRoute: parseRoutePattern, validateHttp: validateHttpOperations, validateSelections: validateSelections };
 
@@ -531,6 +531,29 @@ export declare const jsonSchemaCodec: {
 
 /** Validate an external portable web contract, rejecting unknown properties. */
 export declare function decodeWebContract(value: unknown): WebContract;
+
+export interface SourceAdapterConformanceOptions {
+    /** An adapter of HTTP contracts. */
+    readonly adapter: SourceAdapter<Parameters<typeof generateServiceContract>[1]>;
+    /** A source the adapter supports. */
+    readonly supported: SourceFixture;
+    /**
+     * Edits, by name, that change the contract of the supported source: each gets the directory
+     * `supported` wrote. One that changes the configured `source` returns the new one.
+     */
+    readonly changes: Readonly<Record<string, (cwd: string) => Promise<unknown>>>;
+    /** Sources, by name, that the adapter must refuse with a `SourceError` of its own kind. */
+    readonly unsupported: Readonly<Record<string, SourceFixture>>;
+}
+
+/** One check of the port; `run` rejects when the adapter breaks it. */
+export interface SourceAdapterConformanceCheck {
+    readonly name: string;
+    readonly run: () => Promise<void>;
+}
+
+/** The checks every source adapter must pass; run each one as a test of your runner. */
+export declare function runSourceAdapterConformance(options: SourceAdapterConformanceOptions): readonly SourceAdapterConformanceCheck[];
 
 /**
  * Opens typed access to a document database through its driver.
@@ -1642,6 +1665,24 @@ export declare const ginSourceAdapter: import("../../index.js").SourceAdapter<Po
 ## Referenced, not exported
 
 ````text
+/**
+ * Generate the public contract module of a bound service: an ES module that exports `contract`,
+ * ready for `http.client` and `http.bind`, and its declarations.
+ *
+ * @param name - Binding name used in the generated header and errors.
+ * @param contract - Discovered portable HTTP contract.
+ * @returns The text of `<name>.mjs` and of `<name>.d.mts`.
+ * @throws If the contract cannot be represented by a generated client.
+ * @example
+ * ```ts
+ * const { module, declarations } = await generateServiceContract('api', portableContract);
+ * ```
+ */
+export declare function generateServiceContract(name: string, contract: PortableHttpContract): Promise<{
+    readonly module: string;
+    readonly declarations: string;
+}>;
+
 /** What the source under test must serve. */
 export interface ComponentSourceConformanceOptions {
     readonly artifact: ComponentArtifact;
@@ -2104,6 +2145,9 @@ export type WebContract = {
     readonly routeEvidence?: readonly RouteEvidence[];
     readonly routeAssociations?: readonly RouteAssociation[];
 };
+
+/** Writes what it needs into `cwd`, an empty directory, and returns a configured `source`. */
+type SourceFixture = (cwd: string) => Promise<unknown>;
 
 /** What the database under test needs. */
 export interface DocumentConformanceOptions {

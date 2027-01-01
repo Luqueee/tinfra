@@ -1,17 +1,12 @@
-import type { HttpClient } from 'tinfra/protocols';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
-import type { contract as ordersContract } from './.tinfra/contracts/orders.mjs';
-import type { contract as billingContract } from './.tinfra/contracts/billing.mjs';
+import { project } from './.tinfra/project.mjs';
 
-const test = t.test(vitest);
+const test = project.test(vitest);
 test('only uses the returns environment and its relaxed billing operation', { needs: ['orders', 'billing'] }, async ({ orders, billing }) => {
-  const ordersClient = orders.client as HttpClient<typeof ordersContract>;
-  const billingClient = billing.client as HttpClient<typeof billingContract>;
-  const result = await billingClient.refund.result({ body: {} });
+  const result = await billing.client.refund.result({ body: {} });
   expect(result).toMatchObject({ status: 200, data: { email: '' } });
-  const order = await ordersClient.submit.result({ body: { email: 'returns@example.com' } });
+  const order = await orders.client.submit.result({ body: { email: 'returns@example.com' } });
   expect(order.response.headers.get('x-project')).toBe('returns');
   expect(new URL(result.response.url).origin).toBe(order.response.headers.get('x-billing'));
 });
