@@ -14,6 +14,12 @@ const contract = http.define({
     responses: { 201: undefined },
   },
   listInvoices: { method: 'GET', path: '/invoices', responses: { 200: undefined } },
+  getInvoice: {
+    method: 'GET',
+    path: '/invoices/{id}',
+    input: { path: z.object({ id: z.string() }), headers: z.object({ trace: z.string() }) },
+    responses: { 200: undefined },
+  },
 });
 const faults = http.faults(await open(network({ services: { billing: 'http://localhost:4001' } })));
 
@@ -29,6 +35,13 @@ expectTypeOf(lost.once()).toExtend<Fault<HttpFaultSeen>>();
 
 void faults.unreachable({
   operation: contract.listInvoices,
+  when: (request) => {
+    expectTypeOf(request.body).toBeUnknown();
+    return true;
+  },
+});
+void faults.unreachable({
+  operation: contract.getInvoice,
   when: (request) => {
     expectTypeOf(request.body).toBeUnknown();
     return true;
