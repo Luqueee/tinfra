@@ -187,7 +187,7 @@ describe('table requests', () => {
   it('leaves an undefined value out of an insert', async () => {
     const { db, log } = await open();
     await using _ = db;
-    await db.insert('users', { email: 'c@x.test', id: 3, settings: {}, bio: undefined });
+    await misuse(db, 'insert', 'users', { email: 'c@x.test', id: 3, settings: {}, bio: undefined });
     expect(log.statements.at(-1)).toStrictEqual({
       table: 'users',
       values: { email: 'c@x.test', id: 3, settings: {} },

@@ -88,7 +88,7 @@ describe('what a schema is given for a write', () => {
     const inserted = await db.insert('things', { _id: 42, n: 1 });
     expect(inserted).toStrictEqual({ n: 1, _id: 42 });
     expect(rows()).toStrictEqual([{ _id: 42, n: 1 }]);
-    expect(await db.get('things', 42)).toStrictEqual({ n: 1, _id: 42 });
+    expect(await misuse(db, 'get', 'things', 42)).toStrictEqual({ n: 1, _id: 42 });
   });
 });
 
