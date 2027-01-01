@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { defaultTestTimeoutMs } from '../model';
 import type { LaunchOptions, Launcher } from '../model';
+import type { Alias, AliasCheck } from '../../../config';
 
 const vitestConfigs = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map((ext) => `vitest.config.${ext}`);
 
@@ -53,7 +54,7 @@ async function runVitest(
   child.stdout?.on('data', (chunk: Buffer) => options.onOutput?.('stdout', chunk.toString()));
   child.stderr?.on('data', (chunk: Buffer) => options.onOutput?.('stderr', chunk.toString()));
   const run = randomUUID();
-  const promise = waitForVitest(child, signal, run);
+  const promise = waitForVitest(child, signal, run, options.checkAliases);
   child.send({
     run,
     vitest,
@@ -63,6 +64,7 @@ async function runVitest(
     filters,
     connection,
     outputRoot,
+    checkAliases: Boolean(options.checkAliases),
   });
   if (signal.aborted && child.connected) child.send({ cancel: true });
   await promise;
@@ -100,10 +102,36 @@ function runError(
   return failures ? undefined : new Error('Vitest exited before reporting its result');
 }
 
-function waitForVitest(child: ChildProcess, signal: AbortSignal, run: string): Promise<void> {
+/** Lets the worker run its tests only if the aliases of its configuration pass `check`. */
+function answerAliases(
+  child: ChildProcess,
+  message: unknown,
+  run: string,
+  check: AliasCheck,
+): unknown {
+  const { tinfraAliases, run: asked } = Object(message);
+  if (asked !== run || !Array.isArray(tinfraAliases)) return undefined;
+  const aliases: readonly Alias[] = tinfraAliases;
+  try {
+    check(aliases);
+    child.send({ proceed: true });
+    return undefined;
+  } catch (error) {
+    child.send({ proceed: false });
+    return error;
+  }
+}
+
+function waitForVitest(
+  child: ChildProcess,
+  signal: AbortSignal,
+  run: string,
+  check: AliasCheck | undefined,
+): Promise<void> {
   return new Promise<void>((done, fail) => {
     let failures: readonly string[] | undefined;
     let transport: Error | undefined;
+    let refused: unknown;
     const cancel = () => {
       if (child.connected) child.send({ cancel: true });
     };
@@ -111,6 +139,7 @@ function waitForVitest(child: ChildProcess, signal: AbortSignal, run: string): P
     // Project code shares this channel: anything but the outcome of this run is not ours.
     child.on('message', (message: unknown) => {
       failures = reportedFailures(message, run) ?? failures;
+      if (check) refused ??= answerAliases(child, message, run, check);
     });
     child.once('error', (error) => {
       transport = error;
@@ -119,7 +148,7 @@ function waitForVitest(child: ChildProcess, signal: AbortSignal, run: string): P
       signal.removeEventListener('abort', cancel);
       const failure = runError(code, failures, transport);
       if (signal.aborted) fail(signal.reason);
-      else if (failure) fail(failure);
+      else if (refused ?? failure) fail(refused ?? failure);
       else done();
     });
   });
@@ -130,6 +159,11 @@ const vitestWorker = `
 let runner;
 let cancellation;
 let cancelled = false;
+let answer;
+// Every Vite server of the run: the root one, and one per project of \`test.projects\`.
+const aliasesOf = (runner) => [runner.vite, ...runner.projects.map((project) => project.vite)]
+  .flatMap(({ config }) => config.resolve.alias.map(({ find, replacement }) => (
+    { name: String(find), target: replacement, file: config.configFile || config.root + '/vite' })));
 // Sets the limit only where the project set none. It cannot reach the projects of \`test.projects\`,
 // so a config that has them keeps the limit of Vitest.
 const defaultTimeout = (testTimeout) => ({
@@ -156,12 +190,14 @@ function describe(error) {
 process.on('message', async (message) => {
   if (message.cancel) {
     cancelled = true;
+    answer?.(false);
     if (runner) {
       cancellation ??= runner.cancelCurrentRun('keyboard-input');
       void cancellation.catch(() => {});
     }
     return;
   }
+  if ('proceed' in message) return answer?.(message.proceed);
   // An array, because a thrown value can be falsy.
   const failures = [];
   try {
@@ -171,7 +207,11 @@ process.on('message', async (message) => {
       provide: { tinfraConnection: message.connection },
       env: { TINFRA_OUTPUT_ROOT: message.outputRoot, TINFRA_OUTPUT_PROJECT: message.cwd },
     }, { plugins: [defaultTimeout(message.testTimeout)] });
-    if (!cancelled) {
+    const proceed = !message.checkAliases || await new Promise((done) => {
+      answer = done;
+      process.send({ run: message.run, tinfraAliases: aliasesOf(runner) });
+    });
+    if (proceed && !cancelled) {
       const result = await runner.start(message.filters);
       if (result.unhandledErrors.length || result.testModules.some((module) => module.state() === 'failed'))
         throw new Error('Vitest test run failed');

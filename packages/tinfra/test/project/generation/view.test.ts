@@ -160,6 +160,52 @@ it.each([
   expect(ide.offered('accounts')).toEqual(['getMe']);
 });
 
+it('types and runs an override of a generated binding', { timeout: 60_000 }, async () => {
+  const cwd = await consumer({
+    ...shopFiles,
+    'run.mjs': `import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { external } from 'tinfra/resources';
+import { project } from './.tinfra/project.mjs';
+const server = createServer((request, response) => {
+  response.setHeader('content-type', 'application/json');
+  response.end(JSON.stringify('override ' + request.url));
+});
+await once(server.listen(0, '127.0.0.1'), 'listening');
+const url = 'http://127.0.0.1:' + server.address().port;
+const fake = project.with({ orders: external({ url }, { endpoints: { url: { protocol: 'http' } } }) });
+let reply;
+{
+  await using session = await fake.runtime.session(['orders']);
+  reply = await session.values.orders.client.createOrder.call({});
+}
+server.close();
+export default { reply };
+`,
+  });
+  await generate(cwd);
+  const ide = editor(
+    cwd,
+    `import { external } from 'tinfra/resources';
+import { project } from './.tinfra/project.mjs';
+const fake = project.with({ orders: external({ url: 'http://x' }, { endpoints: { url: { protocol: 'http' } } }) });
+const { values } = await fake.runtime.session(['orders']);
+values.orders.client./*orders*/createOrder;
+`,
+  );
+  expect(ide.errors()).toEqual([]);
+  expect(ide.offered('orders')).toEqual(['createOrder']);
+  vi.stubEnv('TINFRA_OUTPUT_PROJECT', cwd);
+  vi.stubEnv('TINFRA_OUTPUT_ROOT', '.tinfra');
+  try {
+    expect(await loadDefaultExport(join(cwd, 'run.mjs'), cwd)).toEqual({
+      reply: 'override /createOrder',
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('keeps both bindings of concurrent generations', { timeout: 60_000 }, async () => {
   const cwd = await consumer(shopFiles);
   await Promise.all([generate(cwd, 'orders'), generate(cwd, 'accounts')]);

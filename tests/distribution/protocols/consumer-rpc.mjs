@@ -63,26 +63,50 @@ import { external } from 'tinfra/resources';
 export default tinfra.bind('api', external({ url: process.env.PEER_URL ?? 'http://127.0.0.1:1' }, { endpoints: { url: { protocol: 'grpc' } } }), {
   source: { kind: 'descriptor', path: 'service.pb', methods: ['fixture.Tree.Get'] },
   client: grpc.bindGenerated({ service: 'fixture.Tree', security: { kind: 'insecure' } }),
-});
+}).value('unused', () => { throw new Error('not selected'); }, { scope: 'test' });
 `;
 const use = `import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { grpc } from 'tinfra/protocols';
 import { contract } from './.tinfra/api/index.js';
+import { Status } from './.tinfra/api/shared_pb.js';
 
 const security = { kind: 'insecure' };
 const service = contract['fixture.Tree'];
-const peer = await grpc.serve([grpc.handle(service.method.get, () => ({}))]);
+const echo = ({ status }) => ({ status });
+const peer = await grpc.serve([grpc.handle(service.method.get, echo)]);
 try {
   const url = peer.address;
   process.env.PEER_URL = url;
   await using direct = grpc.client({ baseUrl: url, security, service });
-  (await direct.get.result({})).expectCode(grpc.status.OK);
+  assert.equal(Status.READY, 1);
+  const reply = await direct.get.call({ status: Status.READY });
+  assert.equal(reply.status, Status.READY);
   await using managed = await grpc.bind(service, { security })({ url });
   await managed.get.call({});
   const { project } = await import('./.tinfra/project.mjs');
   await using session = await project.runtime.session(['api']);
   await session.values.api.client.get.call({});
   assert.equal(peer.calls.length, 3);
+  // The installed command selects the binding from the callback, with each runner.
+  const runners = [
+    ['vitest', 'tinfra/vitest', 'vitest'],
+    ['node:test', 'tinfra/node-test', 'nodeTest'],
+    ['bun:test', 'tinfra/bun-test', 'bunTest'],
+  ];
+  for (const [runner, from, adapter] of runners) {
+    const file = './' + adapter + '.test.mjs';
+    await writeFile(
+      file,
+      'import { ' + adapter + " } from '" + from + "';\\n" +
+        "import { project } from './.tinfra/project.mjs';\\n" +
+        'project.test(' + adapter + ")('calls', async ({ api }) => { await api.client.get.call({}); });\\n",
+    );
+    await promisify(execFile)(process.execPath, [process.argv[2], 'test', '--runner=' + runner, file]);
+  }
+  assert.equal(peer.calls.length, 6);
 } finally {
   await peer.close();
 }
@@ -100,7 +124,7 @@ try {
     (await checkProjects({ cwd: project })).flatMap(({ stale }) => stale),
     [],
   );
-  await run(process.execPath, ['use.mjs'], { cwd: project });
+  await run(process.execPath, ['use.mjs', cli], { cwd: project });
 } finally {
   rmSync(project, { recursive: true, force: true });
 }

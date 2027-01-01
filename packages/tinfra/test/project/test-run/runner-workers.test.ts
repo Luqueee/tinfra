@@ -18,7 +18,13 @@ afterEach(async () => {
 const server = `import { appendFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 appendFileSync('starts', (process.env.TINFRA_CONNECTION ? 'leaked' : 'clean') + '\\n');
-const server = createServer((_, response) => response.end(String(process.pid)));
+// \`/meet\` answers two callers at once, so that tests of two workers overlap.
+const waiting = [];
+const server = createServer((request, response) => {
+  if (request.url !== '/meet') return response.end(String(process.pid));
+  waiting.push(response);
+  if (waiting.length === 2) for (const held of waiting.splice(0)) held.end('met');
+});
 server.listen(0, '127.0.0.1', () =>
   console.log('TINFRA_READY http://127.0.0.1:' + server.address().port));
 `;
@@ -32,15 +38,19 @@ async function project() {
   await writeFile(
     join(cwd, 'tinfra.config.ts'),
     `import { appendFileSync } from 'node:fs';
-import { tinfra } from 'tinfra';
-import { service } from 'tinfra/resources';
+import { ref, tinfra } from 'tinfra';
+import { network, service } from 'tinfra/resources';
 const api = service({
   command: [process.execPath, 'server.mjs'],
   cwd: ${JSON.stringify(cwd)},
   ready: { type: 'http', path: '/' },
 });
 const used = async () => (appendFileSync(${JSON.stringify(join(cwd, 'checks'))}, 'checked\\n'), true);
-export default tinfra.bind('api', api, { expect: { used, reason: 'nothing asked it' } });
+const noted = () => (appendFileSync(${JSON.stringify(join(cwd, 'other'))}, 'built\\n'), true);
+export default tinfra
+  .bind('api', api, { expect: { used, reason: 'nothing asked it' } })
+  .value('other', noted, { scope: 'test' })
+  .bind('net', ({ api }) => network({ services: { api: ref(api, 'url') } }));
 `,
   );
 }
@@ -71,14 +81,20 @@ test('asks the service', asks);
 
 const lines = async (file: string) => (await readFile(join(cwd, file), 'utf8')).trim().split('\n');
 
-it.each([
-  ['vitest', 'tinfra/vitest', 'vitest'],
-  ['node:test', 'tinfra/node-test', 'nodeTest'],
-  ['bun:test', 'tinfra/bun-test', 'bunTest'],
-] as const)(
+const adapters = {
+  vitest: ['tinfra/vitest', 'vitest'],
+  'node:test': ['tinfra/node-test', 'nodeTest'],
+  'bun:test': ['tinfra/bun-test', 'bunTest'],
+} as const;
+
+it.each(Object.entries(adapters).map(([runner, [entry, name]]) => [runner, entry, name] as const))(
   'serves one service to two files of %s and checks its use once, out of the connection',
   async (runner, entry, name) => {
-    await testProjects({ cwd, runner, files: await files(entry, name) });
+    await testProjects({
+      cwd,
+      runner: runner as keyof typeof adapters,
+      files: await files(entry, name),
+    });
     expect(await lines('starts')).toEqual(['clean']);
     const answers = await lines('answers');
     expect(answers).toHaveLength(2);
@@ -108,6 +124,59 @@ it.each([
   },
   60_000,
 );
+
+it.each([
+  ['vitest', [resolve('node_modules/.bin/vitest'), 'run', '--root', '.', '-t', 'wanted', 'a.test']],
+  ['node:test', ['node', '--test', '--test-name-pattern=wanted', './a.test.mjs']],
+  ['bun:test', ['bun', 'test', '-t', 'wanted', './a.test.mjs']],
+] as const)(
+  'starts only what the tests that %s selects ask for',
+  async (runner, [command, ...args]) => {
+    const [entry, name] = adapters[runner];
+    const head = `import { ${name} } from '${entry}';
+import t from './tinfra.config.ts';
+const test = t.test(${name});
+`;
+    const other = `test('left out', ({ other }) => {});\n`;
+    const wanted = `test('wanted', ({ api }) => {});\n`;
+    await writeFile(join(cwd, 'a.test.mjs'), head + wanted + other);
+    // Left out by the file filter.
+    await writeFile(join(cwd, 'b.test.mjs'), head + other.replace('left out', 'wanted'));
+    const { status, stdout, stderr } = spawnSync(command, args, {
+      cwd,
+      encoding: 'utf8',
+      timeout: 40_000,
+    });
+    expect(status, stdout + stderr).toBe(0);
+    expect(await lines('starts')).toEqual(['clean']);
+    await expect(lines('other')).rejects.toThrow('ENOENT');
+  },
+  60_000,
+);
+
+it('gives the network of each worker faults of its own, over one shared service', async () => {
+  const names = ['503', '502'].map((status) => `${status}.test.mjs`);
+  for (const [index, status] of ['503', '502'].entries())
+    await writeFile(
+      join(cwd, names[index] ?? ''),
+      `import assert from 'node:assert/strict';
+import { http } from 'tinfra/protocols';
+import { vitest } from 'tinfra/vitest';
+import t from './tinfra.config.ts';
+t.test(vitest)('breaks its own calls only', async ({ api, net }) => {
+  const meet = () => fetch(api.url + '/meet');
+  await http.faults(net).respond({ status: ${status} }).always().during(async () => {
+    await meet();
+    assert.equal((await fetch(net.url.api)).status, ${status});
+    await meet();
+  });
+  assert.equal((await fetch(net.url.api)).status, 200);
+});
+`,
+    );
+  await testProjects({ cwd, runner: 'vitest', files: names });
+  expect(await lines('starts')).toEqual(['clean']);
+}, 60_000);
 
 it('keeps the failure of the runner when what it was handed cannot be removed', async () => {
   const temporary = join(cwd, 'temporary');

@@ -2,6 +2,7 @@ import { cancelStarting, startedOutputs } from '../../runtime/environment';
 import type { Bindings, Tinfra, StartOptions, Host } from '../../runtime/environment';
 import { checkSources, context, generateSources } from '../generation';
 import type { CommandOptions } from '../config/options';
+import { checkAliases, type AliasCheck } from '../config';
 import { keepLogs, withLogs, type KeepSettings } from './logs';
 import { withCleanup } from './cleanup';
 import { launcherFor } from './launchers/registry';
@@ -42,6 +43,7 @@ export async function runTinfra(
     readonly only: readonly string[] | undefined;
     readonly signal: AbortSignal;
     readonly outputRoot: string;
+    readonly checkAliases?: AliasCheck | undefined;
     readonly onProgress?: StartOptions['onProgress'];
     readonly onStart?: () => void;
     readonly onReady?: CommandOptions['onReady'];
@@ -65,6 +67,7 @@ export async function runTinfra(
         connection: host.connection,
         outputRoot: options.outputRoot,
         signal: options.signal,
+        checkAliases: options.checkAliases,
         ...(options.onOutput ? { onOutput: options.onOutput } : {}),
       });
     },
@@ -81,6 +84,8 @@ export async function runTinfra(
 /** Acquires the project's resources and runs its tests. */
 export async function testProjects(options: CommandOptions = {}): Promise<void> {
   const project = await context(options);
+  const outputRoot = project.output ?? `${project.cwd}/.tinfra`;
+  const aliases = await checkAliases(project.cwd, project.configured, outputRoot);
   if (options.generate) {
     await generateSources(project, options);
   } else {
@@ -99,7 +104,8 @@ export async function testProjects(options: CommandOptions = {}): Promise<void> 
   return runTinfra(project.tinfra, {
     ...withLogs(options, project.cwd),
     cwd: project.cwd,
-    outputRoot: project.output ?? `${project.cwd}/.tinfra`,
+    outputRoot,
+    checkAliases: aliases,
     runner: options.runner ?? 'vitest',
     files: options.files ?? [],
     only: options.only,

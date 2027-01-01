@@ -1,4 +1,5 @@
 import type { CommandOptions } from '../../config/options';
+import type { AliasCheck } from '../../config';
 
 /**
  * The test limit of a run of `tinfra test` when the project sets none: a test also pays for the
@@ -12,6 +13,11 @@ export interface LaunchOptions {
   readonly connection: string;
   readonly outputRoot: string;
   readonly signal: AbortSignal;
+  /**
+   * Set when this run overrides the output folder. A runner with aliases of its own hands them over
+   * before its first test.
+   */
+  readonly checkAliases?: AliasCheck | undefined;
   readonly onOutput?: CommandOptions['onOutput'];
 }
 
