@@ -50,6 +50,18 @@ Outside a broken call, the network SHALL pass on the method, path, query, end-to
 
 - **WHEN** the application cancels a download or abandons an upload
 - **THEN** the service sees the call end, and an abandoned upload may have reached it in part, as without a proxy
+- **AND** a service played by a function sees `request.signal` abort, also when it already replied and was still reading the upload
+
+#### Scenario: Trailers
+
+- **WHEN** the application or the service ends its body with trailers
+- **THEN** the other side receives them
+
+#### Scenario: What the network does not carry
+
+- **WHEN** the application asks for an upgrade, a tunnel or HTTP/2, or sends a malformed request or headers that are too large
+- **THEN** it gets 501, 400 or 431 and the service receives nothing
+- **AND** the report of `survives`, and its `scenario_failed` error, name the service and a fixed protocol name after "refused, not carried", never a header value
 
 ### Requirement: Refuse a network that would mislead or reach too far
 
