@@ -62,8 +62,6 @@ function endpointRefusal(factory: unknown, what: string): Refusal | undefined {
 }
 
 // What the clients Tinfra writes itself need of a resource.
-const needsUrl: Refusal = ({ provider }) =>
-  provider.outputs.includes('url') ? undefined : 'A resource with a contract needs a url';
 const needsDatabase: Refusal = ({ schema }) =>
   schema?.client ? undefined : 'This resource offers no database client';
 const needsStore: Refusal = ({ store }) =>
@@ -74,7 +72,6 @@ const needsDocuments: Refusal = ({ documents }) =>
 /** What the primary client of these options needs of its resource. */
 function primaryRefusal(options: ClientOptions): Refusal | undefined {
   if (options.client !== undefined) return endpointRefusal(options.client, '`client`');
-  if (options.contract) return needsUrl;
   if (options.schema) return needsDatabase;
   return options.store ? needsStore : needsDocuments;
 }

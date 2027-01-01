@@ -69,29 +69,30 @@ npx tinfra generate api
 ```
 
 ```text title="Output"
-[success] Generated .tinfra/api/contract.ts, docs/api.json
+[success] Generated .tinfra/contracts/api.d.mts, .tinfra/contracts/api.mjs, docs/api.json
 ```
 
 Review both files, then commit them. Don't commit `.tinfra/*/source-*.json`, which are discovery caches. Tinfra does not overwrite a handwritten file at these paths.
 
 ## Use the generated client
 
-Generating the files does not change your configuration. Add the import and the `contract` line to the binding, and keep `source`:
+You write the configuration once, before or after generating: it never imports a generated file. `client: http.bindGenerated()` loads `.tinfra/contracts/api.mjs` when the service is ready, and `endpoints` says which protocol the client speaks:
 
-```ts title="tinfra.config.ts" {2,12}
+```ts title="tinfra.config.ts" {2,9,12}
 import { tinfra } from 'tinfra';
+import { http } from 'tinfra/protocols';
 import { service } from 'tinfra/resources';
-import { contract } from './.tinfra/api/contract';
 
 export default tinfra.bind(
   'api',
   service({
     command: ['node', 'server.ts'],
     listen: { env: 'PORT' },
+    endpoints: { url: { protocol: 'http' } },
     ready: { type: 'tcp' },
   }),
   {
-    contract,
+    client: http.bindGenerated(),
     source: {
       kind: 'express',
       root: '.',
@@ -103,18 +104,20 @@ export default tinfra.bind(
 );
 ```
 
-A generated client has one method per operation ID, and each method returns the status, the data and the raw response. Unlike the client of a handwritten contract, its operations are called directly and have no `call`, `result` or `exchange`.
+A generated client works like the client of a [handwritten contract](/guides/http-contracts): one operation per operation ID, with `call`, `result` and `exchange`. The test takes its type from the generated module:
 
 ```ts title="items.test.ts"
+import type { HttpClient } from 'tinfra/protocols';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
+import type { contract } from './.tinfra/contracts/api.mjs';
 import t from './tinfra.config';
 
 const test = t.test(vitest);
 
 test('returns the item', async ({ api }) => {
-  const response = await api.client.list();
-  expect(response.data).toEqual({ id: '1', name: 'Keyboard' });
+  const client = api.client as HttpClient<typeof contract>;
+  expect(await client.list.call()).toEqual({ id: '1', name: 'Keyboard' });
 });
 ```
 
@@ -145,14 +148,14 @@ npx tinfra generate api --check
 Add a property such as `stock: 3` to the response in `server.ts` and it exits with status 1:
 
 ```text title="Output"
-[error] Generated files are out of date: .tinfra/api/contract.ts, docs/api.json. Run tinfra generate.
+[error] Generated files are out of date: .tinfra/contracts/api.d.mts, .tinfra/contracts/api.mjs, docs/api.json. Run tinfra generate.
 ```
 
 `tinfra test` also checks local generated files before it starts anything. When a check fails, run `npx tinfra generate api` and review the diff before you commit it. `tinfra test --generate` generates first and then runs the tests. An offline check does not certify observed web evidence.
 
 ## Optional: change where files go
 
-`Object.assign(project, { output: 'generated' })` sets an output root for the whole project. `--output` overrides it for `generate`, for checks and for clients under `tinfra test`, while sessions that you open from code use the project setting. With neither, each generator keeps its default path. `tinfra generate` also runs the generators of local resources and importers, such as [Compose](/reference/cli#compose). Database schemas are separate: [`tinfra introspect`](/reference/cli#introspect).
+`Object.assign(project, { output: 'generated' })` sets an output root for the whole project. `--output` overrides it for `generate`, for checks and for clients under `tinfra test`, while sessions that you open from code use the project setting. With neither, each generator keeps its default path; the contracts go to `.tinfra/contracts/`. `tinfra generate` also runs the generators of local resources and importers, such as [Compose](/reference/cli#compose). Database schemas are separate: [`tinfra introspect`](/reference/cli#introspect).
 
 ## Import an OpenAPI or protobuf file
 
@@ -162,7 +165,7 @@ An existing document can also be a source, without any script of your own. For O
 source: { kind: 'openapi', files: ['api/openapi.yaml'] }
 ```
 
-`tinfra generate` writes `.tinfra/<binding>/contract.ts`. [Build a client from OpenAPI](/guides/http-contracts#build-a-client-from-openapi) shows the whole run. Several `files` are merged into one contract, and `roots` limits what `$ref` may read. The importer rejects some features; `ignore: ['security', 'headers', 'extensions']` sets them aside instead, so the generated contract does not cover them.
+`tinfra generate` writes `.tinfra/contracts/<binding>.mjs` and its types, `<binding>.d.mts`. [Build a client from OpenAPI](/guides/http-contracts#build-a-client-from-openapi) shows the whole run. Several `files` are merged into one contract, and `roots` limits what `$ref` may read. The importer rejects some features; `ignore: ['security', 'headers', 'extensions']` sets them aside instead, so the generated contract does not cover them.
 
 For gRPC, the source is a compiled descriptor set, not a `.proto` file, so you rebuild the set when the `.proto` file changes. In the project from [Call a gRPC method](/guides/rpc), with its `server.js`, add the CLI and a runner, then build the set:
 

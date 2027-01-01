@@ -18,6 +18,7 @@ export interface ClientRequest<R> {
       outputs: Outputs,
       resource: R,
       context: {
+        readonly binding: string;
         readonly signal: AbortSignal;
         readonly outputRoot: string;
         readonly outputProject?: string;
@@ -64,7 +65,7 @@ export function ownClients<R>(lifetime: Lifetime, request: ClientRequest<R>) {
       // Owned before it is made: what arrives after a cancelled wait is still disposed.
       yield* own(lifetime, Effect.succeed(making), disposeMade, { what, scope });
       const made = attemptOwned(lifetime, (signal) => {
-        making.client = create(outputs, resource, { signal, ...generated });
+        making.client = create(outputs, resource, { binding: name, signal, ...generated });
         return making.client;
       });
       const client = yield* interruptible ? made : Effect.uninterruptible(made);

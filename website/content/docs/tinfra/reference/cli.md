@@ -129,7 +129,7 @@ tinfra generate [name] [--type web] [--output <path>] [--check]
 | `--check`         | Compares and writes nothing; exits 1 on a difference    |
 
 ```text title="Output"
-[success] Generated .tinfra/api/contract.ts, docs/api.json
+[success] Generated .tinfra/contracts/api.d.mts, .tinfra/contracts/api.mjs, docs/api.json
 [success] Up to date: api
 ```
 

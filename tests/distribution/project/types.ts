@@ -1,10 +1,4 @@
-import type {
-  IsolationScope,
-  TinfraError,
-  Generated,
-  TinfraError as FacadeTinfraError,
-  generated,
-} from 'tinfra';
+import type { IsolationScope, TinfraError, TinfraError as FacadeTinfraError } from 'tinfra';
 import type {
   Ready,
   compose,
@@ -183,4 +177,3 @@ export type KitExports = [
 ];
 export type ErrorExports = [typeof TinfraError, typeof FacadeTinfraError, Ready];
 export type ScopeExports = [SessionScope<{}, never>, SuiteScope<{}, never>, FacadePlugin, Plugin];
-export type GeneratedExports = [typeof generated, Generated<{ readonly ping: () => string }>];

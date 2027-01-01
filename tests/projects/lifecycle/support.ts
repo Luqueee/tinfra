@@ -48,7 +48,6 @@ export interface Scenario {
   readonly name: string;
   readonly relaxed?: boolean;
   readonly fail?: boolean;
-  readonly contracts?: boolean;
   readonly ordersOpenapi?: string;
   readonly billingOpenapi?: string;
   readonly fiber?: readonly {
@@ -79,22 +78,18 @@ function fiberBinding(
     command: [context.billing],
     env: { TINFRA_FIXTURE_PID: `${scenario.name}-${fiber.name}.pid` },
     ready: { type: 'http', path: '/health', timeoutMs: 5000 },
+    endpoints: { url: { protocol: 'http' } },
   };
   const openapi = scenario.billingOpenapi
     ? `, openapi: ${JSON.stringify(scenario.billingOpenapi)}`
     : '';
-  return `.bind(${JSON.stringify(fiber.name)}, service(${JSON.stringify(process)}), { source: ${JSON.stringify(source)}${scenario.contracts ? ', contract: billingContract' : ''}${openapi} })`;
+  return `.bind(${JSON.stringify(fiber.name)}, service(${JSON.stringify(process)}), { source: ${JSON.stringify(source)}, client: http.bindGenerated()${openapi} })`;
 }
 
 export function configure(context: Context, scenario: Scenario): void {
   const { root, analyzer } = context;
-  const { name, relaxed, fail, contracts } = scenario;
+  const { name, relaxed, fail } = scenario;
   const fibers = scenario.fiber ?? [{ name: 'billing', root: fiberRoot, analyzer }];
-  const imports = contracts
-    ? ['orders', 'billing']
-        .map((id) => `import { contract as ${id}Contract } from './.tinfra/${id}/contract';`)
-        .join('\n')
-    : '';
   const bindings = fibers.map((fiber) => fiberBinding(context, scenario, fiber)).join('');
   const source = {
     kind: 'express',
@@ -111,6 +106,7 @@ export function configure(context: Context, scenario: Scenario): void {
       TINFRA_FIXTURE_FAIL: fail ? 'yes' : 'no',
     },
     ready: { type: 'http', path: '/health', timeoutMs: fail ? 800 : 5000 },
+    endpoints: { url: { protocol: 'http' } },
   };
   const openapi = scenario.ordersOpenapi
     ? `, openapi: ${JSON.stringify(scenario.ordersOpenapi)}`
@@ -121,7 +117,7 @@ export function configure(context: Context, scenario: Scenario): void {
     : `({ billing }) => service({ ...${JSON.stringify(process)}, env: { ...${JSON.stringify(process.env)}${dependent} } })`;
   writeFileSync(
     join(root, 'tinfra.config.ts'),
-    `import { tinfra, ref } from 'tinfra'; import { service } from 'tinfra/resources';\n${imports}\nexport default tinfra${bindings}.bind('orders', ${orderService}, { source: ${JSON.stringify(source)}${contracts ? ', contract: ordersContract' : ''}${openapi} });\n`,
+    `import { tinfra, ref } from 'tinfra'; import { http } from 'tinfra/protocols'; import { service } from 'tinfra/resources';\nexport default tinfra${bindings}.bind('orders', ${orderService}, { source: ${JSON.stringify(source)}, client: http.bindGenerated()${openapi} });\n`,
   );
 }
 
@@ -160,7 +156,6 @@ export function checkTypes(context: Context): void {
       'esnext',
       '--types',
       'node',
-      ...['orders', 'billing'].map((name) => join(context.root, `.tinfra/${name}/contract.ts`)),
       join(context.root, 'active.test.ts'),
     ],
     { cwd: context.root, stdio: 'inherit', timeout: 20_000 },

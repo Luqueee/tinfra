@@ -1,12 +1,12 @@
 import { expectTypeOf } from 'vitest';
 
 import { container, external, postgres, service } from '../../../../src/infrastructure';
+import { http as protocol } from '../../../../src/protocols/clients/http';
 import { tinfra } from '../../../../src/runtime/environment';
 import type { BindingOptions } from '../../../../src/runtime/environment/types';
 import type {
   ClientFactory,
   EndpointClientFactory,
-  Generated,
 } from '../../../../src/runtime/environment/clients';
 import type { Resource } from '../../../../src/runtime/resources';
 
@@ -36,7 +36,6 @@ declare function grpcAt<Client, const Name extends string>(
 };
 /** C1 as a plain annotation: which endpoint it names is only known at planning. */
 declare const widened: EndpointClientFactory<Orders, 'http'>;
-declare const generated: Generated<Orders>;
 
 const shop = container({
   image: 'shop:1.0',
@@ -80,11 +79,14 @@ expectTypeOf(only.values.other.client).toEqualTypeOf<Orders>();
 expectTypeOf(only.values.none).not.toHaveProperty('clients');
 
 // Aliases go next to any primary.
-const legacy = await tinfra
-  .bind('api', shop, { contract: generated, clients: { admin: httpAt<Stats, 'admin'>('admin') } })
+const generatedFirst = await tinfra
+  .bind('api', shop, {
+    client: protocol.bindGenerated(),
+    clients: { admin: httpAt<Stats, 'admin'>('admin') },
+  })
   .start({ needs: ['api'] });
-expectTypeOf(legacy.values.api.client).toEqualTypeOf<Orders>();
-expectTypeOf(legacy.values.api.clients.admin).toEqualTypeOf<Stats>();
+expectTypeOf(generatedFirst.values.api.client).toEqualTypeOf<unknown>();
+expectTypeOf(generatedFirst.values.api.clients.admin).toEqualTypeOf<Stats>();
 
 // A factory that is itself generic, like `webClient`, next to other binding options.
 declare function web<Model extends string>(options: {
@@ -152,13 +154,11 @@ void tinfra.bind('api', external({ clients: 'c' }));
 // @ts-expect-error -- not an option
 void tinfra.bind('api', shop, { clinets: {} });
 // @ts-expect-error -- one primary client
-void tinfra.bind('api', shop, { client: http(), contract: generated });
-// @ts-expect-error -- one primary client
 void tinfra.bind('db', postgres(), { store: true, schema: { tables: {} } });
-// @ts-expect-error -- credentials authenticate the client of a contract
-void tinfra.bind('api', shop, { credentials: { bearer: 't' } });
-// @ts-expect-error -- a contract needs a `url`
-void tinfra.bind('api', admin, { contract: generated });
+// @ts-expect-error -- the generated client needs a `url`
+void tinfra.bind('api', admin, { client: protocol.bindGenerated() });
+// @ts-expect-error -- nor does a manual contract name one
+void tinfra.bind('api', admin, { client: protocol.bind(protocol.define({})) });
 // @ts-expect-error -- there is no client to build per test
 void tinfra.bind('api', shop, { clientScope: 'test' });
 

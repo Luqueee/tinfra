@@ -18,8 +18,6 @@ export { withSession } from './runtime/execution';
 export type { SessionOutputs } from './runtime/environment';
 export { webClient } from './protocols/clients/web';
 export type { WebModels } from './protocols/clients/web';
-export { generated } from './runtime/environment/clients/manifest';
-export type { Generated } from './runtime/environment/clients/manifest';
 export type {
   ClientBinding,
   Requested,
@@ -28,5 +26,4 @@ export type {
   ValueBinding,
 } from './runtime/environment/types';
 export type { Dependency } from './runtime/resources';
-export type { ManifestOperation, ManifestService } from './runtime/environment/clients/manifest';
 export type { Input } from './runtime/resources';

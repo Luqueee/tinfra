@@ -1,13 +1,6 @@
-import type { HttpCredentials } from '../../../protocols/clients/http';
 import type { DatabaseSchema, RelationalClient } from '../../databases';
 import type { Resource } from '../../resources';
-import type {
-  ClientOptions,
-  DocumentOptions,
-  Generated,
-  KeyedClient,
-  KeyedClientOf,
-} from '../clients';
+import type { ClientOptions, DocumentOptions, KeyedClient, KeyedClientOf } from '../clients';
 import type { BoundResource, ClientBinding, NoLocalClient, OutputsOf } from './bindings';
 import type { BindingOptions } from './options';
 
@@ -19,7 +12,7 @@ import type { BindingOptions } from './options';
 /** Everything `bind` accepts next to a resource. */
 export type BindOptions = ClientOptions & BindingOptions;
 
-type ClientKey = 'client' | 'contract' | 'schema' | 'store' | 'documents';
+type ClientKey = 'client' | 'schema' | 'store' | 'documents';
 
 export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true]
   ? { readonly [K in Key]: never }
@@ -53,14 +46,6 @@ export type Borrowed<R> = R extends { readonly provider: { readonly ownership: i
     : false
   : false;
 
-// A widened resource names no outputs, so nothing is certain about its `url`. TypeScript also checks
-// the options against that widened `R` before it has read a factory, and a refusal there is final.
-export type LacksUrl<R> = string extends keyof OutputsOf<R>
-  ? false
-  : OutputsOf<R> extends { readonly url: string }
-    ? false
-    : true;
-
 /** The endpoints `R` certainly offers; `unknown` leaves the question to planning. */
 type Offered<R> = 'endpoints' extends keyof R
   ? [Exclude<R['endpoints'], undefined>] extends [never]
@@ -73,11 +58,8 @@ type Offered<R> = 'endpoints' extends keyof R
 
 type OrUrl<N> = [N] extends [never] ? 'url' : N;
 
-type WantedName<Q> = 'name' extends keyof Q
-  ? Q extends { readonly name?: infer N }
-    ? OrUrl<Exclude<N, undefined>>
-    : 'url'
-  : 'url';
+// Indexed rather than inferred: `infer` reads the `name?: never` of an unnamed factory as `unknown`.
+type WantedName<Q> = 'name' extends keyof Q ? OrUrl<Exclude<Q['name'], undefined>> : 'url';
 
 /** The endpoint a client factory states it needs; nothing for any other factory. */
 type Requirement<F> = F extends {
@@ -117,15 +99,11 @@ type Reachable<R, O> = (O extends { readonly client?: infer F }
     ? { readonly clients?: { readonly [A in keyof M]: Reach<R, Requirement<M[A]>> } }
     : unknown);
 
-type ClientRules<R, O> = ('contract' extends keyof O
+type ClientRules<R, O> = ('client' extends keyof O
   ? unknown
-  : Refuse<Has<O, 'credentials'>, 'credentials'>) &
-  Refuse<Both<Has<O, 'contract'>, LacksUrl<R>>, 'contract'> &
-  ('client' extends keyof O
+  : 'clients' extends keyof O
     ? unknown
-    : 'clients' extends keyof O
-      ? unknown
-      : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
+    : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
   ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
 
 type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fresh'> &
@@ -136,7 +114,6 @@ type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fre
 
 /** The options that are objects, whose own keys a captured `O` would not check. */
 interface Nested {
-  readonly credentials: HttpCredentials;
   readonly documents: DocumentOptions;
   readonly expect: NonNullable<Resource['expect']>;
 }
@@ -199,17 +176,13 @@ export type Suggested<R> = ClientOptions &
 
 type ClientOf<F> = F extends (...args: never[]) => infer P ? Awaited<P> : never;
 
-type ContractClient<C> = C extends Generated<infer G> ? G : never;
-
 type PrimaryOf<O> = O extends { readonly client: infer F }
   ? { readonly client: ClientOf<F> }
-  : O extends { readonly contract: infer C }
-    ? { readonly client: ContractClient<C> }
-    : O extends { readonly schema: infer S extends DatabaseSchema }
-      ? { readonly client: RelationalClient<S> }
-      : O extends KeyedClient
-        ? { readonly client: KeyedClientOf<O> }
-        : unknown;
+  : O extends { readonly schema: infer S extends DatabaseSchema }
+    ? { readonly client: RelationalClient<S> }
+    : O extends KeyedClient
+      ? { readonly client: KeyedClientOf<O> }
+      : unknown;
 
 type NamedOf<O> = O extends { readonly clients: infer M }
   ? [keyof M] extends [never]
@@ -234,7 +207,6 @@ type Mark<Set extends boolean, Key extends string> = [Set] extends [true]
 /** What the binding options ask of the resource, kept so that `with` can ask its replacement. */
 type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> &
   Mark<Has<O, 'fresh'>, 'freshens'> &
-  Mark<Has<O, 'contract'>, 'needsUrl'> &
   ([Requires<O>] extends [never]
     ? unknown
     : {

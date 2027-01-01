@@ -24,7 +24,6 @@ it('prepares clients without starting services and runs isolated sessions', () =
     expect(existsSync(join(context.root, `${name}-billing.pid`))).toBe(false);
     expect(existsSync(join(context.root, `${name}-orders.pid`))).toBe(false);
     installTest(context, name);
-    configure(context, { name, relaxed, contracts: true });
     checkTypes(context);
     const execution = run(context, 'test');
     expect(execution.status, execution.stdout + execution.stderr).toBe(0);

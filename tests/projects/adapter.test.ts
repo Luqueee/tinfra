@@ -63,7 +63,7 @@ it('loads a third-party adapter, generates clients and reuses its fingerprint', 
   expect((await readFile(join(root, 'calls'), 'utf8')).trim().split('\n')).toEqual([
     JSON.stringify({ kind: 'fake', custom: 'option' }),
   ]);
-  expect(await readFile(join(root, '.tinfra/api/contract.ts'), 'utf8')).toContain('hello');
+  expect(await readFile(join(root, '.tinfra/contracts/api.mjs'), 'utf8')).toContain('hello');
 });
 
 it('does not cache an adapter without a fingerprint', async () => {

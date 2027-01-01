@@ -1,10 +1,13 @@
+import type { HttpClient } from 'tinfra/protocols';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
 import t from './tinfra.config';
+import type { contract } from './.tinfra/contracts/mantis.mjs';
 
 const test = t.test(vitest);
 test('reads the upstream mint response', { needs: ['mantis'] }, async ({ mantis }) => {
-  const result = await mantis.client.mint();
+  const client = mantis.client as HttpClient<typeof contract>;
+  const result = await client.mint.result();
   const status: string = result.data.status;
   const timestamp: number = result.data.timestamp;
   expect(result.status).toBe(200);

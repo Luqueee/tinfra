@@ -16,11 +16,14 @@ afterAll(async () => {
   if (cwd) await rm(cwd, { recursive: true, force: true });
 });
 
+const outputs = (root: string) =>
+  ['contracts/api.d.mts', 'contracts/api.mjs', 'docs/api.json'].map((file) => `${root}/${file}`);
+
 async function expectProtectedContract(file: string) {
   const generated = await readFile(file, 'utf8');
   await writeFile(file, `${generated}stale`);
   const checked = singleResult(await checkProjects({ cwd }));
-  expect(checked.stale).toEqual(['.tinfra/api/contract.ts']);
+  expect(checked.stale).toEqual(['.tinfra/contracts/api.mjs']);
   await generateProjects({ cwd });
   expect(await readFile(file, 'utf8')).toBe(generated);
   const handwritten = 'export const handwritten = true;\n';
@@ -68,43 +71,35 @@ it('generates and checks source-backed bindings', { timeout: 30_000 }, async () 
       .with({ api: external({ url: 'http://example.test' }) }), { adapters });
   `,
   );
-  expect(singleResult(await checkProjects({ cwd })).stale).toContain('.tinfra/api/contract.ts');
+  expect(singleResult(await checkProjects({ cwd })).stale).toContain('.tinfra/contracts/api.mjs');
   const defaultGeneration = await generateProjects({ cwd, project: 'api' });
   expect(singleResult(defaultGeneration).files).toEqual([
-    '.tinfra/api/contract.ts',
+    '.tinfra/contracts/api.d.mts',
+    '.tinfra/contracts/api.mjs',
     'docs/api.json',
   ]);
-  const file = join(cwd, '.tinfra/api/contract.ts');
+  const file = join(cwd, '.tinfra/contracts/api.mjs');
   expect(await readFile(file, 'utf8')).toContain('get');
   expect(await checkProjects({ cwd })).toEqual([{ project: 'api', stale: [] }]);
-  expect(singleResult(await generateProjects({ cwd, output: 'build' })).files).toEqual([
-    'build/api/contract.ts',
-    'build/docs/api.json',
-  ]);
+  expect(singleResult(await generateProjects({ cwd, output: 'build' })).files).toEqual(
+    outputs('build'),
+  );
   expect(singleResult(await checkProjects({ cwd, output: 'build' })).stale).toEqual([]);
   const currentConfig = await readFile(join(cwd, 'tinfra.config.ts'), 'utf8');
   await writeFile(
     join(cwd, 'tinfra.config.ts'),
     currentConfig.replace('{ adapters });', '{ adapters, output: "configured" });'),
   );
-  expect(singleResult(await checkProjects({ cwd })).stale).toEqual([
-    'configured/api/contract.ts',
-    'configured/docs/api.json',
-  ]);
-  expect(singleResult(await generateProjects({ cwd })).files).toEqual([
-    'configured/api/contract.ts',
-    'configured/docs/api.json',
-  ]);
+  expect(singleResult(await checkProjects({ cwd })).stale).toEqual(outputs('configured'));
+  expect(singleResult(await generateProjects({ cwd })).files).toEqual(outputs('configured'));
   expect(singleResult(await checkProjects({ cwd })).stale).toEqual([]);
   await rm(join(cwd, 'build'), { recursive: true, force: true });
-  expect(singleResult(await checkProjects({ cwd, output: 'build' })).stale).toEqual([
-    'build/api/contract.ts',
-    'build/docs/api.json',
-  ]);
-  expect(singleResult(await generateProjects({ cwd, output: 'build' })).files).toEqual([
-    'build/api/contract.ts',
-    'build/docs/api.json',
-  ]);
+  expect(singleResult(await checkProjects({ cwd, output: 'build' })).stale).toEqual(
+    outputs('build'),
+  );
+  expect(singleResult(await generateProjects({ cwd, output: 'build' })).files).toEqual(
+    outputs('build'),
+  );
   expect(singleResult(await checkProjects({ cwd, output: 'build' })).stale).toEqual([]);
   await writeFile(join(cwd, 'tinfra.config.ts'), currentConfig);
   const document = join(cwd, 'docs/api.json');
@@ -173,7 +168,7 @@ it('rejects duplicate generator outputs before writing any binding', async () =>
       'Generated output collision at docs/shared.json',
     );
     for (const name of ['one', 'two'])
-      await expect(readFile(join(root, `.tinfra/${name}/contract.ts`))).rejects.toMatchObject({
+      await expect(readFile(join(root, `.tinfra/contracts/${name}.mjs`))).rejects.toMatchObject({
         code: 'ENOENT',
       });
     await expect(readFile(join(root, 'docs/shared.json'))).rejects.toMatchObject({
@@ -308,7 +303,7 @@ it('rejects unsupported source generator types before writing artifacts', async 
     await expect(generateProjects({ cwd: root })).rejects.toThrow(
       'Unknown source adapter kind: unsupported',
     );
-    await expect(readFile(join(root, '.tinfra/api/contract.ts'))).rejects.toMatchObject({
+    await expect(readFile(join(root, '.tinfra/contracts/api.mjs'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
   } finally {
