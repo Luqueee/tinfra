@@ -79,7 +79,7 @@ function recordTestIds(
     crawl.evidence.push({
       kind: 'element',
       subject: `${target.subject}-element-${encodeURIComponent(key)}`,
-      value: { testId: candidate.id },
+      value: { testId: candidate.id, ...(candidate.control ? { control: 'textInput' } : {}) },
       provenance: { kind: 'observed', source: target.source },
     });
   }
@@ -102,7 +102,11 @@ export function recordElements(
     crawl.evidence.push({
       kind: 'element',
       subject: `${target.subject}-element-${encodeURIComponent(key)}`,
-      value: { role: element.role, name: element.name },
+      value: {
+        role: element.role,
+        name: element.name,
+        ...(element.control ? { control: element.control } : {}),
+      },
       provenance: { kind: 'observed', source: target.source },
     });
   }

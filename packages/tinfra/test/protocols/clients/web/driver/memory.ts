@@ -10,6 +10,8 @@ import type {
 export interface Faults {
   /** The second `close` of a browser throws. */
   readonly secondBrowserCloseThrows?: true;
+  /** The second `close` of a context throws. */
+  readonly secondContextCloseThrows?: true;
   /** Closing a context leaves its events open. */
   readonly eventsNeverEnd?: true;
   /** A launch resolves even though its signal aborted. */
@@ -110,6 +112,8 @@ function context(state: State, faults: Faults): WebContext<Native> {
   state.open += 1;
   let closed = false;
   const close = () => {
+    if (closed && faults.secondContextCloseThrows)
+      return Promise.reject(new Error('already closed'));
     if (closed) return Promise.resolve();
     closed = true;
     state.open -= 1;

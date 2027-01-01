@@ -31,7 +31,12 @@ type ElementLocator =
   | { readonly by: 'text'; readonly text: string };
 
 type PageElement =
-  | { readonly id: string; readonly provenance: Provenance; readonly locator: ElementLocator }
+  | {
+      readonly id: string;
+      readonly provenance: Provenance;
+      readonly locator: ElementLocator;
+      readonly control?: 'textInput';
+    }
   | { readonly id: string; readonly provenance: Provenance; readonly opaque: string };
 
 type Page = {
@@ -39,6 +44,7 @@ type Page = {
   readonly path: string;
   readonly route?: Route;
   readonly provenance: Provenance;
+  readonly marker?: string;
   readonly elements: readonly PageElement[];
 };
 

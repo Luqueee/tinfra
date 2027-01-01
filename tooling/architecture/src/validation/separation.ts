@@ -71,14 +71,14 @@ function webManifest(value: unknown): value is {
     !object(value) ||
     Object.keys(value).toSorted().join(',') !== 'dependencies,files,generator,sources,version' ||
     value.version !== 1 ||
-    value.generator !== 'tinfra-web-model-2' ||
+    value.generator !== 'tinfra-web-model-3' ||
     !object(value.dependencies) ||
     Object.keys(value.dependencies).length !== 0
   )
     return false;
   if (!object(value.files) || !Array.isArray(value.sources) || value.sources.length !== 1)
     return false;
-  return ['registry.d.ts,web.json,web.ts', 'discovery.json,registry.d.ts,web.json,web.ts'].includes(
+  return ['web.json,web.ts', 'discovery.json,web.json,web.ts'].includes(
     Object.keys(value.files).toSorted().join(','),
   );
 }
@@ -135,7 +135,7 @@ function webArtifactPath(parts: string[], marker: number): boolean {
     !parts.slice(0, marker).some((part) => part.startsWith('.')) &&
     parts.length === marker + 3 &&
     /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(parts[marker + 1] ?? '') &&
-    ['web.ts', 'registry.d.ts'].includes(parts[marker + 2] ?? '')
+    ['web.ts'].includes(parts[marker + 2] ?? '')
   );
 }
 // Manifest ownership and hashes detect drift, not forgery by a local author.

@@ -128,7 +128,7 @@ describe.each(engines)('%s observation', (_name, engine) => {
       .map((fact) => fact.value);
     expect(values).toContainEqual({ role: 'button', name: 'Known' });
     expect(values).toContainEqual({ role: 'form', name: 'Profile' });
-    expect(values).toContainEqual({ role: 'textbox', name: 'User' });
+    expect(values).toContainEqual({ role: 'textbox', name: 'User', control: 'textInput' });
     expect(values).toContainEqual({ role: 'combobox', name: 'Choice' });
     expect(values).toContainEqual({ role: 'button', name: 'Save' });
     expect(values).toContainEqual({ role: 'img', name: 'Landscape' });

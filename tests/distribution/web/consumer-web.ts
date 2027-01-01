@@ -1,5 +1,5 @@
-import type { tinfra, webClient, WebModels } from 'tinfra';
-import type { WebContract, WebClient, WebClientPage } from 'tinfra/protocols';
+import type { tinfra } from 'tinfra';
+import type { web, WebContract, WebClient, WebView } from 'tinfra/protocols';
 import type {
   generateWebModel,
   artifacts,
@@ -24,12 +24,6 @@ import type {
 } from 'tinfra/adapters';
 import type { ServiceSpec } from '@tinfra/kit';
 
-declare module 'tinfra' {
-  interface WebModels {
-    distributionFixture: { readonly home: { readonly elements: { readonly login: {} } } };
-  }
-}
-
 type Equal<TActual, TExpected> = 0 extends 1 & TActual
   ? false
   : [TActual] extends [TExpected]
@@ -49,20 +43,20 @@ export type WebModelExports = [
   Assert<Equal<ReturnType<typeof artifacts.plan>, Promise<readonly string[]>>>,
 ];
 
+type DistributionModel = {
+  readonly home: {
+    readonly elements: {
+      readonly login: { readonly locator: { readonly by: 'role'; readonly role: 'button' } };
+    };
+  };
+};
+type Home = WebView<unknown, DistributionModel, 'home'>;
+
 export type WebClientExports = [
-  Assert<
-    Equal<Parameters<typeof webClient<'distributionFixture'>>[0]['model'], 'distributionFixture'>
-  >,
-  Assert<Equal<Parameters<typeof webClient<'distributionFixture'>>[0]['root'], URL>>,
-  Assert<Equal<WebModels['distributionFixture']['home']['elements'], { readonly login: {} }>>,
-  Assert<
-    Equal<
-      ReturnType<WebClient<WebModels['distributionFixture']>['open']>,
-      Promise<WebClientPage<'login'>>
-    >
-  >,
-  Assert<Equal<Parameters<WebClientPage<'login'>['fill']>, [element: 'login', value: string]>>,
-  Assert<Equal<ReturnType<WebClientPage<'login'>['text']>, Promise<string>>>,
+  Assert<Equal<Parameters<typeof web.bind<string>>[0]['name'], string>>,
+  Assert<Equal<keyof WebClient<string, DistributionModel>, 'open' | typeof Symbol.asyncDispose>>,
+  Assert<Equal<Home['ui']['login'] extends { click(): Promise<void> } ? true : false, true>>,
+  Assert<Equal<'fill' extends keyof Home['ui']['login'] ? true : false, false>>,
 ];
 export type WebDiscoveryExports = [
   Assert<Equal<ReturnType<typeof resolveWebDiscovery>, Promise<WebDiscoveryResult>>>,

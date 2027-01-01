@@ -107,8 +107,8 @@ describe.each(engines)('%s bounded identifier discovery', (_name, engine) => {
         `data:text/html,${encodeURIComponent('<label>Name<input data-testid="name"></label>')}`,
       );
       const facts = await page.enumerate({ elements: 20, links: 10 });
-      expect(facts.elements).toContainEqual({ role: 'textbox', name: 'Name' });
-      expect(facts.testIds).toContainEqual({ id: 'name', role: 'textbox', name: 'Name' });
+      expect(facts.elements).toContainEqual({ role: 'textbox', name: 'Name', control: 'textInput' });
+      expect(facts.testIds).toContainEqual({ id: 'name', role: 'textbox', name: 'Name', control: 'textInput' });
       await page.locate({ by: 'testId', id: 'name' }).fill('Ada');
     } finally {
       await browser.close();

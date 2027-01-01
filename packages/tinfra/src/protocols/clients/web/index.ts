@@ -35,16 +35,21 @@ export type {
   ResponseEvent,
   WebEvent,
 } from './observation';
-export { launch, webClient } from './session';
+export { launch } from './session';
 export { web } from './group';
 export type {
   LaunchedBrowser,
   LaunchSettings,
   ObservedPage,
   PageOptions,
+  WebBindOptions,
   WebClient,
-  WebClientPage,
-  WebModels,
+  WebControl,
+  WebNavigate,
+  WebNavigation,
+  WebShape,
+  WebView,
+  WebWait,
 } from './session';
 export { observeWebAdapter } from './discovery';
 export type {

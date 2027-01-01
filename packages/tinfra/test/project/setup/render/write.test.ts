@@ -82,11 +82,9 @@ describe('write: a new file', () => {
     await write(site, file);
     const text = await readFile(file, 'utf8');
     expect(text).toContain(
-      "import { tinfra, webClient } from 'tinfra';\nimport { playwright } from 'tinfra/engines';\nimport { service } from 'tinfra/resources';",
+      "import { tinfra } from 'tinfra';\nimport { playwright } from 'tinfra/engines';\nimport { web } from 'tinfra/protocols';\nimport { service } from 'tinfra/resources';",
     );
-    expect(text).toContain("clientScope: 'test'");
-    expect(text).toContain('driver: playwright()');
-    expect(text).toContain("model: 'site'");
+    expect(text).toContain('client: web.bind(playwright())');
     expect(text).toContain('listen: { port: 3100 }');
     expect(text).not.toContain('web-contract.json');
   });
@@ -102,7 +100,7 @@ describe('write: a new file', () => {
       file,
     );
     const text = await readFile(file, 'utf8');
-    expect(text).not.toMatch(/\b(?:playwright|puppeteer|webClient)\b/);
+    expect(text).not.toMatch(/\b(?:playwright|puppeteer|web\.bind)\b/);
   });
 
   it('gives the same file for the same manifest, whatever the order it was declared in', async () => {
@@ -279,7 +277,7 @@ export default t;
   );
   expect(text).toContain("'api'");
   expect(text).toContain("'site'");
-  expect(text).toContain('driver: playwright()');
+  expect(text).toContain('client: web.bind(playwright())');
   expect((await readdir(dir)).toSorted()).toEqual(['server.ts', 'tinfra.config.ts']);
   expect(await readFile(join(dir, 'server.ts'), 'utf8')).toBe(app);
 });

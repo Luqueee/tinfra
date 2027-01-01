@@ -54,6 +54,41 @@ describe('runWebDriverConformance', () => {
     expect(memory.open()).toBe(0);
   });
 
+  // One broken driver per check; a check nobody can fail proves nothing.
+  const breaking: Readonly<Record<string, Faults>> = {
+    'closes a browser twice': { secondBrowserCloseThrows: true },
+    'closes a context twice': { secondContextCloseThrows: true },
+    'ends the events of a closed context': { eventsNeverEnd: true },
+    'rejects a launch that is already aborted': { ignoreAbort: true },
+    'rejects a launch aborted while pending': { ignoreAbort: true },
+    'leaves nothing open after an aborted launch': { leakOnAbort: true },
+    'keeps the events of one context out of another': { shareEvents: true },
+    // The plain fixture has no elements, so it cannot follow the page.
+    'navigates, resolves semantic locators and observes correlated requests': {},
+  };
+
+  it('has a broken driver for every check', () => {
+    const memory = memoryDriver();
+    const checks = runWebDriverConformance(memory.driver, {
+      exercise,
+      openResources: memory.open,
+      fixture: { url: 'http://fixture.test/' },
+    });
+    expect(checks.map(({ name }) => name).toSorted()).toEqual(Object.keys(breaking).toSorted());
+  });
+
+  it.each(Object.entries(breaking))('fails "%s" for a driver that breaks it', async (name, faults) => {
+    const memory = memoryDriver(faults);
+    const check = runWebDriverConformance(memory.driver, {
+      exercise,
+      openResources: memory.open,
+      fixture: { url: 'http://fixture.test/' },
+      timeoutMs: 50,
+    }).find((item) => item.name === name);
+    if (!check) throw new Error(`missing check ${name}`);
+    await expect(check.run()).rejects.toThrow();
+  });
+
   it('lists only the checks the options allow', () => {
     const { driver } = memoryDriver();
     const names = (options = {}) =>
@@ -92,9 +127,9 @@ it.each([true, false])(
                 return {
                   ...page,
                   locate: () => ({
-                    click: async () => {},
-                    fill: async () => {},
-                    waitFor: async () => {},
+                    click: async () => { },
+                    fill: async () => { },
+                    waitFor: async () => { },
                     text: async () => {
                       ready.emit('ready');
                       return 'Tinfra';

@@ -38,7 +38,13 @@ export function pageEnumeration(limits: WebPageFactLimits): string {
   return `(${links.toString()})(${limits.links})`;
 }
 
-export type SemanticFact = { role: string; name: string; testId?: string; testIdCount?: number };
+export type SemanticFact = {
+  role: string;
+  name: string;
+  control?: 'textInput';
+  testId?: string;
+  testIdCount?: number;
+};
 
 export interface SemanticScan {
   readonly length: number;
@@ -50,11 +56,13 @@ export interface SemanticScan {
 export interface SemanticSource {
   open(): Promise<SemanticScan>;
 }
+const controlOf = ({ control }: SemanticFact) => (control ? { control } : {});
+
 function verifyTestIds(facts: readonly SemanticFact[]) {
   const idCounts = new Map<string, number>();
   for (const fact of facts)
     if (fact.testId) idCounts.set(fact.testId, (idCounts.get(fact.testId) ?? 0) + 1);
-  const testIds: { id: string; role?: string; name?: string }[] = [];
+  const testIds: { id: string; role?: string; name?: string; control?: 'textInput' }[] = [];
   let ambiguous = false;
   for (const fact of facts) {
     if (fact.testId === undefined) continue;
@@ -65,6 +73,7 @@ function verifyTestIds(facts: readonly SemanticFact[]) {
     testIds.push({
       id: fact.testId,
       ...(fact.role ? { role: fact.role, name: fact.name } : {}),
+      ...controlOf(fact),
     });
   }
   return { testIds, ambiguous };
@@ -97,7 +106,7 @@ function verifyFacts(
       if (Result.isFailure(result)) continue;
       if (result.success > 1) ambiguous = true;
       else if (result.success === 1 && group.length === 1)
-        verified.push({ role: fact.role, name: fact.name });
+        verified.push({ role: fact.role, name: fact.name, ...controlOf(fact) });
     }
     const ids = verifyTestIds(facts);
     return { elements: verified, testIds: ids.testIds, ambiguous: ambiguous || ids.ambiguous };

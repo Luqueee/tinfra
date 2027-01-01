@@ -59,7 +59,13 @@ const locator = Schema.Union([
   Schema.Struct({ by: Schema.Literal('text'), text: Schema.NonEmptyString }),
 ]);
 const element = Schema.Union([
-  Schema.Struct({ id: Schema.NonEmptyString, provenance, locator }),
+  Schema.Struct({
+    id: Schema.NonEmptyString,
+    provenance,
+    locator,
+    // Only this fact lets a test fill the control; a label or a name does not.
+    control: Schema.optionalKey(Schema.Literal('textInput')),
+  }),
   Schema.Struct({ id: Schema.NonEmptyString, provenance, opaque: Schema.NonEmptyString }),
 ]);
 const page = Schema.Struct({
@@ -67,6 +73,8 @@ const page = Schema.Struct({
   path: Schema.NonEmptyString,
   route: Schema.optionalKey(route),
   provenance,
+  // The element that tells this page apart from others at the same address.
+  marker: Schema.optionalKey(Schema.NonEmptyString),
   elements: Schema.Array(element),
 });
 export const webContract = Schema.Struct({

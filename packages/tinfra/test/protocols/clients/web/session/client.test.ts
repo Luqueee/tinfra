@@ -1,150 +1,161 @@
-import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { expect, it } from 'vitest';
-import { webClient } from '../../../../../src/protocols/clients/web';
-import { memoryDriver } from '../driver/memory';
-import type { MemoryDriver } from '../driver/memory';
+import type { WebClient } from '../../../../../src/protocols/clients/web';
+import { web } from '../../../../../src/protocols/clients/web';
+import { fakeSite, project } from './fake-site';
 
-declare module '../../../../../src/protocols/clients/web/session/client' {
-  interface WebModels {
-    fixture: { readonly home: { readonly elements: { readonly greet: {} } } };
-  }
+interface Page {
+  readonly elements: Readonly<Record<string, { readonly locator: object }>>;
 }
+type Model = Readonly<Record<'home' | 'panel' | 'login' | 'dashboard' | 'newUser', Page>> & {
+  readonly user: Page & { readonly route: { readonly parameters: readonly ['id'] } };
+};
+type Client = WebClient<unknown, Model>;
 
-const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+// The deadlines under test are the product's own timers, so the tests use short real ones.
 
-function actionDriver(memory: MemoryDriver, calls: unknown[]) {
+const outputs = { url: 'http://localhost:3000' };
+const never = () => new AbortController().signal;
+
+/** Opens the binding the way the runtime does: one handle, then the client of a test. */
+async function bound(faults: Parameters<typeof fakeSite>[0] = {}, signal = never()) {
+  const site = fakeSite(faults);
+  const files = await project();
+  const factory = web.bind(site.driver);
+  const handle = await factory(outputs, files.context());
+  const client = factory.scoped(handle, { signal }) as Client;
   return {
-    ...memory.driver,
-    async launch(
-      options: Parameters<typeof memory.driver.launch>[0],
-      context: Parameters<typeof memory.driver.launch>[1],
-    ) {
-      const browser = await memory.driver.launch(options, context);
-      return {
-        ...browser,
-        async newContext() {
-          const isolated = await browser.newContext();
-          return {
-            ...isolated,
-            async newPage() {
-              const page = await isolated.newPage();
-              return {
-                ...page,
-                locate(locator: Parameters<typeof page.locate>[0]) {
-                  calls.push(locator);
-                  return {
-                    async fill(value: string) {
-                      calls.push(value);
-                    },
-                    async click() {
-                      calls.push('click');
-                    },
-                    async text() {
-                      return 'Hello Ada';
-                    },
-                    async waitFor() {},
-                  };
-                },
-              };
-            },
-          };
-        },
-      };
+    ...site,
+    files,
+    factory,
+    handle,
+    client,
+    async [Symbol.asyncDispose]() {
+      await client[Symbol.asyncDispose]();
+      await handle[Symbol.asyncDispose]();
+      await files[Symbol.asyncDispose]();
     },
   };
 }
 
-it('loads only on acquisition, isolates pages and releases browser contexts', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'tinfra-web-client-'));
-  const directory = join(root, '.tinfra', 'fixture');
-  const source = '{"model":true}';
-  const model = JSON.stringify({
-    home: { path: '/', elements: { greet: { by: 'text', text: 'Hello' } } },
+it('launches on the first open and keeps one browser for every test of the binding', async () => {
+  await using site = await bound();
+  expect(site.memory.open()).toBe(0);
+  const other = site.factory.scoped(site.handle, { signal: never() });
+  await Promise.all([site.client.open(), other.open(), site.client.open()]);
+  expect(site.state.launches).toBe(1);
+  expect(site.memory.open()).toBe(4);
+  await site.client[Symbol.asyncDispose]();
+  expect(site.memory.open()).toBe(2);
+  expect(site.memory.closedContexts()).toBe(2);
+  await site.handle[Symbol.asyncDispose]();
+  expect(site.memory.open()).toBe(0);
+});
+
+it('forgets a launch that failed', async () => {
+  const site = fakeSite();
+  await using files = await project();
+  let fail = true;
+  const factory = web.bind({
+    ...site.driver,
+    launch: (options, context) =>
+      fail ? Promise.reject(new Error('no browser')) : site.driver.launch(options, context),
   });
-  const files = { 'web.json': model, 'web.ts': '', 'registry.d.ts': '' };
-  try {
-    const memory = memoryDriver();
-    const calls: unknown[] = [];
-    const driver = actionDriver(memory, calls);
-    const factory = webClient({ driver, model: 'fixture', root: pathToFileURL(`${root}/`) });
-    expect(memory.open()).toBe(0);
-    await mkdir(directory, { recursive: true });
-    await writeFile(join(root, 'source.json'), source);
-    for (const [name, content] of Object.entries(files))
-      await writeFile(join(directory, name), content);
-    await writeFile(
-      join(directory, 'tinfra-manifest.json'),
-      JSON.stringify({
-        version: 1,
-        generator: 'tinfra-web-model-2',
-        sources: [{ id: 'source.json', sha256: digest(source) }],
-        files: Object.fromEntries(
-          Object.entries(files).map(([name, content]) => [name, digest(content)]),
-        ),
-      }),
-    );
-    const context = { signal: new AbortController().signal };
-    const first = await factory({ url: 'http://localhost:3000' }, context);
-    const second = await factory({ url: 'http://localhost:3000' }, context);
-    const home = await first.open('home');
-    await home.fill('greet', 'Ada');
-    await home.click('greet');
-    expect(await home.text('greet')).toBe('Hello Ada');
-    expect(calls).toEqual([
-      { by: 'text', text: 'Hello' },
-      'Ada',
-      { by: 'text', text: 'Hello' },
-      'click',
-      { by: 'text', text: 'Hello' },
-    ]);
-    await second.open('home');
-    expect(memory.open()).toBe(4);
-    await first[Symbol.asyncDispose]();
-    expect(memory.open()).toBe(2);
-    await second[Symbol.asyncDispose]();
-    expect(memory.open()).toBe(0);
-    const failing = memoryDriver({ newPageFails: true });
-    const failedFactory = webClient({
-      driver: failing.driver,
-      model: 'fixture',
-      root: pathToFileURL(`${root}/`),
-    });
-    const failedClient = await failedFactory({ url: 'http://localhost:3000' }, context);
-    await expect(failedClient.open('home')).rejects.toThrow('newPage failed');
-    expect(failing.open()).toBe(1);
-    await failedClient[Symbol.asyncDispose]();
-    expect(failing.open()).toBe(0);
-    const controller = new AbortController();
-    const cancelled = await factory(
-      { url: 'http://localhost:3000' },
-      { signal: controller.signal },
-    );
-    controller.abort(new Error('cancelled'));
-    await expect(cancelled.open('home')).rejects.toThrow('cancelled');
-    expect(memory.open()).toBe(1);
-    await cancelled[Symbol.asyncDispose]();
-    await expect(
-      factory({ url: 'http://localhost:3000' }, { ...context, outputRoot: 'missing' }),
-    ).rejects.toThrow('stale');
-    await expect(
-      factory({ url: 'http://localhost:3000' }, { ...context, outputRoot: '../outside' }),
-    ).rejects.toThrow('stale');
-    await symlink('.tinfra', join(root, 'linked'));
-    await expect(
-      factory({ url: 'http://localhost:3000' }, { ...context, outputRoot: 'linked' }),
-    ).rejects.toThrow('stale');
-    await expect(
-      factory({ url: 'http://localhost:3000' }, { ...context, outputProject: tmpdir() }),
-    ).rejects.toThrow('stale');
-    expect(memory.open()).toBe(0);
-    await writeFile(join(root, 'source.json'), 'changed');
-    await expect(factory({ url: 'http://localhost:3000' }, context)).rejects.toThrow('stale');
-    expect(memory.open()).toBe(0);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  const handle = await factory(outputs, files.context());
+  await expect(handle.open()).rejects.toThrow('no browser');
+  fail = false;
+  await handle.open();
+  await handle[Symbol.asyncDispose]();
+  expect(site.memory.open()).toBe(0);
+});
+
+it('needs a model only to open a page by name', async () => {
+  await using site = await bound();
+  await rm(join(site.files.root, '.tinfra'), { recursive: true });
+  await site.client.open();
+  expect(site.state.navigations).toEqual(['/']);
+  await expect(site.client.open('login')).rejects.toThrow('run tinfra generate site');
+});
+
+it('rejects a binding without the endpoint, and a handle of another binding', async () => {
+  await using site = await bound();
+  await expect(site.factory({}, site.files.context())).rejects.toThrow('needs the output "url"');
+  const other = web.bind(fakeSite().driver);
+  expect(() => other.scoped(site.handle, { signal: never() })).toThrow('Not a client');
+});
+
+it('closes the context when a page cannot be created or is not the one asked for', async () => {
+  await using broken = await bound({ newPageFails: true });
+  await expect(broken.client.open('login')).rejects.toThrow('newPage failed');
+  expect(broken.memory.open()).toBe(1);
+
+  await using site = await bound();
+  site.state.redirects['/dashboard'] = '/login?next=secret';
+  await expect(site.client.open('dashboard', { timeoutMs: 100 })).rejects.toThrow(
+    'did not reach web page "dashboard" within 100ms; it is at /login',
+  );
+  expect(site.memory.open()).toBe(1);
+});
+
+it('recognizes a transition without navigating and refuses the view it replaced', async () => {
+  await using site = await bound();
+  const login = await site.client.open('login');
+  await login.ui['loginTitle']?.text();
+  site.state.transition = { url: 'http://localhost:3000/dashboard', reads: 3 };
+  const dashboard = await login.at('dashboard', { timeoutMs: 2000 });
+  expect(site.state.navigations).toEqual(['/login']);
+  await expect(login.ui['loginTitle']?.text()).rejects.toThrow('stale');
+  expect(await dashboard.ui['dashboardTitle']?.text()).toContain('dashboardTitle');
+  const user = await dashboard.goto('user', { id: 'a b/c' });
+  expect(site.state.navigations.at(-1)).toBe('/users/a%20b%2Fc');
+  expect(site.state.launches).toBe(1);
+  expect(site.memory.open()).toBe(2);
+  await expect(dashboard.ui['dashboardTitle']?.text()).rejects.toThrow('stale');
+  await user.close();
+  expect(site.memory.open()).toBe(1);
+});
+
+it('refuses parameters that do not name the page', async () => {
+  await using site = await bound();
+  const home = await site.client.open('login');
+  await expect(home.goto('user', { id: '' })).rejects.toThrow('non-empty string');
+  await expect(home.goto('user', { id: '..' })).rejects.toThrow('non-empty string');
+  await expect(home.goto('user', { id: '1', other: '2' } as { id: string })).rejects.toThrow('no parameter other');
+  await home.goto('user', { id: '1' });
+  await expect(home.at('user', { id: '2' }, { timeoutMs: 60 })).rejects.toThrow('did not reach');
+});
+
+it('tells two pages of one address apart by their marker, or refuses', async () => {
+  await using site = await bound();
+  const login = await site.client.open('login');
+  site.state.url = 'http://localhost:3000/';
+  await expect(login.at('home')).rejects.toThrow('cannot be told apart from "panel"');
+  await expect(login.at('panel', { timeoutMs: 60 })).rejects.toThrow('did not reach');
+  site.state.present.add('panelTitle');
+  const panel = await login.at('panel');
+  await panel.ui['panelTitle']?.text();
+  site.state.present.delete('panelTitle');
+  await expect(panel.ui['panelTitle']?.text()).rejects.toThrow('stale');
+  site.state.url = 'http://localhost:3000/users/new';
+  await expect(panel.at('user', { id: 'new' })).rejects.toThrow('from "newUser"');
+});
+
+it('waits for the text within one deadline and stops with the test', async () => {
+  const test = new AbortController();
+  await using site = await bound({}, test.signal);
+  const login = await site.client.open('login');
+  const title = login.ui['loginTitle'];
+  await title?.waitFor({ text: 'loginTitle text', timeoutMs: 500 });
+  await expect(title?.waitFor({ text: 'other', timeoutMs: 120 })).rejects.toThrow(
+    'did not show the expected text within 120ms',
+  );
+  const cancelled = new AbortController();
+  const waiting = title?.waitFor({ text: 'other', signal: cancelled.signal });
+  cancelled.abort(new Error('caller stopped'));
+  await expect(waiting).rejects.toThrow('caller stopped');
+  const pending = title?.waitFor({ text: 'other' });
+  test.abort(new Error('test ended'));
+  await expect(pending).rejects.toThrow('test ended');
+  await expect(site.client.open()).rejects.toThrow('test ended');
 });

@@ -38,14 +38,12 @@ async function prepareTypedConsumer(cwd: string) {
   await writeFile(
     join(cwd, 'typed.ts'),
     [
-      "import { webClient } from 'tinfra';",
-      "import type { WebDriver } from 'tinfra/adapters';",
-      'declare const driver: WebDriver;',
-      "const factory = webClient({ driver, model: 'site', root: new URL('.', import.meta.url) });",
-      "const client = await factory({url:'http://localhost'}, {signal: new AbortController().signal});",
+      "import type { WebClient } from 'tinfra';",
+      "import type { web } from './.tinfra/site/web.js';",
+      'declare const client: WebClient<unknown, typeof web>;',
       "const home = await client.open('home');",
-      "await home.click('login');",
-      "await home.click('button-save');",
+      'await home.ui.login.click();',
+      "await home.ui['button-save'].click();",
     ].join('\n'),
   );
   await writeFile(
@@ -66,7 +64,7 @@ async function prepareTypedConsumer(cwd: string) {
           'tinfra/*': [resolve('packages/tinfra/src/protocols/clients/web/index.ts')],
         },
       },
-      files: ['typed.ts', '.tinfra/site/registry.d.ts'],
+      files: ['typed.ts'],
     }),
   );
   await writeFile(
@@ -94,7 +92,6 @@ it('checks without writing, writes a typed model and protects owned files', asyn
       {
         project: 'site',
         stale: [
-          '.tinfra/site/registry.d.ts',
           '.tinfra/site/tinfra-manifest.json',
           '.tinfra/site/web.json',
           '.tinfra/site/web.ts',
@@ -113,13 +110,10 @@ it('checks without writing, writes a typed model and protects owned files', asyn
     expect(run('generate', 'site', '--check').status).toBe(0);
     const model = join(cwd, '.tinfra/site/web.ts');
     const original = await readFile(model, 'utf8');
-    expect(await readFile(join(cwd, '.tinfra/site/registry.d.ts'), 'utf8')).toContain(
-      '"site": typeof web',
-    );
     const typed = await prepareTypedConsumer(cwd);
     const typedResult = typed();
     expect(typedResult.status, typedResult.stdout + typedResult.stderr).toBe(0);
-    const consumer = `import { web } from './.tinfra/site/web';\nconst role: 'button' = web.home.elements.login.role;\nconst observedRole: 'button' = web.home.elements['button-save'].role;\n`;
+    const consumer = `import { web } from './.tinfra/site/web';\nconst role: 'button' = web.home.elements.login.locator.role;\nconst observedRole: 'button' = web.home.elements['button-save'].locator.role;\n`;
     await writeFile(join(cwd, 'consumer.ts'), consumer);
     const typecheck = () =>
       spawnSync(process.execPath, ['check', '--no-pretty', '-p', 'tsconfig.consumer.json'], {
@@ -237,7 +231,6 @@ it('uses a configured output root and CLI override, and gates tests on generated
       {
         project: 'site',
         files: [
-          'configured/site/registry.d.ts',
           'configured/site/tinfra-manifest.json',
           'configured/site/web.json',
           'configured/site/web.ts',

@@ -88,7 +88,7 @@ const generatedFirst = await tinfra
 expectTypeOf(generatedFirst.values.api.client).toEqualTypeOf<unknown>();
 expectTypeOf(generatedFirst.values.api.clients.admin).toEqualTypeOf<Stats>();
 
-// A factory that is itself generic, like `webClient`, next to other binding options.
+// A factory that is itself generic, like `web.bind`, next to other binding options.
 declare function web<Model extends string>(options: {
   readonly model: Model;
 }): ClientFactory<{ open(): Model }>;

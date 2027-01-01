@@ -12,9 +12,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { expect, it } from 'vitest';
-import { webClient } from 'tinfra';
+import { web } from 'tinfra/protocols';
+import type { WebClient } from 'tinfra/protocols';
 import type { WebEvidence } from '../../src/sources/core/adapter';
 import type { WebDriver, WebDiscoveryAdapter } from 'tinfra/adapters';
 import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
@@ -28,13 +28,11 @@ import {
 
 const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
 
-declare module 'tinfra' {
-  interface WebModels {
-    observedFixture: {
-      readonly 'page-root': { readonly elements: { readonly 'element-button-greet': {} } };
-    };
-  }
-}
+type ObservedModel = {
+  readonly 'page-root': {
+    readonly elements: { readonly 'element-button-greet': { readonly locator: { readonly by: 'role'; readonly role: 'button' } } };
+  };
+};
 const close = async () => {};
 
 function observation(evidence: readonly WebEvidence[]): WebDiscoveryAdapter {
@@ -97,19 +95,31 @@ async function assertConsumer(cwd: string, signal: AbortSignal) {
       };
     },
   };
-  const factory = webClient({ driver, model: 'observedFixture', root: pathToFileURL(`${cwd}/`) });
-  const client = await factory({ url: 'http://localhost:43993' }, { signal });
-  await (await client.open('page-root')).click('element-button-greet');
+  const factory = web.bind(driver);
+  const context = {
+    binding: 'observedFixture',
+    signal,
+    outputRoot: '.tinfra',
+    outputProject: cwd,
+  };
+  const open = async () => {
+    await using client = (await factory(
+      { url: 'http://localhost:43993' },
+      context,
+    )) as WebClient<unknown, ObservedModel>;
+    const page = await client.open('page-root');
+    await page.ui['element-button-greet'].click();
+  };
+  await open();
   expect(calls).toEqual([
     'http://localhost:43993/',
     { by: 'role', role: 'button', name: 'Greet', exact: true },
     'click',
   ]);
-  await client[Symbol.asyncDispose]();
   const evidence = join(cwd, '.tinfra/observedFixture/discovery.json');
   const originalEvidence = readFileSync(evidence, 'utf8');
   writeFileSync(evidence, `${originalEvidence} `);
-  await expect(factory({ url: 'http://localhost:43993' }, { signal })).rejects.toThrow('stale');
+  await expect(open()).rejects.toThrow('stale');
   expect(launches).toBe(1);
   const manifestPath = join(cwd, '.tinfra/observedFixture/tinfra-manifest.json');
   const originalManifest = readFileSync(manifestPath, 'utf8');
@@ -128,7 +138,7 @@ async function assertConsumer(cwd: string, signal: AbortSignal) {
   });
   writeFileSync(evidence, changedEvidence);
   writeFileSync(manifestPath, JSON.stringify(manifest));
-  await expect(factory({ url: 'http://localhost:43993' }, { signal })).rejects.toThrow('stale');
+  await expect(open()).rejects.toThrow('stale');
   expect(launches).toBe(1);
   writeFileSync(evidence, originalEvidence);
   writeFileSync(manifestPath, originalManifest);

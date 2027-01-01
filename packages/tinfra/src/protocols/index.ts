@@ -33,8 +33,11 @@ export type {
   Locator,
   RequestLog,
   WebClient,
-  WebClientPage,
   WebEvent,
+  WebNavigation,
+  WebShape,
+  WebView,
+  WebWait,
 } from './clients/web';
 export type { HttpContract } from './contracts/http';
 export type { HttpInput, HttpMethod, HttpOperation, JsonValue, WebContract } from './contracts';

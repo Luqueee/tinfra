@@ -249,7 +249,6 @@ it('diagnoses a shortened semantic identifier colliding with a test identifier',
 const generate = (facts: WebEvidence[]) =>
   generateWebModel({
     id: 'web.json',
-    model: 'site',
     bytes: new TextEncoder().encode(
       JSON.stringify({
         version: 1,
@@ -273,8 +272,21 @@ it('generates typed model artifacts from observed identifiers and removes stale 
   expect(result.files['web.ts']).toContain(id);
   expect(result.files['web.ts']).toContain('"by": "testId"');
   expect(result.files['web.ts']).toContain('"kind": "observed"');
-  expect(result.files['registry.d.ts']).toContain('"site": typeof web');
   expect(generate([pageFact]).files['web.ts']).not.toContain(id);
+});
+
+it('keeps the observed fact that a control is a text input', () => {
+  const pageFact: WebEvidence = { kind: 'page', subject: page, value: true, provenance };
+  const element = (value: object): WebEvidence => ({
+    kind: 'element',
+    subject: `${page}-element-id`,
+    value,
+    provenance,
+  });
+  const text = (value: object) => generate([pageFact, element(value)]).files['web.ts'];
+  expect(text({ testId: 'name', control: 'textInput' })).toContain('"control": "textInput"');
+  expect(text({ role: 'textbox', name: 'Name', control: 'textInput' })).toContain('"textInput"');
+  expect(text({ testId: 'name' })).not.toContain('textInput');
 });
 
 it('typechecks observed test identifier consumers and rejects removed or changed identifiers', () => {
@@ -290,18 +302,15 @@ it('typechecks observed test identifier consumers and rejects removed or changed
     const original = generate([pageFact, fact('live-panel')]);
     const id = observedPages([pageFact, fact('live-panel')]).pages[0]?.elements[0]?.id;
     if (id === undefined) throw new Error('Observed test identifier was not generated');
-    writeFileSync(join(cwd, 'registry.d.ts'), original.files['registry.d.ts'] ?? '');
     writeFileSync(join(cwd, 'web.ts'), original.files['web.ts'] ?? '');
     writeFileSync(
       join(cwd, 'consumer.ts'),
       [
-        "import { webClient } from 'tinfra';",
-        "import type { WebDriver } from 'tinfra/adapters';",
-        'declare const driver: WebDriver;',
-        "const factory = webClient({ driver, model: 'site', root: new URL('.', import.meta.url) });",
-        "const client = await factory({ url: 'http://localhost' }, { signal: new AbortController().signal });",
+        "import type { WebClient } from 'tinfra';",
+        "import type { web } from './web.js';",
+        'declare const client: WebClient<unknown, typeof web>;',
         "const page = await client.open('page-root');",
-        `await page.click(${JSON.stringify(id)});`,
+        `await page.ui[${JSON.stringify(id)}].text();`,
       ].join('\n'),
     );
     writeFileSync(
@@ -322,7 +331,7 @@ it('typechecks observed test identifier consumers and rejects removed or changed
             'tinfra/*': [resolve('packages/tinfra/src/protocols/clients/web/index.ts')],
           },
         },
-        files: ['consumer.ts', 'registry.d.ts'],
+        files: ['consumer.ts'],
       }),
     );
     const typecheck = () =>
@@ -332,11 +341,14 @@ it('typechecks observed test identifier consumers and rejects removed or changed
       });
     const before = typecheck();
     expect(before.status, before.stdout + before.stderr).toBe(0);
-    for (const facts of [[pageFact], [pageFact, fact('live-panel-changed')]]) {
+    for (const facts of [
+      [pageFact, fact('other')],
+      [pageFact, fact('live-panel-changed')],
+    ]) {
       writeFileSync(join(cwd, 'web.ts'), generate(facts).files['web.ts'] ?? '');
       const after = typecheck();
       expect(after.status).not.toBe(0);
-      expect(after.stdout).toContain('error TS2345');
+      expect(after.stdout).toContain('error TS');
       expect(after.stdout).toContain(id);
     }
   } finally {
