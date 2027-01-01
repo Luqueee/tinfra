@@ -131,6 +131,15 @@ export function withCleanup(error: unknown, failures: readonly unknown[]) {
   return combineFailures([error, ...failures]);
 }
 
+/** Each resource that `cause` says failed, with its failure: also what could not be released. */
+export function failedResources(cause: unknown): readonly (readonly [string, unknown])[] {
+  return listedFailures(cause).flatMap((failure) =>
+    failure instanceof ResourceError
+      ? [failure, ...failure.cleanup].map((each) => [each.id, each] as const)
+      : [],
+  );
+}
+
 /**
  * Whether releasing what a start of `resource` made proves that nothing is left, so it may start
  * again. `failed` is what an attempt rejected with: without it, the resource came up.
