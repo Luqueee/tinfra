@@ -97,6 +97,7 @@ async function openTest(suite: Open, needs: readonly string[]): Promise<TestScop
   return {
     values: Object.freeze(Object.fromEntries(needs.map((name, index) => [name, got[index]]))),
     get,
+    guard: (work) => test.guard(work),
     close: (options) => test.close(options),
   };
 }
@@ -109,7 +110,6 @@ async function openTestFile(state: State, connection?: string): Promise<TestFile
     closeFailed(error, () => session.close(undefined, deadline)),
   );
   return {
-    guard: (work) => session.owner.guard(work),
     test: (needs) => openTest(suite, needs),
     close: () => session.close(),
   };
