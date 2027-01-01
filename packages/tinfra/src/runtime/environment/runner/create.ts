@@ -1,5 +1,5 @@
 import { Effect, Exit, Result } from 'effect';
-import { closeFailed, openScopes } from '../core';
+import { closeFailed, managedConnection, openScopes } from '../core';
 import type { Attachable, onDemand } from '../core';
 import type {
   Bindings,
@@ -123,7 +123,7 @@ async function closeOpened(
 export function createTest<B extends Bindings, O extends object>(
   t: Attachable<B>,
   runner: Runner<O>,
-  local: () => ReturnType<typeof onDemand>,
+  local: (connection: string | undefined) => ReturnType<typeof onDemand>,
   hookTimeoutMs: number,
 ): TinfraTest<B, O> {
   const wanted = new Set<Names<B>>();
@@ -131,7 +131,7 @@ export function createTest<B extends Bindings, O extends object>(
     | Promise<{ session: SessionScope<B, Names<B>>; suite: SuiteScope<B, Names<B>> }>
     | undefined;
   // Opened by the first test that runs: by then the file has declared every test, so `wanted` is complete.
-  const open = () => (opened ??= openScopes(t, () => runner.outputs(), [...wanted]));
+  const open = () => (opened ??= openScopes(t, () => runner.connection(), [...wanted]));
   runner.afterAll(() => closeOpened(opened), hookTimeoutMs);
   const register =
     (run: RunnerTest<O>, skipped = false): TinfraRegister<B, O> =>
@@ -142,7 +142,12 @@ export function createTest<B extends Bindings, O extends object>(
     ) => {
       if (typeof options === 'function') {
         const body = (context?: Partial<TestContext>) =>
-          standalone(local, options, name, contextOf(context));
+          standalone(
+            () => local(managedConnection(runner.connection())),
+            options,
+            name,
+            contextOf(context),
+          );
         Reflect.apply(run, undefined, [name, {}, body]);
         return;
       }

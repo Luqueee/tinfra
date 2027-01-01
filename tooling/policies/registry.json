@@ -1039,6 +1039,7 @@
       "path": "packages/tinfra/src/runtime/environment/core/scopes",
       "entryPoints": ["packages/tinfra/src/runtime/environment/core/scopes/index.ts"],
       "allowedModules": [
+        "tinfra/runtime/execution/runners",
         "tinfra/runtime/environment/core/hosting",
         "tinfra/runtime/environment/core/isolation",
         "tinfra/runtime/environment/core/lifetime",

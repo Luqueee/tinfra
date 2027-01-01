@@ -8,10 +8,8 @@ import { growingHost } from '../../../../../src/runtime/environment/core/scopes'
 import { fixture } from './project';
 import { gone, json, start, starts, stopAll, until } from './spawn';
 
-const values = Schema.Record(Schema.String, Schema.String);
 const report = json(
   Schema.Struct({
-    outputs: Schema.Record(Schema.String, values),
     who: Schema.Number,
     api: Schema.Number,
     own: Schema.Number,
@@ -37,12 +35,8 @@ it('shares a service between two worker processes, which keep the rest to themse
   const [first, second] = await Promise.all(reports);
   if (!first || !second) throw new Error('Two workers report');
   expect(first.api).toBe(second.api);
-  expect(first.outputs.api).toEqual(second.outputs.api);
   expect(first.own).not.toBe(second.own);
   expect(first.who).not.toBe(second.who);
-  // What starts per test is only a name to the host, and what nobody asked for is not told.
-  expect(first.outputs.own).toEqual({});
-  expect(Object.keys(first.outputs).toSorted()).toEqual(['api', 'own']);
   const api = await starts(join(dir, 'api'));
   const own = await starts(join(dir, 'own'));
   expect(api.map(({ pid }) => pid)).toEqual([first.api]);
@@ -112,6 +106,50 @@ it('releases the rest at once when a shared resource dies', async () => {
   } finally {
     await host.close().catch(() => {});
   }
+}, 60_000);
+
+it('fails a worker with the cause when a shared service dies, and starts no second one', async () => {
+  const { state, project } = fixture(dir);
+  const host = await serveRun(growingHost(state, undefined));
+  try {
+    const session = await project.runtime.session(['api'], { connection: host.connection });
+    const [started] = await starts(join(dir, 'api'));
+    if (!started) throw new Error('The host started the service');
+    process.kill(started.pid, 'SIGKILL');
+    await until(() =>
+      session.test(['api']).then(
+        async (test) => {
+          await test.close();
+          return false;
+        },
+        (error: unknown) => String(error).includes('Resource api failed'),
+      ),
+    );
+    await expect(session.close()).rejects.toThrow('Resource api failed');
+    await expect(host.close()).rejects.toThrow('Resource api failed');
+    expect(await starts(join(dir, 'api'))).toHaveLength(1);
+  } finally {
+    await host.close().catch(() => {});
+  }
+}, 60_000);
+
+it('tells an attached worker that the host is gone', async () => {
+  const { project } = fixture(dir);
+  const host = start('host.ts', dir);
+  const session = await project.runtime.session(['api'], { connection: await host.line() });
+  host.child.kill('SIGKILL');
+  await host.exited;
+  await until(() =>
+    session.test(['api']).then(
+      async (test) => {
+        await test.close();
+        return false;
+      },
+      (error: unknown) => String(error).includes('not reachable'),
+    ),
+  );
+  await expect(session.close()).rejects.toThrow('not reachable');
+  expect(await starts(join(dir, 'api'))).toHaveLength(1);
 }, 60_000);
 
 it('leaves no service behind when the host dies, and starts no other host', async () => {

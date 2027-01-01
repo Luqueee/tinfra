@@ -70,7 +70,7 @@ async function runVitest(
   filters: readonly string[],
   options: LaunchOptions & { readonly changes?: ReadonlyMap<string, string> },
 ): Promise<void> {
-  const { outputs, outputRoot, signal, changes } = options;
+  const { connection, outputRoot, signal, changes } = options;
   signal.throwIfAborted();
   const vitest = pathToFileURL(vitestRequire(cwd).resolve('vitest/node')).href;
   const child = spawn(process.execPath, ['--input-type=module', '-e', vitestWorker], {
@@ -87,7 +87,7 @@ async function runVitest(
     cwd,
     config: await vitestConfig(cwd),
     filters,
-    outputs,
+    connection,
     outputRoot,
     changes: changes ? [...changes] : undefined,
   });
@@ -185,7 +185,7 @@ process.on('message', async (message) => {
     const changes = message.changes ? new Map(message.changes) : undefined;
     runner = await createVitest('test', {
       root: message.cwd, run: true, config: message.config,
-      provide: { tinfraOutputs: message.outputs },
+      provide: { tinfraConnection: message.connection },
       env: { TINFRA_OUTPUT_ROOT: message.outputRoot, TINFRA_OUTPUT_PROJECT: message.cwd },
     }, changes ? { plugins: [{
       name: 'tinfra:infer-needs', enforce: 'pre',
@@ -213,7 +213,7 @@ process.on('message', async (message) => {
 });
 `;
 
-/** Vitest through its Node API: it hands the outputs over with `provide`. */
+/** Vitest through its Node API: it hands the connection over with `provide`. */
 export const vitest: Launcher = {
   run: (cwd, files, options) => runVitest(cwd, files, options),
   plan: planVitest,

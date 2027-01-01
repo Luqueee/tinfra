@@ -47,7 +47,7 @@ function hookTimeout(project: { test(runner: Runner): unknown }): number | undef
   project.test({
     test: Object.assign(noop.bind(null), { skip: noop, only: noop }),
     afterAll: (_fn, timeoutMs) => (timeout = timeoutMs),
-    outputs: () => undefined,
+    connection: () => undefined,
   });
   return timeout;
 }
@@ -244,7 +244,6 @@ describe('what the cleanup deadline covers', () => {
           import { bunTest } from ${JSON.stringify(join(source, 'runtime/execution/runners/bun/index.ts'))};
           const project = tinfra.configure({ cleanupTimeoutMs: 5500 })
             .value('v', () => 'v', { scope: 'session', dispose: () => new Promise(() => {}) });
-          process.env.TINFRA_OUTPUTS = '{}';
           project.test(bunTest)('uses v', { needs: ['v'] }, () => {});
         `,
       );

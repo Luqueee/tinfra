@@ -22,12 +22,13 @@ export const bun = processLauncher({
   name: 'bun:test',
   label: 'bun test',
   command: 'bun',
-  args: (files, preload) => [
+  args: (files, preloads) => [
     'test',
     '--isolate',
-    ...(preload ? ['--preload', fileURLToPath(preload)] : []),
+    ...preloads.flatMap((preload) => ['--preload', fileURLToPath(preload)]),
     ...files,
   ],
+  preloadsConnection: true,
   patterns: ['**/*{.,_}{test,spec}.{js,cjs,mjs,ts,cts,mts,tsx,jsx}'],
   substringFilters: true,
   loader,

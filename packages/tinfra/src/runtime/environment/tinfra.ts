@@ -1,7 +1,7 @@
 import { TinfraError } from '../errors';
 import { cleanLeftovers } from './clean';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';
-import { hostState, missingFor, onDemand, openSession, planHost, sessionState } from './core';
+import { missingFor, onDemand, openSession, planHost, serveHost, sessionState } from './core';
 import { plain, standalone, testFiles } from './scope-object';
 import type { ClientOptions } from './clients';
 import {
@@ -189,7 +189,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
 
   get runtime(): Running<B>['runtime'] {
     return {
-      host: (names, options = {}) => hostState(this.#state, names, options),
+      host: (names, options = {}) => serveHost(this.#state, names, options),
       session: async <const N extends readonly Names<B>[]>(names: N, options?: StartOptions) =>
         sessionScope<B, N>(
           await openSession(sessionState(this.#state, this), names, options ?? {}),
@@ -198,7 +198,8 @@ class Root<B extends Bindings> implements Tinfra<B> {
   }
 
   test<O extends object>(runner: Runner<O>): TinfraTest<B, O> {
-    const local = () => onDemand(sessionState(this.#state, this), { retries: false });
+    const local = (connection: string | undefined) =>
+      onDemand(sessionState(this.#state, this), { retries: false, connection });
     const files = testFiles<B>(() => sessionState(this.#state, this));
     return createTest(files, runner, local, hookTimeoutMs(this.#state));
   }

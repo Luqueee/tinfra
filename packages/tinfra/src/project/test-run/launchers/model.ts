@@ -1,9 +1,9 @@
-import type { SessionOutputs } from '../../../runtime/environment';
 import type { CommandOptions } from '../../config/options';
 
-/** What a launcher hands to the test processes once the resources are up. */
+/** What a launcher hands to the test processes once the run accepts requests. */
 export interface LaunchOptions {
-  readonly outputs: SessionOutputs;
+  /** The connection of the host of the run; a secret. */
+  readonly connection: string;
   readonly outputRoot: string;
   readonly signal: AbortSignal;
   readonly onOutput?: CommandOptions['onOutput'];

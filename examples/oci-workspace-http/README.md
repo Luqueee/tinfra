@@ -1,6 +1,6 @@
 # HTTP in a Nestlet OCI workspace
 
-Run one typed HTTP test against the same executable either as a local process or in a Nestlet workspace. The example binds the service to `workspaces(nestlet(...))` from `@tinfra/workspaces`: the Nestlet runtime owns the workspace and Tinfra waits separately for `/health` before exposing the HTTP URL. Any other `WorkspaceRuntime` works the same way. Loading or planning the project starts no infrastructure. Nestlet mode never falls back to a local process.
+Run one HTTP test against the same executable either as a local process or in a Nestlet workspace. The example binds the service to `workspaces(nestlet(...))` from `@tinfra/workspaces`: the Nestlet runtime owns the workspace and Tinfra waits separately for `/health` before exposing the HTTP URL. Any other `WorkspaceRuntime` works the same way. Loading or planning the project starts no infrastructure. Nestlet mode never falls back to a local process.
 
 ## Prepare the inputs
 

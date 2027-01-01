@@ -40,7 +40,7 @@ async function inRunner(project: Project): Promise<void> {
   const runner: Runner = {
     test: Object.assign(declare, { skip: noop, only: noop }),
     afterAll: (fn) => void hooks.push(fn),
-    outputs: () => ({}),
+    connection: () => undefined,
   };
   project.test(runner)('a', { needs: ['bad'] }, noop);
   try {

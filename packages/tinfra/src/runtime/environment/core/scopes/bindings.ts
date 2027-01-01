@@ -1,9 +1,9 @@
 import { Deferred, Effect, Scope } from 'effect';
 import { TinfraError } from '../../../errors';
-import { requireBinaries } from '../../../resources';
+import { missingBinaries, requireBinaries } from '../../../resources';
 import type { Resource } from '../../../resources';
-import type { ScopeKind, SessionOutputs } from '../../types';
-import { missingIn, retryable, scopedPlan } from '../hosting';
+import type { ScopeKind } from '../../types';
+import { retryable, scopedPlan } from '../hosting';
 import type { Binding, growSession, Node, ScopedPlan } from '../hosting';
 import type { Lifetime } from '../lifetime';
 import { closure, environment, rank } from '../state';
@@ -21,8 +21,8 @@ export interface Bound {
   readonly shares: boolean;
   /** Leases without using: the clients of a host's resources live in its workers. */
   readonly hosts: boolean;
-  /** What a host acquired: it is attached to, and nothing beyond it may be opened. */
-  readonly attached: SessionOutputs | undefined;
+  /** What the host of the run answered so far; without a host this process acquires everything. */
+  readonly attached: Record<string, Readonly<Record<string, string>>> | undefined;
   /** What the script, and whatever lives as short as it does, sees. */
   readonly all: Map<string, unknown>;
   /** The same for values that outlive a test: without the clients made per test. */
@@ -125,10 +125,15 @@ function openResource(bound: Bound, name: string, plan: ScopedPlan): Binding['op
     Effect.gen(function* () {
       const { lifetime } = node;
       yield* forget(bound, name, lifetime);
-      // What is attached is the host's to release; its clients are still cancelled with the node.
-      if (attached) yield* cancellation(node);
-      const leased = attached ? undefined : yield* lease(bound, node, name, plan);
-      outputs[name] = (attached ?? session.outputs)[name] ?? {};
+      // What the run shares is the host's to release; its clients are still cancelled with the node.
+      const borrowed = plan.deferred.has(name) ? undefined : attached;
+      const resource = plan.resources[name];
+      if (borrowed && resource) {
+        session.borrow(name, resource);
+        yield* cancellation(node);
+      }
+      const leased = borrowed ? undefined : yield* lease(bound, node, name, plan);
+      outputs[name] = (borrowed ?? session.outputs)[name] ?? {};
       if (!bound.hosts) yield* present(bound, name, plan, lifetime);
       // Not before: a client or a private copy that failed may have written something.
       if (leased) node.repeatable = retryable(leased);
@@ -159,15 +164,6 @@ function openValue(bound: Bound, name: string, entry: ValueEntry): Binding['open
       bound.all.set(name, view.get(name));
       if (entry.scope !== 'test') bound.shared.set(name, view.get(name));
     });
-}
-
-function checkAttached({ resources }: ScopedPlan, attached: SessionOutputs) {
-  const missing = Object.keys(resources).filter((name) => !Object.hasOwn(attached, name));
-  if (missing.length)
-    throw new TinfraError(
-      'missing_resource',
-      `The host did not acquire: ${missing.join(', ')}; add them to its names`,
-    );
 }
 
 /** A preload opens only resources that the whole run shares, where this process acquires them. */
@@ -203,11 +199,15 @@ export function define(bound: Bound, names: readonly string[], preloading = fals
   const scoped = scopedPlan(environment(state), needed.resources);
   if (preloading) checkPreload(bound, scoped, names);
   checkValueScopes(state, scoped, needed.values);
-  if (attached) checkAttached(scoped, attached);
-  else {
-    const roots = shares ? scoped.shared : Object.keys(scoped.resources);
-    requireBinaries(missingIn(scoped.resources, roots));
-  }
+  const own = attached ? [...scoped.deferred.keys()] : Object.keys(scoped.resources);
+  // A session leaves to its children what lives shorter than it does, with the check of its binaries.
+  const starts: ReadonlySet<string> = new Set(shares ? (attached ? [] : scoped.shared) : own);
+  // Only what this process starts: what that needs and it borrows is not its business.
+  requireBinaries(
+    missingBinaries(
+      Object.fromEntries(Object.entries(scoped.resources).filter(([name]) => starts.has(name))),
+    ),
+  );
   const plan = new Map<string, Binding>();
   const seen = new Set<string>();
   const visit = (name: string) => {

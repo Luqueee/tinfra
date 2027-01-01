@@ -1,5 +1,6 @@
 import { observeWebAdapter, playwright, puppeteer } from '../../protocols/clients/web';
 import type { WebDriver, WebObservationNotice } from '../../protocols/clients/web';
+import { startedOutputs } from '../../runtime/environment';
 import type { Bindings, Tinfra, WebBindingMetadata } from '../../runtime/environment';
 import { resolveWebModel } from './discover';
 import type { ResolvedWebModel } from './discover';
@@ -27,8 +28,8 @@ function serviceDriver(
   return {
     ...driver,
     launch: async (options, { signal }) => {
-      const host = await project.runtime.host([name], { signal });
-      if (!loopbackPort(host.outputs[name]?.url, metadata.port)) {
+      const host = await project.runtime.host([name], { signal, preload: [name] });
+      if (!loopbackPort(startedOutputs(host)[name]?.url, metadata.port)) {
         await host.close();
         throw new Error('The configured web service did not expose its fixed loopback HTTP port.');
       }

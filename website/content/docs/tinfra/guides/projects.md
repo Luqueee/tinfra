@@ -137,7 +137,7 @@ npx tinfra test session.test.ts --only=admin,scratch
       Tests  2 passed (2)
 ```
 
-A test that uses a binding you left out fails with `The host did not acquire: inventory, api; add them to its names`. Check the names its callback destructures and the `--only` list.
+A test that uses a binding you left out fails with `The host does not serve: inventory, api; add them to its names`. Check the names its callback destructures and the `--only` list.
 
 ## How Tinfra infers what a test uses
 

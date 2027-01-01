@@ -15,7 +15,6 @@ export type { AtOnceScenario } from './protocols/at-once';
 export { Fragile } from './protocols/network';
 export type { SurvivalReport, SurvivalScenario, SurvivalTry } from './protocols/network';
 export { withSession } from './runtime/execution';
-export type { SessionOutputs } from './runtime/environment';
 export { webClient } from './protocols/clients/web';
 export type { WebModels } from './protocols/clients/web';
 export { generated } from './runtime/environment/clients/manifest';
