@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Effect, Option } from 'effect';
@@ -142,6 +143,16 @@ const temporary = (parent: string) =>
   Effect.acquireRelease(
     Effect.promise(async () => realpath(await mkdtemp(join(parent, 'tinfra-conformance-')))),
     (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
+  );
+
+/** Runs `use` in a new empty directory, which is removed when it ends, however it ends. */
+export const inTemporaryDirectory = (use: (directory: string) => Promise<void>) =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.flatMap(temporary(tmpdir()), (directory) =>
+        Effect.tryPromise({ try: () => use(directory), catch: (error) => error }),
+      ),
+    ),
   );
 
 /** Why the entry did not load, or `undefined` when it did. Nothing is left running or on disk. */

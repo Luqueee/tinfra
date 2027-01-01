@@ -129,7 +129,7 @@ npx tinfra test
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: api
+[success] Ready: resources start when a test asks for them
 …
  Test Files  1 passed (1)
       Tests  1 passed (1)
@@ -159,6 +159,24 @@ Add a property such as `stock: 3` to the response in `server.ts` and it exits wi
 ## Optional: change where files go
 
 `Object.assign(project, { output: 'generated' })` sets an output root for the whole project. `--output` overrides it for `generate`, for checks and for clients under `tinfra test`, while sessions that you open from code use the project setting. With neither, each generator keeps its default path; the contracts go to `.tinfra/contracts/`. `tinfra generate` also runs the generators of local resources and importers, such as [Compose](/reference/cli#compose). Database schemas are separate: [`tinfra introspect`](/reference/cli#introspect).
+
+## Change an HTTP contract before it is written
+
+`transform`, next to `source`, changes the imported contract before anything is written from it, for
+example to leave an operation out:
+
+```ts
+source: { kind: 'openapi', files: ['api/openapi.yaml'] },
+transform: (contract) => ({
+  ...contract,
+  operations: contract.operations.filter((operation) => !operation.path.startsWith('/internal/')),
+}),
+```
+
+`generate` and `--check` apply it the same way. The result is validated like an import, so a repeated
+operation ID or a reference to a schema that is not there fails and writes nothing. It must keep
+`contract.sources`, which records where the contract came from. It works with HTTP sources, not with
+gRPC or web ones.
 
 ## Import an OpenAPI or protobuf file
 
@@ -254,6 +272,8 @@ Outside a project, these functions of `tinfra/codegen` do the same work:
 | `artifacts.plan`, `artifacts.write`, `artifacts.check` | Plan, write or check a plan against a directory    |
 | `artifacts.writeNew`                                   | Writes only into a destination that does not exist |
 
+`importOpenApi` reads OpenAPI documents only. For a `.tsp` file, declare a `{ kind: 'typespec', entry }` source instead.
+
 A plan lists the files and who owns them. `generateClient` and `generateClients` return one, ready to write:
 
 ```ts title="write-client.ts"
@@ -268,6 +288,6 @@ await artifacts.write(await generateClient(contract), 'generated');
 ## Other sources
 
 - A failed import can mean a file outside `roots`, an unresolved reference or an unsupported schema. Read the importer's message and fix the cause; don't treat a partial contract as a complete one.
-- You can add a source kind with `defineSourceAdapter` and pass it in the project's `adapters` array. The adapter validates input, discovers a contract and fingerprints dependencies; returning `undefined` from the fingerprint disables caching. Built-in kinds cannot be overridden.
+- You can add a source kind with `defineSourceAdapter` and pass it in the project's `adapters` array. The adapter validates input, discovers a contract and fingerprints dependencies; returning `undefined` from the fingerprint disables caching. Built-in kinds cannot be overridden. Run the checks of `conformance.source`, from `tinfra/adapters`, as tests of your adapter.
 - For Gin and Fiber, Tinfra runs a bundled WebAssembly analyzer locally, so you don't need a separate analyzer package. You do need Go 1.25 or newer to load the packages on a cache miss. If you set `analyzer`, Tinfra runs that executable instead.
 - For web pages, `tinfra discover-web` reports route evidence without changing a contract. Neither static nor observed evidence becomes a declared expectation on its own; see [browser testing](/guides/browser) for review and observation.

@@ -1,4 +1,4 @@
-export { client } from './create';
+export { client, scopeGrpcClient } from './create';
 export { status } from './evidence';
 export { codec, fromGrpcMetadata, serverTransport } from './transport';
 export { StreamCallError, UnaryCallError } from './errors';

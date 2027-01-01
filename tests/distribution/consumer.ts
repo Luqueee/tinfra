@@ -1,9 +1,19 @@
 import { http } from 'tinfra/protocols';
+import type { Network } from 'tinfra/resources';
 import type {
   HttpClient,
   Assertable,
   HttpClientOptions,
+  ArmedFault,
+  Fault,
+  FaultArming,
+  FaultReport,
+  Injection,
+  FaultRequest,
   HttpExchange,
+  HttpFault,
+  HttpFaults,
+  HttpFaultSeen,
   HttpOperationHandle,
   HttpRawClient,
   HttpOperationResult,
@@ -145,7 +155,7 @@ export type ExchangeIsNamed = Assert<
 export type ResultIsAssertable = Assert<
   Awaited<ReturnType<typeof client.user.result>> extends Assertable<{ status: 200 }> ? true : false
 >;
-export const rawClient: HttpRawClient = http.transport(options);
+export const rawClient: HttpRawClient = http.transport(client);
 // @ts-expect-error input must match the declared schema
 void client.user.call({ path: { id: 1 } });
 // @ts-expect-error unknown operations do not exist
@@ -169,3 +179,25 @@ export type PortableExports =
   | HttpOperationResult<typeof clientContract.user>;
 export type CompilerFunctions = typeof generateClient | typeof importOpenApi;
 export type CompilerTypes = OpenApiImportOptions;
+declare const net: Network<'billing'>;
+export const faults: HttpFaults<'billing'> = http.faults(net, {
+  when: (call: FaultRequest) => call.headers['idempotency-key'] === 'k-1',
+});
+// Inferred on purpose: its declaration names every type of a fault.
+export const lostReply = faults.loseReply({ method: 'POST', path: '/charges' }).once();
+export type FaultIsNamed = Assert<Equal<typeof lostReply, HttpFault>>;
+export type FaultSaw = Assert<Equal<HttpFaultSeen['service'], string>>;
+// @ts-expect-error the network has no such service
+faults.unreachable({ service: 'other' });
+export type FaultIsArmed = Assert<
+  Equal<HttpFault['arm'], (arming: FaultArming) => Promise<ArmedFault<HttpFaultSeen>>>
+>;
+export type FaultReports = Assert<
+  Equal<ReturnType<ArmedFault<HttpFaultSeen>['report']>, FaultReport<HttpFaultSeen>>
+>;
+export type FaultInjects = Assert<
+  Equal<FaultReport<HttpFaultSeen>['injections'], readonly Injection<HttpFaultSeen>[]>
+>;
+export type FaultFinds = Assert<
+  Equal<FaultReport<HttpFaultSeen>['found'], readonly Fault<HttpFaultSeen>[] | undefined>
+>;

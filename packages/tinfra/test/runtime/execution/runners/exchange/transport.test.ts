@@ -18,6 +18,7 @@ const unheld = () => {};
 
 const source = () => ({
   acquire: vi.fn(async () => ({ api: { url: 'private-value' } })),
+  onDeath: () => () => {},
   close: vi.fn(async () => {}),
 });
 

@@ -39,21 +39,39 @@ interface Binding {
   closed: boolean;
 }
 
-function openOrThrow({ channel, closed }: Binding): Client {
+/** One view of a binding: its calls also end when `lifetime` aborts. */
+interface View {
+  readonly binding: Binding;
+  readonly lifetime: AbortSignal | undefined;
+}
+
+function within<T extends { readonly signal?: AbortSignal }>({ lifetime }: View, options: T): T {
+  if (!lifetime) return options;
+  const own = options.signal;
+  return { ...options, signal: own ? AbortSignal.any([own, lifetime]) : lifetime };
+}
+
+function openOrThrow({ binding: { channel, closed } }: View): Client {
   if (closed) throw new Error('Client has been disposed');
   return channel;
 }
 
 function bindUnary<M extends DescMethodUnary>(
-  binding: Binding,
+  view: View,
   method: M,
 ): UnaryMethod<MessageInitShape<M['input']>, MessageShape<M['output']>> {
   const result: UnaryMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>['result'] = (
     input,
     callOptions,
   ) => {
-    if (binding.closed) return Promise.reject(new Error('Client has been disposed'));
-    return execute<M['input'], M['output']>(binding.channel, method, input, callOptions);
+    const { channel, closed } = view.binding;
+    if (closed) return Promise.reject(new Error('Client has been disposed'));
+    return execute<M['input'], M['output']>(
+      channel,
+      method,
+      input,
+      within(view, callOptions ?? {}),
+    );
   };
   return {
     result,
@@ -65,32 +83,32 @@ function bindUnary<M extends DescMethodUnary>(
   };
 }
 
-function bindMethod(binding: Binding, method: DescMethod) {
-  if (isUnary(method)) return bindUnary(binding, method);
+function bindMethod(view: View, method: DescMethod) {
+  if (isUnary(method)) return bindUnary(view, method);
   if (isServerStreaming(method))
     return {
       open: (input: MessageInitShape<typeof method.input>, call?: StreamOptions) =>
-        openServerStream(openOrThrow(binding), describe(method), input, call ?? {}),
+        openServerStream(openOrThrow(view), describe(method), input, within(view, call ?? {})),
     };
   if (isClientStreaming(method))
     return {
       open: (call?: StreamOptions) =>
-        openClientStream(openOrThrow(binding), describe(method), call ?? {}),
+        openClientStream(openOrThrow(view), describe(method), within(view, call ?? {})),
     };
   if (isBidiStreaming(method))
     return {
       open: (call?: StreamOptions) =>
-        openBidiStream(openOrThrow(binding), describe(method), call ?? {}),
+        openBidiStream(openOrThrow(view), describe(method), within(view, call ?? {})),
     };
   throw new TypeError('Unsupported method kind');
 }
 
 /** The operations of a service under their local names. */
-function operations(binding: Binding, service: DescService) {
+function operations(view: View, service: DescService) {
   return Object.fromEntries(
     Object.entries(service.method).map(([name, method]) => [
       name,
-      Object.freeze(bindMethod(binding, method)),
+      Object.freeze(bindMethod(view, method)),
     ]),
   );
 }
@@ -100,10 +118,10 @@ type Described = GrpcClientOptions & {
   readonly services?: DescServices;
 };
 
-function surface(binding: Binding, { service, services }: Described): object {
+function surface(view: View, { service, services }: Described): object {
   if (service !== undefined && services !== undefined)
     throw new TypeError('A gRPC client takes `service` or `services`, not both');
-  if (service !== undefined) return operations(binding, service);
+  if (service !== undefined) return operations(view, service);
   if (services === undefined) {
     function bind<M extends DescMethodUnary>(
       method: M,
@@ -118,15 +136,12 @@ function surface(binding: Binding, { service, services }: Described): object {
       method: M,
     ): BidiStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
     function bind(method: DescMethod) {
-      return bindMethod(binding, method);
+      return bindMethod(view, method);
     }
     return { bind };
   }
   return Object.fromEntries(
-    Object.entries(services).map(([alias, item]) => [
-      alias,
-      Object.freeze(operations(binding, item)),
-    ]),
+    Object.entries(services).map(([alias, item]) => [alias, Object.freeze(operations(view, item))]),
   );
 }
 
@@ -144,13 +159,34 @@ export function client<const S extends DescServices>(
 export function client(options: GrpcClientOptions): GrpcClient;
 export function client(options: Described): object {
   const binding: Binding = { channel: openChannel(options), closed: false };
-  return {
-    ...surface(binding, options),
-    async [Symbol.asyncDispose]() {
-      if (!binding.closed) {
-        binding.closed = true;
-        binding.channel.close();
-      }
-    },
-  };
+  return viewable({ binding, lifetime: undefined }, options, async () => {
+    if (!binding.closed) {
+      binding.closed = true;
+      binding.channel.close();
+    }
+  });
+}
+
+const views = new WeakMap<object, { readonly view: View; readonly options: Described }>();
+
+function viewable(view: View, options: Described, dispose: () => Promise<void>): object {
+  const made = { ...surface(view, options), [Symbol.asyncDispose]: dispose };
+  views.set(made, { view, options });
+  return made;
+}
+
+/**
+ * A view of `client` on the same channel whose calls and streams also end, as cancelled by the
+ * caller, when `signal` aborts. Disposing the view closes nothing.
+ */
+export function scopeGrpcClient<TClient extends object>(
+  shared: TClient,
+  { signal }: { readonly signal: AbortSignal },
+): TClient;
+export function scopeGrpcClient(shared: object, { signal }: { readonly signal: AbortSignal }) {
+  const source = views.get(shared);
+  if (!source) throw new TypeError('Not a gRPC client');
+  const { binding, lifetime } = source.view;
+  const scoped = lifetime ? AbortSignal.any([lifetime, signal]) : signal;
+  return viewable({ binding, lifetime: scoped }, source.options, async () => {});
 }

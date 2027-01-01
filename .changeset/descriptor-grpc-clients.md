@@ -4,7 +4,7 @@
 
 gRPC clients now work from the service descriptor, like HTTP clients.
 
-- `grpc.client({ baseUrl, security, service })` gives one operation per method, by its local name. `services: { users, billing }` shares one channel. `grpc.bind(Service, { security })` is the client of a resource.
+- `grpc.client({ baseUrl, security, service })` gives one operation per method, by its local name. `services: { users, billing }` shares one channel. `grpc.bind(Service, { security })` is the client of a resource. Each test gets its own view of it on one shared channel: its pending calls and streams end as cancelled when the test ends.
 - `grpc.status` names the codes. Results and the `done` of a stream have `expectCode(code)`, and `endedBy` says if your signal (`'caller'`) or your timeout (`'deadline'`) ended the call.
 - Trailers are only the ones the client received. A `RESOURCE_EXHAUSTED` that the client makes itself, for a reply over its size limit, has none.
 - Reading a stream that failed now throws `StreamCallError` also when you start reading after the failure. Leaving a `for await` loop early cancels the call.

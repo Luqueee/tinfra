@@ -140,6 +140,7 @@ export function sourceBindings(state: State): Readonly<Record<string, SourceBind
       sources[name] = {
         source: entry.source,
         ...(entry.openapi === undefined ? {} : { openapi: entry.openapi }),
+        ...(entry.transform === undefined ? {} : { transform: entry.transform }),
       };
   return sources;
 }

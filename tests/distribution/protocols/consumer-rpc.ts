@@ -107,4 +107,8 @@ export type RpcServiceExports = [
       { readonly '~grpcService'?: 'fixture.Tree' }
     >
   >,
+  // One view per test, on the same channel.
+  Assert<
+    Equal<ReturnType<ReturnType<typeof grpc.bind<Service>>['scoped']>, GrpcServiceClient<Service>>
+  >,
 ];

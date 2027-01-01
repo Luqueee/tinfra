@@ -1,19 +1,12 @@
 import type { DescService } from '@bufbuild/protobuf';
-import { access } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { client } from './client';
+import { generatedContract } from '../generated';
+import type { GeneratedContext } from '../generated';
+import { client, scopeGrpcClient } from './client';
 import type { ClientSecurity, DescServices, GrpcServiceClient } from './client';
 
 interface ManagedOptions<TEndpoint extends string> {
   readonly security: ClientSecurity;
   readonly endpoint?: TEndpoint;
-}
-
-/** Where the generated contract of a binding is; the runtime knows it when it makes the client. */
-interface GeneratedContext {
-  readonly binding: string;
-  readonly outputRoot: string;
-  readonly outputProject?: string;
 }
 
 function managed<TEndpoint extends string>(options: ManagedOptions<TEndpoint>) {
@@ -49,6 +42,10 @@ export function bind<
   options: ManagedOptions<TEndpoint>,
 ): ((outputs: Readonly<Record<string, string>>) => Promise<GrpcServiceClient<TService>>) & {
   readonly endpoint: { readonly protocol: 'grpc'; readonly name?: NoInfer<TEndpoint> };
+  readonly scoped: (
+    client: GrpcServiceClient<TService>,
+    context: { readonly signal: AbortSignal },
+  ) => GrpcServiceClient<TService>;
 };
 export function bind(service: DescService | DescServices, options: ManagedOptions<string>) {
   const { address, endpoint, security } = managed(options);
@@ -58,44 +55,18 @@ export function bind(service: DescService | DescServices, options: ManagedOption
       ? client({ baseUrl, security, service })
       : client({ baseUrl, security, services: service });
   };
-  return Object.assign(create, { endpoint });
+  return Object.assign(create, { endpoint, scoped: scopeGrpcClient });
 }
 
-function isContractModule(
-  value: unknown,
-  binding: string,
-): value is { readonly contract: Readonly<Record<string, DescService>> } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'format' in value &&
-    value.format === 1 &&
-    'binding' in value &&
-    value.binding === binding &&
-    'contract' in value &&
-    typeof value.contract === 'object'
-  );
-}
+const isServices = (value: unknown): value is Readonly<Record<string, DescService>> =>
+  typeof value === 'object' && value !== null;
 
 async function generatedService(context: GeneratedContext, name: string): Promise<DescService> {
-  const { binding, outputRoot, outputProject = process.cwd() } = context;
-  const file = resolve(outputProject, outputRoot, 'contracts', `${binding}.mjs`);
-  const again = `Run tinfra generate ${binding}.`;
-  await access(file).catch((cause: unknown) => {
-    throw new Error(`Cannot read the generated contract of "${binding}" at ${file}. ${again}`, {
-      cause,
-    });
-  });
-  // Vite, not `import()`: the architecture rules refuse computed paths. A regenerated module loads anew.
-  const { loadConfigFromFile } = await import('vite');
-  const env = { command: 'serve', mode: 'test' } as const;
-  const loaded = (await loadConfigFromFile(env, file, outputProject, 'silent'))?.config;
-  if (!isContractModule(loaded, binding))
-    throw new Error(`${file} is not the generated contract of "${binding}". ${again}`);
-  const service = loaded.contract[name];
+  const contract = await generatedContract(context, isServices);
+  const service = contract[name];
   if (service === undefined)
     throw new Error(
-      `The generated contract of "${binding}" has no gRPC service "${name}"; it has ${Object.keys(loaded.contract).join(', ')}.`,
+      `The generated contract of "${context.binding}" has no gRPC service "${name}"; it has ${Object.keys(contract).join(', ')}.`,
     );
   return service;
 }
@@ -118,6 +89,10 @@ export function bindGenerated<
   },
 ) => Promise<{ readonly '~grpcService'?: TService }>) & {
   readonly endpoint: { readonly protocol: 'grpc'; readonly name?: NoInfer<TEndpoint> };
+  readonly scoped: (
+    client: { readonly '~grpcService'?: TService },
+    context: { readonly signal: AbortSignal },
+  ) => { readonly '~grpcService'?: TService };
 };
 export function bindGenerated(options: ManagedOptions<string> & { readonly service: string }) {
   const { address, endpoint, security } = managed(options);
@@ -130,5 +105,5 @@ export function bindGenerated(options: ManagedOptions<string> & { readonly servi
       security,
       service: await generatedService(context, options.service),
     });
-  return Object.assign(create, { endpoint });
+  return Object.assign(create, { endpoint, scoped: scopeGrpcClient });
 }

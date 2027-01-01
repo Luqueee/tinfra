@@ -83,7 +83,7 @@ export type Rechecked<B extends Bindings, V> = {
     : never;
 };
 
-type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'requires';
+type OptionKey = 'clients' | 'unscoped' | 'clientScope' | 'isolates' | 'freshens' | 'requires';
 
 type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never]
   ? unknown

@@ -4,7 +4,12 @@ import { Schema } from 'effect';
 import { generateClients } from '../../artifacts';
 import { mergeContracts } from '../../protocols/contracts/http';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
-import { defineSourceAdapter, importCancellableOpenApi, importDescriptorSet } from '../../sources';
+import {
+  defineSourceAdapter,
+  importCancellableOpenApi,
+  importDescriptorSet,
+  SourceError,
+} from '../../sources';
 import {
   expressSourceAdapter,
   fastifySourceAdapter,
@@ -120,22 +125,26 @@ function importOptions(
 }
 
 async function importFile(
+  kind: 'openapi' | 'typespec',
   file: string,
   settings: OpenApiImportOptions,
   { cwd, signal }: SourceContext,
 ): Promise<PortableHttpContract> {
+  signal.throwIfAborted();
   try {
     return await importCancellableOpenApi(resolve(cwd, file), settings, signal);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
-    throw new Error(`${file}: ${message}`, { cause });
+    signal.throwIfAborted();
+    throw new SourceError(kind, `${kind}_import_failed`, `${file}: ${message}`, { cause });
   }
 }
 
 async function discover(options: OpenApiSourceOptions, input: SourceContext) {
   const settings = importOptions(options, input.cwd);
   const contracts: PortableHttpContract[] = [];
-  for (const file of options.files) contracts.push(await importFile(file, settings, input));
+  for (const file of options.files)
+    contracts.push(await importFile('openapi', file, settings, input));
   return { contract: mergeContracts(contracts), diagnostics: [] };
 }
 
@@ -169,7 +178,10 @@ export const typespecSourceAdapter: SourceAdapter<PortableHttpContract> = define
   },
   async discover(options, input) {
     const settings = importOptions(options, input.cwd);
-    return { contract: await importFile(options.entry, settings, input), diagnostics: [] };
+    return {
+      contract: await importFile('typespec', options.entry, settings, input),
+      diagnostics: [],
+    };
   },
   fingerprint: uncached,
 });

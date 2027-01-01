@@ -160,7 +160,8 @@ export async function generateServiceContract(
       declarations: `${header}export declare const format: 1;\nexport declare const binding: ${JSON.stringify(name)};\n${types}`,
     };
   } catch (error) {
-    throw new Error(`Failed to generate contract for binding ${JSON.stringify(name)}`, {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Failed to generate contract for binding ${JSON.stringify(name)}: ${reason}`, {
       cause: error,
     });
   }

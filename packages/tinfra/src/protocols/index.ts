@@ -40,6 +40,8 @@ export type {
   WebEvent,
 } from './clients/web';
 export type { HttpContract } from './contracts/http';
+export type { ArmedFault, Fault, FaultArming, FaultReport, Injection } from './checks';
+export type { FaultRequest, HttpFault, HttpFaults, HttpFaultSeen } from './network';
 export type { HttpInput, HttpMethod, HttpOperation, JsonValue, WebContract } from './contracts';
 export { ConstraintViolation, isRow } from '../runtime/databases';
 export type {

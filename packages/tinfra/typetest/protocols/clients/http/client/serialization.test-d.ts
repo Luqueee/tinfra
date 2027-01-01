@@ -31,15 +31,21 @@ void client.edit.call({ path: { id: 1 } });
 void client.search.call({ query: { tag: 1 } });
 
 declare const widenedInput: HttpInput;
+declare const unsureInput: { readonly body?: StandardSchemaV1<boolean> };
 const widenedClient = http.client({
   baseUrl: 'https://example.test',
   contract: http.define({
     edit: { method: 'PATCH', path: '/', input: widenedInput, responses: { 204: undefined } },
+    unsure: { method: 'PATCH', path: '/', input: unsureInput, responses: { 204: undefined } },
+    empty: { method: 'PATCH', path: '/', input: {}, responses: { 204: undefined } },
     precise: { method: 'PATCH', path: '/', input: { body }, responses: { 204: undefined } },
   }),
 });
 // @ts-expect-error widened input does not preserve which locations are required
 void widenedClient.edit.call();
+// @ts-expect-error a location that may be missing does not say whether the call needs it
+void widenedClient.unsure.call();
+void widenedClient.empty.call();
 // @ts-expect-error widened input cannot safely accept an arbitrary input object
 void widenedClient.edit.call({});
 void widenedClient.precise.call({ body: false });
