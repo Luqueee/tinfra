@@ -5,6 +5,7 @@ import type { HttpClient, HttpCredentials } from './types';
 
 export { defineOperations as define, mergeOperations as merge } from '../../../contracts/http';
 export { createOperationClient as client, operationTransport as transport } from './operation';
+export { httpFaults as faults } from '../../../network';
 
 /**
  * A managed client of `contract` on an `http` endpoint of the bound resource, `url` unless

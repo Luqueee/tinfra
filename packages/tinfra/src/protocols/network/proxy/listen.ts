@@ -3,9 +3,11 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { buffer } from 'node:stream/consumers';
 import type { Duplex } from 'node:stream';
 import { Effect, FiberSet } from 'effect';
-import { TinfraError } from '../../../runtime/errors';
+import type { TinfraError } from '../../../runtime/errors';
 import type { NetworkOptions, NetworkService } from '../model';
 import type { Wire } from '../wire';
+import { faulted } from './faulted';
+import { invalid } from './invalid';
 import { played } from './played';
 import { remote } from './remote';
 import { endToEnd } from './service';
@@ -15,9 +17,6 @@ import type { Service } from './service';
 export type Target = readonly [name: string, service: Extract<NetworkService, Function> | string];
 
 type Exchange = readonly [IncomingMessage, ServerResponse];
-
-export const invalid = (message: string, cause?: unknown) =>
-  new TinfraError('invalid_network', message, cause === undefined ? undefined : { cause });
 
 /** A fault needs the whole call and the whole reply before it can say what happened. */
 const collected = (name: string, service: Service, wire: Wire, [incoming, outgoing]: Exchange) =>
@@ -35,9 +34,11 @@ const collected = (name: string, service: Service, wire: Wire, [incoming, outgoi
 
 /** Answers one call. A service that cannot be reached looks the same as a broken one. */
 const serve = (name: string, service: Service, wire: Wire, exchange: Exchange) =>
-  Effect.suspend(() =>
-    wire.armed ? collected(name, service, wire, exchange) : service.stream(...exchange),
-  ).pipe(Effect.catchCause(() => Effect.sync(() => exchange[0].socket.destroy())));
+  Effect.suspend(() => {
+    if (wire.armed) return collected(name, service, wire, exchange);
+    const { fault } = wire;
+    return fault ? faulted(name, service, fault, exchange) : service.stream(...exchange);
+  }).pipe(Effect.catchCause(() => Effect.sync(() => exchange[0].socket.destroy())));
 
 /** Answers on a socket that the HTTP server no longer handles, and closes it. */
 function reject(socket: Duplex, status: string, text = ''): void {
@@ -50,7 +51,7 @@ function reject(socket: Duplex, status: string, text = ''): void {
 /** Upgrades, tunnels and HTTP/2 cannot be broken call by call, so they are not carried at all. */
 function refuseProtocols(server: Server, name: string, wire: Wire): void {
   const refuse = (protocol: string, socket: Duplex) => {
-    wire.refused.add(`${name} ${protocol}`);
+    wire.refuse(`${name} ${protocol}`);
     const text = `Service "${name}": the network does not carry ${protocol}`;
     reject(socket, '501 Not Implemented', text);
   };
@@ -64,7 +65,7 @@ function refuseProtocols(server: Server, name: string, wire: Wire): void {
   server.on('connect', (_: IncomingMessage, socket: Duplex) => refuse('connect', socket));
   server.on('clientError', (error: NodeJS.ErrnoException, socket: Duplex) => {
     if (error.code === 'HPE_PAUSED_H2_UPGRADE') {
-      wire.refused.add(`${name} http2`);
+      wire.refuse(`${name} http2`);
       socket.destroy();
     } else if (!socket.writable) socket.destroy();
     else if (error.code === 'HPE_HEADER_OVERFLOW') {
