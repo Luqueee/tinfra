@@ -1,17 +1,10 @@
 import { realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { sha256, treeDigest } from '../../../core';
+import { inspectScriptSource, sha256, treeDigest } from '../../../core';
 import { sourcePackageIdentity } from '../../../core/fingerprint';
 import type { ExpressSourceOptions } from '../model';
 
-function inspectSource(_name: string, text: string): void {
-  if (
-    /\\(?:x[0-9a-f]{2}|u[0-9a-f]{4})/i.test(text) ||
-    /(?:^|[/\\])\.(?:tinfra|git)(?:[/\\]|['"])/.test(text)
-  )
-    throw new Error('Unsupported source input');
-}
 export async function expressFingerprint(
   input: ExpressSourceOptions,
   cwd: string,
@@ -25,7 +18,10 @@ export async function expressFingerprint(
         root,
         entry: input.entry,
         operation: input.operation,
-        source: await treeDigest(root, { sourceFilter: /\.(?:[cm]?[jt]sx?|json)$/, inspectSource }),
+        source: await treeDigest(root, {
+          sourceFilter: /\.(?:[cm]?[jt]sx?|json)$/,
+          inspectSource: inspectScriptSource,
+        }),
         adapterCode: adapter.code,
         typescript: await treeDigest(createRequire(adapter.entry).resolve('typescript')),
       }),

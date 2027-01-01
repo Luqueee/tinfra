@@ -6,7 +6,8 @@ export { parseRoutePattern } from './route';
 export type { RoutePattern } from './route';
 export { httpMethods, validateSelections } from './selection';
 export type { DiscoveryMethod, OperationSelection } from './selection';
-export { sha256, sourcePackageIdentity, treeDigest } from './fingerprint';
+export { inspectScriptSource, sha256 } from './fingerprint';
+export { sourcePackageIdentity, treeDigest } from './fingerprint';
 export type {
   ExpressSourceOptions,
   FastifySourceOptions,

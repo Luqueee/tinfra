@@ -12,6 +12,6 @@ export { planResourceGenerators } from './prepare';
 export { orderGenerators, sourcePlan, validateDestinations } from './artifact-output';
 export type { BindingPlan, GeneratorSelection, PlannedGenerator } from './artifact-output';
 export type { AdapterRegistry } from '../config';
-export { context } from './context';
+export { context } from './adapters';
 export { checkProjects, checkSources, generateProjects, generateSources } from './generate';
 export { composeInfra } from './compose-adapter';

@@ -215,27 +215,25 @@ npx tinfra generate api
 
 ```text title="Output"
 [success] Generated .tinfra/contracts/api.d.mts, .tinfra/contracts/api.mjs
+[success] Generated .tinfra/project.d.mts, .tinfra/project.mjs
 ```
 
 The configuration stays as it is: it never imports a generated file, and keeping `source` lets `generate --check` report drift.
 
-A generated client works like the client of a hand-written contract. `result` resolves for every status the document declares, including failures such as 404, so assert on `status`. An undeclared status or an invalid body rejects the call. The test takes its type from the generated module:
+A generated client works like the client of a hand-written contract. `result` resolves for every status the document declares, including failures such as 404, so assert on `status`. An undeclared status or an invalid body rejects the call. Import `project` from the generated `.tinfra/project.mjs`: it is your project with the generated client typed, as [Generate a contract](/guides/generation#use-the-generated-client) explains:
 
 ```ts title="generated.test.ts"
-import type { HttpClient } from 'tinfra/protocols';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import type { contract } from './.tinfra/contracts/api.mjs';
-import t from './tinfra.config';
+import { project } from './.tinfra/project.mjs';
 
-const test = t.test(vitest);
+const test = project.test(vitest);
 
 test('the generated client reads a user', async ({ api }) => {
-  const client = api.client as HttpClient<typeof contract>;
-  const ada = await client.getUser.call({ path: { id: 'ada' } });
+  const ada = await api.client.getUser.call({ path: { id: 'ada' } });
   expect(ada).toEqual({ id: 'ada', name: 'Ada Lovelace' });
 
-  const nobody = await client.getUser.result({ path: { id: 'nobody' } });
+  const nobody = await api.client.getUser.result({ path: { id: 'nobody' } });
   expect(nobody.status).toBe(404);
 });
 ```

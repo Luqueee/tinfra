@@ -174,6 +174,7 @@ async function planHttpBinding(
   const paths = [...module.paths, ...(document === undefined ? [] : [document.output])].toSorted();
   const staleOpenApi = await prepareOpenApi(cwd, document);
   return {
+    declarations: module.declarations,
     paths,
     stale: [...module.stale, ...staleOpenApi].toSorted(),
     write: async () => {
