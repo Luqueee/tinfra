@@ -279,8 +279,8 @@ States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordina
 | 3    | 5 gRPC                                    | merged  | [#338](https://github.com/tinfra-dev/tinfra/pull/338)                                                        | `bfabe5dc`; clients from descriptors     |
 | 3    | 8I data and 9I key-value                  | merged  | [#339](https://github.com/tinfra-dev/tinfra/pull/339)                                                        | `13bf1712`; default clients              |
 | 3    | 3 test limit                              | merged  | [#340](https://github.com/tinfra-dev/tinfra/pull/340)                                                        | `e0b5e8c7`; 60 seconds by default        |
-| 3    | 10 web                                    | merged  | #WEB#                                                                                                        | `#WEBSHA#`; `web.bind`                   |
-| 3    | Missing evidence                          | merged  | #EV#                                                                                                         | Tests, records and the alias check       |
+| 3    | 10 web                                    | merged  | [#341](https://github.com/tinfra-dev/tinfra/pull/341)                                                        | `47073e79`; `web.bind`                   |
+| 3    | Missing evidence                          | merged  | this PR                                                                                                      | Tests, records and the alias check       |
 | 4    | 6T, 6I, 7I, 45X, 11                       | pending |                                                                                                              |                                          |
 | 5    | R1, R2, R3, R4, release                   | pending |                                                                                                              |                                          |
 
@@ -471,7 +471,7 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 - Firefox and WebKit were not run. Block 11 validates them.
 - `introspect` from an installed package was not run against a real database.
 - `conformance.runner` does not check `test.only`, retries or cancellation.
-- The check for stale aliases does not read a `tsconfig.json` that is only referenced by `references`.
+- The check for stale aliases covers those that point into the configured output folder. It does not read a `tsconfig.json` that is only named in `references`.
 - The pair check of 7K was not run on gRPC, on generated clients or from an installed package. Blocks 6I and 7I do it.
 - Some recordings of the website still show the old API. Block 11 or 45X updates them.
 

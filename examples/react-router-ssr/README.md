@@ -1,6 +1,6 @@
 # React Router server rendering
 
-This standalone React Router Framework 7.14.2 example renders a fresh ID from a server loader and an initial greeting, then hydrates a name input and greeting button. Tinfra discovers static routes and, with explicit interactive consent, observes semantic locators. Tinfra starts the application's npm script and injects a test-scoped browser client; tests use `site.client`, not generated imports. The binding and model are named `routerSite` so their generated type registration does not collide with the Next.js example's `site`.
+This standalone React Router Framework 7.14.2 example renders a fresh ID from a server loader and an initial greeting, then hydrates a name input and greeting button. Tinfra discovers static routes and, with explicit interactive consent, observes semantic locators. Tinfra starts the application's npm script and injects a test-scoped browser client; tests import `project` from the generated `.tinfra/project.mjs` and use the client of the `routerSite` binding. The binding and model are named `routerSite` so their generated type registration does not collide with the Next.js example's `site`.
 
 ## Install and run
 
