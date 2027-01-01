@@ -256,6 +256,23 @@ describe('dependency boundaries', () => {
 });
 
 describe('relative import policy', () => {
+  it('allows only the generated project view of an example, and only by that name', async () => {
+    const diagnostics = await validateArchitecture(
+      await fixture({
+        files: {
+          'examples/app/home.test.ts':
+            "import './.tinfra/project.mjs';\nimport './.tinfra/other.mjs';\nimport './project.mjs';\n",
+          'examples/app/.tinfra/project.d.mts': "import './project.js';\n",
+          'examples/app/.tinfra/other.d.mts': 'export {};\n',
+        },
+      }),
+    );
+    const at = (ruleId: string) =>
+      diagnostics.filter((item) => item.ruleId === ruleId).map((item) => item.line ?? item.path);
+    expect(at('MODULE-004')).toEqual([2, 3]);
+    expect([...new Set(at('STRUCT-007'))]).toEqual(['examples/app/.tinfra/other.d.mts']);
+  });
+
   it('rejects explicit extensions and explicit index imports', async () => {
     const diagnostics = await validateArchitecture(
       await fixture({

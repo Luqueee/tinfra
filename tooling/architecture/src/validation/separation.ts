@@ -15,6 +15,8 @@ const skipped = new Set([
 ]);
 const sourceExtensions = new Set(['.ts', '.tsx', '.mts', '.cts']);
 const astroDeclarations = ['website/.astro/types.d.ts', 'website/.astro/content.d.ts'];
+// What `generate:example:*` writes next to an example; Git ignores it.
+const exampleView = /^examples\/[^/]+\/\.tinfra\/project\.d\.mts$/;
 export const rootTestCategories = ['generation', 'projects', 'http', 'distribution'];
 function isTestFile(file: string): boolean {
   return (
@@ -179,7 +181,7 @@ async function scan(
     }
     if (entry.isFile && sourceExtensions.has(path.extname(entry.name))) {
       const file = path.relative(root, absolute).split(path.sep).join('/');
-      if (!astroDeclarations.includes(file)) result.push(file);
+      if (!astroDeclarations.includes(file) && !exampleView.test(file)) result.push(file);
     }
   }
 }

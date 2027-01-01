@@ -59,7 +59,9 @@ function checkSpecifier(
   if (!specifier.startsWith('.')) return;
   const filePath = path.relative(root, source.fileName).split(path.sep).join('/');
   const point = source.getLineAndCharacterOfPosition(node.getStart(source));
-  if (/\.(?:[cm]?ts|[cm]?js|tsx|jsx)$/.test(specifier))
+  // TypeScript resolves the generated project view only by its file name.
+  const view = specifier.endsWith('/.tinfra/project.mjs');
+  if (!view && /\.(?:[cm]?ts|[cm]?js|tsx|jsx)$/.test(specifier))
     diagnostics.push({
       ruleId: 'MODULE-004',
       path: filePath,
