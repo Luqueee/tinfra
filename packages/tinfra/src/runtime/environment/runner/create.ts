@@ -116,7 +116,7 @@ export function createTest<B extends Bindings, O extends object>(
       () => file.test(needs),
       (scope) => {
         const context: TestContext<B> = { signal, get: getOf<B>(scope) };
-        return file.guard(async (): Promise<unknown> =>
+        return scope.guard(async (): Promise<unknown> =>
           Reflect.apply(fn, undefined, [scope.values, context]),
         );
       },

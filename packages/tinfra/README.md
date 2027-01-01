@@ -471,7 +471,7 @@ Throw `GrpcStatusError(code, message)` from a handler to fail the call with that
 
 ### CLI diagnostics and process cleanup
 
-The command reports with levels (`Starting resources`, `Ready: db, api`, `Wrote ...`), as plain text without a terminal or with `NO_COLOR`; an error prints its message only, and `tinfra --verbose <command>` adds the stack and causes.
+The command reports with levels (`Starting resources`, `Ready: resources start when a test asks for them`, `Wrote ...`), as plain text without a terminal or with `NO_COLOR`; an error prints its message only, and `tinfra --verbose <command>` adds the stack and causes.
 Services start once per session. The server prints `TINFRA_READY http://127.0.0.1:<port>` on
 stdout, or Tinfra supplies a free port through `listen: { env: 'PORT' }` or an argument in the command
 (`service({ command: ['uvicorn', 'app:app', '--port', '{port}'], ready: ... })`). A worker with no
