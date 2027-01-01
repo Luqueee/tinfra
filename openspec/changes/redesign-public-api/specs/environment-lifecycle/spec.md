@@ -74,6 +74,11 @@ The session SHALL register owned leases before readiness, release in dependency-
 - **WHEN** a live lease reports terminal failure
 - **THEN** the session is failed and cleaned up and no later request receives the dead endpoint as ready
 
+#### Scenario: A resource created for one test dies
+
+- **WHEN** a resource created for one test dies while its clients open or while the test runs
+- **THEN** only that test fails, at once, and receives the death once; the other tests keep running
+
 ### Requirement: Keep the original error when cleanup also fails
 
 When the body of `project.test` or `project.run` fails or is interrupted, or an interrupt stops a session that is opening, and releases also fail, Tinfra SHALL throw an `AggregateError` with the message `Execution and cleanup failed`. Its `cause` and first error are the original value; the release failures follow. A single failure SHALL be thrown unchanged. When a resource fails to start, a failure releasing those acquired with it SHALL NOT replace that error.

@@ -1,5 +1,5 @@
 import { Effect, Exit, Result } from 'effect';
-import { closeFailed, managedConnection, needsRequired } from '../core';
+import { closeFailed, managedConnection, needsRequired, throwNews } from '../core';
 import type { Attachable, TestFile, TestScope } from '../core';
 import type {
   Bindings,
@@ -42,8 +42,9 @@ async function runScoped(
     }),
   );
   const result = await Effect.runPromise(Effect.result(program));
+  const failure = Result.isFailure(result) ? result.failure : undefined;
   const cleanup = async () => {
-    if (cleanupFailed) throw cleanupError;
+    if (cleanupFailed) throwNews(cleanupError, failure);
   };
   if (Result.isFailure(result)) await closeFailed(result.failure, cleanup);
   await cleanup();

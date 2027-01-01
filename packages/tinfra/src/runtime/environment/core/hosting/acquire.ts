@@ -1,5 +1,5 @@
 import { select } from '../../../execution/graph';
-import { combineFailures, TinfraError } from '../../../errors';
+import { combineFailures, listedFailures, TinfraError } from '../../../errors';
 import { openSession, ResourceError, runSession } from '../../../execution';
 import { cleanupDeadline, missingBinaries, requireBinaries } from '../../../resources';
 import type { Capabilities, Environment, Resource } from '../../../resources';
@@ -160,6 +160,23 @@ export function stopped(reason: unknown, error: unknown) {
   if (Object.is(error, reason) || !(error instanceof ResourceError)) return error;
   if (error.phase === 'release' || !Object.is(error.cause, reason)) return error;
   return error.cleanup.length ? combineFailures([reason, ...error.cleanup]) : reason;
+}
+
+/**
+ * Throws what closing adds to `failure`. A resource that died while the test ran fails the test, and
+ * releasing its session says the same death again.
+ */
+export function throwNews(cleanup: unknown, failure: unknown) {
+  const listed = listedFailures(cleanup);
+  const repeats = (item: unknown): item is ResourceError =>
+    item instanceof ResourceError &&
+    failure instanceof ResourceError &&
+    item.id === failure.id &&
+    item.phase === failure.phase &&
+    Object.is(item.cause, failure.cause);
+  if (!listed.some(repeats)) throw cleanup;
+  const news = listed.flatMap((item) => (repeats(item) ? item.cleanup : [item]));
+  if (news.length) throw combineFailures(news);
 }
 
 export async function runAcquire(wanted: Environment, options: AcquireOptions): Promise<Acquired> {
