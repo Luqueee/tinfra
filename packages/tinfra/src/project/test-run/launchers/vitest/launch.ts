@@ -5,6 +5,7 @@ import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { defaultTestTimeoutMs } from '../model';
 import type { LaunchOptions, Launcher } from '../model';
 
 const vitestConfigs = ['ts', 'mts', 'cts', 'js', 'mjs', 'cjs'].map((ext) => `vitest.config.${ext}`);
@@ -58,6 +59,7 @@ async function runVitest(
     vitest,
     cwd,
     config: await vitestConfig(cwd),
+    testTimeout: defaultTestTimeoutMs,
     filters,
     connection,
     outputRoot,
@@ -128,6 +130,17 @@ const vitestWorker = `
 let runner;
 let cancellation;
 let cancelled = false;
+// Sets the limit only where the project set none. It cannot reach the projects of \`test.projects\`,
+// so a config that has them keeps the limit of Vitest.
+const defaultTimeout = (testTimeout) => ({
+  name: 'tinfra:test-timeout',
+  config: {
+    order: 'post',
+    handler(config) {
+      if (!config.test?.projects) (config.test ??= {}).testTimeout ??= testTimeout;
+    },
+  },
+});
 function describe(error) {
   try {
     const text = error ? String(error.message ?? error) : 'Vitest threw ' + (error === '' ? "''" : String(error));
@@ -157,7 +170,7 @@ process.on('message', async (message) => {
       root: message.cwd, run: true, config: message.config,
       provide: { tinfraConnection: message.connection },
       env: { TINFRA_OUTPUT_ROOT: message.outputRoot, TINFRA_OUTPUT_PROJECT: message.cwd },
-    });
+    }, { plugins: [defaultTimeout(message.testTimeout)] });
     if (!cancelled) {
       const result = await runner.start(message.filters);
       if (result.unhandledErrors.length || result.testModules.some((module) => module.state() === 'failed'))

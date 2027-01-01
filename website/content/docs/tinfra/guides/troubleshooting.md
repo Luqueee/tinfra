@@ -96,11 +96,17 @@ Raise `ready.timeoutMs` only if the service is slow to start; a longer timeout d
 
 ### The first test times out while a resource starts
 
-`Test timed out in 5000ms` in the first test that uses a resource, while later tests pass, usually means that the resource took longer to start than the limit of the test. The start happens inside the test that first asks for it. Vitest and Bun give a test 5 seconds by default; `node:test` sets no limit.
+A test that times out while it is the first to use a resource, while later tests pass, usually means that the resource took longer to start than the limit of the test. The start happens inside the test that first asks for it.
+
+`tinfra test` and `testProjects` give a Vitest or Bun test 60 seconds when your project sets no limit. `node:test` sets no limit. `Test timed out in 5000ms` means that the run used another limit:
+
+- You ran `vitest` or `bun test` yourself. The runner's own 5 seconds apply.
+- Your Vitest config has `test.projects`. Tinfra cannot set a default inside each project, so Vitest's 5 seconds apply. Set `testTimeout` in your projects.
+- Your project or your test sets that limit. Tinfra never replaces it.
 
 With `fresh: 'test'`, every test starts its own copy, so any of them can time out.
 
-Give every affected test a limit that covers a cold start. For Vitest, set `test.testTimeout` in `vitest.config.ts`. For one test, in Vitest or Bun, pass `{ timeout: 60_000 }` before the callback. Pull large images before the run.
+Give every affected test a limit that covers a cold start. For Vitest, set `test.testTimeout` in `vitest.config.ts`. For Bun, call `setDefaultTimeout(60_000)` in a preload. For one test, in either, pass `{ timeout: 60_000 }` before the callback. Pull large images before the run.
 
 ### Could not start the container reaper
 
