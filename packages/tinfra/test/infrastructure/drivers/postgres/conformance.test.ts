@@ -12,6 +12,7 @@ import { postgresDriver } from '../../../../src/infrastructure/drivers/postgres'
 const suffix = randomUUID().replaceAll('-', '').slice(0, 8);
 const items = `tinfra_conf_items_${suffix}`;
 const users = `tinfra_conf_users_${suffix}`;
+const posts = `tinfra_conf_posts_${suffix}`;
 const outputs: Record<string, string> = {};
 const signal = () => new AbortController().signal;
 const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
@@ -54,6 +55,9 @@ beforeAll(async () => {
   await client.query(`CREATE TABLE ${items} (id integer PRIMARY KEY, note text)`);
   await client.query(`INSERT INTO ${items} VALUES (1, NULL), (2, 'x')`);
   await client.query(`CREATE TABLE ${users} (id serial PRIMARY KEY, email text NOT NULL UNIQUE)`);
+  await client.query(
+    `CREATE TABLE ${posts} (id serial PRIMARY KEY, user_id integer NOT NULL REFERENCES ${users}(id))`,
+  );
 }, 120_000);
 afterAll(async () => {
   await client?.end();
@@ -89,6 +93,17 @@ describe('PostgreSQL against a real server', () => {
     expect(failure).toMatchObject({ kind: 'unique', table: users });
     expect(String(failure)).not.toContain('a@x.test');
     expect(await connection.count({ table: users, where: {} })).toBe(1);
+  });
+
+  it('reports foreign key and null violations as a portable ConstraintViolation', async () => {
+    await using connection = await postgresDriver.connect(outputs, { signal: signal() });
+    const fail = (table: string, values: Record<string, unknown>) =>
+      connection.insert({ table, values }).catch((cause: unknown) => cause);
+    const orphan = await fail(posts, { user_id: 999_999 });
+    expect(orphan).toBeInstanceOf(ConstraintViolation);
+    expect(orphan).toMatchObject({ kind: 'foreignKey', table: posts });
+    expect(await fail(users, { email: null })).toMatchObject({ kind: 'notNull', column: 'email' });
+    expect(await connection.count({ table: posts, where: {} })).toBe(0);
   });
 
   it('marks a serial column as defaulted in the catalog', async () => {

@@ -51,6 +51,8 @@ beforeAll(async () => {
     `CREATE TABLE pairs (tenant varchar(8) DEFAULT 'x', n int AUTO_INCREMENT, PRIMARY KEY (tenant, n), KEY (n))`,
     `CREATE TABLE tokens (id char(36) DEFAULT (uuid()) PRIMARY KEY, label text)`,
     `CREATE TABLE events (kind varchar(8) NOT NULL)`,
+    `CREATE TABLE routes (tenant varchar(8), n int, PRIMARY KEY (tenant, n))`,
+    `CREATE TABLE counters (id int PRIMARY KEY, hits int NOT NULL)`,
   ])
     await client.query(statement);
   await client.end();
@@ -142,4 +144,36 @@ describe('table helpers on MySQL', () => {
     await expect(sleeping).rejects.toThrow('the test timed out');
     await db[Symbol.asyncDispose]();
   }, 15_000);
+});
+
+describe('keys and statements on MySQL', () => {
+  it('finds rows of a composite key in the order of the whole key', async () => {
+    await using db = await open();
+    for (const [tenant, n] of [
+      ['b', 1],
+      ['a', 10],
+      ['a', 9],
+    ] as const)
+      await db.insert('routes', { tenant, n });
+    expect(await db.find('routes')).toEqual([
+      { tenant: 'a', n: 9 },
+      { tenant: 'a', n: 10 },
+      { tenant: 'b', n: 1 },
+    ]);
+    expect(await db.first('routes')).toEqual({ tenant: 'a', n: 9 });
+    expect(await db.get('routes', { tenant: 'a', n: 10 })).toEqual({ tenant: 'a', n: 10 });
+  });
+
+  it('gives the returned rows, never the number of affected ones', async () => {
+    await using db = await open();
+    await db.sql`INSERT INTO counters VALUES (1, 0), (2, 0)`;
+    expect(await db.sql`UPDATE counters SET hits = hits + 1`).toEqual([]);
+    expect(await db.count('counters', { hits: 1 })).toBe(2);
+    await expect(db.sql.one`UPDATE counters SET hits = 2 WHERE id = ${1}`).rejects.toMatchObject({
+      code: 'no_match',
+    });
+    expect(await db.count('counters', { hits: 2 })).toBe(1);
+    expect(await db.sql`DELETE FROM counters`).toEqual([]);
+    expect(await db.count('counters')).toBe(0);
+  });
 });

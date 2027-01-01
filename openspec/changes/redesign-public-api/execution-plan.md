@@ -245,35 +245,44 @@ Each step needs its own authorization. Nothing of the redesign enters `main` bef
 
 States: `pending`, `in progress`, `in review`, `merged`, `stopped`. The coordinator updates this table with each merge, in the shared branch.
 
-| Wave | Block                                     | State       | PR                                                                                                           | Notes                                    |
-| ---- | ----------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
-| 0    | Sync of two canonical requirements        | merged      | [#291](https://github.com/tinfra-dev/tinfra/pull/291)                                                        |                                          |
-| 0    | Overlapping requirements and this plan    | merged      | [#284](https://github.com/tinfra-dev/tinfra/pull/284)                                                        |                                          |
-| 0    | Branch `redesign/0.12`                    | merged      |                                                                                                              | Created at `8e535608`                    |
-| 1    | Protection, CI and previews of the branch | merged      | [#292](https://github.com/tinfra-dev/tinfra/pull/292)                                                        | Ruleset active                           |
-| 1    | 1A                                        | merged      | [#293](https://github.com/tinfra-dev/tinfra/pull/293)                                                        | `5a668d2f`                               |
-| 1    | 1B                                        | merged      | [#294](https://github.com/tinfra-dev/tinfra/pull/294)                                                        | API reports approved by the maintainer   |
-| 1    | 1C                                        | merged      | [#295](https://github.com/tinfra-dev/tinfra/pull/295)                                                        | No public change                         |
-| 2    | 4K HTTP client and TypeSpec               | merged      | [#297](https://github.com/tinfra-dev/tinfra/pull/297)                                                        | `1bd112e8`; transport tracked separately |
-| 2    | 4K transport                              | merged      | [#298](https://github.com/tinfra-dev/tinfra/pull/298)                                                        | `51174315`; status survives a lost body  |
-| 2    | 8K rows, SQL and documents                | merged      | [#299](https://github.com/tinfra-dev/tinfra/pull/299)                                                        | `e5a8e852`; no public entry change       |
-| 2    | 1E shared errors                          | merged      | [#301](https://github.com/tinfra-dev/tinfra/pull/301)                                                        | `f899a02b`; seven API reports approved   |
-| 2    | 6K checks                                 | merged      | [#304](https://github.com/tinfra-dev/tinfra/pull/304)                                                        | `8192a54e`; no public entry change       |
-| 2    | 9K stores                                 | merged      | [#305](https://github.com/tinfra-dev/tinfra/pull/305)                                                        | `d92d5fb4`; five API reports approved    |
-| 2    | 2A cleanup                                | merged      | [#306](https://github.com/tinfra-dev/tinfra/pull/306)                                                        | `68d37260`; six API reports approved     |
-| 2    | 2B graceful stop                          | merged      | [#307](https://github.com/tinfra-dev/tinfra/pull/307)                                                        | `469e21bd`; five API reports approved    |
-| 2    | 2C1 incremental acquisition               | merged      | [#308](https://github.com/tinfra-dev/tinfra/pull/308)                                                        | `f2fd4d67`; shared request and rollback  |
-| 2    | 2C2 scripts, manual scopes, local views   | merged      | [#309](https://github.com/tinfra-dev/tinfra/pull/309)                                                        | `bca91724`; start, run and open          |
-| 2    | 2C3a listeners, mounts and Kit v2         | merged      | [#310](https://github.com/tinfra-dev/tinfra/pull/310)                                                        | `08efe2ea`; five API reports approved    |
-| 2    | 2C3b typed clients and overrides          | merged      | [#311](https://github.com/tinfra-dev/tinfra/pull/311)                                                        | `b405095f`; four API reports approved    |
-| 2    | 2D1 database preparation                  | merged      | [#312](https://github.com/tinfra-dev/tinfra/pull/312)                                                        | `94cbc353`; four API reports approved    |
-| 2    | 2D2 readiness and startup deadlines       | merged      | [#313](https://github.com/tinfra-dev/tinfra/pull/313)                                                        | `f64e827d`; six API reports approved     |
-| 2.6  | Document follow-ups                       | merged      | [#324](https://github.com/tinfra-dev/tinfra/pull/324), [#325](https://github.com/tinfra-dev/tinfra/pull/325) | `24133feb`; last macOS check waived      |
-| 3    | 3, 4I                                     | in progress |                                                                                                              | Lanes A and B                            |
-| 3    | 6F                                        | pending     |                                                                                                              | Body copy approved: 1 MiB                |
-| 3    | 5, 7K, 8I, 9I, 10                         | pending     |                                                                                                              | Wait for the blocks named above          |
-| 4    | 6T, 6I, 7I, 45X, 11                       | pending     |                                                                                                              |                                          |
-| 5    | R1, R2, R3, R4, release                   | pending     |                                                                                                              |                                          |
+| Wave | Block                                     | State   | PR                                                                                                           | Notes                                    |
+| ---- | ----------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| 0    | Sync of two canonical requirements        | merged  | [#291](https://github.com/tinfra-dev/tinfra/pull/291)                                                        |                                          |
+| 0    | Overlapping requirements and this plan    | merged  | [#284](https://github.com/tinfra-dev/tinfra/pull/284)                                                        |                                          |
+| 0    | Branch `redesign/0.12`                    | merged  |                                                                                                              | Created at `8e535608`                    |
+| 1    | Protection, CI and previews of the branch | merged  | [#292](https://github.com/tinfra-dev/tinfra/pull/292)                                                        | Ruleset active                           |
+| 1    | 1A                                        | merged  | [#293](https://github.com/tinfra-dev/tinfra/pull/293)                                                        | `5a668d2f`                               |
+| 1    | 1B                                        | merged  | [#294](https://github.com/tinfra-dev/tinfra/pull/294)                                                        | API reports approved by the maintainer   |
+| 1    | 1C                                        | merged  | [#295](https://github.com/tinfra-dev/tinfra/pull/295)                                                        | No public change                         |
+| 2    | 4K HTTP client and TypeSpec               | merged  | [#297](https://github.com/tinfra-dev/tinfra/pull/297)                                                        | `1bd112e8`; transport tracked separately |
+| 2    | 4K transport                              | merged  | [#298](https://github.com/tinfra-dev/tinfra/pull/298)                                                        | `51174315`; status survives a lost body  |
+| 2    | 8K rows, SQL and documents                | merged  | [#299](https://github.com/tinfra-dev/tinfra/pull/299)                                                        | `e5a8e852`; no public entry change       |
+| 2    | 1E shared errors                          | merged  | [#301](https://github.com/tinfra-dev/tinfra/pull/301)                                                        | `f899a02b`; seven API reports approved   |
+| 2    | 6K checks                                 | merged  | [#304](https://github.com/tinfra-dev/tinfra/pull/304)                                                        | `8192a54e`; no public entry change       |
+| 2    | 9K stores                                 | merged  | [#305](https://github.com/tinfra-dev/tinfra/pull/305)                                                        | `d92d5fb4`; five API reports approved    |
+| 2    | 2A cleanup                                | merged  | [#306](https://github.com/tinfra-dev/tinfra/pull/306)                                                        | `68d37260`; six API reports approved     |
+| 2    | 2B graceful stop                          | merged  | [#307](https://github.com/tinfra-dev/tinfra/pull/307)                                                        | `469e21bd`; five API reports approved    |
+| 2    | 2C1 incremental acquisition               | merged  | [#308](https://github.com/tinfra-dev/tinfra/pull/308)                                                        | `f2fd4d67`; shared request and rollback  |
+| 2    | 2C2 scripts, manual scopes, local views   | merged  | [#309](https://github.com/tinfra-dev/tinfra/pull/309)                                                        | `bca91724`; start, run and open          |
+| 2    | 2C3a listeners, mounts and Kit v2         | merged  | [#310](https://github.com/tinfra-dev/tinfra/pull/310)                                                        | `08efe2ea`; five API reports approved    |
+| 2    | 2C3b typed clients and overrides          | merged  | [#311](https://github.com/tinfra-dev/tinfra/pull/311)                                                        | `b405095f`; four API reports approved    |
+| 2    | 2D1 database preparation                  | merged  | [#312](https://github.com/tinfra-dev/tinfra/pull/312)                                                        | `94cbc353`; four API reports approved    |
+| 2    | 2D2 readiness and startup deadlines       | merged  | [#313](https://github.com/tinfra-dev/tinfra/pull/313)                                                        | `f64e827d`; six API reports approved     |
+| 2.6  | Document follow-ups                       | merged  | [#324](https://github.com/tinfra-dev/tinfra/pull/324), [#325](https://github.com/tinfra-dev/tinfra/pull/325) | `24133feb`; last macOS check waived      |
+| 3    | 3 selection                               | merged  | [#331](https://github.com/tinfra-dev/tinfra/pull/331)                                                        | `9bfb70a4`; callback, `needs` and `get`  |
+| 3    | 4I generated contracts                    | merged  | [#332](https://github.com/tinfra-dev/tinfra/pull/332)                                                        | `22b1cac4`; `http.bindGenerated`         |
+| 3    | 6F network faults                         | merged  | [#333](https://github.com/tinfra-dev/tinfra/pull/333)                                                        | `3f182dcb`; `http.faults`                |
+| 3    | 3 conformance and reach                   | merged  | [#334](https://github.com/tinfra-dev/tinfra/pull/334)                                                        | `c7355bb1`; `conformance.runner`         |
+| 3    | 4I view and sources                       | merged  | [#335](https://github.com/tinfra-dev/tinfra/pull/335)                                                        | `d1a2f31c`; `conformance.source`         |
+| 3    | 7K pairs                                  | merged  | [#336](https://github.com/tinfra-dev/tinfra/pull/336)                                                        | `95a655c6`; internal, no public entry    |
+| 3    | 3 client views                            | merged  | [#337](https://github.com/tinfra-dev/tinfra/pull/337)                                                        | `d4683bdf`; `scoped`                     |
+| 3    | 5 gRPC                                    | merged  | [#338](https://github.com/tinfra-dev/tinfra/pull/338)                                                        | `bfabe5dc`; clients from descriptors     |
+| 3    | 8I data and 9I key-value                  | merged  | [#339](https://github.com/tinfra-dev/tinfra/pull/339)                                                        | `13bf1712`; default clients              |
+| 3    | 3 test limit                              | merged  | [#340](https://github.com/tinfra-dev/tinfra/pull/340)                                                        | `e0b5e8c7`; 60 seconds by default        |
+| 3    | 10 web                                    | merged  | [#341](https://github.com/tinfra-dev/tinfra/pull/341)                                                        | `47073e79`; `web.bind`                   |
+| 3    | Missing evidence                          | merged  | this PR                                                                                                      | Tests, records and the alias check       |
+| 4    | 6T, 6I, 7I, 45X, 11                       | pending |                                                                                                              |                                          |
+| 5    | R1, R2, R3, R4, release                   | pending |                                                                                                              |                                          |
 
 ### Wave 2.5 — Stabilization
 
@@ -452,6 +461,19 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 **Block 9I, key-value, approved 2027-01-01.** `redis()`, `valkey()` and `dragonfly()`, and a component resource with a `keyValueDriver`, give `client` without more configuration. `store: true`, `Resource.store` and the `store` option of `bind` are gone. Redis has no `isolate`; a private instance is `fresh: 'test'`.
 
 **Block 10, web, approved 2027-01-01.** `web.bind(driver)` is the client of a web binding. The worker shares one browser and each test opens its own contexts. Actions come from the facts that a model declares: `control: 'textInput'` gives `fill`, and a button or a link gives `click`. `webClient`, `WebModels`, `WebClientPage` and the generated `registry.d.ts` are gone. On the same date the maintainer approved that an example imports `./.tinfra/project.mjs` with its extension (`MODULE-004`) and keeps its generated `project.d.mts` (`STRUCT-007`).
+
+**Test limit, approved 2027-01-01.** `tinfra test` gives each test 60 seconds unless the project or the test sets a limit. It applies to Vitest and `bun test`. A Vitest configuration with `test.projects` keeps the limit of Vitest, and `node:test` and hooks do not change.
+
+**Wave 3 measurements.** One contract with 300 operations and 1,600 schemas, on the Linux workstation of the maintainer: `generate` takes 22 s, `tsc` 2.0 s and the first completion 815 ms. Importing `tinfra` takes 94 to 99 ms on Node and 55 ms on Bun. A first HTTP client and its first call take 8 to 11 ms on Node and 3 ms on Bun, without a contract.
+
+**What wave 3 leaves unproven.**
+
+- Firefox and WebKit were not run. Block 11 validates them.
+- `introspect` from an installed package was not run against a real database.
+- `conformance.runner` does not check `test.only`, retries or cancellation.
+- The check for stale aliases covers those that point into the configured output folder. It does not read a `tsconfig.json` that is only named in `references`.
+- The pair check of 7K was not run on gRPC, on generated clients or from an installed package. Blocks 6I and 7I do it.
+- Some recordings of the website still show the old API. Block 11 or 45X updates them.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 

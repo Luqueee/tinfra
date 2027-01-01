@@ -1,9 +1,10 @@
+import * as processes from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   openApiSourceAdapter,
   typespecSourceAdapter,
@@ -226,6 +227,22 @@ it('kills the compiler when generation is aborted', async () => {
     controller.abort(new Error('stopped by the caller'));
     await rejected;
     expect(() => process.kill(pid, 0)).toThrow('ESRCH');
+  });
+});
+
+// The limit itself is not waited for: what the compiler was started with is read instead.
+it('gives the compiler 60 seconds unless told otherwise', async () => {
+  await withProject(listKinds, async (root) => {
+    const spawned = vi.spyOn(processes, 'spawn');
+    try {
+      await load(root);
+      expect(spawned.mock.calls.at(-1)?.[2]).toMatchObject({
+        timeout: 60_000,
+        killSignal: 'SIGKILL',
+      });
+    } finally {
+      spawned.mockRestore();
+    }
   });
 });
 

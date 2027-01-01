@@ -70,6 +70,22 @@ it('carries trailers both ways', async () => {
   expect(reply.trailers).toEqual({ 'x-sum': '2' });
 });
 
+it('calls only the declared service, whatever host the request line names', async () => {
+  const strays: string[] = [];
+  const other = await upstream((request, response) => {
+    strays.push(request.url ?? '');
+    response.end('other');
+  });
+  const bank = await upstream((_, response) => response.end('bank'));
+  const { url } = await through(bank.url);
+
+  const { sent, replied } = call(url, { path: `${other.url}/private` });
+  sent.end();
+
+  expect(await text(await replied)).toBe('bank');
+  expect(strays).toEqual([]);
+});
+
 it('forwards to an https service', async () => {
   const bank = await upstream((request, response) => request.pipe(response), true);
   const { url } = await through(bank.url);

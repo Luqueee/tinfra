@@ -33,3 +33,4 @@ export type {
   SourceBinding,
 } from './types';
 export { runRunnerConformance } from './runner';
+export { TinfraError } from '../errors';

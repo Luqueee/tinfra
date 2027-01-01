@@ -275,6 +275,11 @@ A selected `--output` root SHALL apply to every step of the command, including d
 - **WHEN** the folder of a binding has a manifest of another generator, such as one from an earlier version of Tinfra
 - **THEN** generation writes nothing and the error names the folder and says to delete it and generate again
 
+#### Scenario: Include a project that has its own output root
+
+- **WHEN** a project adds another one with `include(prefix, project)` and each has an output root
+- **THEN** the bindings of the included project read their generated files from the root of the project that includes it, in every kind of session
+
 #### Scenario: An alias still points to another root
 
 - **WHEN** a package alias or condition, a `tsconfig` `paths` entry or a Vite alias resolves a public import outside the selected root

@@ -5,6 +5,7 @@ import ts from 'typescript';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadDefaultExport } from '../../../src/project/config/file';
 import { checkProjects, generateProjects } from '../../../src/project/generation/generate';
+import { editor as editorOn } from '../fixtures/editor';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -77,55 +78,6 @@ const shopFiles = {
   'accounts.json': document('getMe'),
 };
 
-/** An editor on `use.ts`: what it offers after each `/*name*\/` marker, and what it rejects. */
-function editor(cwd: string, code: string) {
-  const file = join(cwd, 'use.ts');
-  const options: ts.CompilerOptions = {
-    module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    target: ts.ScriptTarget.ESNext,
-    strict: true,
-    noEmit: true,
-    types: ['node'],
-    typeRoots: [resolve('node_modules/@types')],
-  };
-  let version = 0;
-  const service = ts.createLanguageService({
-    ...ts.sys,
-    useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
-    getCompilationSettings: () => options,
-    getScriptFileNames: () => [file],
-    getScriptVersion: (name) =>
-      name === file ? '0' : `${ts.sys.getModifiedTime?.(name)?.getTime()}.${version}`,
-    getProjectVersion: () => String(version),
-    getScriptSnapshot: (name) => {
-      const text = name === file ? code : ts.sys.readFile(name);
-      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-    },
-    getCurrentDirectory: () => cwd,
-    getDefaultLibFileName: ts.getDefaultLibFilePath,
-  });
-  return {
-    offered: (marker: string) => {
-      version += 1;
-      const at = code.indexOf(`/*${marker}*/`);
-      const found = service.getCompletionsAtPosition(file, at, {});
-      return (found?.entries ?? [])
-        .filter((entry) => entry.kind !== ts.ScriptElementKind.warning)
-        .map((entry) => entry.name)
-        .toSorted();
-    },
-    errors: () => {
-      version += 1;
-      const program = service.getProgram();
-      if (!program) throw new Error('The language service has no program');
-      return ts
-        .getPreEmitDiagnostics(program)
-        .map((found) => ts.flattenDiagnosticMessageText(found.messageText, '\n'));
-    },
-  };
-}
-
 const use = `import { project } from './.tinfra/project.mjs';
 const { values } = await project.runtime.session(['db', 'orders', 'accounts']);
 values.db.client./*db*/count('orders');
@@ -133,6 +85,17 @@ values.orders.client./*orders*/createOrder;
 values.orders.clients.admin./*admin*/createOrder;
 values.accounts.client./*accounts*/getMe;
 `;
+
+const options = (): ts.CompilerOptions => ({
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  target: ts.ScriptTarget.ESNext,
+  strict: true,
+  noEmit: true,
+  types: ['node'],
+  typeRoots: [resolve('node_modules/@types')],
+});
+const editor = (cwd: string, code: string) => editorOn(cwd, code, options());
 
 const generate = (cwd: string, project?: string) =>
   generateProjects({ cwd, ...(project ? { project } : {}) });
@@ -158,6 +121,52 @@ it.each([
   await generate(cwd, 'orders');
   expect(ide.offered('orders')).toEqual(['cancelOrder', 'createOrder']);
   expect(ide.offered('accounts')).toEqual(['getMe']);
+});
+
+it('types and runs an override of a generated binding', { timeout: 60_000 }, async () => {
+  const cwd = await consumer({
+    ...shopFiles,
+    'run.mjs': `import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { external } from 'tinfra/resources';
+import { project } from './.tinfra/project.mjs';
+const server = createServer((request, response) => {
+  response.setHeader('content-type', 'application/json');
+  response.end(JSON.stringify('override ' + request.url));
+});
+await once(server.listen(0, '127.0.0.1'), 'listening');
+const url = 'http://127.0.0.1:' + server.address().port;
+const fake = project.with({ orders: external({ url }, { endpoints: { url: { protocol: 'http' } } }) });
+let reply;
+{
+  await using session = await fake.runtime.session(['orders']);
+  reply = await session.values.orders.client.createOrder.call({});
+}
+server.close();
+export default { reply };
+`,
+  });
+  await generate(cwd);
+  const ide = editor(
+    cwd,
+    `import { external } from 'tinfra/resources';
+import { project } from './.tinfra/project.mjs';
+const fake = project.with({ orders: external({ url: 'http://x' }, { endpoints: { url: { protocol: 'http' } } }) });
+const { values } = await fake.runtime.session(['orders']);
+values.orders.client./*orders*/createOrder;
+`,
+  );
+  expect(ide.errors()).toEqual([]);
+  expect(ide.offered('orders')).toEqual(['createOrder']);
+  vi.stubEnv('TINFRA_OUTPUT_PROJECT', cwd);
+  vi.stubEnv('TINFRA_OUTPUT_ROOT', '.tinfra');
+  try {
+    expect(await loadDefaultExport(join(cwd, 'run.mjs'), cwd)).toEqual({
+      reply: 'override /createOrder',
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it('keeps both bindings of concurrent generations', { timeout: 60_000 }, async () => {

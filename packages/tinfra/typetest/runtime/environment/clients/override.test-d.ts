@@ -2,6 +2,8 @@ import { expectTypeOf } from 'vitest';
 import { external, postgres, service } from '../../../../src/infrastructure';
 import { ref } from '../../../../src';
 import { http as protocol } from '../../../../src/protocols/clients/http';
+import { web } from '../../../../src/protocols/clients/web';
+import type { WebDriver } from '../../../../src/protocols/clients/web';
 import { tinfra } from '../../../../src/runtime/environment';
 import type { ClientFactory } from '../../../../src/runtime/environment/clients';
 import type { Resource } from '../../../../src/runtime/resources';
@@ -66,6 +68,14 @@ const contracted = tinfra.bind('api', api, { client: protocol.bindGenerated() })
 void contracted.with({ api: borrowed });
 // @ts-expect-error -- the generated client needs a `url`
 void contracted.with({ api: external({ other: 'u' }) });
+
+declare const driver: WebDriver<object>;
+const browsed = tinfra.bind('site', api, { client: web.bind(driver) });
+void browsed.with({ site: borrowed });
+// @ts-expect-error -- a web client needs an `http` endpoint
+void browsed.with({ site: external({ url: 'u' }, { endpoints: { url: { protocol: 'tcp' } } }) });
+// @ts-expect-error -- nor can it do without one
+void browsed.with({ site: external({ url: 'u' }) });
 
 const isolated = tinfra.bind('db', postgres(), { isolate: 'test' });
 void isolated.with({ db: postgres({ database: 'other' }) });

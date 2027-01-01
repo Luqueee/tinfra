@@ -191,6 +191,8 @@ export interface ProjectContext {
   readonly registry: AdapterRegistry;
   readonly tinfra: Tinfra<Bindings>;
   readonly output: string | undefined;
+  /** The output folder of the configuration, whatever `output` overrides it with. */
+  readonly configured: string;
   readonly signal: AbortSignal;
 }
 export async function context(
@@ -220,5 +222,12 @@ export async function context(
   );
   const configured = options.output ?? configuredOutput;
   const output = configured === undefined ? undefined : await resolveOutputRoot(cwd, configured);
-  return { cwd, registry, tinfra, output, signal: options.signal ?? new AbortController().signal };
+  return {
+    cwd,
+    registry,
+    tinfra,
+    output,
+    configured: resolve(cwd, configuredOutput ?? '.tinfra'),
+    signal: options.signal ?? new AbortController().signal,
+  };
 }
