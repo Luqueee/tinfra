@@ -4,7 +4,7 @@
 
 ### Requirement: Generate HTTP clients
 
-The generator SHALL turn a portable contract into typed metadata and validators for the manual HTTP runtime, preserving schema semantics, without reading framework source or starting services. Artifacts SHALL use public entries. A project contract module SHALL depend at run time only on `tinfra`, and standalone artifacts on `tinfra` and `ajv@8.17.1`. Neither SHALL need `@tinfra/http`, a generator, a second transport or a result policy of its own.
+The generator SHALL turn a portable contract into typed metadata and validators for the manual HTTP runtime, preserving schema semantics. Emission SHALL NOT read framework source or start services. Artifacts SHALL use public entries. A project contract module SHALL need only `tinfra` at run time, which owns its validators; standalone artifacts SHALL declare `tinfra` and `ajv@8.17.1`. Neither SHALL have a runtime generator dependency, a second transport or a separate result policy.
 
 #### Scenario: Generate a facade
 

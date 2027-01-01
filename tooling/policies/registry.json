@@ -1180,6 +1180,7 @@
       "path": "packages/tinfra/src/protocols",
       "entryPoints": ["packages/tinfra/src/protocols/index.ts"],
       "allowedModules": [
+        "tinfra/protocols/checks",
         "tinfra/protocols/network",
         "tinfra/protocols/clients/rpc",
         "tinfra/protocols/clients/http",
