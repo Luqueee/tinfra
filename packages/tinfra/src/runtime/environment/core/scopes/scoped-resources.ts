@@ -7,7 +7,7 @@ import { acquire, failedResources, heeding } from '../hosting';
 import type { Acquired, ScopedPlan } from '../hosting';
 import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
-import { attemptOwned, own, ownClients } from '../lifetime';
+import { attemptOwned, own, ownClients, ownViews } from '../lifetime';
 import type { Lifetime } from '../lifetime';
 import { rank } from '../state';
 import type { State } from '../state';
@@ -50,6 +50,31 @@ function borrow(resources: Environment, outputs: SessionOutputs): Environment {
     ...resources,
     ...Object.fromEntries(Object.entries(outputs).map(([name, value]) => [name, external(value)])),
   };
+}
+
+/** What a scope knows of its own resources. */
+interface Downed {
+  readonly failed: ReadonlyMap<string, unknown>;
+  readonly forked: ReadonlySet<string>;
+  readonly outputs: SessionOutputs;
+  readonly state: State;
+}
+
+/**
+ * The first of what was asked for, or of what it depends on, that failed. A dependency that is up
+ * only lost its client, and what depends on it still reaches it.
+ */
+export function brokenIn(
+  { failed, forked, outputs, state }: Downed,
+  asked: readonly string[],
+  dependencies: readonly string[],
+) {
+  const down = (name: string) => {
+    const entry = state.entries.get(name);
+    const uncopied = entry?.kind === 'resource' && entry.isolate && !forked.has(name);
+    return failed.has(name) && (uncopied || !Object.hasOwn(outputs, name));
+  };
+  return asked.find((name) => failed.has(name)) ?? dependencies.find(down);
 }
 
 export function checkValueScopes(state: State, plan: ScopedPlan, values: readonly string[]) {
@@ -146,31 +171,47 @@ function newOutputs(outputs: SessionOutputs, known: SessionOutputs): SessionOutp
   );
 }
 
-function testClient(parts: ForkParts, name: string, clients: Scope.Scope) {
+interface Scopes {
+  readonly clients: Scope.Scope;
+  readonly views: Effect.Effect<Scope.Scope>;
+}
+
+type ResourceEntry = Extract<ReturnType<State['entries']['get']>, { kind: 'resource' }>;
+
+/** The clients that are made for each test that asks, and its views of those it has. */
+function consumerClients(
+  parts: ForkParts,
+  { name, entry, scopes }: { name: string; entry: ResourceEntry; scopes: Scopes },
+) {
+  const { clients = [], clientScope } = entry;
+  const resource = parts.resources[name];
+  const outputs = parts.outputs[name];
+  const views = clients.some((client) => client.scoped);
+  return Effect.gen(function* () {
+    if (clientScope === 'test' && resource && outputs) {
+      const request = { name, resource, outputs, clients, state: parts.state };
+      const made = { ...request, scope: scopes.clients, interruptible: true };
+      parts.all.set(name, yield* ownClients(parts.lifetime, made));
+    }
+    if (views) {
+      const scope = yield* scopes.views;
+      const request = { name, clients, record: parts.all.get(name), scope, interruptible: true };
+      parts.all.set(name, yield* ownViews(parts.lifetime, request));
+    }
+    return clientScope === 'test' || views;
+  });
+}
+
+/** Gives a test, or a script, the clients made for it and its views of the shared ones. */
+function testClient(parts: ForkParts, name: string, scopes: Scopes) {
   return Effect.gen(function* () {
     const entry = parts.state.entries.get(name);
-    const resource = parts.resources[name];
-    const outputs = parts.outputs[name];
-    if (
-      entry?.kind !== 'resource' ||
-      entry.clientScope !== 'test' ||
-      !entry.clients ||
-      !resource ||
-      !outputs ||
-      parts.testClients?.has(name)
-    )
-      return;
-    const view = yield* ownClients(parts.lifetime, {
-      name,
-      resource,
-      outputs,
-      clients: entry.clients,
-      state: parts.state,
-      scope: clients,
-      interruptible: true,
-    }).pipe(Effect.tapError((error) => Effect.sync(() => parts.failed?.set(name, error.cause))));
-    parts.all.set(name, view);
-    parts.testClients?.add(name);
+    if (entry?.kind !== 'resource' || !entry.clients || !parts.outputs[name]) return;
+    if (!parts.resources[name] || parts.testClients?.has(name)) return;
+    const given = yield* consumerClients(parts, { name, entry, scopes }).pipe(
+      Effect.tapError((error) => Effect.sync(() => parts.failed?.set(name, error.cause))),
+    );
+    if (given) parts.testClients?.add(name);
   });
 }
 
@@ -178,7 +219,9 @@ function testClients(parts: ForkParts, names: readonly string[]) {
   return Effect.gen(function* () {
     if (parts.kind !== 'test') return;
     const clients = yield* Scope.fork(parts.lifetime.scope, 'parallel');
-    for (const name of names) yield* testClient(parts, name, clients);
+    // Forked after that of the clients, so closed before it; only once something has a view.
+    const views = yield* Effect.cached(Scope.fork(parts.lifetime.scope, 'parallel'));
+    for (const name of names) yield* testClient(parts, name, { clients, views });
   });
 }
 

@@ -2,7 +2,7 @@ import { TinfraError } from '../errors';
 import { cleanLeftovers } from './clean';
 import type { GeneratorCapability, Importer, MissingBinary, Plugin, Resource } from '../resources';
 import { missingFor, onDemand, openSession, planHost, serveHost, sessionState } from './core';
-import { plain, standalone, testFiles } from './scope-object';
+import { presented, standalone, testFiles } from './scope-object';
 import type { ClientOptions } from './clients';
 import {
   check,
@@ -59,12 +59,12 @@ import type { IntrospectOptions, IntrospectResult } from './introspect';
 import { createTest, runOf, startOf } from './runner';
 import type { TinfraTest, Runner } from './types';
 
-/** `plain`, typed as the session of the names it was opened with. */
+/** `presented`, typed as the session of the names it was opened with. */
 function sessionScope<B extends Bindings, N extends readonly Names<B>[]>(
   open: Open,
-): SessionScope<B, N[number], Requested<Selected<B, N[number], 'session'>, N>>;
+): Promise<SessionScope<B, N[number], Requested<Selected<B, N[number], 'session'>, N>>>;
 function sessionScope(open: Open) {
-  return plain(open);
+  return presented(open);
 }
 
 /**

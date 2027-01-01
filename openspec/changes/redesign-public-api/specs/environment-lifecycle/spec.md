@@ -660,6 +660,20 @@ A runner adapter written outside Tinfra SHALL work with `project.test(runner)` u
 - **WHEN** an adapter ignores the cancellation of a test or drops its failure
 - **THEN** `conformance.runner` fails and names the broken rule
 
+### Requirement: Give each consumer its own view of a shared client
+
+A client factory MAY state `scoped`. The client SHALL be made once; each test that uses the binding SHALL receive its own view, and a direct session or script one for its life. The signal of the view SHALL abort when that consumer ends, and SHALL NOT affect the client or other views. A disposable view SHALL be released before the client. Factories of longer-lived values SHALL receive the client.
+
+#### Scenario: Two tests share one client
+
+- **WHEN** two concurrent tests call through `http.bind` and one of them ends
+- **THEN** only its pending calls are cancelled, and the other test completes on the same client
+
+#### Scenario: A view that cannot be made
+
+- **WHEN** `scoped` fails for one test
+- **THEN** that test fails, and the client is still released once
+
 ## REMOVED Requirements
 
 ### Requirement: Keep a stack alive until stopped

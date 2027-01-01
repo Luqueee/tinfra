@@ -14,7 +14,8 @@ export interface TestScope {
 
 /** What a test file shares between its tests: the session and suite scopes. */
 export interface TestFile {
-  test(needs: readonly string[]): Promise<TestScope>;
+  /** `ends` aborts when the runner ends the test early. */
+  test(needs: readonly string[], ends?: AbortSignal): Promise<TestScope>;
   close(): Promise<void>;
 }
 

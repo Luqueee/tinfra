@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { external } from '../../../../src/infrastructure';
 import { tinfra } from '../../../../src/runtime/environment';
 import type { Runner } from '../../../../src/runtime/environment';
 import type { Resource } from '../../../../src/runtime/resources';
@@ -81,6 +82,30 @@ it.each([
   own.die(new Error('db is gone'));
   await dying;
   await expect(run('lives')).resolves.toBeUndefined();
+  await close();
+});
+
+it('ends the view of a shared client when a dead resource fails the test', async () => {
+  const own = mortal();
+  const viewed = settleable<AbortSignal>();
+  const client = Object.assign(async () => ({ id: 1 }), {
+    scoped(shared: { id: number }, { signal }: { readonly signal: AbortSignal }) {
+      viewed.resolve(signal);
+      return { ...shared };
+    },
+  });
+  const project = tinfra
+    .bind('site', external({ url: 'site' }), { client })
+    .bind('db', own.resource, { fresh: 'test' });
+  const { test, run, close } = file(project);
+  test('dies', { needs: ['site', 'db'] }, forever);
+
+  const dying = expect(run('dies')).rejects.toMatchObject({ id: 'db' });
+  const ends = await viewed.promise;
+  expect(ends.aborted).toBe(false);
+  own.die(new Error('db is gone'));
+  await dying;
+  expect(ends.aborted).toBe(true);
   await close();
 });
 

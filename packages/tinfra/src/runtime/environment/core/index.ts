@@ -17,8 +17,9 @@ export {
   openChild,
   openSession,
   planHost,
+  present,
 } from './scopes';
-export type { Open } from './scopes';
+export type { Open, Presented } from './scopes';
 export {
   check,
   closure,

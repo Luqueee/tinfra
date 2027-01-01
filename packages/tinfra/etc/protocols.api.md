@@ -83,6 +83,9 @@ export declare function bind<const TContract extends HttpContract, const TEndpoi
         readonly protocol: "http";
         readonly name?: NoInfer<TEndpoint>;
     };
+    scoped: (client: HttpClient<TContract>, { signal }: {
+        readonly signal: AbortSignal;
+    }) => HttpClient<TContract>;
 };
 
 /**
@@ -99,6 +102,7 @@ export declare function bindGenerated<const TEndpoint extends string = never>(op
         readonly protocol: "http";
         readonly name?: NoInfer<TEndpoint>;
     };
+    scoped: typeof viewOfGenerated;
 };
 
 export declare function createOperationClient<const TContract extends HttpContract>(options: HttpClientOptions & {
@@ -905,6 +909,11 @@ interface ManagedOptions<TEndpoint extends string> {
     readonly endpoint?: TEndpoint;
     readonly credentials?: HttpCredentials;
 }
+
+/** The same for a generated client, which the configuration knows only as `unknown`. */
+declare function viewOfGenerated(client: unknown, context: {
+    readonly signal: AbortSignal;
+}): unknown;
 
 export type CheckedOptions = HttpRequestOptions & {
     readonly validateRequest?: never;
