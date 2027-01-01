@@ -20,12 +20,13 @@ const project = tinfra.bind('db', {
   },
 });
 
-/** Runs one test file with the real runner, with the files of the project's configuration. */
+/** 'passed', or what the real runner printed when it failed one test file, with the files of the project's configuration. */
 async function run(
   runner: string,
   test: string,
   files: Readonly<Record<string, string>> = {},
-): Promise<'passed' | 'failed'> {
+): Promise<string> {
+  let output = '';
   const cwd = await mkdtemp(resolve('.tinfra-test-timeouts-'));
   try {
     for (const [name, text] of Object.entries({ ...files, 'a.test.mjs': test }))
@@ -37,9 +38,12 @@ async function run(
       only: ['db'],
       signal: new AbortController().signal,
       outputRoot: join(cwd, '.tinfra'),
+      onOutput: (_, text) => {
+        output += text;
+      },
     }).then(
-      () => 'passed' as const,
-      () => 'failed' as const,
+      () => 'passed',
+      () => output,
     );
   } finally {
     await rm(cwd, { recursive: true, force: true });
@@ -68,7 +72,7 @@ it.each([
 ])(
   'cuts a Vitest test at %s',
   async (_, test, files) => {
-    expect(await run('vitest', test, files)).toBe('failed');
+    expect(await run('vitest', test, files)).toMatch(/timed out (in|after) 200ms/);
   },
   30_000,
 );
@@ -115,7 +119,7 @@ it.each([
 ])(
   'cuts a Bun test at %s',
   async (_, test, files) => {
-    expect(await run('bun:test', test, files)).toBe('failed');
+    expect(await run('bun:test', test, files)).toMatch(/timed out (in|after) 200ms/);
   },
   30_000,
 );
