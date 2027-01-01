@@ -25,7 +25,7 @@ const account: StandardSchemaV1<unknown, { readonly id: string }> = {
 };
 
 export const contract = http.define({
-  getUser: { method: 'GET', path: '/users/:id', responses: { 200: account } },
+  getUser: { method: 'GET', path: '/user', responses: { 200: account } },
 });
 
 export const databases = tinfra
@@ -36,8 +36,8 @@ export const databases = tinfra
   .bind('documents', mongo())
   .bind('outside', external({ url: 'http://localhost' }))
   .bind('migrate', ({ db }) => job({ command: ['true'], env: { DATABASE_URL: ref(db, 'url') } }))
-  .bind('api', ({ db }) => service({ command: ['true'], env: { DATABASE_URL: ref(db, 'url') }, ready: { type: 'http', path: '/' } }), {
-    contract,
+  .bind('api', ({ db }) => service({ command: ['true'], env: { DATABASE_URL: ref(db, 'url') }, ready: { type: 'http', path: '/' }, endpoints: { url: { protocol: 'http' } } }), {
+    client: http.bind(contract),
   });
 
 export const project = databases
@@ -118,7 +118,7 @@ export const stock = managed.values.shop.clients.stock;
 export const audited = managed.values.shop.clients.audit;
 
 export const client = http.client({ baseUrl: 'http://localhost', contract });
-export const user = await client.result('getUser', {});
+export const user = await client.getUser.result();
 
 export const store = await redis().store.client({ url: 'redis://127.0.0.1:6379' });
 export const events = await store.subscribe(['accounts'], { json: account });

@@ -39,6 +39,7 @@ const checkoutService = (databaseUrl: Ref<'url'>, billingUrl: Ref<'url'>) =>
       PGSSLMODE: 'disable',
     },
     ready,
+    endpoints: { url: { protocol: 'http' } },
   });
 
 const t = tinfra
@@ -81,7 +82,7 @@ const t = tinfra
     }),
   )
   .bind('checkout', ({ db, billing }) => checkoutService(ref(db, 'url'), ref(billing, 'url')), {
-    contract,
+    client: http.bind(contract),
   })
   .value('sql', ({ db }) => new Pool({ connectionString: db.url }), {
     scope: 'test',

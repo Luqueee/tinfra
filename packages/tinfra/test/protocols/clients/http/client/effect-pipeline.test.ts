@@ -10,9 +10,9 @@ describe('HTTP execution failures', () => {
     });
     const client = http.client({ baseUrl: 'http://example.test', contract, fetch });
 
-    await expect(client.call('health')).rejects.toBe(reason);
-    await expect(client.result('health')).rejects.toBe(reason);
-    await expect(client.raw('health')).rejects.toBe(reason);
+    await expect(client.health.call()).rejects.toBe(reason);
+    await expect(client.health.result()).rejects.toBe(reason);
+    await expect(client.health.exchange()).rejects.toBe(reason);
   });
 
   it('preserves request and response schema rejection identity', async () => {
@@ -31,27 +31,38 @@ describe('HTTP execution failures', () => {
       contract: http.define({
         request: {
           method: 'GET',
-          path: '/:id',
-          params: {
-            '~standard': {
-              ...paramsSchema['~standard'],
-              validate: async () => {
-                throw reason;
+          path: '/{id}',
+          input: {
+            path: {
+              '~standard': {
+                ...paramsSchema['~standard'],
+                validate: async () => {
+                  throw reason;
+                },
               },
             },
           },
-          response: stringSchema,
+          responses: { 200: stringSchema },
         },
-        response: { method: 'GET', path: '/', response: failingSchema },
+        response: { method: 'GET', path: '/', responses: { 200: failingSchema } },
       }),
       fetch,
     });
 
-    await expect(client.call('request', { id: 'one' })).rejects.toBe(reason);
+    await expect(client.request.call({ path: { id: 'one' } })).rejects.toBe(reason);
     expect(fetch).not.toHaveBeenCalled();
-    await expect(client.call('response')).rejects.toBe(reason);
-    await expect(client.result('response')).rejects.toBe(reason);
-    await expect(client.raw('response')).rejects.toBe(reason);
+    await expect(client.response.call()).rejects.toMatchObject({
+      name: 'ResponseError',
+      cause: reason,
+    });
+    await expect(client.response.result()).rejects.toMatchObject({
+      name: 'ResponseError',
+      cause: reason,
+    });
+    await expect(client.response.exchange()).rejects.toMatchObject({
+      name: 'ResponseError',
+      cause: reason,
+    });
   });
 
   it('forwards the exact signal and preserves the transport abort reason', async () => {
@@ -67,7 +78,7 @@ describe('HTTP execution failures', () => {
       });
     });
     const client = http.client({ baseUrl: 'http://example.test', contract, fetch });
-    const pending = client.raw('health', { signal: controller.signal });
+    const pending = client.health.exchange({ signal: controller.signal });
     await expect(pending).rejects.toBe(reason);
   });
 });

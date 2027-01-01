@@ -17,7 +17,7 @@ export function validateSelections(selections: readonly OperationSelection[]): s
   const ids = new Set<string>();
   const routes = new Set<string>();
   for (const { id, path, method = 'POST' } of selections) {
-    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(id) || id === 'raw' || id === 'result' || ids.has(id))
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(id) || ids.has(id))
       return `Invalid or duplicate operation ID: ${id}`;
     const route = `${method} ${path}`;
     if (routes.has(route)) return `Duplicate route: ${route}`;

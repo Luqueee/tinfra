@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import { http, HttpResponseParseError, type HttpValidationError } from 'tinfra/protocols';
 import { contract } from './fixtures';
@@ -8,11 +9,11 @@ describe('HTTP client', () => {
       Response.json({ id: 'u1', name: 'Ada' }),
     );
     const client = http.client({ baseUrl: 'http://example.test/api/', contract, fetch });
-    const user = await client.call('getUser', { id: 'u/1' });
+    const user = await client.getUser.call({ path: { id: 'u/1' } });
     expect(user).toEqual({ id: 'u1', name: 'Ada' });
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch.mock.calls[0]?.[0]).toEqual(new URL('http://example.test/api/users/u%2F1'));
-    await expect(client.call('getUser', { id: '' })).rejects.toMatchObject({
+    await expect(client.getUser.call({ path: { id: '' } })).rejects.toMatchObject({
       name: 'HttpValidationError',
       phase: 'request',
     });
@@ -23,7 +24,7 @@ describe('HTTP client', () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json('ok'));
     for (const baseUrl of ['http://example.test/api', 'http://example.test/api/']) {
       const client = http.client({ baseUrl, contract, fetch });
-      await client.call('health');
+      await client.health.call();
     }
     expect(
       fetch.mock.calls.map(([url]) => (url instanceof Request ? url.url : url.toString())),
@@ -37,27 +38,26 @@ describe('HTTP client', () => {
       fetch: async () => Response.json({ id: 1, name: 'Ada' }),
     });
 
-    await expect(client.call('getUser', { id: 'u1' })).rejects.toMatchObject({
+    await expect(client.getUser.call({ path: { id: 'u1' } })).rejects.toMatchObject({
       name: 'HttpValidationError',
       phase: 'response',
     } satisfies Partial<HttpValidationError>);
   });
 
-  it('retains invalid JSON bodies for parse-error inspection', async () => {
+  it('reports invalid JSON without quoting the body, and keeps it in the exchange', async () => {
     const client = http.client({
       baseUrl: 'http://example.test',
       contract,
-      fetch: async () => new Response('not json'),
+      fetch: async () =>
+        new Response('token-secret', { headers: { 'content-type': 'application/json' } }),
     });
 
-    try {
-      await client.call('getUser', { id: 'u1' });
-      throw new Error('Expected invalid JSON to fail');
-    } catch (error) {
-      expect(error).toBeInstanceOf(HttpResponseParseError);
-      if (!(error instanceof HttpResponseParseError)) throw error;
-      expect(await error.response.text()).toBe('not json');
-    }
+    const error = await client.getUser
+      .call({ path: { id: 'u1' } })
+      .catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(HttpResponseParseError);
+    expect(inspect(error, { depth: 10 })).not.toContain('token-secret');
+    expect((await client.getUser.exchange({ path: { id: 'u1' } })).body).toBe('token-secret');
   });
 
   it('preserves cancellation while a response body is being read', async () => {
@@ -75,7 +75,7 @@ describe('HTTP client', () => {
       return new Response(body);
     });
     const client = http.client({ baseUrl: 'http://example.test', contract, fetch });
-    await expect(client.call('health', { signal: controller.signal })).rejects.toBe(reason);
+    await expect(client.health.call({ signal: controller.signal })).rejects.toBe(reason);
   });
 
   it('preserves non-cancellation body read failures without claiming invalid JSON', async () => {
@@ -84,6 +84,9 @@ describe('HTTP client', () => {
       async () => new Response(new ReadableStream({ start: (stream) => stream.error(reason) })),
     );
     const client = http.client({ baseUrl: 'http://example.test', contract, fetch });
-    await expect(client.call('health')).rejects.toBe(reason);
+    await expect(client.health.call()).rejects.toMatchObject({
+      name: 'ResponseError',
+      cause: reason,
+    });
   });
 });

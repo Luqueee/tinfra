@@ -1,10 +1,12 @@
 export {
-  createHttpClient,
+  type Assertable,
+  type HttpExchange,
+  type HttpOperationHandle,
+  type HttpRawClient,
   type HttpClient,
   type HttpClientOptions,
   type HttpCredentials,
   type HttpOperationResult,
-  type HttpRawResult,
   type HttpRequestOptions,
 } from './client';
 export { HttpStatusError } from './client';

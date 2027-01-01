@@ -1,4 +1,4 @@
-export { createHttpClient, http } from './http';
+export { http } from './http';
 export type { HttpClient } from './http';
 export { grpc } from './rpc';
 export type { GrpcClient } from './rpc';

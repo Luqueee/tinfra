@@ -26,9 +26,12 @@ function application() {
     env,
     listen: { port },
     ready: { type: 'http', path: '/health' },
+    endpoints: { url: { protocol: 'http' } },
   });
 }
 
-const contract = http.define({ health: { method: 'GET', path: '/health', response: z.string() } });
+const contract = http.define({
+  health: { method: 'GET', path: '/health', responses: { 200: z.string() } },
+});
 
-export default tinfra.bind('api', application(), { contract });
+export default tinfra.bind('api', application(), { client: http.bind(contract) });
