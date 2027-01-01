@@ -59,7 +59,7 @@ const functions = [
 for (const value of [...functions, postgres, redis, infra.plan, withSession])
   assert.equal(typeof value, 'function');
 for (const runner of [vitest, nodeTest])
-  assert.deepEqual(Object.keys(runner).toSorted(), ['afterAll', 'outputs', 'test']);
+  assert.deepEqual(Object.keys(runner).toSorted(), ['afterAll', 'connection', 'test']);
 assert.ok([CycleError, ResourceError].every((type) => type.prototype instanceof TinfraError));
 assert.equal(new TinfraError('x', 'y').code, 'x');
 assert.equal(FacadeTinfraError, TinfraError);
