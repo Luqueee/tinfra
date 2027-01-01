@@ -68,7 +68,12 @@ it('imports the OpenAPI a TypeSpec file compiles to, without writing it', async 
     const before = await readdir(root);
     const contract = await load(root);
     expect(contract.operations).toMatchObject([
-      { id: 'list', method: 'GET', path: '/pets', parameters: [{ name: 'kind', in: 'query' }] },
+      {
+        id: 'list',
+        method: 'GET',
+        path: '/pets',
+        parameters: [{ name: 'kind', in: 'query' }],
+      },
     ]);
     expect(contract.operations[0]?.parameters[0]).not.toHaveProperty('explode');
     expect(contract.sources.map((source) => source.id)).toEqual([
@@ -137,7 +142,10 @@ export default tinfra.bind('pets', external({ url: 'http://pets' }), { source: {
     );
     await generateProjects({ cwd });
     expect(await readFile(join(cwd, '.tinfra/contracts/pets.mjs'), 'utf8')).toContain('/pets');
-    expect((await checkProjects({ cwd })).flatMap(({ stale }) => stale)).toEqual([]);
+    expect(await checkProjects({ cwd })).toEqual([
+      { project: 'pets', stale: [] },
+      { project: 'project view', stale: [] },
+    ]);
   });
 });
 
@@ -146,7 +154,10 @@ it('covers the modules and installed packages the entry imports with one contrac
     await mkdir(join(cwd, 'node_modules/pet-models'));
     await writeFile(
       join(cwd, 'node_modules/pet-models/package.json'),
-      JSON.stringify({ name: 'pet-models', exports: { '.': { typespec: './main.tsp' } } }),
+      JSON.stringify({
+        name: 'pet-models',
+        exports: { '.': { typespec: './main.tsp' } },
+      }),
     );
     await writeFile(
       join(cwd, 'node_modules/pet-models/main.tsp'),
@@ -160,7 +171,9 @@ it('covers the modules and installed packages the entry imports with one contrac
       { kind: 'typespec', entry: 'main.tsp' },
       { cwd, signal: new AbortController().signal },
     );
-    expect(contract).toMatchObject({ operations: [{ id: 'owner', path: '/owners' }] });
+    expect(contract).toMatchObject({
+      operations: [{ id: 'owner', path: '/owners' }],
+    });
     expect(JSON.stringify(contract)).toContain('"name"');
   });
 });
