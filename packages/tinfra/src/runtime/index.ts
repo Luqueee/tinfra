@@ -36,6 +36,10 @@ export type {
 } from './databases';
 export { defineSourceAdapter } from '../sources/core';
 export type {
+  SourceAdapterConformanceCheck,
+  SourceAdapterConformanceOptions,
+} from './adapters/source-suite';
+export type {
   ContractImporter,
   FrontendAdapter,
   ProjectFilesPort,
