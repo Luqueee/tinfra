@@ -15,6 +15,8 @@ export type {
   NoBindings,
   ResourceBinding,
   Runner,
+  RunnerConformanceCheck,
+  RunnerConformanceOptions,
   RunnerTest,
   TestContext,
   Scope,
@@ -29,3 +31,4 @@ export type {
   WebBindingMetadata,
   Values,
 } from './types';
+export { runRunnerConformance } from './runner';

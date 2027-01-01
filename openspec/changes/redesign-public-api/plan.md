@@ -736,6 +736,8 @@ Host publication defaults to random loopback ports; internal consumers use a pri
 
 ### D10 — A portable, isolated interception path
 
+**Scope for 0.12, decided 2027-01-01.** Tinfra builds no bridge or tunnel. Processes and containers with `network: 'host'` reach every resource on loopback. A container on a bridged network that would receive a loopback address of another resource fails before it starts with `unreachable_address`. A prototype of private routes cost about 250 ms per scope and did not work on Docker Desktop. Where the text below asks for a bridge, this decision wins: the four topologies run with `network: 'host'` on each container that consumes another resource.
+
 The route is **Checkout → scoped proxy → Billing** in every fixture. Resolve each hop for its actual consumer, including references in templates and derived connection strings. Never substitute arbitrary URL substrings. Architecture B's host can share immutable endpoint descriptions and session infrastructure. Test-local dependencies move owned dependents into that scope. Each worker owns its proxy controller and its own `http.faults(net)` activations; no live controller, client, authorization token or mutable routing state travels to an application.
 
 | Checkout  | Billing   | Data route to prove with the same test                                                                       |
@@ -1736,7 +1738,7 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 - [ ] 3.1 Connect the run-local transport and runner port, re-import configuration in workers and isolate session values, test calls, database forks, service dependents and proxy controllers. Prove that malformed requests, expired tokens and child processes cannot obtain unauthorized outputs.
 - [ ] 3.2 Implement selection through original callback signatures, explicit `needs` and dynamic `get`. Cover imported callbacks, aliases, empty callbacks, opaque signatures, options without needs, filters, skip/only, direct registration and native runner configuration. Retire only the superseded selection machinery and migrate documentation. Run the `expect` cases on a file run directly, with two files under `tinfra test` and with a failed test.
 - [ ] 3.3 Run the phase gates. Demonstrate one server/template, independent private copies, a disappearing waiter, global cancellation, cold and preloaded startup, host death and recovery without deleting another run's resources. Repeat critical Vitest regressions on the integrated runner; the independent defect must not wait for this phase.
-- [ ] 3.4 Prove consumer-relative endpoint resolution and separation of data and control routes for D10. Exercise unsupported engines, no route, loopback-only applications, TLS, unauthorized routes and teardown of per-test bridges. The full fault matrix is a separate release gate in phase 6.
+- [ ] 3.4 Prove consumer-relative endpoint resolution and separation of data and control routes for D10. Exercise unsupported engines, no route, loopback-only applications, TLS and unauthorized routes. A bridged consumer fails with `unreachable_address`. The full fault matrix is a separate release gate in phase 6.
 - [ ] 3.5 Publish `conformance.runner` and pass it with the three built-in adapters and one written outside the repository against the packed packages, both directly and with two workers that share a `project.runtime.host`.
 
 ## Phase 4: Unify HTTP contracts and generated consumers

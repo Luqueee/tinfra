@@ -437,6 +437,8 @@
         "Requirement",
         "RoutePattern",
         "Runner",
+        "RunnerConformanceCheck",
+        "RunnerConformanceOptions",
         "RunnerTest",
         "RunningContainer",
         "SchemaBundle",
@@ -464,6 +466,7 @@
           "document": "runDocumentDriverConformance",
           "keyValue": "runKeyValueDriverConformance",
           "relational": "runRelationalDriverConformance",
+          "runner": "runRunnerConformance",
           "web": "runWebDriverConformance"
         },
         "drivers": {

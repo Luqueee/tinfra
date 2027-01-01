@@ -29,3 +29,29 @@ export interface Runner<O extends object = object> {
    */
   connection(): string | undefined;
 }
+
+/** One check of `conformance.runner`. */
+export interface RunnerConformanceCheck {
+  readonly name: string;
+  /** Rejects when the adapter breaks the port. */
+  run(): Promise<void>;
+}
+
+/** What `conformance.runner` needs to know to run your {@link Runner}. */
+export interface RunnerConformanceOptions {
+  /** The adapter as a test file imports it: `import { <name> } from '<from>'`. */
+  readonly adapter: { readonly from: string; readonly name: string };
+  /**
+   * Runs your runner over `files`, which are in the directory `cwd`, until it ends. When there is a
+   * `connection`, hand it to the test processes as your launcher does, so that `Runner.connection`
+   * returns it. Stop the runner when `signal` aborts.
+   *
+   * @returns Whether the runner reports success.
+   */
+  run(test: {
+    readonly cwd: string;
+    readonly files: readonly string[];
+    readonly connection?: string;
+    readonly signal: AbortSignal;
+  }): Promise<boolean>;
+}

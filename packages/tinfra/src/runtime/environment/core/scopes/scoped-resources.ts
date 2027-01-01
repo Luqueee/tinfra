@@ -3,7 +3,7 @@ import { external } from '../../../resources/providers';
 import { failuresAfter, TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
 import type { ScopeKind, SessionOutputs } from '../../types';
-import { acquire, heeding } from '../hosting';
+import { acquire, failedResources, heeding } from '../hosting';
 import type { Acquired, ScopedPlan } from '../hosting';
 import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
@@ -12,11 +12,12 @@ import type { Lifetime } from '../lifetime';
 import { rank } from '../state';
 import type { State } from '../state';
 import type { Values } from './open';
+
 export function withClients(
   state: State,
   resources: Environment,
   outputs: Readonly<Record<string, Readonly<Record<string, string>>>>,
-  lifetime: Lifetime,
+  { lifetime, failed }: Pick<ForkParts, 'lifetime' | 'failed'>,
 ) {
   return Effect.gen(function* () {
     const all: Values = new Map();
@@ -36,7 +37,10 @@ export function withClients(
         continue;
       }
       const request = { name, resource, outputs: ownOutputs, clients: entry.clients };
-      all.set(name, yield* ownClients(lifetime, { ...request, state, scope: clients }));
+      const view = yield* ownClients(lifetime, { ...request, state, scope: clients }).pipe(
+        Effect.tapError((error) => Effect.sync(() => failed?.set(name, error.cause))),
+      );
+      all.set(name, view);
     }
     return all;
   });
@@ -97,6 +101,13 @@ function startScoped(parts: ForkParts, roots: readonly string[]) {
         }),
       ),
       (started, deadline) => started.release(undefined, deadline),
+    ).pipe(
+      Effect.tapError(({ cause }) =>
+        Effect.sync(() => {
+          // Only what failed: the others of the batch were released and can be asked for again.
+          for (const [id, failure] of failedResources(cause)) parts.failed?.set(id, failure);
+        }),
+      ),
     );
     const { scope, lost } = parts.lifetime;
     const { live } = owned;
@@ -104,10 +115,28 @@ function startScoped(parts: ForkParts, roots: readonly string[]) {
       const told = heeding(live, () => lost.abort(live.death()));
       yield* Effect.forkIn(told, scope, { startImmediately: true });
     }
+    yield* publish(parts, owned);
+  });
+}
+
+/**
+ * Gives the scope what it just started. It is up whatever happens to its clients, so its outputs are
+ * there before any of them: a client that fails makes none of them start again.
+ */
+function publish(parts: ForkParts, owned: Acquired) {
+  return Effect.gen(function* () {
     const fresh = newOutputs(owned.outputs, parts.outputs);
-    const values = yield* withClients(parts.state, parts.resources, fresh, parts.lifetime);
     Object.assign(parts.outputs, fresh);
-    for (const [name, value] of values) parts.all.set(name, owned.views?.get(name) ?? value);
+    // Every other client is opened too, and the first failure is the one the caller receives.
+    const opened = Object.entries(fresh).map(([name, outputs]) =>
+      withClients(parts.state, parts.resources, { [name]: outputs }, parts).pipe(
+        Effect.tap((made) =>
+          Effect.sync(() => parts.all.set(name, owned.views?.get(name) ?? made.get(name))),
+        ),
+        Effect.result,
+      ),
+    );
+    for (const result of yield* Effect.all(opened)) yield* Effect.fromResult(result);
   });
 }
 
@@ -139,7 +168,7 @@ function testClient(parts: ForkParts, name: string, clients: Scope.Scope) {
       state: parts.state,
       scope: clients,
       interruptible: true,
-    });
+    }).pipe(Effect.tapError((error) => Effect.sync(() => parts.failed?.set(name, error.cause))));
     parts.all.set(name, view);
     parts.testClients?.add(name);
   });

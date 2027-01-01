@@ -442,7 +442,8 @@ export interface TinfraTest<B extends Bindings, O extends object> extends Tinfra
  * `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
  * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
  * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
- * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`. Protocol,
+ * `network_busy`, `scenario_failed`, `fragile`, `neither_order`, `operation_crashed` and
+ * `unreachable_address`. Protocol,
  * database and import errors use `http_status`, `http_validation`, `http_parse`, `grpc_status`,
  * `constraint_violation`, `invalid_compose`, `invalid_contract` and `invalid_descriptor`;
  * `SourceError`, `ProjectError` and `ComponentError` have several each.

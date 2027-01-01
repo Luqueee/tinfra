@@ -190,8 +190,6 @@ export function openSession(options: SessionOptions) {
     kept: () => keptBy(state.prepared),
     /** The death that ended the session, if one did. */
     death: () => (lost ??= deathOf(state.signal.reason)),
-    /** A resource that another process acquired, so that those of this session can refer to it. */
-    borrow: (id: string, resource: Resource) => void (state.environment[id] = resource),
     acquire: (id: string, resource: Resource, from: Pick<Attempt, 'controller' | 'outputs'>) =>
       Effect.suspend(() => {
         state.environment[id] = resource;

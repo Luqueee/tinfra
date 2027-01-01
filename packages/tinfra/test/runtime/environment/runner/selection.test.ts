@@ -69,6 +69,30 @@ it('fails a callback it cannot read with what to write, starting nothing', async
   expect([ran, opened]).toEqual([false, []]);
 });
 
+it('keeps what did not fail available after a request in which something else failed', async () => {
+  const builds: string[] = [];
+  const each = { scope: 'test' } as const;
+  const record = (name: string) => () => {
+    builds.push(name);
+    if (name === 'broken') throw new Error('broken on purpose');
+    return name;
+  };
+  const t = tinfra
+    .value('fine', record('fine'), each)
+    .value('broken', record('broken'), each)
+    .value('later', () => 'later', each);
+  const { test, run } = file(t);
+  let got: unknown;
+  test('a', { needs: [] }, async (_, { get }) => {
+    for (const attempt of [1, 2])
+      await expect(get(['fine', 'broken', 'later']), `${attempt}`).rejects.toThrow('on purpose');
+    got = await get(['fine', 'later']);
+  });
+  await run('a');
+  expect(got).toEqual(['fine', 'later']);
+  expect(builds).toEqual(['fine', 'broken']);
+});
+
 it.each([
   ['api', 'db'],
   ['db', 'api'],

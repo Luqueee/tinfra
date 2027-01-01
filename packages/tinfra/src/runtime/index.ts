@@ -61,7 +61,12 @@ export type {
   Provider,
   Requirement,
 } from './resources';
-export type { Runner, RunnerTest } from './environment';
+export type {
+  Runner,
+  RunnerConformanceCheck,
+  RunnerConformanceOptions,
+  RunnerTest,
+} from './environment';
 export type { ClientFactory } from './environment/clients';
 export type {
   BuildSpec,
