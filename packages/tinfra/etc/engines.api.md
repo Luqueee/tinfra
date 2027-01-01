@@ -134,12 +134,15 @@ export interface WebPageFacts {
     readonly elements: readonly {
         readonly role: string;
         readonly name: string;
+        /** Set when the node is a text input or a textarea, editable or not. */
+        readonly control?: 'textInput';
     }[];
     /** Test identifiers with their associated semantic fact, when one was available. */
     readonly testIds?: readonly {
         readonly id: string;
         readonly role?: string;
         readonly name?: string;
+        readonly control?: 'textInput';
     }[];
     /** At least one observed candidate matched multiple elements in the executable locator scope. */
     readonly ambiguous?: boolean;

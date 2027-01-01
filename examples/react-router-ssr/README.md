@@ -31,25 +31,7 @@ The smoke command also runs distribution consumer checks. Install all the Tinfra
 
 `tinfra test --generate` asks for explicit terminal consent before starting the configured application and a dedicated observation browser. It then writes the generated model and ownership manifest before acquiring test resources. Read the notice before deciding: normal JavaScript and browser requests of any method, including third-party requests, can cause effects or disclose data; the service inherits the terminal's environment and credentials. Visible names and URL paths may be sensitive. Tinfra does not sandbox the app or contain network traffic. It does not automatically click, fill or submit controls. Declining consent starts neither the app nor browser; unattended observation fails closed without an existing approved policy. Do not edit generated files. Use `tinfra test`, not plain Vitest, to acquire and release the service and test-scoped client.
 
-`home.types.ts` checks that declared identifiers typecheck without importing generated artifacts. To verify undeclared identifiers externally, add this temporary file and run the compiler; it must report errors for both calls:
-
-```sh
-cat > tinfra-negative.ts <<'EOF'
-import type { WebModels } from 'tinfra';
-import type { WebClient } from 'tinfra/protocols';
-export async function rejectsUndeclared(client: WebClient<WebModels['routerSite']>) {
-  const home = await client.open('page-root');
-  await home.text('undeclared');
-  await client.open('undeclared');
-}
-EOF
-if npm run typecheck; then
-  rm tinfra-negative.ts
-  echo "Expected undeclared identifiers to fail typechecking" >&2
-  exit 1
-fi
-rm tinfra-negative.ts
-```
+`home.test.ts` imports `project` from `.tinfra/project.mjs`, which types the client with the generated model, so the type check rejects an unknown page, element or action. To verify it, add `await home.ui.undeclared.text();` to a test and run `npm run typecheck`, which must fail.
 
 To check removed identifiers, remove the corresponding element from the application in an isolated consumer, perform another consented live generation, and typecheck the existing reference. Restore the application and regenerate afterward. A removed identifier must fail typechecking; do not edit the generated model.
 

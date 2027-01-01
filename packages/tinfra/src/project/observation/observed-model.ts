@@ -63,8 +63,11 @@ function observedElement(fact: WebEvidence): ObservedPage['elements'][number] | 
     return undefined;
   const role: unknown = Reflect.get(fact.value, 'role');
   const name: unknown = Reflect.get(fact.value, 'name');
+  const control =
+    Reflect.get(fact.value, 'control') === 'textInput' ? ({ control: 'textInput' } as const) : {};
   if (nonEmpty(role) && nonEmpty(name))
     return {
+      ...control,
       id: elementIdentifier(role, name),
       provenance: { kind: 'observed', source: fact.provenance.source },
       locator: { by: 'role', role, name, exact: true },
@@ -72,6 +75,7 @@ function observedElement(fact: WebEvidence): ObservedPage['elements'][number] | 
   const testId: unknown = Reflect.get(fact.value, 'testId');
   if (nonEmpty(testId))
     return {
+      ...control,
       id: testIdIdentifier(testId),
       provenance: { kind: 'observed', source: fact.provenance.source },
       locator: { by: 'testId', id: testId },

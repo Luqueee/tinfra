@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { Schema } from 'effect';
 
@@ -22,16 +21,23 @@ const modelSchema = Schema.Record(
     route: Schema.optionalKey(
       Schema.Struct({ pattern: Schema.String, parameters: Schema.Array(Schema.String) }),
     ),
-    elements: Schema.Record(Schema.String, locator),
+    marker: Schema.optionalKey(Schema.String),
+    elements: Schema.Record(
+      Schema.String,
+      Schema.Struct({ locator, control: Schema.optionalKey(Schema.Literal('textInput')) }),
+    ),
   }),
 );
+export type Model = typeof modelSchema.Type;
+export type ModelPage = Model[string];
+export type ModelElement = ModelPage['elements'][string];
 const manifestSchema = Schema.Struct({
   version: Schema.Literal(1),
-  generator: Schema.Literal('tinfra-web-model-2'),
+  generator: Schema.Literal('tinfra-web-model-3'),
   sources: Schema.Array(Schema.Struct({ id: Schema.String, sha256: Schema.String })),
   files: Schema.Record(Schema.String, Schema.String),
 });
-const decodeModel = Schema.decodeUnknownSync(modelSchema);
+const decodeModel = Schema.decodeUnknownSync(modelSchema, { onExcessProperty: 'error' });
 const decodeManifest = Schema.decodeUnknownSync(manifestSchema);
 const hash = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
 
@@ -52,8 +58,7 @@ async function readModelFile(directory: string, files: Readonly<Record<string, s
     if (file === 'web.json') model = content;
     if (file === 'discovery.json') discovery = content;
   }
-  if (!model || !files['web.ts'] || !files['registry.d.ts'])
-    throw new Error('Incomplete web model manifest');
+  if (!model || !files['web.ts']) throw new Error('Incomplete web model manifest');
   return { model, discovery };
 }
 function checkAutomaticInput(discovery: Uint8Array | undefined, expected: string) {
@@ -111,18 +116,20 @@ async function modelDirectory(project: string, name: string, outputRoot: string)
   return directory;
 }
 
-export async function loadModel(
-  root: URL,
-  name: string,
-  outputRoot = '.tinfra',
-  outputProject?: string,
-) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name)) throw new Error('Invalid web model key');
+/** Where `tinfra generate` wrote the model of a binding. */
+export interface ModelLocation {
+  readonly binding: string;
+  readonly outputRoot: string;
+  readonly outputProject?: string;
+}
+
+export async function loadModel(location: ModelLocation): Promise<Model> {
+  const { binding, outputRoot, outputProject = process.cwd() } = location;
   try {
-    const project = await realpath(fileURLToPath(root));
-    if (outputProject !== undefined && (await realpath(outputProject)) !== project)
-      throw new Error('Web model project does not match the test output project');
-    const directory = await modelDirectory(project, name, outputRoot);
+    // `include` prefixes a name with its project, so dots and dashes are part of a name.
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(binding)) throw new Error('Invalid binding name');
+    const project = await realpath(outputProject);
+    const directory = await modelDirectory(project, binding, outputRoot);
 
     const manifest = decodeManifest(
       JSON.parse(await readFile(within(directory, 'tinfra-manifest.json'), 'utf8')) as unknown,
@@ -131,8 +138,9 @@ export async function loadModel(
     await checkSources(project, manifest.sources, discovery);
     return decodeModel(JSON.parse(new TextDecoder().decode(model)) as unknown);
   } catch (cause) {
-    throw new Error(`Web model ${name} is missing, invalid or stale; run tinfra generate ${name}`, {
-      cause,
-    });
+    throw new Error(
+      `The web model of "${binding}" is missing, invalid or stale. Give the binding a web source and run tinfra generate ${binding}.`,
+      { cause },
+    );
   }
 }

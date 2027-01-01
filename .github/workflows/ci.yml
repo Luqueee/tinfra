@@ -203,7 +203,7 @@ jobs:
       - name: Restore saved observed SSR artifacts
         working-directory: examples/observed-ssr
         run: |
-          node -e "const fs = require('node:fs'); const bundle = JSON.parse(fs.readFileSync('saved-observation.json', 'utf8')); fs.mkdirSync('.tinfra/site', { recursive: true }); for (const name of ['discovery.json', 'tinfra-manifest.json', 'registry.d.ts', 'web.json', 'web.ts']) fs.writeFileSync('.tinfra/site/' + name, bundle[name], { flag: 'wx' });"
+          node -e "const fs = require('node:fs'); const bundle = JSON.parse(fs.readFileSync('saved-observation.json', 'utf8')); fs.mkdirSync('.tinfra/site', { recursive: true }); for (const name of ['discovery.json', 'tinfra-manifest.json', 'web.json', 'web.ts']) fs.writeFileSync('.tinfra/site/' + name, bundle[name], { flag: 'wx' }); for (const name of ['project.d.mts', 'project.mjs']) fs.writeFileSync('.tinfra/' + name, bundle[name], { flag: 'wx' });"
       - name: Typecheck saved observed SSR model
         working-directory: examples/observed-ssr
         run: >-
@@ -213,7 +213,7 @@ jobs:
           --exactOptionalPropertyTypes --noImplicitOverride --noImplicitReturns
           --noFallthroughCasesInSwitch --noUnusedLocals --noUnusedParameters
           --verbatimModuleSyntax --isolatedModules --forceConsistentCasingInFileNames
-          --types node tinfra.config.ts home.test.ts .tinfra/site/registry.d.ts
+          --types node tinfra.config.ts home.test.ts
       - name: Test saved observed SSR model
         working-directory: examples/observed-ssr
         run: node ../../packages/cli/dist/commands/bin.js test --runner=vitest home.test.ts

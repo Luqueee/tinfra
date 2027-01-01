@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
+import { project } from './.tinfra/project.mjs';
 
-const test = t.test(vitest);
+const test = project.test(vitest);
 const renderId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 test('renders fresh server values and initial semantics', async ({ routerSite: site }) => {
@@ -24,26 +24,26 @@ test('renders fresh server values and initial semantics', async ({ routerSite: s
   expect(secondId).not.toBe(firstId);
 
   const home = await site.client.open('page-root');
-  expect(await home.text('element-heading-server-rendered-react-router')).toBe(
+  expect(await home.ui['element-heading-server-rendered-react-router'].text()).toBe(
     'Server-rendered React Router',
   );
-  expect(await home.text('element-testid-render-id-5299cf847daf')).toMatch(renderId);
-  expect(await home.text('element-testid-greeting-18f6b0200b6f')).toBe('Hello, stranger!');
+  expect(await home.ui['element-testid-render-id-5299cf847daf'].text()).toMatch(renderId);
+  expect(await home.ui['element-testid-greeting-18f6b0200b6f'].text()).toBe('Hello, stranger!');
 });
 
 test('hydrates greetings and isolates open pages', async ({ routerSite: site }) => {
   const home = await site.client.open('page-root');
   const other = await site.client.open('page-root');
-  await home.fill('element-textbox-your-name', '  Ada  ');
-  await home.click('element-button-greet');
-  expect(await home.text('element-testid-greeting-18f6b0200b6f')).toBe('Hello, Ada!');
-  expect(await other.text('element-testid-greeting-18f6b0200b6f')).toBe('Hello, stranger!');
-  await home.fill('element-textbox-your-name', '   ');
-  await home.click('element-button-greet');
-  expect(await home.text('element-testid-greeting-18f6b0200b6f')).toBe('Hello, stranger!');
+  await home.ui['element-textbox-your-name'].fill('  Ada  ');
+  await home.ui['element-button-greet'].click();
+  expect(await home.ui['element-testid-greeting-18f6b0200b6f'].text()).toBe('Hello, Ada!');
+  expect(await other.ui['element-testid-greeting-18f6b0200b6f'].text()).toBe('Hello, stranger!');
+  await home.ui['element-textbox-your-name'].fill('   ');
+  await home.ui['element-button-greet'].click();
+  expect(await home.ui['element-testid-greeting-18f6b0200b6f'].text()).toBe('Hello, stranger!');
 });
 
 test('starts each test with a fresh greeting', async ({ routerSite: site }) => {
   const home = await site.client.open('page-root');
-  expect(await home.text('element-testid-greeting-18f6b0200b6f')).toBe('Hello, stranger!');
+  expect(await home.ui['element-testid-greeting-18f6b0200b6f'].text()).toBe('Hello, stranger!');
 });

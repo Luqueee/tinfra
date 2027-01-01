@@ -13,14 +13,14 @@ interface LocalWebEvidence {
 
 const manifestSchema = Schema.Struct({
   version: Schema.Literal(1),
-  generator: Schema.Literal('tinfra-web-model-2'),
+  generator: Schema.Literal('tinfra-web-model-3'),
   dependencies: Schema.Record(Schema.String, Schema.String),
   sources: Schema.Array(Schema.Struct({ id: Schema.String, sha256: Schema.String })),
   files: Schema.Record(Schema.String, Schema.String),
 });
 const decodeManifest = Schema.decodeUnknownSync(manifestSchema, { onExcessProperty: 'error' });
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
-const expected = ['discovery.json', 'registry.d.ts', 'web.json', 'web.ts'];
+const expected = ['discovery.json', 'web.json', 'web.ts'];
 const incompleteStaticDiagnostics: Readonly<Record<string, true>> = {
   INCOMPLETE_COVERAGE: true,
   PROJECT_FILE_SKIPPED: true,

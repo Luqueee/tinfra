@@ -337,7 +337,10 @@ it('generates and checks a pathless web binding from static evidence without sta
       `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, listen: { port: 43991 }, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
     );
 
-    expect(await generateProjects({ cwd })).toMatchObject([{ project: 'site' }]);
+    expect(await generateProjects({ cwd })).toMatchObject([
+      { project: 'site' },
+      { project: 'project view' },
+    ]);
     const generated = readFileSync(join(cwd, '.tinfra', 'site', 'web.ts'), 'utf8');
     expect(generated).toContain('export const routeEvidence = [');
     expect(generated).toContain('"subject": "/"');
@@ -345,13 +348,16 @@ it('generates and checks a pathless web binding from static evidence without sta
     expect(readFileSync(join(cwd, '.tinfra', 'site', 'discovery.json'), 'utf8')).toContain(
       '"observed": false',
     );
-    expect(await checkProjects({ cwd })).toEqual([{ project: 'site', stale: [] }]);
+    expect(await checkProjects({ cwd })).toEqual([
+      { project: 'project view', stale: [] },
+      { project: 'site', stale: [] },
+    ]);
     mkdirSync(join(cwd, 'app', 'about'));
     writeFileSync(
       join(cwd, 'app', 'about', 'page.tsx'),
       'export default function Page() { return null }',
     );
-    expect((await checkProjects({ cwd }))[0]?.stale).toContain('.tinfra/site/web.ts');
+    expect((await checkProjects({ cwd })).at(-1)?.stale).toContain('.tinfra/site/web.ts');
     expect(existsSync(join(cwd, 'web-contract.json'))).toBe(false);
     await expect(testProjects({ cwd, generate: true })).rejects.toThrow('not authorized');
   } finally {
@@ -382,7 +388,10 @@ it('generates React Router static route evidence without starting its configured
       `import { tinfra } from ${JSON.stringify(entry)}; import { service } from ${JSON.stringify(resources)}; export default tinfra.bind('site', service({ command: ['node', '-e', 'process.exit(1)'], cwd: ${JSON.stringify(cwd)}, listen: { port: 43992 }, ready: { type: 'http', path: '/' } }), { source: { kind: 'web', driver: 'playwright' } });`,
     );
 
-    expect(await generateProjects({ cwd, type: 'web' })).toMatchObject([{ project: 'site' }]);
+    expect(await generateProjects({ cwd, type: 'web' })).toMatchObject([
+      { project: 'site' },
+      { project: 'project view' },
+    ]);
     const generated = readFileSync(join(cwd, '.tinfra', 'site', 'web.ts'), 'utf8');
     expect(generated).toContain('"subject": "/users"');
     expect(generated).toContain('"file": "app/users.tsx"');

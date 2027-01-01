@@ -2,4 +2,4 @@
 tinfra: patch
 ---
 
-The types `WebContract` and `Generated` no longer mention Effect. They accept the same values, and an editor now shows their fields.
+The type `WebContract` no longer mentions Effect. It accepts the same values, and an editor now shows its fields.

@@ -28,13 +28,12 @@ it('generates literal bindings and retains opaque evidence deterministically', (
   expect(first.files['web.ts']).toContain('No stable locator');
   expect(first.files['web.ts']).toContain('as const');
   expect(first.files['web.ts']?.split('export const facts')[0]).not.toContain('dynamic');
-  expect(first.files['registry.d.ts']).toContain('"web.json": typeof web');
   expect(JSON.parse(first.files['web.json'] ?? '')).toEqual({
     home: {
       path: '/',
       elements: {
-        login: { by: 'role', role: 'button', name: 'Log in' },
-        'observed-save': { by: 'role', role: 'button', name: 'Save', exact: true },
+        login: { locator: { by: 'role', role: 'button', name: 'Log in' } },
+        'observed-save': { locator: { by: 'role', role: 'button', name: 'Save', exact: true } },
       },
     },
   });
@@ -100,4 +99,27 @@ it('keeps discovered routes separate and compares only reviewed associations', (
   expect(generate(mixed).files['web.ts']?.split('export const facts')[0]).not.toContain(
     '/seen/:id',
   );
+});
+
+it('keeps the facts that allow filling a control and telling pages apart', () => {
+  const field = {
+    id: 'name',
+    provenance: declared,
+    locator: { by: 'label', label: 'Name' },
+    control: 'textInput',
+  };
+  const marked = { ...page, marker: 'name', elements: [field] };
+  const generated = generate({ ...contract, pages: [marked] });
+  expect(JSON.parse(generated.files['web.json'] ?? '')).toMatchObject({
+    home: { marker: 'name', elements: { name: { control: 'textInput' } } },
+  });
+  expect(() => generate({ ...contract, pages: [{ ...page, marker: 'missing' }] })).toThrow(
+    'no element missing',
+  );
+  expect(() => generate({ ...contract, pages: [{ ...page, marker: 'dynamic' }] })).toThrow(
+    'no element dynamic',
+  );
+  expect(() =>
+    generate({ ...contract, pages: [{ ...page, elements: [{ ...field, control: 'select' }] }] }),
+  ).toThrow();
 });

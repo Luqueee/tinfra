@@ -36,8 +36,11 @@ export type {
   Locator,
   RequestLog,
   WebClient,
-  WebClientPage,
   WebEvent,
+  WebNavigation,
+  WebShape,
+  WebView,
+  WebWait,
 } from './clients/web';
 export type { HttpContract } from './contracts/http';
 export type { ArmedFault, Fault, FaultArming, FaultReport, Injection } from './checks';

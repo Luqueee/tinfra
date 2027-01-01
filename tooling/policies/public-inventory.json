@@ -168,9 +168,12 @@
         "UnaryResult",
         "UnaryStatus",
         "WebClient",
-        "WebClientPage",
         "WebContract",
         "WebEvent",
+        "WebNavigation",
+        "WebShape",
+        "WebView",
+        "WebWait",
         "Where"
       ],
       "groups": {
@@ -678,9 +681,7 @@
       "SurvivalReport": 7,
       "SurvivalScenario": 7,
       "SurvivalTry": 7,
-      "withSession": 3,
-      "webClient": 10,
-      "WebModels": 10
+      "withSession": 3
     },
     "tinfra/vitest": {
       "sweep": 6,

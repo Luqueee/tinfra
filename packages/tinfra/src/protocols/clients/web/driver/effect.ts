@@ -11,3 +11,17 @@ export async function run<A>(program: Effect.Effect<A, unknown>): Promise<A> {
 export function attempt<A>(operation: () => Promise<A>): Effect.Effect<A, unknown> {
   return Effect.tryPromise({ try: operation, catch: (error) => error });
 }
+
+/** Fails with the reason of `signal` as soon as it aborts, and stops waiting for `effect`. */
+export function cancellable<A>(
+  effect: Effect.Effect<A, unknown>,
+  signal: AbortSignal,
+): Effect.Effect<A, unknown> {
+  const aborted = Effect.callback<never, unknown>((resume) => {
+    const abort = () => resume(Effect.fail(signal.reason));
+    if (signal.aborted) return abort();
+    signal.addEventListener('abort', abort, { once: true });
+    return Effect.sync(() => signal.removeEventListener('abort', abort));
+  });
+  return Effect.raceFirst(aborted, effect);
+}

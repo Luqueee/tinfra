@@ -9,7 +9,7 @@ export * as grpc { bidiStream: bidiStream, bind: bind, bindGenerated: bindGenera
 
 export * as http { bind: bind, bindGenerated: bindGenerated, client: createOperationClient, define: defineOperations, faults: httpFaults, jsonSchemas: jsonSchemas, merge: mergeOperations, transport: operationTransport };
 
-export * as web { launch: launch };
+export * as web { bind: bind, launch: launch };
 
 export interface FaultArming extends CheckContext {
     /** Takes one injection from the budget; on `false` the fault applies nothing. */
@@ -551,15 +551,31 @@ export interface RequestLog {
     find(match?: RequestMatch): readonly RequestEvent[];
 }
 
-export interface WebClientPage<Element extends string> {
-    fill(element: Element, value: string): Promise<void>;
-    click(element: Element): Promise<void>;
-    text(element: Element): Promise<string>;
-}
-
-export interface WebClient<Model> extends AsyncDisposable {
-    open<Page extends keyof Model & string>(page: Page): Promise<WebClientPage<Elements<Model, Page>>>;
-}
+/**
+ * The managed web client of a binding. The browser starts on the first `open` and is shared by the
+ * tests of one worker; each `open` has a context of its own, and a test's contexts close with it.
+ *
+ * @param driver - A browser engine, for example `playwright()`.
+ * @param options - Which endpoint to open and how to launch.
+ * @example
+ * ```ts
+ * tinfra.bind('site', site, { client: web.bind(playwright()) });
+ * ```
+ */
+export declare function bind<Native, const TEndpoint extends string = never>(driver: WebDriver<Native>, options?: WebBindOptions<TEndpoint>): ((outputs: Readonly<Record<string, string>>, context: {
+    readonly binding: string;
+    readonly outputRoot: string;
+    readonly outputProject?: string;
+    readonly signal: AbortSignal;
+}) => Promise<WebClient<Native>>) & {
+    endpoint: {
+        readonly protocol: "http";
+        readonly name?: NoInfer<TEndpoint>;
+    };
+    scoped: (handle: WebClient<Native>, context: {
+        readonly signal: AbortSignal;
+    }) => WebClient<Native, {}>;
+};
 
 /** A browser started by `launch`. */
 export interface LaunchedBrowser<Native = unknown> extends AsyncDisposable {
@@ -599,6 +615,52 @@ export interface ObservedPage<Native = unknown> extends AsyncDisposable {
     url(): string;
     /** Closes the page's context. Idempotent. */
     close(): Promise<void>;
+}
+
+/** Bounds one navigation or recognition. */
+export interface WebNavigation {
+    /** Defaults to 30000. */
+    readonly timeoutMs?: number;
+    readonly signal?: AbortSignal;
+}
+
+/** Bounds one wait for a control. */
+export interface WebWait extends WebNavigation {
+    /** The wait ends when the control's text, without surrounding space, equals this. */
+    readonly text?: string;
+}
+
+/** The part of a generated web model that its types are made from. */
+export type WebShape = Readonly<Record<string, {
+    readonly elements: Readonly<Record<string, object>>;
+    readonly route?: {
+        readonly parameters: readonly string[];
+    };
+}>>;
+
+/** One modeled page in one tab. It refuses to act once the tab has moved on. */
+export interface WebView<Native, Model extends WebShape, P extends keyof Model & string> extends AsyncDisposable {
+    /** The driver's own page object. */
+    readonly native: Native;
+    readonly requests: RequestLog;
+    readonly ui: {
+        readonly [K in keyof Model[P]['elements']]: WebControl<Model[P]['elements'][K]>;
+    };
+    locate(locator: Locator): WebElement;
+    url(): string;
+    /** Navigates this tab, keeping its session. */
+    readonly goto: WebNavigate<Native, Model>;
+    /** Waits for this tab to show a page, without navigating. */
+    readonly at: WebNavigate<Native, Model>;
+    /** Closes the tab's context. Idempotent. */
+    close(): Promise<void>;
+}
+
+/** The web client of a test. Every `open` is a new browser context: an independent user. */
+export interface WebClient<Native = unknown, Model extends WebShape = {}> extends AsyncDisposable {
+    /** Opens the root of the site, with no model. */
+    open(options?: WebNavigation): Promise<ObservedPage<Native>>;
+    open<P extends keyof Model & string>(...args: PageArgs<Model> & [page: P, ...unknown[]]): Promise<WebView<Native, Model, P>>;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -1133,12 +1195,15 @@ export interface WebPageFacts {
     readonly elements: readonly {
         readonly role: string;
         readonly name: string;
+        /** Set when the node is a text input or a textarea, editable or not. */
+        readonly control?: 'textInput';
     }[];
     /** Test identifiers with their associated semantic fact, when one was available. */
     readonly testIds?: readonly {
         readonly id: string;
         readonly role?: string;
         readonly name?: string;
+        readonly control?: 'textInput';
     }[];
     /** At least one observed candidate matched multiple elements in the executable locator scope. */
     readonly ambiguous?: boolean;
@@ -1326,9 +1391,11 @@ export interface RequestMatch {
     readonly resource?: ResourceKind;
 }
 
-type Elements<Model, Page extends keyof Model> = Model[Page] extends {
-    readonly elements: infer E;
-} ? keyof E & string : never;
+export interface WebBindOptions<TEndpoint extends string = string> {
+    /** The `http` endpoint of the bound resource; `url` when omitted. */
+    readonly endpoint?: TEndpoint;
+    readonly launch?: LaunchOptions;
+}
 
 /** What `launch` accepts: the driver's options and a signal that cancels the launch. */
 export interface LaunchSettings extends LaunchOptions {
@@ -1342,6 +1409,38 @@ export interface PageOptions {
     /** What the page's request log keeps. */
     readonly observe?: ObserveOptions;
 }
+
+/** What a control of a page can do: only what its declared or observed facts justify. */
+export type WebControl<Element> = {
+    text(): Promise<string>;
+    waitFor(options?: WebWait): Promise<void>;
+} & (Element extends {
+    readonly control: 'textInput';
+} ? {
+    fill(value: string): Promise<void>;
+} : {}) & (Element extends {
+    readonly locator: {
+        readonly by: 'role';
+        readonly role: 'button' | 'link';
+    };
+} ? {
+    click(): Promise<void>;
+} : {});
+
+type WebArgs<Page> = Page extends {
+    readonly route: {
+        readonly parameters: readonly [string, ...string[]];
+    };
+} ? [
+    params: {
+        readonly [K in Page['route']['parameters'][number]]: string;
+    },
+    options?: WebNavigation
+] : [options?: WebNavigation];
+
+type PageArgs<Model extends WebShape, P = keyof Model & string> = P extends keyof Model & string ? [page: P, ...args: WebArgs<Model[P]>] : never;
+
+export type WebNavigate<Native, Model extends WebShape> = <P extends keyof Model & string>(...args: PageArgs<Model> & [page: P, ...unknown[]]) => Promise<WebView<Native, Model, P>>;
 
 type SharedIds<A, B> = string extends keyof A | keyof B ? never : keyof A & keyof B;
 
@@ -1391,6 +1490,7 @@ type PageElement = {
     readonly id: string;
     readonly provenance: Provenance;
     readonly locator: ElementLocator;
+    readonly control?: 'textInput';
 } | {
     readonly id: string;
     readonly provenance: Provenance;
@@ -1402,6 +1502,7 @@ type Page = {
     readonly path: string;
     readonly route?: Route;
     readonly provenance: Provenance;
+    readonly marker?: string;
     readonly elements: readonly PageElement[];
 };
 

@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { webClient } from 'tinfra';
+import { web } from 'tinfra/protocols';
 import { generateWebModel, artifacts, resolveWebDiscovery } from 'tinfra/codegen';
 import { contracts, sourceAdapters } from 'tinfra/adapters';
 import { compareStartPlan, serviceFromStartPlan } from '@tinfra/kit';
@@ -41,10 +40,10 @@ const webModel = generateWebModel({
   id: 'web.json',
   bytes: new TextEncoder().encode(JSON.stringify(webContract)),
 });
-assert.match(webModel.files['web.ts'], /"login":\s*\{\s*"by": "role"/);
+assert.match(webModel.files['web.ts'], /"login":\s*\{\s*"locator":\s*\{\s*"by": "role"/);
 assert.doesNotMatch(webModel.files['web.ts'].split('export const facts')[0], /dynamic/);
 assert.match(webModel.files['web.ts'], /No stable locator/);
-assert.equal(webModel.generator, 'tinfra-web-model-2');
+assert.equal(webModel.generator, 'tinfra-web-model-3');
 
 /** @type {{ value?: { target: string, limits: { pages: number }, risks: string, coverage: string } }} */
 const notice = {};
@@ -90,7 +89,7 @@ try {
   const directory = join(root, '.tinfra', 'site');
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(root, 'web.json'), bytes);
-  await artifacts.write(generateWebModel({ id: 'web.json', model: 'site', bytes }), directory);
+  await artifacts.write(generateWebModel({ id: 'web.json', bytes }), directory);
   const calls = [];
   let closed = false;
   const driver = {
@@ -104,17 +103,17 @@ try {
           return {
             events: (async function* () {})(),
             async newPage() {
+              let current = 'about:blank';
               return {
                 native: null,
                 async goto(url) {
                   calls.push(url);
+                  current = String(url);
                 },
+                url: () => current,
                 locate(locator) {
                   calls.push(locator);
                   return {
-                    async fill(value) {
-                      calls.push(value);
-                    },
                     async click() {
                       calls.push('click');
                     },
@@ -135,21 +134,24 @@ try {
       };
     },
   };
-  const factory = webClient({ driver, model: 'site', root: pathToFileURL(`${root}/`) });
+  const factory = web.bind(driver);
   assert.deepEqual(calls, []);
   const client = await factory(
     { url: 'http://example.test' },
-    { signal: new AbortController().signal },
+    {
+      binding: 'site',
+      signal: new AbortController().signal,
+      outputRoot: '.tinfra',
+      outputProject: root,
+    },
   );
+  assert.deepEqual(calls, []);
   const home = await client.open('home');
-  await home.fill('login', 'Ada');
-  await home.click('login');
-  assert.equal(await home.text('login'), 'Welcome');
+  await home.ui.login.click();
+  assert.equal(await home.ui.login.text(), 'Welcome');
   assert.deepEqual(calls, [
     'launch',
     'http://example.test/',
-    { by: 'role', role: 'button', name: 'Log in' },
-    'Ada',
     { by: 'role', role: 'button', name: 'Log in' },
     'click',
     { by: 'role', role: 'button', name: 'Log in' },

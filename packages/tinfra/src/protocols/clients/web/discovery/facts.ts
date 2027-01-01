@@ -61,11 +61,8 @@ function recordTestIds(
   counts: ReadonlyMap<string, number>,
 ): void {
   for (const candidate of testIds.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-    if (
-      crawl.containsProtected(candidate.id) ||
-      (candidate.role !== undefined && crawl.containsProtected(candidate.role)) ||
-      (candidate.name !== undefined && crawl.containsProtected(candidate.name))
-    ) {
+    const { id, role, name } = candidate;
+    if ([id, role, name].some((part) => part !== undefined && crawl.containsProtected(part))) {
       diagnostic(crawl, 'WEB-PROTECTED-OMITTED', 'A protected element was omitted.', target.url);
       continue;
     }
@@ -79,7 +76,7 @@ function recordTestIds(
     crawl.evidence.push({
       kind: 'element',
       subject: `${target.subject}-element-${encodeURIComponent(key)}`,
-      value: { testId: candidate.id },
+      value: { testId: candidate.id, ...(candidate.control ? { control: 'textInput' } : {}) },
       provenance: { kind: 'observed', source: target.source },
     });
   }
@@ -102,7 +99,11 @@ export function recordElements(
     crawl.evidence.push({
       kind: 'element',
       subject: `${target.subject}-element-${encodeURIComponent(key)}`,
-      value: { role: element.role, name: element.name },
+      value: {
+        role: element.role,
+        name: element.name,
+        ...(element.control ? { control: element.control } : {}),
+      },
       provenance: { kind: 'observed', source: target.source },
     });
   }

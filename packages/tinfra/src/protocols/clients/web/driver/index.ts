@@ -4,7 +4,7 @@ export type {
   WebConformanceFixture,
   WebConformanceOptions,
 } from './conformance';
-export { attempt, run } from './effect';
+export { attempt, cancellable, run } from './effect';
 export {
   InconclusiveDiscovery,
   StaleSemanticNode,

@@ -1,5 +1,14 @@
 export { launch } from './launch';
 export type { LaunchedBrowser, LaunchSettings } from './launch';
 export type { ObservedPage, PageOptions } from './page';
-export { webClient } from './client';
-export type { WebClient, WebClientPage, WebModels } from './client';
+export { bind } from './client';
+export type { WebBindOptions } from './client';
+export type {
+  WebClient,
+  WebControl,
+  WebNavigate,
+  WebNavigation,
+  WebShape,
+  WebView,
+  WebWait,
+} from './types';

@@ -189,15 +189,15 @@ async function generateAndInspect(cwd: string, port: number): Promise<string> {
 function writeConsumer(cwd: string, binding: string): void {
   writeFileSync(
     join(cwd, 'consumer.ts'),
-    `import { vitest } from 'tinfra/vitest';\nimport t from './tinfra.config';
-t.test(vitest)('consumer', { needs: ['${binding}'] }, async ({ ${binding} }) => {\n  const page = await ${binding}.client.open('page-root');\n  await page.click('element-button-greet');\n});\n`,
+    `import { vitest } from 'tinfra/vitest';\nimport type { WebClient } from 'tinfra/protocols';\nimport type { web } from './.tinfra/${binding}/web.js';\nimport t from './tinfra.config';
+t.test(vitest)('consumer', { needs: ['${binding}'] }, async ({ ${binding} }) => {\n  const client = ${binding}.client as WebClient<unknown, typeof web>;\n  const page = await client.open('page-root');\n  await page.ui['element-button-greet'].click();\n});\n`,
   );
   writeFileSync(
     join(cwd, 'tsconfig.json'),
     JSON.stringify({
       extends: resolve('tsconfig.base.json'),
       compilerOptions: { noEmit: true, types: ['node'] },
-      files: ['tinfra.config.ts', 'consumer.ts', `.tinfra/${binding}/registry.d.ts`],
+      files: ['tinfra.config.ts', 'consumer.ts'],
     }),
   );
 }
@@ -271,6 +271,8 @@ function writeSsrTest(cwd: string) {
     join(cwd, 'home.test.ts'),
     `import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
+import type { WebClient } from 'tinfra/protocols';
+import type { web } from './.tinfra/routerSite/web.js';
 import t from './tinfra.config';
 t.test(vitest)('saved SSR model hydrates', { needs: ['routerSite'] }, async ({ routerSite }) => {
   const first = await (await fetch(routerSite.url)).text();
@@ -278,11 +280,12 @@ t.test(vitest)('saved SSR model hydrates', { needs: ['routerSite'] }, async ({ r
   const id = (html: string) => html.match(/data-testid="render-id">([^<]+)<\\/p>/)?.[1];
   expect(id(first)).toBeTruthy();
   expect(id(second)).not.toBe(id(first));
-  const home = await routerSite.client.open('page-root');
-  expect(await home.text('${testId('render-id')}')).toBeTruthy();
-  await home.fill('element-textbox-your-name', 'Ada');
-  await home.click('element-button-greet');
-  expect(await home.text('${testId('greeting')}')).toBe('Hello, Ada!');
+  const client = routerSite.client as WebClient<unknown, typeof web>;
+  const home = await client.open('page-root');
+  expect(await home.ui['${testId('render-id')}'].text()).toBeTruthy();
+  await home.ui['element-textbox-your-name'].fill('Ada');
+  await home.ui['element-button-greet'].click();
+  await home.ui['${testId('greeting')}'].waitFor({ text: 'Hello, Ada!' });
 });`,
   );
 }
@@ -291,13 +294,7 @@ function assertTransferredSsr(cwd: string, fixture: Example, port: number) {
   const transferred = createConsumer(fixture, port);
   try {
     cpSync(join(cwd, '.tinfra'), join(transferred, '.tinfra'), { recursive: true });
-    for (const name of [
-      'discovery.json',
-      'registry.d.ts',
-      'web.json',
-      'web.ts',
-      'tinfra-manifest.json',
-    ]) {
+    for (const name of ['discovery.json', 'web.json', 'web.ts', 'tinfra-manifest.json']) {
       const content = readFileSync(join(transferred, '.tinfra', fixture.binding, name), 'utf8');
       expect(content).not.toContain(cwd);
     }
@@ -328,7 +325,7 @@ async function assertChangedTestId(cwd: string, fixture: Example) {
   const id = testId('render-id');
   writeFileSync(
     join(cwd, 'consumer.ts'),
-    `import { vitest } from 'tinfra/vitest'; import t from './tinfra.config'; t.test(vitest)('id', { needs: ['routerSite'] }, async ({ routerSite }) => { const page = await routerSite.client.open('page-root'); await page.text('${id}'); });`,
+    `import { vitest } from 'tinfra/vitest'; import type { WebClient } from 'tinfra/protocols'; import type { web } from './.tinfra/routerSite/web.js'; import t from './tinfra.config'; t.test(vitest)('id', { needs: ['routerSite'] }, async ({ routerSite }) => { const page = await (routerSite.client as WebClient<unknown, typeof web>).open('page-root'); await page.ui['${id}'].text(); });`,
   );
   expect(checkTypes(cwd).status).toBe(0);
   writeFileSync(

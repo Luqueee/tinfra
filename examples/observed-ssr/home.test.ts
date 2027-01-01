@@ -1,10 +1,10 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
+import { project } from './.tinfra/project.mjs';
 
 const id = (html: string) => html.match(/data-testid="render-id">([^<]+)<\/p>/)?.[1];
 
-t.test(vitest)('reuses an observed model for hydrated SSR', async ({ site }) => {
+project.test(vitest)('reuses an observed model for hydrated SSR', async ({ site }) => {
   const html = await (await fetch(site.url)).text();
   const first = id(html);
   expect(html).toMatch(/<input\b[^>]*\bdisabled=""/);
@@ -14,9 +14,9 @@ t.test(vitest)('reuses an observed model for hydrated SSR', async ({ site }) => 
   expect(second).toBeTruthy();
   expect(second).not.toBe(first);
   const page = await site.client.open('page-root');
-  expect(await page.text('element-testid-render-id-5299cf847daf')).toBeTruthy();
+  expect(await page.ui['element-testid-render-id-5299cf847daf'].text()).toBeTruthy();
   // Playwright's fill waits for the input to become enabled after hydration.
-  await page.fill('element-textbox-your-name', 'Ada');
-  await page.click('element-button-greet');
-  expect(await page.text('element-testid-greeting-18f6b0200b6f')).toBe('Hello, Ada!');
+  await page.ui['element-textbox-your-name'].fill('Ada');
+  await page.ui['element-button-greet'].click();
+  expect(await page.ui['element-testid-greeting-18f6b0200b6f'].text()).toBe('Hello, Ada!');
 });

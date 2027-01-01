@@ -102,6 +102,20 @@ function markShadow(node: DomNode, state: { shadow: boolean; ids: SemanticFact[]
     for (const fact of state.ids) fact.testIdCount = 0;
   }
 }
+function attribute(attributes: readonly string[], name: string): string | undefined {
+  const index = attributes.findIndex((value, at) => at % 2 === 0 && value === name);
+  return index < 0 ? undefined : attributes[index + 1];
+}
+
+const textTypes = ['', 'text', 'email', 'search', 'tel', 'url', 'number'];
+
+/** A structural fact about the node, whether or not it is editable right now. */
+function isTextInput(nodeName: string, attributes: readonly string[]): boolean {
+  if (nodeName === 'TEXTAREA') return true;
+  const type = attribute(attributes, 'type')?.toLowerCase() ?? '';
+  return nodeName === 'INPUT' && textTypes.includes(type);
+}
+
 async function describeElement(
   client: ProtocolSession,
   objectId: string,
@@ -124,10 +138,11 @@ async function describeElement(
     throw new InconclusiveDiscovery('Discovery cannot establish uniqueness across frames.');
   markShadow(node, state);
   const attributes = node.attributes ?? [];
-  const idIndex = attributes.findIndex(
-    (value, position) => position % 2 === 0 && value === 'data-testid',
-  );
-  return { nodeId, id: idIndex < 0 ? undefined : attributes[idIndex + 1] };
+  return {
+    nodeId,
+    id: attribute(attributes, 'data-testid'),
+    textInput: isTextInput(node.nodeName, attributes),
+  };
 }
 
 async function readNode(
@@ -147,7 +162,7 @@ async function readNode(
   if (!result.objectId) throw new InconclusiveDiscovery('Discovery node disappeared.');
   const element = await describeElement(client, result.objectId, state);
   if (!element) return [];
-  const { nodeId, id } = element;
+  const { nodeId, id, textInput } = element;
   const count = id === undefined ? 0 : await testIdCount(client, objectId, index);
   const raw = (
     await client
@@ -156,11 +171,16 @@ async function readNode(
   ).nodes;
   const facts = raw.flatMap((item) => {
     const fact = semantic(item);
-    return fact ? [fact] : [];
+    if (!fact) return [];
+    return [textInput ? { ...fact, control: 'textInput' as const } : fact];
   });
   if (id !== undefined) {
     const first = facts[0];
-    const fact: SemanticFact = first ?? { role: '', name: '' };
+    const fact: SemanticFact = first ?? {
+      role: '',
+      name: '',
+      ...(textInput ? { control: 'textInput' as const } : {}),
+    };
     fact.testId = id;
     fact.testIdCount = state.shadow ? 0 : count;
     state.ids.push(fact);

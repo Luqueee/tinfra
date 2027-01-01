@@ -19,11 +19,9 @@ export function discoveredWebArtifacts(
     readonly diagnostics: readonly WebDiscoveryDiagnostic[];
     readonly conflicts: readonly WebEvidenceConflict[];
   },
-  model: string,
 ) {
   const generated = generateWebModel({
     id: 'tinfra:automatic-web-discovery',
-    model,
     bytes: new TextEncoder().encode(JSON.stringify(contract)),
   });
   return {
@@ -56,7 +54,7 @@ function projectPath(cwd: string, source: string): { path: string; name: string 
 
 export const webAdapter = {
   kind: 'web',
-  async plan(source: unknown, context: SourceContext & { readonly name: string }) {
+  async plan(source: unknown, context: SourceContext) {
     const { path, name } = projectPath(context.cwd, sourcePath(source));
     if (!(await lstat(path)).isFile() || (await realpath(path)) !== path)
       throw new Error('Web contract must be a regular file without symbolic links');
@@ -64,22 +62,18 @@ export const webAdapter = {
       signal: context.signal,
       flag: constants.O_RDONLY | constants.O_NOFOLLOW,
     });
-    return generateWebModel({ id: name.split(sep).join('/'), model: context.name, bytes });
+    return generateWebModel({ id: name.split(sep).join('/'), bytes });
   },
 };
 export function automaticWebInputs(options: AutomaticWebRequest, model: ResolvedWebModel) {
   const { result, contract, candidates } = model;
-  return discoveredWebArtifacts(
-    contract,
-    {
-      level: result.level,
-      observed: options.observe !== undefined,
-      candidates,
-      diagnostics: result.diagnostics,
-      conflicts: result.conflicts,
-    },
-    options.bindingName ?? 'web',
-  );
+  return discoveredWebArtifacts(contract, {
+    level: result.level,
+    observed: options.observe !== undefined,
+    candidates,
+    diagnostics: result.diagnostics,
+    conflicts: result.conflicts,
+  });
 }
 
 export function shouldCheckObservedWeb(options: AutomaticWebRequest, mayBeUnknown: boolean) {

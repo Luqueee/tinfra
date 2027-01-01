@@ -1,10 +1,9 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { expect, it, vi } from 'vitest';
 
-import { webClient } from 'tinfra';
+import { web } from 'tinfra/protocols';
 import type { WebDriver } from 'tinfra/adapters';
 import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
 import { manifest, write } from '@tinfra/kit';
@@ -13,12 +12,6 @@ const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
 
 // These tests generate and check artifacts; a loaded CI runner needs more than the 5 s default.
 vi.setConfig({ testTimeout: 30_000 });
-
-declare module 'tinfra' {
-  interface WebModels {
-    'kit-fixture': Record<string, never>;
-  }
-}
 
 const close = async () => {};
 function nextProject(cwd: string, version = '15.5.9') {
@@ -52,7 +45,10 @@ it('uses a Kit-prepared binding to generate the model loaded by its web client',
       }),
       join(cwd, 'tinfra.config.ts'),
     );
-    expect(await generateProjects({ cwd })).toMatchObject([{ project: 'kit-fixture' }]);
+    expect(await generateProjects({ cwd })).toMatchObject([
+      { project: 'kit-fixture' },
+      { project: 'project view' },
+    ]);
     expect(existsSync(join(cwd, '.tinfra', 'web-discovery'))).toBe(false);
     const bodyCapabilities = { request: false, response: false };
     const driver: WebDriver = {
@@ -69,10 +65,14 @@ it('uses a Kit-prepared binding to generate the model loaded by its web client',
         };
       },
     };
-    const factory = webClient({ driver, model: 'kit-fixture', root: pathToFileURL(`${cwd}/`) });
-    const client = await factory(
+    const client = await web.bind(driver)(
       { url: 'http://localhost:43991' },
-      { signal: new AbortController().signal },
+      {
+        binding: 'kit-fixture',
+        signal: new AbortController().signal,
+        outputRoot: '.tinfra',
+        outputProject: cwd,
+      },
     );
     await client[Symbol.asyncDispose]();
   } finally {
@@ -149,9 +149,11 @@ it('plans separate web roots together and checks shared-root bindings independen
     expect(await generateProjects({ cwd })).toMatchObject([
       { project: 'first' },
       { project: 'second' },
+      { project: 'project view' },
     ]);
     expect(await checkProjects({ cwd })).toEqual([
       { project: 'first', stale: [] },
+      { project: 'project view', stale: [] },
       { project: 'second', stale: [] },
     ]);
     writeFileSync(join(cwd, 'tinfra.config.ts'), config(first));
@@ -159,6 +161,7 @@ it('plans separate web roots together and checks shared-root bindings independen
     await generateProjects({ cwd, project: 'second' });
     expect(await checkProjects({ cwd })).toEqual([
       { project: 'first', stale: [] },
+      { project: 'project view', stale: [] },
       { project: 'second', stale: [] },
     ]);
     writeFileSync(

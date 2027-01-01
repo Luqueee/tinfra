@@ -39,7 +39,8 @@ async function prepareProject(cwd: string, configured: string | undefined) {
   await writeFile(
     join(cwd, 'project.mjs'),
     `
-    import { tinfra, webClient } from ${JSON.stringify(tinfraEntry)};
+    import { tinfra } from ${JSON.stringify(tinfraEntry)};
+    import { web } from ${JSON.stringify(resolve('packages/tinfra/dist/protocols/index.js'))};
     import { external } from ${JSON.stringify(resolve('packages/tinfra/dist/infrastructure/index.js'))};
     import { writeFile } from 'node:fs/promises';
     const contexts = [];
@@ -53,7 +54,12 @@ async function prepareProject(cwd: string, configured: string | undefined) {
             const context = {
               events: (async function* () {})(),
               async newPage() {
-                return { native: {}, async goto(url) { await writeFile(new URL('./visited', import.meta.url), url); } };
+                let current = 'about:blank';
+                return {
+                  native: {},
+                  url: () => current,
+                  async goto(url) { current = url; await writeFile(new URL('./visited', import.meta.url), url); },
+                };
               },
               async close() {},
             };
@@ -64,9 +70,9 @@ async function prepareProject(cwd: string, configured: string | undefined) {
         };
       },
     };
-    const project = tinfra.bind('site', external({url:'http://127.0.0.1:1234'}), {
+    const project = tinfra.bind('site', external({url:'http://127.0.0.1:1234'}, { endpoints: { url: { protocol: 'http' } } }), {
       source: {kind:'web', path:'web.json'}, clientScope:'test',
-      client: webClient({ driver, model:'site', root:new URL('.', import.meta.url) }),
+      client: web.bind(driver),
     });
     export default ${configured === undefined ? 'project' : `Object.assign(project, {output:${JSON.stringify(configured)}})`};
   `,

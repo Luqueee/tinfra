@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
@@ -12,14 +11,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { expect, it } from 'vitest';
-import { webClient } from 'tinfra';
+import { assertConsumer } from './observed-consumer';
 import type { WebEvidence } from '../../src/sources/core/adapter';
-import type { WebDriver, WebDiscoveryAdapter } from 'tinfra/adapters';
+import type { WebDiscoveryAdapter } from 'tinfra/adapters';
 import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
 import { context } from '../../src/project/generation/adapters';
 import { planAutomaticWeb } from '../../src/project/generation/prepare';
+import { planProjectView } from '../../src/project/generation/view';
 import {
   checkObservedArtifacts,
   observeConfiguredWeb,
@@ -27,15 +26,6 @@ import {
 } from '../../src/project/observation';
 
 const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
-
-declare module 'tinfra' {
-  interface WebModels {
-    observedFixture: {
-      readonly 'page-root': { readonly elements: { readonly 'element-button-greet': {} } };
-    };
-  }
-}
-const close = async () => {};
 
 function observation(evidence: readonly WebEvidence[]): WebDiscoveryAdapter {
   return {
@@ -45,95 +35,6 @@ function observation(evidence: readonly WebEvidence[]): WebDiscoveryAdapter {
     discover: async () => ({ evidence, diagnostics: [] }),
   };
 }
-async function assertConsumer(cwd: string, signal: AbortSignal) {
-  let launches = 0;
-  const calls: unknown[] = [];
-  const bodyCapabilities = { request: false, response: false };
-  const driver: WebDriver = {
-    name: 'fixture',
-    bodyCapabilities,
-    async launch() {
-      launches++;
-      return {
-        bodyCapabilities,
-        close,
-        [Symbol.asyncDispose]: close,
-        async newContext() {
-          return {
-            events: (async function* () {})(),
-            close,
-            [Symbol.asyncDispose]: close,
-            async newPage() {
-              return {
-                native: null,
-                async goto(url) {
-                  calls.push(url);
-                },
-                url: () => 'http://localhost:43993/',
-                async enumerate() {
-                  throw new Error('Unexpected enumeration');
-                },
-                locate(locator) {
-                  calls.push(locator);
-                  return {
-                    async click() {
-                      calls.push('click');
-                    },
-                    async fill() {
-                      throw new Error('Unexpected fill');
-                    },
-                    async text() {
-                      throw new Error('Unexpected text');
-                    },
-                    async waitFor() {
-                      throw new Error('Unexpected wait');
-                    },
-                  };
-                },
-              };
-            },
-          };
-        },
-      };
-    },
-  };
-  const factory = webClient({ driver, model: 'observedFixture', root: pathToFileURL(`${cwd}/`) });
-  const client = await factory({ url: 'http://localhost:43993' }, { signal });
-  await (await client.open('page-root')).click('element-button-greet');
-  expect(calls).toEqual([
-    'http://localhost:43993/',
-    { by: 'role', role: 'button', name: 'Greet', exact: true },
-    'click',
-  ]);
-  await client[Symbol.asyncDispose]();
-  const evidence = join(cwd, '.tinfra/observedFixture/discovery.json');
-  const originalEvidence = readFileSync(evidence, 'utf8');
-  writeFileSync(evidence, `${originalEvidence} `);
-  await expect(factory({ url: 'http://localhost:43993' }, { signal })).rejects.toThrow('stale');
-  expect(launches).toBe(1);
-  const manifestPath = join(cwd, '.tinfra/observedFixture/tinfra-manifest.json');
-  const originalManifest = readFileSync(manifestPath, 'utf8');
-  const changedEvidence = originalEvidence.replace('"protocol": "web"', '"protocol": "changed"');
-  const manifest: unknown = JSON.parse(originalManifest);
-  if (
-    typeof manifest !== 'object' ||
-    manifest === null ||
-    !('files' in manifest) ||
-    typeof manifest.files !== 'object' ||
-    manifest.files === null
-  )
-    throw new Error('Invalid manifest');
-  Object.assign(manifest.files, {
-    'discovery.json': createHash('sha256').update(changedEvidence).digest('hex'),
-  });
-  writeFileSync(evidence, changedEvidence);
-  writeFileSync(manifestPath, JSON.stringify(manifest));
-  await expect(factory({ url: 'http://localhost:43993' }, { signal })).rejects.toThrow('stale');
-  expect(launches).toBe(1);
-  writeFileSync(evidence, originalEvidence);
-  writeFileSync(manifestPath, originalManifest);
-}
-
 async function assertChangedRoutes(cwd: string, router: boolean) {
   if (router) {
     const routes = join(cwd, 'app', 'routes.ts');
@@ -359,6 +260,8 @@ it.each(['next', 'react-router'])(
       });
       if (!plan) throw new Error('Expected web plan');
       await plan.write();
+      // Written by hand here, as `generate` would write it after the model.
+      await (await planProjectView(project))?.write();
       for (const staticCoverage of ['incomplete', 'unknown', undefined] as const) {
         expect(
           await checkObservedArtifacts(

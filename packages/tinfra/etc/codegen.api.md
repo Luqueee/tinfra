@@ -61,7 +61,6 @@ export declare const generateClients: (...args: Parameters<typeof generateClient
 /** Generate literal client bindings and retained evidence from a portable JSON contract. */
 export declare function generateWebModel(source: {
     readonly id: string;
-    readonly model?: string;
     readonly bytes: Uint8Array;
 }): ArtifactInputs;
 

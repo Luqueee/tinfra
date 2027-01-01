@@ -163,7 +163,7 @@ type Selector<R> = { readonly endpoint?: Selectable<Offered<R>> };
  * Refuses nothing: the contextual type of the callbacks written in the options, which also lets the
  * editor suggest the endpoints of `R` that speak the protocol written next to the name.
  *
- * It names every option: next to a generic call that returns a function, such as `webClient(...)`,
+ * It names every option: next to a generic call that returns a function, such as `web.bind(...)`,
  * TypeScript first checks the options before it has inferred `O`, and a key missing here fails that
  * check. It must not be a union, as `BindingOptions` is: a variable of a union type would then be
  * inferred as only one of its members.

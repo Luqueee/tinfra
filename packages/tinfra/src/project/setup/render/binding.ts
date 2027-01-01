@@ -155,6 +155,8 @@ function resource(binding: Binding, context: Context): string {
         ['command', strings(binding.command)],
         cwd === undefined ? undefined : ['cwd', location(cwd, context)],
         listen(binding.listen),
+        // `web.bind` opens the endpoint that the resource declares.
+        binding.webClient ? ['endpoints', "{ url: { protocol: 'http' } }"] : undefined,
         env(binding.env, context),
         ready(binding.ready),
       ),
@@ -194,16 +196,11 @@ function destructure(names: readonly string[]): string {
 
 function bindingOptions(binding: Binding, needs: Set<string>): string | undefined {
   if (binding.kind === 'service' && binding.webClient) {
-    needs.add('tinfra:webClient');
+    needs.add('protocols:web');
     needs.add(`engines:${binding.webClient.driver}`);
     return `{
-      clientScope: 'test',
       source: { kind: 'web', driver: ${quote(binding.webClient.driver)} },
-      client: webClient({
-        driver: ${binding.webClient.driver}(),
-        model: ${quote(binding.name)},
-        root: new URL('.', import.meta.url),
-      }),
+      client: web.bind(${binding.webClient.driver}()),
     }`;
   }
   return binding.kind === 'database' && binding.isolate !== undefined
