@@ -40,7 +40,7 @@ const declare: RunnerTest<object> = (_name, _options, body) =>
 export const external: Runner = {
   test: Object.assign(declare, { skip: declare, only: declare }),
   afterAll: () => {},
-  outputs: () => undefined,
+  connection: () => undefined,
 };
 
 // All a check takes from a runner is the signal of the test, which not every runner has.

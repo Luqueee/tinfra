@@ -1,19 +1,29 @@
 import { vitest } from 'tinfra/vitest';
 import t from './tinfra.config';
 
+// The types are written here: a source that names `.tinfra/` turns the Express analysis cache off.
+type Operation<Body, Data> = {
+  readonly result: (input: { body: Body }) => Promise<{ status: number; data: Data }>;
+};
+type Invoice = { orderId: string; invoiceId: string };
+type Billing = { byOrder: Operation<{ orderId: string }, Invoice> };
+type Orders = { create: Operation<{ orderId: string }, { orderId: string }> };
+
 const test = t.test(vitest);
 test('creates independently persisted invoices through orders', { needs: ['billing', 'orders'] }, async ({ billing, orders }) => {
+  const billingClient = billing.client as Billing;
+  const ordersClient = orders.client as Orders;
   const firstId = 'pilot-order-one';
   const secondId = 'pilot-order-two';
-  const missing = await billing.client.byOrder({ body: { orderId: firstId } });
+  const missing = await billingClient.byOrder.result({ body: { orderId: firstId } });
   if (missing.status !== 404) throw new Error('Invoice unexpectedly exists');
   for (const orderId of [firstId, secondId]) {
-    const order = await orders.client.create({ body: { orderId } });
+    const order = await ordersClient.create.result({ body: { orderId } });
     if (order.status !== 201 || order.data.orderId !== orderId)
       throw new Error(`Order creation failed for ${orderId}`);
   }
-  const first = await billing.client.byOrder({ body: { orderId: firstId } });
-  const second = await billing.client.byOrder({ body: { orderId: secondId } });
+  const first = await billingClient.byOrder.result({ body: { orderId: firstId } });
+  const second = await billingClient.byOrder.result({ body: { orderId: secondId } });
   if (first.status !== 200 || second.status !== 200) throw new Error('Invoices missing');
   if (first.data.orderId !== firstId || second.data.orderId !== secondId ||
       !first.data.invoiceId || !second.data.invoiceId || first.data.invoiceId === second.data.invoiceId)

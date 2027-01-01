@@ -36,6 +36,10 @@ export type {
 } from './databases';
 export { defineSourceAdapter } from '../sources/core';
 export type {
+  SourceAdapterConformanceCheck,
+  SourceAdapterConformanceOptions,
+} from './adapters/source-suite';
+export type {
   ContractImporter,
   FrontendAdapter,
   ProjectFilesPort,
@@ -61,7 +65,12 @@ export type {
   Provider,
   Requirement,
 } from './resources';
-export type { Runner, RunnerTest } from './environment';
+export type {
+  Runner,
+  RunnerConformanceCheck,
+  RunnerConformanceOptions,
+  RunnerTest,
+} from './environment';
 export type { ClientFactory } from './environment/clients';
 export type {
   BuildSpec,

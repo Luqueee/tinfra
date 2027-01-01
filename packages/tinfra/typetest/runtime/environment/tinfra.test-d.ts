@@ -2,7 +2,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { http } from '../../../src/protocols/clients/http';
 import type { HttpClient } from '../../../src/protocols/clients/http';
 import { external, service } from '../../../src/infrastructure';
-import { ref, generated } from '../../../src';
+import { ref } from '../../../src';
 import { expectTypeOf } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 import type { ServiceSource } from '../../../src/runtime/environment/config';
@@ -93,23 +93,12 @@ void typed.values.api.client.nothing.call();
 const plain = await t.start({ needs: ['api'] });
 expectTypeOf(plain.values.api).not.toHaveProperty('client');
 
-interface GeneratedClient {
-  getUser(input: { path: { id: string } }): Promise<string>;
-}
-const generatedContract = generated<GeneratedClient>({ definitions: {}, operations: [] });
 const source: ServiceSource = {
   kind: 'express',
   root: '.',
   entry: 'app.ts',
   operation: { id: 'getUser', path: '/users/:id' },
 };
-const generatedProject = tinfra.bind('api', external({ url: 'u' }), {
-  contract: generatedContract,
-  source,
-});
-const generatedEnv = await generatedProject.start({ needs: ['api'] });
-expectTypeOf(generatedEnv.values.api.client).toEqualTypeOf<GeneratedClient>();
-expectTypeOf<keyof typeof generatedEnv.values.api.client>().toEqualTypeOf<keyof GeneratedClient>();
 const sourceOnly = await tinfra
   .bind('api', external({ url: 'u' }), { source })
   .start({ needs: ['api'] });

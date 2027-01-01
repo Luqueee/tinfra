@@ -15,7 +15,7 @@ const withApi = (t: Tinfra<Db>) =>
 const stack = tinfra
   .pipe(withDb)
   .pipe(withApi)
-  .pipe((t) => t.testing({ inferNeeds: true }));
+  .pipe((t) => t.configure({ cleanupTimeoutMs: 1000 }));
 
 // Each step sees the bindings of the previous ones and the result exposes all of them.
 const env = await stack.start({ needs: ['db', 'api'] });
@@ -25,7 +25,7 @@ expectTypeOf(env.values.api).toEqualTypeOf<Readonly<{ url: string; log: string }
 void stack.start({ needs: ['missing'] });
 
 // The piped form is the nested form.
-expectTypeOf(stack).toEqualTypeOf(withApi(withDb(tinfra)).testing({ inferNeeds: true }));
+expectTypeOf(stack).toEqualTypeOf(withApi(withDb(tinfra)).configure({ cleanupTimeoutMs: 1000 }));
 
 // A step that needs a binding the previous stack lacks does not compile.
 // @ts-expect-error -- `db` is not bound yet

@@ -134,7 +134,9 @@ try {
   const document = `${directory}contract.json`;
   copyFileSync(new URL('./consumer-openapi.json', import.meta.url), document);
   const imported = await importOpenApi(document, { roots: [directory] });
-  assert.match(await generateServiceContract('checkout', imported), /generated<Client>/);
+  const contracted = await generateServiceContract('checkout', imported);
+  assert.match(contracted.module, /export const contract = http\.define/);
+  assert.match(contracted.declarations, /export declare const contract/);
   await assert.rejects(
     () =>
       importers.fiber.load({

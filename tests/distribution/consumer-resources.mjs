@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {
-  generated,
   TinfraError as FacadeTinfraError,
   tinfra,
   ref as facadeRef,
@@ -59,11 +58,10 @@ const functions = [
 for (const value of [...functions, postgres, redis, infra.plan, withSession])
   assert.equal(typeof value, 'function');
 for (const runner of [vitest, nodeTest])
-  assert.deepEqual(Object.keys(runner).toSorted(), ['afterAll', 'outputs', 'test']);
+  assert.deepEqual(Object.keys(runner).toSorted(), ['afterAll', 'connection', 'test']);
 assert.ok([CycleError, ResourceError].every((type) => type.prototype instanceof TinfraError));
 assert.equal(new TinfraError('x', 'y').code, 'x');
 assert.equal(FacadeTinfraError, TinfraError);
-assert.equal(typeof generated, 'function');
 assert.deepEqual(infra.plan({}), []);
 assert.equal(await withSession({}, async (session) => Object.keys(session.outputs).length), 0);
 
@@ -133,8 +131,8 @@ await assert.rejects(project.start({ needs: ['missing'] }), /Unknown binding "mi
 
 // A process that runs tests elsewhere acquires once; the workers attach to the outputs it hands over.
 const host = await staging.runtime.host(['db']);
-assert.deepEqual(host.outputs, { db: { url: 'postgres://staging/app' } });
-const attached = await project.runtime.session(['db'], { outputs: host.outputs });
+assert.equal(typeof host.connection, 'string');
+const attached = await project.runtime.session(['db'], { connection: host.connection });
 assert.equal(attached.values.db.url, 'postgres://staging/app');
 await attached[Symbol.asyncDispose]();
 await host.close();

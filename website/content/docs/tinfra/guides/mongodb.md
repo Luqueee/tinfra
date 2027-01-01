@@ -59,13 +59,11 @@ npx tinfra test
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: no resources
+[success] Ready: resources start when a test asks for them
 …
  Test Files  1 passed (1)
       Tests  2 passed (2)
 ```
-
-`Ready: no resources` is expected: no server exists before a test asks for one.
 
 The first test shows that a document written through the client can be read back from a real MongoDB server. The second shows that the document is not visible to the next test. It does not exercise your application's own queries.
 

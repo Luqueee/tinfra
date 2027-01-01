@@ -1,4 +1,5 @@
 import type { GeneratorCapability, IsolationScope, MissingBinary, Resource } from '../../resources';
+import type { PortableHttpContract } from '../../../protocols/contracts/http';
 import type { ServiceSource } from '../config';
 import type { ScopeKind } from './bindings';
 
@@ -22,9 +23,20 @@ export interface ValueOptions<
   readonly dispose?: (value: NoInfer<Value>) => void | Promise<void>;
 }
 
+/**
+ * Changes the imported HTTP contract of a source before anything is written from it, the same way
+ * in `generate` and in every check. It receives a copy and returns the contract to emit, which is
+ * validated like an imported one and must keep its `sources`.
+ */
+export type ContractTransform = (contract: PortableHttpContract) => PortableHttpContract;
+
 type SourceOptions =
-  | { readonly source?: ServiceSource; readonly openapi?: never }
-  | { readonly source: ServiceSource; readonly openapi?: string };
+  | { readonly source?: ServiceSource; readonly openapi?: never; readonly transform?: never }
+  | {
+      readonly source: ServiceSource;
+      readonly openapi?: string;
+      readonly transform?: ContractTransform;
+    };
 
 /**
  * What a binding can set next to its definition: a source, a startup deadline, isolation, a fresh instance per scope, keeping and an expectation of use.
@@ -66,7 +78,11 @@ export type WebBindingMetadata = {
   /** Tests whether text contains an explicitly configured service environment value. */
   readonly containsProtected: (text: string) => boolean;
 };
-export type SourceBinding = { readonly source: ServiceSource; readonly openapi?: string };
+export type SourceBinding = {
+  readonly source: ServiceSource;
+  readonly openapi?: string;
+  readonly transform?: ContractTransform;
+};
 
 export interface TinfraInspection {
   /** Returns the discovery sources declared on resource bindings. */

@@ -333,11 +333,11 @@ A mutable network controller SHALL have one exclusive active owner. A conflictin
 
 ### Requirement: Preserve the intercepted route across execution environments
 
-Endpoint resolution SHALL choose a route reachable from each consumer without replacing strings in URLs. A scoped `network` reference SHALL point to its data proxy in every topology, never directly to the real upstream. Managed bridges or tunnels SHALL be isolated to the intended peers, scoped and removed on teardown. Raw upstream restrictions and the coordinator's loopback-only boundary remain in force.
+A `network` reference SHALL give every consumer the address of its data proxy, never the upstream, without replacing strings in URLs. Processes and `network: 'host'` containers reach it on loopback; there is no bridge or tunnel. A bridged container that would receive a loopback address of another resource through a reference SHALL fail before it starts with `unreachable_address`, naming both bindings and the variable. Raw upstream restrictions and the coordinator boundary remain in force.
 
 #### Scenario: Run one unchanged resilience test in all four topologies
 
-- **WHEN** the same test body, selector, idempotency-key policy and SQL assertions run with Checkout and Billing as process/process, process/container, container/process and container/container respectively
+- **WHEN** the same test body, selector, idempotency-key policy and SQL assertions run with Checkout and Billing as process/process, process/container, container/process and container/container respectively, each container that consumes another resource with `network: 'host'`
 - **THEN** only infrastructure configuration differs; all four observe a healthy control, an actual upstream `POST /invoices` 201 dropped once, Checkout's 502, one committed invoice and no order before replay, and a 201 on the same key with the same invoice and exactly one order
 - **AND** these are exact effects relative to each case's complete baseline on the test copy, not counts restricted to its key; a skip, traffic bypassing the proxy or an absent injection does not satisfy this matrix
 
@@ -361,9 +361,15 @@ Endpoint resolution SHALL choose a route reachable from each consumer without re
 
 #### Scenario: Keep control and data traffic separate
 
-- **WHEN** a containerized consumer calls a worker-local proxy
-- **THEN** the engine supplies a private route to the data endpoint only; the worker controls `http.faults(net)` locally, and neither the coordinator's endpoint nor its token is exposed to application containers
+- **WHEN** a consumer in a container with `network: 'host'` calls a worker-local proxy
+- **THEN** it receives the data endpoint only; the worker controls `http.faults(net)` locally, and neither the coordinator's endpoint nor its token is exposed to application containers
 - **AND** the run host shares only authorized serializable descriptions, not an active injector or client
+
+#### Scenario: A bridged container would receive a host address
+
+- **WHEN** the environment of a bridged container holds, through `ref` or `template`, a loopback address that is an output of another resource, also of another bridged container
+- **THEN** the run fails before that container starts, and the error proposes `network: 'host'`
+- **AND** a literal the user wrote, such as the public address of the container itself, and `template` with a literal host and a referenced port are passed on unchanged
 
 #### Scenario: No secure path exists
 

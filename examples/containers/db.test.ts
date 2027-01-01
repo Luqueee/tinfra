@@ -2,7 +2,7 @@ import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
 import t from './tinfra.config';
 
-// Bind Vitest to the project; the callbacks get what `use` asks for.
+// Bind Vitest to the project; the callbacks get the bindings they destructure.
 const test = t.test(vitest);
 
 test('the database is a real Postgres', ({ db }) => {

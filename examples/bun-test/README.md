@@ -6,4 +6,4 @@ A project like [object](../object), run with Bun's test runner instead of Vitest
 bun run example:bun-test
 ```
 
-`tinfra test --runner=bun:test` acquires the resources once and starts `bun test --isolate`; each file attaches to them through `TINFRA_OUTPUTS`. Needs Bun on the `PATH`. Bun imports TypeScript, including extensionless relative imports, so the test imports `./tinfra.config` directly.
+`tinfra test --runner=bun:test` serves the resources of the run and starts `bun test --isolate`; each file asks that host for what it needs, so a resource starts once. Needs Bun on the `PATH`. Bun imports TypeScript, including extensionless relative imports, so the test imports `./tinfra.config` directly.

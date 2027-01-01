@@ -7,7 +7,7 @@
 ````text
 export * as componentSources { http: httpArtifacts, jsdelivr: jsdelivr, local: localFiles, npm: npmRegistry };
 
-export * as conformance { component: runComponentConformance, componentResource: runComponentResourceConformance, componentSource: runComponentSourceConformance, container: runContainerConformance, document: runDocumentDriverConformance, keyValue: runKeyValueDriverConformance, relational: runRelationalDriverConformance, web: runWebDriverConformance };
+export * as conformance { component: runComponentConformance, componentResource: runComponentResourceConformance, componentSource: runComponentSourceConformance, container: runContainerConformance, document: runDocumentDriverConformance, keyValue: runKeyValueDriverConformance, relational: runRelationalDriverConformance, runner: runRunnerConformance, source: runSourceAdapterConformance, web: runWebDriverConformance };
 
 export * as contracts { assembleHttp: assembleHttpContract, bundleSchemas: bundleSchemas, decodeWeb: decodeWebContract, jsonSchemaCodec: jsonSchemaCodec, parseRoute: parseRoutePattern, validateHttp: validateHttpOperations, validateSelections: validateSelections };
 
@@ -532,6 +532,29 @@ export declare const jsonSchemaCodec: {
 /** Validate an external portable web contract, rejecting unknown properties. */
 export declare function decodeWebContract(value: unknown): WebContract;
 
+export interface SourceAdapterConformanceOptions {
+    /** An adapter of HTTP contracts. */
+    readonly adapter: SourceAdapter<Parameters<typeof generateServiceContract>[1]>;
+    /** A source the adapter supports. */
+    readonly supported: SourceFixture;
+    /**
+     * Edits, by name, that change the contract of the supported source: each gets the directory
+     * `supported` wrote. One that changes the configured `source` returns the new one.
+     */
+    readonly changes: Readonly<Record<string, (cwd: string) => Promise<unknown>>>;
+    /** Sources, by name, that the adapter must refuse with a `SourceError` of its own kind. */
+    readonly unsupported: Readonly<Record<string, SourceFixture>>;
+}
+
+/** One check of the port; `run` rejects when the adapter breaks it. */
+export interface SourceAdapterConformanceCheck {
+    readonly name: string;
+    readonly run: () => Promise<void>;
+}
+
+/** The checks every source adapter must pass; run each one as a test of your runner. */
+export declare function runSourceAdapterConformance(options: SourceAdapterConformanceOptions): readonly SourceAdapterConformanceCheck[];
+
 /**
  * Opens typed access to a document database through its driver.
  *
@@ -1042,13 +1065,19 @@ export interface RelationalDriverSpec<Conn> {
 }
 
 export type ClientFactory<Client> = (outputs: Readonly<Record<string, string>>, context: {
+    /** The name of the binding, with the prefix of `include`. */
+    readonly binding: string;
     readonly signal: AbortSignal;
     readonly outputRoot: string;
     readonly outputProject?: string;
 }) => Promise<Client>;
 
+export declare const runRunnerConformance: typeof Suite.runRunnerConformance;
+
 /** Declares one test in a runner: its name, the runner's own options and its body, called with what the runner knows. */
-export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: Partial<TestContext>) => unknown) => unknown;
+export type RunnerTest<O extends object> = (name: string, options: O, fn: (context?: {
+    readonly signal?: AbortSignal;
+}) => unknown) => unknown;
 
 /**
  * What Tinfra needs from a test runner. Vitest, `node:test` and others implement it with a few lines;
@@ -1057,7 +1086,7 @@ export type RunnerTest<O extends object> = (name: string, options: O, fn: (conte
  * @typeParam O - The runner's own per-test options (timeouts, retries...), passed through untouched.
  * @remarks `afterAll` must be per test file. Scopes are opened by the first test that runs, never in
  * a hook, because a runner may run hooks before the file has declared its tests (`node:test` does).
- * `outputs` returns what `tinfra test` handed to this process.
+ * `connection` returns what `tinfra test` handed to this process.
  */
 export interface Runner<O extends object = object> {
     /** Declares a test; `skip` and `only` declare a skipped or focused one. */
@@ -1071,8 +1100,40 @@ export interface Runner<O extends object = object> {
      * was not released, arrives before that of the runner. Pass it on as the timeout of the hook.
      */
     afterAll(fn: () => unknown, timeoutMs?: number): unknown;
-    /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
-    outputs(): SessionOutputs | undefined;
+    /**
+     * The `Host.connection` that `tinfra test` handed to this process; `undefined` outside it, where
+     * each file acquires what its tests need. It is a secret: return it, and put it nowhere else.
+     */
+    connection(): string | undefined;
+}
+
+/** One check of `conformance.runner`. */
+export interface RunnerConformanceCheck {
+    readonly name: string;
+    /** Rejects when the adapter breaks the port. */
+    run(): Promise<void>;
+}
+
+/** What `conformance.runner` needs to know to run your {@link Runner}. */
+export interface RunnerConformanceOptions {
+    /** The adapter as a test file imports it: `import { <name> } from '<from>'`. */
+    readonly adapter: {
+        readonly from: string;
+        readonly name: string;
+    };
+    /**
+     * Runs your runner over `files`, which are in the directory `cwd`, until it ends. When there is a
+     * `connection`, hand it to the test processes as your launcher does, so that `Runner.connection`
+     * returns it. Stop the runner when `signal` aborts.
+     *
+     * @returns Whether the runner reports success.
+     */
+    run(test: {
+        readonly cwd: string;
+        readonly files: readonly string[];
+        readonly connection?: string;
+        readonly signal: AbortSignal;
+    }): Promise<boolean>;
 }
 
 /** Where an image comes from when the project builds it instead of pulling it. */
@@ -1604,6 +1665,24 @@ export declare const ginSourceAdapter: import("../../index.js").SourceAdapter<Po
 ## Referenced, not exported
 
 ````text
+/**
+ * Generate the public contract module of a bound service: an ES module that exports `contract`,
+ * ready for `http.client` and `http.bind`, and its declarations.
+ *
+ * @param name - Binding name used in the generated header and errors.
+ * @param contract - Discovered portable HTTP contract.
+ * @returns The text of `<name>.mjs` and of `<name>.d.mts`.
+ * @throws If the contract cannot be represented by a generated client.
+ * @example
+ * ```ts
+ * const { module, declarations } = await generateServiceContract('api', portableContract);
+ * ```
+ */
+export declare function generateServiceContract(name: string, contract: PortableHttpContract): Promise<{
+    readonly module: string;
+    readonly declarations: string;
+}>;
+
 /** What the source under test must serve. */
 export interface ComponentSourceConformanceOptions {
     readonly artifact: ComponentArtifact;
@@ -2067,6 +2146,9 @@ export type WebContract = {
     readonly routeAssociations?: readonly RouteAssociation[];
 };
 
+/** Writes what it needs into `cwd`, an empty directory, and returns a configured `source`. */
+type SourceFixture = (cwd: string) => Promise<unknown>;
+
 /** What the database under test needs. */
 export interface DocumentConformanceOptions {
     /** The outputs of the running server, such as `url`. */
@@ -2510,14 +2592,7 @@ export type Where<T extends TableSchema> = {
 /** The primary key of a table: the value of a single-column key, or an object of its columns. */
 export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
 
-/** What a test gets besides its bindings, as its second argument. */
-export interface TestContext {
-    /** Aborts when the runner stops the test, for example on a timeout. Never does if the runner cannot tell. */
-    readonly signal: AbortSignal;
-}
-
-/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
-export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
+export declare function runRunnerConformance(options: RunnerConformanceOptions): readonly RunnerConformanceCheck[];
 
 /** How a build runs. */
 export interface BuildOptions {

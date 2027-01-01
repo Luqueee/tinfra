@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import type { SessionOutputs } from '../../runtime/environment';
+import type { startedOutputs } from '../../runtime/environment';
 import type { CommandOptions } from '../config/options';
 import { redactor } from './redact';
 
@@ -25,7 +25,10 @@ export interface KeepSettings {
  * runner's output to `test.log`, then keeps only the newest `keep` runs in `dir`. Call it before
  * the resources are released.
  */
-export async function keepLogs(outputs: SessionOutputs, options: KeepSettings): Promise<void> {
+export async function keepLogs(
+  outputs: ReturnType<typeof startedOutputs>,
+  options: KeepSettings,
+): Promise<void> {
   const { dir, keep = defaultKeptRuns, now = new Date(), redact, testOutput } = options;
   // `test.log` is the test runner's: a resource called `test` gets `test_.log`.
   const logs = Object.entries(outputs).flatMap(([name, values]) =>

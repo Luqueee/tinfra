@@ -52,7 +52,7 @@ describe('a resource bound with a contract', () => {
   it('builds the client in a worker that only attaches to outputs', async () => {
     const t = tinfra.bind('api', borrowed(url), { client: http.bind(contract) });
     await using host = await t.runtime.host();
-    await using session = await t.runtime.session(['api'], { outputs: host.outputs });
+    await using session = await t.runtime.session(['api'], { connection: host.connection });
     expect(await session.values.api.client.hello.call()).toBe('world');
   });
 });
@@ -60,19 +60,11 @@ describe('a resource bound with a contract', () => {
 describe('a resource that cannot serve `http.bind`', () => {
   it('is refused before anything starts, naming the binding and what to declare', async () => {
     const t = tinfra.bind('api', external({ url: 'http://127.0.0.1:1' }), {
+      // @ts-expect-error -- a borrowed string without metadata proves no protocol
       client: http.bind(contract),
     });
     await expect(t.runtime.session(['api'])).rejects.toThrow(
       `Binding "api", client: it needs the http endpoint "url", and the resource declares no endpoint with that name; declare it with endpoints: { url: { protocol: 'http' } }`,
     );
-  });
-
-  it('refuses a manual contract as `contract`', () => {
-    expect(() =>
-      tinfra.bind('api', borrowed('http://127.0.0.1:1'), {
-        // @ts-expect-error -- a manual contract is bound with `http.bind`
-        contract,
-      }),
-    ).toThrow('client: http.bind(contract)');
   });
 });

@@ -5,7 +5,7 @@ import type {
   IsolationScope,
   Resource,
 } from '../../../resources';
-import type { ScopeKind } from '../../types';
+import type { ContractTransform, ScopeKind } from '../../types';
 import type { ServiceSource } from '../../config';
 import type { BoundClient } from '../../clients';
 
@@ -26,6 +26,7 @@ export interface ResourceEntry {
   readonly expect?: NonNullable<Resource['expect']>;
   readonly source?: ServiceSource;
   readonly openapi?: string;
+  readonly transform?: ContractTransform;
 }
 
 export interface ValueEntry {
@@ -42,7 +43,6 @@ export interface State {
   readonly entries: ReadonlyMap<string, Entry>;
   readonly capabilities: Capabilities;
   readonly generators: readonly GeneratorCapability[];
-  readonly testing?: { readonly inferNeeds: boolean };
   readonly outputRoot?: string;
   readonly outputProject?: string;
   /** The one deadline of a cleanup; see `Tinfra.configure`. */

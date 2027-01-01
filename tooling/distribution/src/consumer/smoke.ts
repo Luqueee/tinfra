@@ -43,6 +43,7 @@ const consumerScripts = [
   'project/consumer-container-options.mjs',
   'project/consumer-expect.mjs',
   'project/consumer-pipe.mjs',
+  'project/consumer-runner-port.mjs',
   'project/consumer-sweep.mjs',
   'project/consumer-sandbox.mjs',
   'protocols/consumer-network.mjs',
@@ -147,6 +148,7 @@ try {
     ...bunConsumerScripts,
     'consumer-openapi.json',
     'consumer-runner.mjs.txt',
+    'project/own-runner.mjs',
     'tsconfig.json',
   ]) {
     await Bun.write(join(temp, name), Bun.file(resolve(root, 'tests/distribution', name)));

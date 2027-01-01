@@ -1,15 +1,9 @@
-import type {
-  Bindings,
-  Tinfra,
-  SessionOutputs,
-  StartOptions,
-  Host,
-} from '../../runtime/environment';
+import { cancelStarting, startedOutputs } from '../../runtime/environment';
+import type { Bindings, Tinfra, StartOptions, Host } from '../../runtime/environment';
 import { checkSources, context, generateSources } from '../generation';
 import type { CommandOptions } from '../config/options';
 import { keepLogs, withLogs, type KeepSettings } from './logs';
 import { withCleanup } from './cleanup';
-import type { LaunchOptions } from './launchers/model';
 import { launcherFor } from './launchers/registry';
 
 /** Releases the resources, after keeping their logs when asked to. */
@@ -21,70 +15,23 @@ function closeHost(
   const { logs } = options;
   return withCleanup(
     async () => {
-      if (logs) await keepLogs(host.outputs, logs);
+      if (logs) await keepLogs(startedOutputs(host), logs);
     },
     () => host.close({ failed }),
   );
 }
 
-async function acquireHost(
-  tinfra: Tinfra<Bindings>,
-  names: readonly string[] | undefined,
-  signal: AbortSignal,
-  onProgress?: StartOptions['onProgress'],
-) {
-  signal.throwIfAborted();
-  const controller = new AbortController();
-  const abort = () => controller.abort(signal.reason);
-  signal.addEventListener('abort', abort, { once: true });
-  try {
-    return await tinfra.runtime.host(names, {
-      signal: controller.signal,
-      ...(onProgress ? { onProgress } : {}),
-    });
-  } finally {
-    signal.removeEventListener('abort', abort);
-  }
-}
-
-async function inferred(
-  tinfra: Tinfra<Bindings>,
-  options: Parameters<typeof runTinfra>[1],
-): Promise<void> {
-  const { cwd, files, only, runner, signal, outputRoot } = options;
-  const plan = await launcherFor(runner).plan(cwd, files);
-  const launch = (outputs: SessionOutputs): LaunchOptions => ({
-    outputs,
-    outputRoot,
-    signal,
-    ...(options.onOutput ? { onOutput: options.onOutput } : {}),
-  });
-  await withCleanup(
-    async () => {
-      options.onStart?.();
-      const host = await acquireHost(tinfra, only ?? plan.needs, signal, options.onProgress);
-      await withCleanup(
-        async () => {
-          options.onReady?.(host.outputs);
-          await plan.run(launch(host.outputs));
-        },
-        async (failed) => {
-          await withCleanup(
-            () => options.onWaitForKept?.(host, signal) ?? Promise.resolve(),
-            () => closeHost(host, options, failed),
-          );
-        },
-      );
-    },
-    async () => {
-      await plan.close();
-    },
-  );
+/** Aborting the run fails what is still starting; what is up stays until the runner has ended. */
+function cancelOnAbort(host: Host, signal: AbortSignal): () => void {
+  const cancel = () => cancelStarting(host, signal.reason);
+  signal.addEventListener('abort', cancel, { once: true });
+  if (signal.aborted) cancel();
+  return () => signal.removeEventListener('abort', cancel);
 }
 
 /**
- * Runs the tests of a `tinfra` project: acquires selected resources in this process and hands
- * their outputs to the test processes, which attach with `Tinfra.test`.
+ * Runs the tests of a `tinfra` project: this process is the host of the run, and the test processes
+ * that `Tinfra.test` runs in ask it for the resources.
  */
 export async function runTinfra(
   tinfra: Tinfra<Bindings>,
@@ -97,7 +44,7 @@ export async function runTinfra(
     readonly outputRoot: string;
     readonly onProgress?: StartOptions['onProgress'];
     readonly onStart?: () => void;
-    readonly onReady?: (outputs: SessionOutputs) => void;
+    readonly onReady?: CommandOptions['onReady'];
     readonly onWaitForKept?: (host: Pick<Host, 'kept'>, signal: AbortSignal) => Promise<void>;
     readonly onOutput?: CommandOptions['onOutput'];
     readonly logs?: KeepSettings;
@@ -105,20 +52,24 @@ export async function runTinfra(
 ): Promise<void> {
   const launcher = launcherFor(options.runner);
   launcher.require?.();
-  if (tinfra.testing().inferNeeds) return inferred(tinfra, options);
   options.onStart?.();
-  const host = await acquireHost(tinfra, options.only, options.signal, options.onProgress);
+  const { only, signal, onProgress } = options;
+  signal.throwIfAborted();
+  // Nothing starts here: each resource does when a test first asks for it.
+  const host = await tinfra.runtime.host(only, onProgress ? { onProgress } : {});
+  const detach = cancelOnAbort(host, signal);
   await withCleanup(
     async () => {
-      options.onReady?.(host.outputs);
+      options.onReady?.(startedOutputs(host));
       await launcher.run(options.cwd, options.files, {
-        outputs: host.outputs,
+        connection: host.connection,
         outputRoot: options.outputRoot,
         signal: options.signal,
         ...(options.onOutput ? { onOutput: options.onOutput } : {}),
       });
     },
     async (failed) => {
+      detach();
       await withCleanup(
         () => options.onWaitForKept?.(host, options.signal) ?? Promise.resolve(),
         () => closeHost(host, options, failed),

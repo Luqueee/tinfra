@@ -18,7 +18,7 @@ import { webClient } from 'tinfra';
 import type { WebEvidence } from '../../src/sources/core/adapter';
 import type { WebDriver, WebDiscoveryAdapter } from 'tinfra/adapters';
 import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
-import { context } from '../../src/project/generation/context';
+import { context } from '../../src/project/generation/adapters';
 import { planAutomaticWeb } from '../../src/project/generation/prepare';
 import {
   checkObservedArtifacts,

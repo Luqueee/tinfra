@@ -122,7 +122,7 @@ it('creates clients in attached workers rather than in the host or session', asy
     client: async () => ({ id: ++created }),
   });
   const host = await project.runtime.host(['site']);
-  const session = await project.runtime.session(['site'], { outputs: host.outputs });
+  const session = await project.runtime.session(['site'], { connection: host.connection });
   expect(created).toBe(0);
   const test = await session.test(['site']);
   expect(test.values.site.client.id).toBe(1);
@@ -172,9 +172,7 @@ it('passes the configured output root to session and test-scoped clients', async
       }),
     { output: 'generated' },
   );
-  const derived = project
-    .with({ shared: external({ url: 'http://localhost' }) })
-    .testing({ inferNeeds: false });
+  const derived = project.with({ shared: external({ url: 'http://localhost' }) });
   const session = await derived.runtime.session(['shared', 'perTest']);
   const suite = await session.suite(['shared', 'perTest']);
   const test = await suite.test(['shared', 'perTest']);

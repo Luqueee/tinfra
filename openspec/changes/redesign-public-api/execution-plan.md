@@ -431,7 +431,17 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **Wave 2.6 closed and wave 3 authorized, 2027-01-01.** #324 and #325 merged, the second as `24133feb`. CI, previews, distribution and the ten example projects passed on that commit, on Linux. [The evidence and the macOS steps](https://github.com/tinfra-dev/tinfra/pull/325#issuecomment-8265507886) stay on #325. The maintainer decided not to run the last macOS check and authorized all of wave 3. `main` has no commits that the shared branch lacks, so this wave starts without a sync.
 
+**Block 3, connection of the host, approved 2027-01-01.** `Runner.connection()` replaces `outputs()`, `Host.connection` replaces `Host.outputs` and `StartOptions.connection` replaces `outputs`. `project.runtime.host(names, { preload })` starts only what `preload` lists, and `names` is what workers may ask for. The type `SessionOutputs` is gone. `conformance.runner` checks an adapter over real test files, approved on the same date with its types `RunnerConformanceCheck` and `RunnerConformanceOptions`. Bun passes its original environment to child processes even after a variable is deleted, so `bun test` receives the connection in a file of a private temporary folder that the run removes.
+
+**Block 3, selection in tests, approved 2027-01-01.** A test acquires what its callback destructures, what `needs` lists or what `get` asks for. `testing()` and `TinfraTesting` are gone, `TestContext` has `get`, and `tinfra test` starts nothing in advance. Connecting a container on a normal network to a process on the host stays out of 0.12: it fails with an error that proposes `network: 'host'`.
+
 **Block 4I, HTTP client, approved 2027-01-01.** `http.define`, `client`, `merge`, `transport` and `bind` replace `createHttpClient` and `defineHttpContract`. Each operation has `call`, `result` and `exchange`. Four types join the inventory so that declarations of exported clients can be emitted: `HttpRawClient`, `HttpOperationHandle`, `HttpExchange` and `Assertable`.
+
+**Block 4I, generated contracts, approved 2027-01-01.** `http.bindGenerated({ endpoint?, credentials? })` uses the contract that `tinfra generate` writes, so one configuration generates, checks and tests without imports of generated files. `http.jsonSchemas` builds the validators that generated modules use, so a project needs only `tinfra`. The context of a client factory has `binding`. `generateServiceContract` returns `{ module, declarations }`. `generated`, `Generated`, `ManifestService`, `ManifestOperation` and the `contract` and `credentials` options of `bind` are gone.
+
+**Block 6F, network faults, approved 2027-01-01.** `http.faults(net, { when? })` has `loseReply`, `unreachable`, `respond` and `latency`, each with `once()` or `always()`, and `during` runs one without a check. The registry lets `tinfra/protocols` and `clients/http/client` import `tinfra/protocols/network`, and `tinfra/protocols` import `tinfra/protocols/checks` for its types.
+
+**Block 4I, sources, approved 2027-01-01.** A binding with an HTTP source takes `transform`, which changes the imported contract the same way in `generate` and `--check`. `conformance.source` checks a source adapter written outside the repository. A failed OpenAPI or TypeSpec source throws `SourceError`.
 
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
