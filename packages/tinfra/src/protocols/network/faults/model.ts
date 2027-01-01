@@ -16,16 +16,18 @@ export interface FaultRequest<Body = unknown> {
   readonly body: Body;
 }
 
-/** A route of a contract, such as `orders.createOrder`. */
-export interface FaultOperation {
+/** What selects the calls of one operation, such as one declared with `http.define`. */
+type Route = {
   readonly method: string;
   readonly path: string;
   readonly input?: { readonly body?: StandardSchemaV1 | undefined };
-}
+};
 
 type FaultBody<Operation> = [Operation] extends [never]
   ? unknown
-  : Operation extends { readonly input?: { readonly body?: infer Schema } }
+  : Operation extends {
+        readonly input?: { readonly body?: infer Schema extends StandardSchemaV1 | undefined };
+      }
     ? Schema extends StandardSchemaV1
       ? StandardSchemaV1.InferOutput<Schema>
       : unknown
@@ -37,12 +39,12 @@ export type FaultWhen<Body = unknown> = (
   context: CheckContext,
 ) => boolean;
 
-export interface HttpFaultsOptions {
+export type HttpFaultsOptions = {
   /** Tells which calls belong to a scenario. Without it, only a network used once can be broken. */
   readonly when?: FaultWhen;
-}
+};
 
-/** The calls to break: a typed operation, or a method and a path such as `/orders/:id`. */
+/** The calls to break: an operation of `http.define`, or a method and a path like `/orders/:id`. */
 export type HttpFaultSelector<Name extends string = string, Operation = never> = (
   | { readonly operation: Operation; readonly method?: never; readonly path?: never }
   | { readonly operation?: never; readonly method?: string; readonly path?: string }
@@ -77,29 +79,29 @@ export interface HttpFault extends Fault<HttpFaultSeen> {
 }
 
 /** A selected fault, which still needs how often it acts. */
-export interface HttpFaultChoice {
+type Choice = {
   /** Breaks the first call that qualifies, in each activation. */
   once(): HttpFault;
   /** Breaks every call that qualifies. */
   always(): HttpFault;
-}
+};
 
 /** The faults of one network. By itself, what `check.resilience` explores. */
 export interface HttpFaults<Name extends string = string> extends Fault<HttpFaultSeen> {
   /** The service does the work and its reply never arrives. */
-  loseReply<const Operation extends FaultOperation = never>(
+  loseReply<const Operation extends Route = never>(
     selector: HttpFaultSelector<Name, Operation> & { readonly status?: number },
-  ): HttpFaultChoice;
+  ): Choice;
   /** The call never reaches the service. */
-  unreachable<const Operation extends FaultOperation = never>(
+  unreachable<const Operation extends Route = never>(
     selector: HttpFaultSelector<Name, Operation>,
-  ): HttpFaultChoice;
+  ): Choice;
   /** The network answers instead of the service. */
-  respond<const Operation extends FaultOperation = never>(
+  respond<const Operation extends Route = never>(
     selector: HttpFaultSelector<Name, Operation> & { readonly status: number },
-  ): HttpFaultChoice;
+  ): Choice;
   /** The call waits before it reaches the service. */
-  latency<const Operation extends FaultOperation = never>(
+  latency<const Operation extends Route = never>(
     selector: HttpFaultSelector<Name, Operation> & { readonly delayMs: number },
-  ): HttpFaultChoice;
+  ): Choice;
 }

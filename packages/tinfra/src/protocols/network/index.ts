@@ -9,14 +9,4 @@ export type {
 export { Fragile } from './report';
 export { network } from './server';
 export { httpFaults } from './faults/builders';
-export type {
-  FaultOperation,
-  FaultRequest,
-  FaultWhen,
-  HttpFault,
-  HttpFaultChoice,
-  HttpFaults,
-  HttpFaultSeen,
-  HttpFaultSelector,
-  HttpFaultsOptions,
-} from './faults/model';
+export type { FaultRequest, HttpFault, HttpFaults, HttpFaultSeen } from './faults/model';

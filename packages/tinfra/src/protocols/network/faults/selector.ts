@@ -1,10 +1,10 @@
 import { invalid } from '../proxy/invalid';
-import type { FaultOperation, HttpFaultSeen, HttpFaultsOptions } from './model';
+import type { HttpFaultSeen, HttpFaultsOptions } from './model';
 import type { AnyWhen, Rule } from './rule';
 
 /** A selector once its types have been checked. */
 export interface Selector {
-  readonly operation?: FaultOperation;
+  readonly operation?: { readonly method: string; readonly path: string };
   readonly method?: string;
   readonly path?: string;
   readonly service?: string;

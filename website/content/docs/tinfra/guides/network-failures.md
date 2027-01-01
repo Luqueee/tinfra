@@ -123,14 +123,47 @@ To record how long the scenario took, read `report.durationMs` on the report tha
 
 ## Break the call you choose
 
-`http.faults(net)` from `tinfra/protocols` breaks the calls you name while your own code runs:
+`http.faults(net)` from `tinfra/protocols` breaks the calls you name while your own code runs. Add this file next to `shop.ts`. In the first test your application stands between the test and billing; in the second the test calls billing itself.
 
-```ts
-const net = await open(network({ services: { billing: 'http://localhost:4001' } }));
-const faults = http.faults(net);
+```ts title="faults.test.ts"
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { open } from 'tinfra';
+import { http } from 'tinfra/protocols';
+import { network } from 'tinfra/resources';
+import { createBilling, createCheckout } from './shop.ts';
 
-const lost = faults.loseReply({ method: 'POST', path: '/charges' }).once();
-await lost.during(() => pay(net.url.billing));
+const invoice = { method: 'POST', path: '/invoices' } as const;
+
+test('checkout answers 502 when the reply of billing is lost', async () => {
+  const billing = createBilling();
+  await using net = await open(network({ services: { billing: billing.handle } }));
+  const checkout = createCheckout(net.url.billing, { sendKey: true });
+  const lost = http.faults(net).loseReply(invoice).once();
+
+  const response = await lost.during(() => checkout('order-1'));
+
+  assert.equal(response.status, 502);
+  assert.equal((await checkout('order-1')).status, 201);
+  assert.equal(billing.invoicesFor('order-1'), 1);
+});
+
+test('billing does not see a call that never reaches it', async () => {
+  const billing = createBilling();
+  await using net = await open(network({ services: { billing: billing.handle } }));
+  const send = () =>
+    fetch(`${net.url.billing}/invoices`, {
+      method: 'POST',
+      body: 'order-2',
+      headers: { 'idempotency-key': 'order-2' },
+    });
+  const dropped = http.faults(net).unreachable(invoice).once();
+
+  await assert.rejects(dropped.during(send), TypeError);
+
+  assert.equal(billing.invoicesFor('order-2'), 0);
+  assert.equal((await send()).status, 201);
+});
 ```
 
 | Fault         | What happens                                                                  |
@@ -140,7 +173,7 @@ await lost.during(() => pay(net.url.billing));
 | `respond`     | The service never receives the call and the caller gets the `status` you give |
 | `latency`     | The call reaches the service after `delayMs`, or never if the caller gives up |
 
-Select calls with `method` and `path` (`/orders/:id` matches one segment), or with `operation`, a route of your contract. Name the `service` when the network has more than one. `once()` breaks the first call that qualifies and `always()` every one. The other calls pass through as usual.
+Select calls with `method` and `path` (`/orders/:id` matches one segment), or with `operation`, an operation that you declared with `http.define`. Then the `body` that `when` reads has the type of its body schema. Name the `service` when the network has more than one. `once()` breaks the first call that qualifies and `always()` every one. The other calls pass through as usual.
 
 `during` returns what your function returns. It rejects with `scenario_failed` when no call could be broken, so a test cannot pass without its failure. It also rejects when a lost reply is not confirmed: the service did not finish within five seconds.
 

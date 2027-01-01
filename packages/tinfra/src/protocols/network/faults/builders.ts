@@ -7,7 +7,7 @@ import type { Network } from '../model';
 import type { Discovered } from './activation';
 import { hostOf } from './host';
 import type { FaultHost } from './host';
-import type { HttpFault, HttpFaultChoice, HttpFaults, HttpFaultsOptions } from './model';
+import type { HttpFault, HttpFaults, HttpFaultsOptions } from './model';
 import type { HttpFaultSeen } from './model';
 import { ruleOf } from './selector';
 import type { Selector } from './selector';
@@ -79,7 +79,7 @@ export function httpFaults<Name extends string>(
   options: HttpFaultsOptions = {},
 ): HttpFaults<Name> {
   const host = hostOf(net);
-  const choose = (kind: HttpFaultSeen['fault'], selector: Selector): HttpFaultChoice => {
+  const choose = (kind: HttpFaultSeen['fault'], selector: Selector) => {
     const rule = ruleOf(kind, selector, host.services, options);
     return {
       once: () => concrete(host, { ...rule, once: true }),
