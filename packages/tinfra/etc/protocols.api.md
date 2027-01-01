@@ -658,9 +658,9 @@ export interface WebView<Native, Model extends WebShape, P extends keyof Model &
 
 /** The web client of a test. Every `open` is a new browser context: an independent user. */
 export interface WebClient<Native = unknown, Model extends WebShape = {}> extends AsyncDisposable {
+    open<P extends keyof Model & string>(...args: PageArgs<Model> & [page: P, ...unknown[]]): Promise<WebView<Native, Model, P>>;
     /** Opens the root of the site, with no model. */
     open(options?: WebNavigation): Promise<ObservedPage<Native>>;
-    open<P extends keyof Model & string>(...args: PageArgs<Model> & [page: P, ...unknown[]]): Promise<WebView<Native, Model, P>>;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

@@ -1735,11 +1735,11 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 **Tests:** `tests/projects`, `packages/tinfra/test/project`, runtime execution and typetests. Two concurrent workers per supported runner, not only local doubles.
 
-- [ ] 3.1 Connect the run-local transport and runner port, re-import configuration in workers and isolate session values, test calls, database forks, service dependents and proxy controllers. Prove that malformed requests, expired tokens and child processes cannot obtain unauthorized outputs.
-- [ ] 3.2 Implement selection through original callback signatures, explicit `needs` and dynamic `get`. Cover imported callbacks, aliases, empty callbacks, opaque signatures, options without needs, filters, skip/only, direct registration and native runner configuration. Retire only the superseded selection machinery and migrate documentation. Run the `expect` cases on a file run directly, with two files under `tinfra test` and with a failed test.
-- [ ] 3.3 Run the phase gates. Demonstrate one server/template, independent private copies, a disappearing waiter, global cancellation, cold and preloaded startup, host death and recovery without deleting another run's resources. Repeat critical Vitest regressions on the integrated runner; the independent defect must not wait for this phase.
-- [ ] 3.4 Prove consumer-relative endpoint resolution and separation of data and control routes for D10. Exercise unsupported engines, no route, loopback-only applications, TLS and unauthorized routes. A bridged consumer fails with `unreachable_address`. The full fault matrix is a separate release gate in phase 6.
-- [ ] 3.5 Publish `conformance.runner` and pass it with the three built-in adapters and one written outside the repository against the packed packages, both directly and with two workers that share a `project.runtime.host`.
+- [x] 3.1 Connect the run-local transport and runner port, re-import configuration in workers and isolate session values, test calls, database forks, service dependents and proxy controllers. Prove that malformed requests, expired tokens and child processes cannot obtain unauthorized outputs.
+- [x] 3.2 Implement selection through original callback signatures, explicit `needs` and dynamic `get`. Cover imported callbacks, aliases, empty callbacks, opaque signatures, options without needs, filters, skip/only, direct registration and native runner configuration. Retire only the superseded selection machinery and migrate documentation. Run the `expect` cases on a file run directly, with two files under `tinfra test` and with a failed test.
+- [x] 3.3 Run the phase gates. Demonstrate one server/template, independent private copies, a disappearing waiter, global cancellation, cold and preloaded startup, host death and recovery without deleting another run's resources. Repeat critical Vitest regressions on the integrated runner; the independent defect must not wait for this phase.
+- [x] 3.4 Prove consumer-relative endpoint resolution and separation of data and control routes for D10. Exercise unsupported engines, no route, loopback-only applications, TLS and unauthorized routes. A bridged consumer fails with `unreachable_address`. The full fault matrix is a separate release gate in phase 6.
+- [x] 3.5 Publish `conformance.runner` and pass it with the three built-in adapters and one written outside the repository against the packed packages, both directly and with two workers that share a `project.runtime.host`.
 
 ## Phase 4: Unify HTTP contracts and generated consumers
 
@@ -1747,12 +1747,12 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 **Tests:** `packages/tinfra/{test,typetest}/protocols`, `packages/tinfra/test/project/generation`, `tests/http`, `tests/generation`, OpenAPI consumer, HTTP and Go checkout examples.
 
-- [ ] 4.1 Define and merge executable contracts, expose operation-first clients and scoped views, replace generated facades and migrate callers, fixtures, docs and reports together.
-- [ ] 4.2 Cover status-specific narrowing, duplicate IDs, optional/transformed schemas, 204, malformed JSON with a valid key, bounded evidence, credentials, wrong origins and cancellation. Type-test all three input arities, invalid inputs, literal and widened bypass flags and variables; preserve wire safety.
-- [ ] 4.3 Replace two-stage config fixtures with unchanged final configs. Exercise clean generation, deletion, stale incompatible outputs, overrides, unrelated bindings, missing source and ownership refusal through SDK/CLI, `--check`, ordinary tests and `test --generate`. Remove temporary config rewrites. Verify declarations and runtime agree after regeneration.
-- [ ] 4.4 Prove one project view with orders, accounts, a database and named clients. Exercise both generation orders, competing writers, absent or broken siblings, full rebuild, `--only`, direct contracts without services, two projects sharing `api` and actual editor completions before and after regeneration. Keep the test and configuration unchanged.
-- [ ] 4.5 Verify discovery parity, adapter conformance and limitations, transformations with provenance, transitive reference changes (including the eleven cache cases), ownership and stale cache rejection. Cover the `typespec` source: a compile error, a missing compiler, an entry with several imported modules, a changed import, cancellation, the 60 second limit and the message for the old form. Test both CI policies, mismatched aliases, root changes, SDK reuse and fresh workers under watch. Include Node, Bun, Vitest, Bundler and NodeNext without custom loaders or an extra consumer tsconfig.
-- [ ] 4.6 Run the phase gates. Measure large-contract type checking, completions, cold import and first-client startup before freezing signatures.
+- [x] 4.1 Define and merge executable contracts, expose operation-first clients and scoped views, replace generated facades and migrate callers, fixtures, docs and reports together.
+- [x] 4.2 Cover status-specific narrowing, duplicate IDs, optional/transformed schemas, 204, malformed JSON with a valid key, bounded evidence, credentials, wrong origins and cancellation. Type-test all three input arities, invalid inputs, literal and widened bypass flags and variables; preserve wire safety.
+- [x] 4.3 Replace two-stage config fixtures with unchanged final configs. Exercise clean generation, deletion, stale incompatible outputs, overrides, unrelated bindings, missing source and ownership refusal through SDK/CLI, `--check`, ordinary tests and `test --generate`. Remove temporary config rewrites. Verify declarations and runtime agree after regeneration.
+- [x] 4.4 Prove one project view with orders, accounts, a database and named clients. Exercise both generation orders, competing writers, absent or broken siblings, full rebuild, `--only`, direct contracts without services, two projects sharing `api` and actual editor completions before and after regeneration. Keep the test and configuration unchanged.
+- [x] 4.5 Verify discovery parity, adapter conformance and limitations, transformations with provenance, transitive reference changes (including the eleven cache cases), ownership and stale cache rejection. Cover the `typespec` source: a compile error, a missing compiler, an entry with several imported modules, a changed import, cancellation, the 60 second limit and the message for the old form. Test both CI policies, mismatched aliases, root changes, SDK reuse and fresh workers under watch. Include Node, Bun, Vitest, Bundler and NodeNext without custom loaders or an extra consumer tsconfig.
+- [x] 4.6 Run the phase gates. Measure large-contract type checking, completions, cold import and first-client startup before freezing signatures.
 
 ## Phase 5: Use the same descriptor-driven gRPC surface everywhere
 
@@ -1760,9 +1760,9 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 **Tests:** RPC client/server and descriptor-generation tests, installed consumer typetests, unary and all three streaming modes.
 
-- [ ] 5.1 Wire service descriptors, generated codecs and managed factories to the same runtime; migrate examples and reports. Repeat the clean-checkout and regeneration gates with an existing descriptor set and no generated modules. Retain TLS, explicit local insecurity, Unix sockets and server handlers.
-- [ ] 5.2 Run generated ESM with no consumer transpilation. Check every transitive import and declaration, including enums, all four method kinds, invalid inputs, alternate roots and an unrelated missing HTTP source. Prove installed CLI/SDK parity and automatic selection through all three runners.
-- [ ] 5.3 Run the phase gates with 64-bit, presence, oneof, status-with-invalid-bytes, half-close, terminal trailers, unread cancellation, early exit from a loop, a server that sends `CANCELLED` before and after the caller cancels, an expired deadline, a server's own `DEADLINE_EXCEEDED`, on Node and Bun, with the evidence naming who ended each call, a server that counts its work while a reply over 4 MiB (unary, streamed and compressed), a request over the limit and a quota before and after headers end as `RESOURCE_EXHAUSTED`, with trailers only when the server sent them, simultaneous tests and no late rejections or cross-test channel closure.
+- [x] 5.1 Wire service descriptors, generated codecs and managed factories to the same runtime; migrate examples and reports. Repeat the clean-checkout and regeneration gates with an existing descriptor set and no generated modules. Retain TLS, explicit local insecurity, Unix sockets and server handlers.
+- [x] 5.2 Run generated ESM with no consumer transpilation. Check every transitive import and declaration, including enums, all four method kinds, invalid inputs, alternate roots and an unrelated missing HTTP source. Prove installed CLI/SDK parity and automatic selection through all three runners.
+- [x] 5.3 Run the phase gates with 64-bit, presence, oneof, status-with-invalid-bytes, half-close, terminal trailers, unread cancellation, early exit from a loop, a server that sends `CANCELLED` before and after the caller cancels, an expired deadline, a server's own `DEADLINE_EXCEEDED`, on Node and Bun, with the evidence naming who ended each call, a server that counts its work while a reply over 4 MiB (unary, streamed and compressed), a request over the limit and a quota before and after headers end as `RESOURCE_EXHAUSTED`, with trailers only when the server sent them, simultaneous tests and no late rejections or cross-test channel closure.
 
 ## Phase 6: Observe repeated actions and directed failures
 
@@ -1793,10 +1793,10 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 **Tests:** `packages/tinfra/{test,typetest}/runtime`, infrastructure driver suites, CLI/SDK consumers, `examples/{database,mysql,go-checkout}` and MongoDB integrations.
 
-- [ ] 8.1 Exercise scalar, composite and absent keys, deterministic order, zero/one/many rows, dynamic misuse, schema drift and inserts including defaults and constraints through PostgreSQL, MySQL and a non-SQL implementation. Check the D16 single-test example and repeat/conflict sequence using the actual private copy.
-- [ ] 8.2 Validate the four SQL forms, absent catalog, named versus unknown rows, mismatched drivers, hostile parameter values, generated and erased types, transformed results, zero returned versus affected rows, cancellation and closure. Prove schema bootstrap, regeneration, alternate roots and no-write checks from clean consumers.
-- [ ] 8.3 Prove strict versus dynamic collections, schemas with defaults, trimming and dates that store and read the same value, schemas that change their own output and are refused with nothing written, one validation per read, names typed as a union, generated ID retention, `ObjectId` versus equal-looking string, safe filters, payload validation and third-party conformance against real MongoDB and an independent driver. Check lazy imports and no implicit data clients on borrowed targets.
-- [ ] 8.4 Run phase gates with completion and negative type cases, consumer migrations, generated schemas, verified API reports, guides and examples. Ensure no additional connection or schema introspection is needed solely for an SQL tag.
+- [x] 8.1 Exercise scalar, composite and absent keys, deterministic order, zero/one/many rows, dynamic misuse, schema drift and inserts including defaults and constraints through PostgreSQL, MySQL and a non-SQL implementation. Check the D16 single-test example and repeat/conflict sequence using the actual private copy.
+- [x] 8.2 Validate the four SQL forms, absent catalog, named versus unknown rows, mismatched drivers, hostile parameter values, generated and erased types, transformed results, zero returned versus affected rows, cancellation and closure. Prove schema bootstrap, regeneration, alternate roots and no-write checks from clean consumers.
+- [x] 8.3 Prove strict versus dynamic collections, schemas with defaults, trimming and dates that store and read the same value, schemas that change their own output and are refused with nothing written, one validation per read, names typed as a union, generated ID retention, `ObjectId` versus equal-looking string, safe filters, payload validation and third-party conformance against real MongoDB and an independent driver. Check lazy imports and no implicit data clients on borrowed targets.
+- [x] 8.4 Run phase gates with completion and negative type cases, consumer migrations, generated schemas, verified API reports, guides and examples. Ensure no additional connection or schema introspection is needed solely for an SQL tag.
 
 ## Phase 9: Observe key-value state and messages safely
 
@@ -1804,9 +1804,9 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 **Tests:** Key-value conformance and real Redis, Valkey and Dragonfly, an implementation without Pub/Sub, controllable delivery barriers and test cancellation across supported runners.
 
-- [ ] 9.1 Check TTL precision, bounded scans, logical database leases, channel isolation, confirmed subscription, patterns, overflow, disconnection and disposal. Validate capability inference on supported and unsupported clients.
-- [ ] 9.2 Race timeout, delivery and abort on either side of handoff, including a queued item, an already aborted signal and an asynchronous decoder. Assert reason, preserved head, FIFO transfer to iteration, exclusive consumption, terminal validation failures, early exit and no abandoned readers, timers or listeners.
-- [ ] 9.3 Run phase gates, type-test raw and transformed messages through both consumption modes, prove no cross-test leakage, update examples, API reports and guidance, and report untested paths before review.
+- [x] 9.1 Check TTL precision, bounded scans, logical database leases, channel isolation, confirmed subscription, patterns, overflow, disconnection and disposal. Validate capability inference on supported and unsupported clients.
+- [x] 9.2 Race timeout, delivery and abort on either side of handoff, including a queued item, an already aborted signal and an asynchronous decoder. Assert reason, preserved head, FIFO transfer to iteration, exclusive consumption, terminal validation failures, early exit and no abandoned readers, timers or listeners.
+- [x] 9.3 Run phase gates, type-test raw and transformed messages through both consumption modes, prove no cross-test leakage, update examples, API reports and guidance, and report untested paths before review.
 
 ## Phase 10: Bind and navigate web sessions
 
@@ -1814,9 +1814,9 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 **Tests:** Web driver lifecycle, `packages/tinfra/{test,typetest}/protocols/clients`, installed web consumers, discovery, Kit and the Next.js, React Router and observed SSR examples.
 
-- [ ] 10.1 Validate worker-local lazy launch, test and context isolation, native page inference and erasure, `goto` versus `at`, SPA transitions, incompatible overrides, cancellation, partial setup, failed tests and third-party driver conformance.
-- [ ] 10.2 Type-test model-free and generated use, controls, explicit markers, route parameters (missing, misspelled, extra, and page names typed as a union, with completion still offering the names), label-only inputs, hydration, stale views, time budgets and ambiguity. Migrate readers, generator version, registry, examples, docs and scaffolds together. Exercise consent, offline checks, clean bootstrap and saved-artifact corruption.
-- [ ] 10.3 Run phase gates including the repository's real-browser and installed consumer checks; validate both built-in drivers with supported configurations before advertising capabilities.
+- [x] 10.1 Validate worker-local lazy launch, test and context isolation, native page inference and erasure, `goto` versus `at`, SPA transitions, incompatible overrides, cancellation, partial setup, failed tests and third-party driver conformance.
+- [x] 10.2 Type-test model-free and generated use, controls, explicit markers, route parameters (missing, misspelled, extra, and page names typed as a union, with completion still offering the names), label-only inputs, hydration, stale views, time budgets and ambiguity. Migrate readers, generator version, registry, examples, docs and scaffolds together. Exercise consent, offline checks, clean bootstrap and saved-artifact corruption.
+- [x] 10.3 Run phase gates including the repository's real-browser and installed consumer checks; validate both built-in drivers with supported configurations before advertising capabilities.
 
 ## Phase 11: Observe browser exchanges without sending them
 

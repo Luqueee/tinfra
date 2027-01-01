@@ -12,10 +12,12 @@ declare const client: WebClient<unknown, {
 const home = await client.open('home');
 await home.goto('/*goto*/');
 await home.at('/*at*/');
+await client.open('/*open*/');
 `;
 
-it('completes page names where a view moves between pages', { timeout: 60_000 }, () => {
+it('completes page names where a page is opened or visited', { timeout: 60_000 }, () => {
   const ide = editor(dirname(fileURLToPath(import.meta.url)), use, repositoryOptions());
+  expect(ide.offered('open')).toEqual(['home', 'user']);
   expect(ide.offered('goto')).toEqual(['home', 'user']);
   expect(ide.offered('at')).toEqual(['home', 'user']);
 });

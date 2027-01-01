@@ -81,9 +81,10 @@ export interface WebView<
 
 /** The web client of a test. Every `open` is a new browser context: an independent user. */
 export interface WebClient<Native = unknown, Model extends WebShape = {}> extends AsyncDisposable {
-  /** Opens the root of the site, with no model. */
-  open(options?: WebNavigation): Promise<ObservedPage<Native>>;
+  // First, so that an editor offers the names of the pages.
   open<P extends keyof Model & string>(
     ...args: PageArgs<Model> & [page: P, ...unknown[]]
   ): Promise<WebView<Native, Model, P>>;
+  /** Opens the root of the site, with no model. */
+  open(options?: WebNavigation): Promise<ObservedPage<Native>>;
 }
