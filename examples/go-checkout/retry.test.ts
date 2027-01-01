@@ -5,7 +5,9 @@ import { persisted } from '#persisted';
 
 const test = lostReply.test(nodeTest);
 
-test('retries checkout after billing commits but its reply is lost', async ({ checkout }, { get }) => {
+test('retries checkout after billing commits but its reply is lost', async ({ checkout }, {
+  get,
+}) => {
   const purchase = { key: 'lost-reply-checkout', totalCents: 4200 };
   const input = {
     headers: { 'idempotency-key': purchase.key },
