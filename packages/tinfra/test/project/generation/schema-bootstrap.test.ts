@@ -64,3 +64,41 @@ it('says which command generates a schema the configuration cannot find', async 
   await project();
   await expect(generateProjects({ cwd })).rejects.toThrow('run `tinfra introspect db`');
 });
+
+// What a configuration may use without introspecting: handwritten modules named like a schema, and
+// what Vite's loader gives to every module. Each one is used while the configuration loads.
+const handwritten = `import { limits } from './shared/schema.js';
+import { roles } from './team/schema';
+if (limits.users !== 3 || roles.length !== 1) throw new Error('a handwritten schema was replaced');
+if (!__filename.startsWith(__dirname)) throw new Error('no file names');
+if (typeof require('node:path').join !== 'function') throw new Error('no require');
+`;
+
+async function withHandwritten() {
+  await project();
+  await mkdir(join(cwd, 'shared'));
+  await writeFile(join(cwd, 'shared/schema.ts'), 'export const limits = { users: 3 };');
+  await mkdir(join(cwd, 'team/schema'), { recursive: true });
+  await writeFile(join(cwd, 'team/schema/index.ts'), "export const roles = ['admin'];");
+  const config = join(cwd, 'tinfra.config.ts');
+  await writeFile(config, handwritten + (await readFile(config, 'utf8')));
+}
+
+it('replaces only generated schemas, before and after generating them', async () => {
+  await withHandwritten();
+  const first = await readFile(await run(), 'utf8');
+  expect(await readFile(await run(), 'utf8')).toBe(first);
+});
+
+it('keeps an import that the configuration does later, once the schema exists', async () => {
+  await project();
+  await run();
+  await writeFile(join(cwd, 'late.ts'), 'export const late = true;');
+  const config = join(cwd, 'tinfra.config.ts');
+  const text = await readFile(config, 'utf8');
+  await writeFile(
+    config,
+    text.replace('async () => ', "async () => (await import('./late')).late && "),
+  );
+  expect(await readFile(await run(), 'utf8')).toContain('"users"');
+});
