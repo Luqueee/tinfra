@@ -256,7 +256,7 @@ environment values or resolves resource references.
 A service described by OpenAPI documents can be a source too. `source: { kind: 'openapi', files: [...], roots: [...] }`
 joins the documents into one contract that `tinfra generate` writes and `generate --check` compares. The importer rejects
 what it cannot represent; list `ignore: ['security', 'headers', 'extensions']` to drop those parts on purpose (send the
-credentials with `credentials` on `bind`), and `limits` to raise the 20 operations / 128 schemas slice per document.
+credentials with `client: http.bindGenerated({ credentials })`), and `limits` to raise the 20 operations / 128 schemas slice per document.
 `mergeContracts`, from `tinfra/codegen`, joins portable contracts programmatically.
 
 With [TypeSpec](https://typespec.io) use `source: { kind: 'typespec', entry: 'main.tsp' }`: the entry is compiled and
