@@ -92,7 +92,7 @@ export const concurrencyEffect = <Input, Data, State>(
     const plan = { script, ledger, ...checked };
     const cases = Object.entries(script.cases);
     if (cases.length === 0) ledger.reasons.add('there are no cases, so nothing was checked');
-    ledger.entries.push(...cases.flatMap((one) => entriesOf(plan, one)));
+    for (const one of cases) ledger.entries.push(...entriesOf(plan, one));
     return yield* explore(ledger);
   });
 
