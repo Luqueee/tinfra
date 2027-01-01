@@ -76,16 +76,15 @@ describe('stopping a service', () => {
     // The built package, as a user's process loads it: by its own name, from its folder.
     const script = `
 Promise.all([import('tinfra'), import('tinfra/resources')]).then(
-  async ([{ withSession }, { service }]) => {
+  async ([{ tinfra }, { service }]) => {
     const api = service({
       cwd: ${JSON.stringify(dir)},
       command: [process.execPath, '-e', ${JSON.stringify(launcher(pidFile, ''))}],
       ready: { type: 'tcp' },
     });
-    await withSession({ api }, async () => {
-      process.stdout.write('ready');
-      await new Promise(() => setInterval(() => {}, 1000));
-    });
+    const session = await tinfra.bind('api', api).runtime.session(['api']);
+    process.stdout.write('ready');
+    setInterval(() => session, 1000);
   },
 );
 `;

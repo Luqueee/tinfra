@@ -1,6 +1,6 @@
 import type { Capabilities, ProgressEvent } from '../resources';
 
-/** What the callback of `withSession` receives. */
+/** What the work of a session receives. */
 export interface Session {
   /** Unique id of this session, also the `tinfra.session` label of the containers it created. */
   readonly id: string;
@@ -11,7 +11,7 @@ export interface Session {
 }
 
 export interface SessionOptions {
-  /** Cancels the session: what was acquired is released and `withSession` rejects with the reason. */
+  /** Cancels the session: what was acquired is released and the session rejects with the reason. */
   readonly signal?: AbortSignal;
   /** How many resources of the same level start at once; default 4. */
   readonly concurrency?: number;

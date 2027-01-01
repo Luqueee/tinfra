@@ -1,4 +1,3 @@
-import { withSession } from 'tinfra';
 import { docker } from 'tinfra/engines';
 import { infra } from 'tinfra/project';
 import { Effect, Result } from 'effect';
@@ -6,7 +5,7 @@ import { validate } from 'tinfra/project';
 import type { Manifest } from 'tinfra/project';
 import { consentProblem, runsOf } from './consent';
 import { diagnose } from './diagnose';
-import { environmentOf } from './environment';
+import { environmentOf, projectOf } from './environment';
 import { createLogs, redactor, secretValues } from './logs';
 import type { ProbeOptions, ProbeProblem, ProbeResult } from './model';
 import { createWatcher } from './watch';
@@ -130,11 +129,13 @@ async function run(
       yield* Effect.acquireRelease(Effect.void, () => Effect.sync(() => tools.watcher.stop()));
       const outcome = yield* Effect.result(
         Effect.tryPromise({
-          try: () =>
-            withSession(selected, async () => {}, {
-              capabilities: options.capabilities ?? { containers: docker() },
+          try: async () => {
+            const project = projectOf(selected, options.capabilities ?? { containers: docker() });
+            const session = await project.runtime.session(Object.keys(selected), {
               signal: AbortSignal.any([controller.signal, deadline]),
-            }),
+            });
+            await session.close();
+          },
           catch: (error) => error,
         }),
       );

@@ -472,31 +472,6 @@ export declare class CycleError extends TinfraError {
     constructor(path: readonly string[]);
 }
 
-/**
- * Starts an environment, runs `use` while it is ready, and releases everything afterwards.
- *
- * Resources start in dependency order, in parallel inside a level. Whatever happens to `use`
- * (it returns, throws, a resource dies, the signal aborts) a resource is released after everything
- * that depends on it, independent ones in parallel, and all of it within one `cleanupTimeoutMs`.
- *
- * @param environment - Resources by name.
- * @param use - Work to run against the ready environment.
- * @param options - Cancellation, concurrency, capabilities and the release deadline.
- * @returns What `use` returned.
- * @throws `ResourceError` when a resource fails to start, become ready or release (also when its
- * release has not ended at the deadline), or dies while `use` runs. Its `cause` is the provider's
- * error, verbatim: providers must not put secrets in it.
- * @throws `CycleError` when the environment has a dependency loop.
- * @throws `RangeError` when `concurrency` or `cleanupTimeoutMs` is not a positive integer in range.
- * @example
- * ```ts
- * const url = await withSession({ db: postgres() }, async (s) => s.outputs.db?.url, {
- *   capabilities: { containers: docker() },
- * });
- * ```
- */
-export declare function withSession<T>(environment: Environment, use: (session: Session) => Promise<T>, options?: SessionOptions): Promise<T>;
-
 /** How long a private copy of a resource lives: for one test, or for every test of one file. */
 export type IsolationScope = 'suite' | 'test';
 
@@ -1564,32 +1539,6 @@ export interface Running<B extends Bindings> {
     clean(options?: Pick<StartOptions, 'signal'>): Promise<readonly string[]>;
 }
 
-/** What the callback of `withSession` receives. */
-export interface Session {
-    /** Unique id of this session, also the `tinfra.session` label of the containers it created. */
-    readonly id: string;
-    /** The outputs of every resource, by resource name. */
-    readonly outputs: Readonly<Record<string, Record<string, string>>>;
-    /** Describes the isolated copies that still exist, such as the ones kept after a failed test. */
-    kept(): Promise<readonly string[]>;
-}
-
-export interface SessionOptions {
-    /** Cancels the session: what was acquired is released and `withSession` rejects with the reason. */
-    readonly signal?: AbortSignal;
-    /** How many resources of the same level start at once; default 4. */
-    readonly concurrency?: number;
-    /** Platform services providers may use, such as the container runtime. */
-    readonly capabilities?: Capabilities;
-    /**
-     * One deadline for releasing everything, independent of failure or cancellation; default 60 000.
-     * A positive integer, at most 2 147 483 647.
-     */
-    readonly cleanupTimeoutMs?: number;
-    /** Called while resources are acquired, for example with the lines of an image build. */
-    readonly onProgress?: (event: ProgressEvent) => void;
-}
-
 /** Where an image comes from when the project builds it instead of pulling it. */
 export interface BuildSpec {
     /** Directory sent to the builder; the Dockerfile and what it copies are inside it. */
@@ -1987,9 +1936,6 @@ export interface Importer<Outputs extends Record<string, Record<string, string>>
     /** Optional project-generation capability contributed by this resource adapter. */
     readonly generator?: GeneratorCapability;
 }
-
-/** Resources by name. The key is the identity used in plans, errors and session outputs. */
-export type Environment = Readonly<Record<string, Resource>>;
 
 /** A reference to an output of a resource object (see {@link ref}). */
 export interface ResourceRef<K extends string = string> {

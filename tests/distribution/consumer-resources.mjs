@@ -8,7 +8,6 @@ import {
   TinfraError,
   ref,
   ResourceError,
-  withSession,
 } from 'tinfra';
 import {
   ComposeError,
@@ -58,7 +57,7 @@ const functions = [
   docker,
   testcontainers,
 ];
-for (const value of [...functions, postgres, redis, infra.plan, withSession])
+for (const value of [...functions, postgres, redis, infra.plan])
   assert.equal(typeof value, 'function');
 for (const runner of [vitest, nodeTest])
   assert.deepEqual(Object.keys(runner).toSorted(), ['afterAll', 'connection', 'test']);
@@ -66,7 +65,6 @@ assert.ok([CycleError, ResourceError].every((type) => type.prototype instanceof 
 assert.equal(new TinfraError('x', 'y').code, 'x');
 assert.equal(FacadeTinfraError, TinfraError);
 assert.deepEqual(infra.plan({}), []);
-assert.equal(await withSession({}, async (session) => Object.keys(session.outputs).length), 0);
 
 // A reference by binding is resolved against the environment it is planned in.
 const api = service({
@@ -99,13 +97,15 @@ const runtime = {
   list: async () => [],
   removeAll: async () => {},
 };
-const url = await withSession({ db: postgres() }, async (session) => session.outputs.db?.url, {
-  capabilities: { containers: runtime },
-});
-assert.equal(url, 'postgres://postgres:tinfra@127.0.0.1:49200/app');
-await assert.rejects(
-  withSession({ db: postgres() }, async () => {}),
-  (error) => /capabilities\.containers/.test(String(error.cause)),
+const withDb = tinfra.bind('db', postgres());
+{
+  await using session = await withDb
+    .use({ capability: 'containers', ...runtime })
+    .runtime.session(['db']);
+  assert.equal(session.values.db.url, 'postgres://postgres:tinfra@127.0.0.1:49200/app');
+}
+await assert.rejects(withDb.runtime.session(['db']), (error) =>
+  /capabilities\.containers/.test(String(error.cause)),
 );
 
 // The facade composes the same resources by name; a child scope can swap one and dependents follow.

@@ -20,7 +20,7 @@ export interface ContainerConnection {
 /**
  * The container platform capability backed by Docker.
  *
- * Register it with `tinfra.use(docker())`, or pass it as `capabilities.containers` to `withSession`.
+ * Register it with `tinfra.use(docker())`.
  * Nothing is loaded or contacted until the first container is started.
  *
  * @param options - How to talk to Docker: `via: 'cli'` (default) runs the `docker` binary and uses

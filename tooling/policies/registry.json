@@ -726,6 +726,8 @@
         "tinfra/infrastructure/resources",
         "tinfra/project",
         "tinfra/project/setup",
+        "tinfra/runtime/environment",
+        "tinfra/runtime/environment/types",
         "tinfra/runtime/execution",
         "tinfra/runtime/execution/graph",
         "tinfra/runtime/resources/providers",

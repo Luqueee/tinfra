@@ -1,7 +1,8 @@
 import { resolve } from 'node:path';
-import { ref } from 'tinfra';
-import type { Ref, Resource } from 'tinfra';
+import { ref, tinfra } from 'tinfra';
+import type { Ref, Resource, ResourceBinding, Tinfra } from 'tinfra';
 import { handle } from 'tinfra/adapters';
+import type { Capabilities, ContainerRuntime } from 'tinfra/adapters';
 import { ProjectError } from 'tinfra/project';
 import type { Binding, Environment, Manifest, ProjectReady, Value } from 'tinfra/project';
 import { container, postgres, redis, service } from 'tinfra/resources';
@@ -146,5 +147,29 @@ export function environmentOf(manifest: Manifest, context: Context): Environment
       if (binding.kind === 'database') return [binding.name, databaseResource(binding)];
       return [binding.name, containerResource(binding, context)];
     }),
+  );
+}
+
+/** Calls the caller's runtime, which may be a class: a copy would lose its methods. */
+function pluginOf(runtime: ContainerRuntime) {
+  return {
+    capability: 'containers' as const,
+    run: (...args: Parameters<ContainerRuntime['run']>) => runtime.run(...args),
+    build: (...args: Parameters<ContainerRuntime['build']>) => runtime.build(...args),
+    list: (key: string) => runtime.list(key),
+    listByLabel: (label: Parameters<ContainerRuntime['listByLabel']>[0]) =>
+      runtime.listByLabel(label),
+    removeAll: (...args: Parameters<ContainerRuntime['removeAll']>) => runtime.removeAll(...args),
+  };
+}
+
+type Named = Readonly<Record<string, ResourceBinding<Record<string, string>>>>;
+
+/** A project with every resource of `environment` under its name. */
+export function projectOf(environment: Environment, { containers }: Capabilities): Tinfra<Named> {
+  const root = containers ? tinfra.use(pluginOf(containers)) : tinfra;
+  return Object.entries(environment).reduce<Tinfra<Named>>(
+    (project, [name, resource]) => project.bind(name, resource),
+    root,
   );
 }

@@ -6,7 +6,7 @@ import type { Environment, Resource } from '../../resources';
  *
  * @param environment - Resources by name.
  * @param names - The resources to keep.
- * @returns A new environment in declaration order, ready for `plan` or `withSession`.
+ * @returns A new environment in declaration order, ready for `plan`.
  * @throws If a name, or a binding referenced along the way, is not in the environment.
  */
 export function select(environment: Environment, names: readonly string[]): Environment {

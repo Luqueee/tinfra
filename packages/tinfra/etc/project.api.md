@@ -867,36 +867,10 @@ export declare function plan(environment: Environment): readonly (readonly strin
  *
  * @param environment - Resources by name.
  * @param names - The resources to keep.
- * @returns A new environment in declaration order, ready for `plan` or `withSession`.
+ * @returns A new environment in declaration order, ready for `plan`.
  * @throws If a name, or a binding referenced along the way, is not in the environment.
  */
 export declare function select(environment: Environment, names: readonly string[]): Environment;
-
-/** What the callback of `withSession` receives. */
-export interface Session {
-    /** Unique id of this session, also the `tinfra.session` label of the containers it created. */
-    readonly id: string;
-    /** The outputs of every resource, by resource name. */
-    readonly outputs: Readonly<Record<string, Record<string, string>>>;
-    /** Describes the isolated copies that still exist, such as the ones kept after a failed test. */
-    kept(): Promise<readonly string[]>;
-}
-
-export interface SessionOptions {
-    /** Cancels the session: what was acquired is released and `withSession` rejects with the reason. */
-    readonly signal?: AbortSignal;
-    /** How many resources of the same level start at once; default 4. */
-    readonly concurrency?: number;
-    /** Platform services providers may use, such as the container runtime. */
-    readonly capabilities?: Capabilities;
-    /**
-     * One deadline for releasing everything, independent of failure or cancellation; default 60 000.
-     * A positive integer, at most 2 147 483 647.
-     */
-    readonly cleanupTimeoutMs?: number;
-    /** Called while resources are acquired, for example with the lines of an image build. */
-    readonly onProgress?: (event: ProgressEvent) => void;
-}
 
 /**
  * Removes the containers that a session of a process that no longer exists left behind.
