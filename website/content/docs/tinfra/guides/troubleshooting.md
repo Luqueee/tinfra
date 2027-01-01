@@ -94,6 +94,12 @@ The lines below this message name the binding and the program. Install the progr
 
 Raise `ready.timeoutMs` only if the service is slow to start; a longer timeout does not fix a wrong port or path.
 
+### The first test times out while a resource starts
+
+`Test timed out in 5000ms` in the first test that uses a resource, while later tests pass, usually means that the resource took longer to start than the limit of the test. The start happens inside the test that first asks for it. Vitest and Bun give a test 5 seconds by default; `node:test` sets no limit.
+
+Give those tests a limit that covers a cold start. For Vitest, set `test.testTimeout` in `vitest.config.ts`. For one test, in Vitest or Bun, pass `{ timeout: 60_000 }` before the callback. Pull large images before the run.
+
 ### Could not start the container reaper
 
 Docker is not reachable, and the last `caused by:` line says why, for example `failed to connect to the docker API at unix:///…`. Check `docker info`. For Compose, also check `docker compose version` and that the image is available.
