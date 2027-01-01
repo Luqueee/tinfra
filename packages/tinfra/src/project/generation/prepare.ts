@@ -3,7 +3,13 @@ import { relative, resolve, sep } from 'node:path';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
 import type { SourceAdapter, SourceContext } from '../../sources/core';
 import { sourceKey, readCached, readOwned, writeCached } from './cache';
-import { openApiDocument, planContractModule, prepareOpenApi, writeOpenApi } from './outputs';
+import {
+  openApiDocument,
+  planContractModule,
+  planModuleBinding,
+  prepareOpenApi,
+  writeOpenApi,
+} from './outputs';
 import {
   isGeneratorCapability,
   isGeneratorPlan,
@@ -12,12 +18,7 @@ import {
   validateOutputDirectory,
 } from '../config';
 import type { AdapterRegistry } from '../config';
-import {
-  outputPath,
-  ownedDirectory,
-  planArtifactBinding,
-  planArtifactInputs,
-} from './artifact-output';
+import { outputPath, ownedDirectory, planArtifactInputs } from './artifact-output';
 import type { BindingPlan, GeneratorSelection, PlannedGenerator } from './artifact-output';
 import type { Bindings, Tinfra } from '../../runtime/environment';
 import {
@@ -205,7 +206,7 @@ export async function planBinding(options: PlanBindingOptions): Promise<BindingP
       `Unknown source adapter kind: ${source.kind}; known kinds: ${[...registry.keys()].join(', ')}`,
     );
   return isPlanAdapter(adapter)
-    ? planArtifactBinding(options, adapter, directory, prefix)
+    ? planModuleBinding(options, adapter, directory, prefix)
     : planHttpBinding(options, adapter, directory);
 }
 

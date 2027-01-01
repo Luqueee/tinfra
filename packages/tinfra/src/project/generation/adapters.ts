@@ -58,6 +58,7 @@ function descriptorSource(source: unknown): { path: string; methods?: readonly s
 
 export const descriptorAdapter = {
   kind: 'descriptor',
+  module: 'index.js',
   async plan(source: unknown, input: SourceContext) {
     const { path: sourcePath, methods } = descriptorSource(source);
     const path = resolve(input.cwd, sourcePath);

@@ -14,11 +14,18 @@ export async function generateClients(
     throw new Error('Descriptor bytes do not match contract provenance');
   const descriptors = orderedDescriptorSet(descriptorBytes);
   const files = await Effect.runPromise(generateDescriptors(descriptors));
-  if (Object.hasOwn(files, 'client.ts'))
-    throw new Error('Generated descriptor conflicts with client.ts');
+  const reserved = ['index.js', 'index.d.ts', 'package.json'].find((name) =>
+    Object.hasOwn(files, name),
+  );
+  if (reserved) throw new Error(`Generated descriptor conflicts with ${reserved}`);
   return {
-    files: { ...files, 'client.ts': bindings(contract, descriptors, files) },
-    generator: 'tinfra-unary-client-1',
+    files: {
+      ...files,
+      ...bindings(contract, descriptors, files),
+      // The modules load as ESM wherever the output is.
+      'package.json': '{ "type": "module" }\n',
+    },
+    generator: 'tinfra-grpc-contract-1',
     dependencies: {
       '@bufbuild/protobuf': '2.10.2',
       '@bufbuild/protoc-gen-es': '2.10.2',

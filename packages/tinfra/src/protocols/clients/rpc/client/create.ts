@@ -1,92 +1,29 @@
-import { X509Certificate } from 'node:crypto';
-import { isIP } from 'node:net';
-import { isAbsolute } from 'node:path';
 import type { Client } from '@grpc/grpc-js';
-import { transport } from './transport';
 import type {
   DescMethod,
   DescMethodBiDiStreaming,
   DescMethodClientStreaming,
   DescMethodServerStreaming,
   DescMethodUnary,
+  DescService,
   MessageInitShape,
   MessageShape,
 } from '@bufbuild/protobuf';
-import { UnaryCallError } from './errors';
+import { unaryError } from './evidence';
 import { execute } from './execute';
 import { describe, openBidiStream, openClientStream, openServerStream } from './stream';
 import type {
   BidiStreamMethod,
   ClientStreamMethod,
+  DescServices,
   GrpcClient,
   GrpcClientOptions,
+  GrpcServiceClient,
   ServerStreamMethod,
   StreamOptions,
   UnaryMethod,
 } from './model';
-
-function buffer(value: string | Uint8Array | undefined): Buffer | undefined {
-  return value === undefined ? undefined : Buffer.from(value);
-}
-
-function channelSecurity(security: GrpcClientOptions['security'], hostname: string) {
-  const { credentials } = transport();
-  if (security.kind === 'insecure') return credentials.createInsecure();
-  if ((security.cert === undefined) !== (security.key === undefined))
-    throw new TypeError('TLS client certificate and key must be supplied together');
-  const host = hostname.startsWith('[') ? hostname.slice(1, -1) : hostname;
-  return credentials.createSsl(
-    buffer(security.ca),
-    buffer(security.key),
-    buffer(security.cert),
-    isIP(host)
-      ? {
-          checkServerIdentity: (_, cert) =>
-            new X509Certificate(cert.raw).checkIP(host)
-              ? undefined
-              : new Error(`Certificate does not match IP address ${host}`),
-        }
-      : undefined,
-  );
-}
-
-const channelOptions = {
-  'grpc.enable_retries': 0,
-  'grpc.max_receive_message_length': 4 * 1024 * 1024,
-  'grpc.max_send_message_length': 4 * 1024 * 1024,
-};
-
-function openTcpChannel(baseUrl: string, security: GrpcClientOptions['security']): Client {
-  const url = new URL(baseUrl);
-  const secure = security.kind === 'tls';
-  if (
-    url.protocol !== (secure ? 'https:' : 'http:') ||
-    url.username ||
-    url.password ||
-    url.pathname !== '/' ||
-    url.search ||
-    url.hash
-  )
-    throw new TypeError('Client URL must be an origin matching its explicit security mode');
-  const { Client } = transport();
-  return new Client(
-    `${url.hostname}:${url.port || (secure ? '443' : '80')}`,
-    channelSecurity(security, url.hostname),
-    channelOptions,
-  );
-}
-
-function openChannel(options: GrpcClientOptions): Client {
-  if (options.socketPath === undefined) return openTcpChannel(options.baseUrl, options.security);
-  if (options.baseUrl !== undefined || options.security.kind !== 'insecure')
-    throw new TypeError('Unix socket transport cannot be combined with a TCP origin or TLS');
-  if (process.platform === 'win32')
-    throw new TypeError('Unix socket transport is not supported on Windows');
-  if (!isAbsolute(options.socketPath) || options.socketPath.includes('\0'))
-    throw new TypeError('Client socketPath must be an absolute Unix socket path');
-  const { Client, credentials } = transport();
-  return new Client(`unix:${options.socketPath}`, credentials.createInsecure(), channelOptions);
-}
+import { openChannel } from './transport';
 
 const isUnary = (method: DescMethod): method is DescMethodUnary => method.methodKind === 'unary';
 const isServerStreaming = (method: DescMethod): method is DescMethodServerStreaming =>
@@ -122,7 +59,7 @@ function bindUnary<M extends DescMethodUnary>(
     result,
     async call(input, callOptions) {
       const response = await result(input, callOptions);
-      if ('error' in response) throw new UnaryCallError(response);
+      if ('error' in response) throw unaryError(response);
       return response.data;
     },
   };
@@ -148,25 +85,67 @@ function bindMethod(binding: Binding, method: DescMethod) {
   throw new TypeError('Unsupported method kind');
 }
 
-export function client(options: GrpcClientOptions): GrpcClient {
-  const binding: Binding = { channel: openChannel(options), closed: false };
-  function bind<M extends DescMethodUnary>(
-    method: M,
-  ): UnaryMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
-  function bind<M extends DescMethodServerStreaming>(
-    method: M,
-  ): ServerStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
-  function bind<M extends DescMethodClientStreaming>(
-    method: M,
-  ): ClientStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
-  function bind<M extends DescMethodBiDiStreaming>(
-    method: M,
-  ): BidiStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
-  function bind(method: DescMethod) {
-    return bindMethod(binding, method);
+/** The operations of a service under their local names. */
+function operations(binding: Binding, service: DescService) {
+  return Object.fromEntries(
+    Object.entries(service.method).map(([name, method]) => [
+      name,
+      Object.freeze(bindMethod(binding, method)),
+    ]),
+  );
+}
+
+type Described = GrpcClientOptions & {
+  readonly service?: DescService;
+  readonly services?: DescServices;
+};
+
+function surface(binding: Binding, { service, services }: Described): object {
+  if (service !== undefined && services !== undefined)
+    throw new TypeError('A gRPC client takes `service` or `services`, not both');
+  if (service !== undefined) return operations(binding, service);
+  if (services === undefined) {
+    function bind<M extends DescMethodUnary>(
+      method: M,
+    ): UnaryMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
+    function bind<M extends DescMethodServerStreaming>(
+      method: M,
+    ): ServerStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
+    function bind<M extends DescMethodClientStreaming>(
+      method: M,
+    ): ClientStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
+    function bind<M extends DescMethodBiDiStreaming>(
+      method: M,
+    ): BidiStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
+    function bind(method: DescMethod) {
+      return bindMethod(binding, method);
+    }
+    return { bind };
   }
+  return Object.fromEntries(
+    Object.entries(services).map(([alias, item]) => [
+      alias,
+      Object.freeze(operations(binding, item)),
+    ]),
+  );
+}
+
+/**
+ * A client of the gRPC peer at `baseUrl` or `socketPath`, over one channel that disposing closes.
+ * With `service` it has the operations of that service by local name, with `services` those of each
+ * one under its alias, and with neither it binds the method descriptors you pass to `bind`.
+ */
+export function client<const S extends DescService>(
+  options: GrpcClientOptions & { readonly service: S; readonly services?: never },
+): GrpcServiceClient<S>;
+export function client<const S extends DescServices>(
+  options: GrpcClientOptions & { readonly services: S; readonly service?: never },
+): GrpcServiceClient<S>;
+export function client(options: GrpcClientOptions): GrpcClient;
+export function client(options: Described): object {
+  const binding: Binding = { channel: openChannel(options), closed: false };
   return {
-    bind,
+    ...surface(binding, options),
     async [Symbol.asyncDispose]() {
       if (!binding.closed) {
         binding.closed = true;
