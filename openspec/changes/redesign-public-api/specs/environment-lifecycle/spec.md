@@ -619,6 +619,12 @@ The proposed HTTP and gRPC managed clients SHALL inherit cancellation from the o
 
 A runner adapter written outside Tinfra SHALL work with `project.test(runner)` with no change to Tinfra, both in a file that owns its resources and under a `project.runtime.host` that the caller opens. That host SHALL offer one opaque, serializable connection, which the caller hands to its workers and the adapter returns through its port. `conformance.runner` SHALL check both paths, retries, cancellation and release. `tinfra test --runner` SHALL start only the three built-in runners.
 
+#### Scenario: What a host starts
+
+- **WHEN** the caller opens `project.runtime.host(names, { preload })`
+- **THEN** only what `preload` lists starts before it resolves; the rest of `names` starts once, when a worker first asks for it, and a name outside them is refused
+- **AND** the `connection` of the host, which the adapter returns from `connection()`, is a secret of the run that no application process or report receives
+
 #### Scenario: A fourth runner run directly
 
 - **WHEN** a package outside this repository implements `Runner` for another test runner and passes it to `project.test`
