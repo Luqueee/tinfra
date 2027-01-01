@@ -156,50 +156,6 @@ export declare class Fragile extends TinfraError {
     constructor(report: SurvivalReport);
 }
 
-export type ManifestOperation = {
-    readonly id: string;
-    readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-    readonly path: string;
-    readonly params?: readonly {
-        readonly name: string;
-        readonly schema: string;
-    }[];
-    readonly query?: readonly HeaderSpec[];
-    readonly headers?: readonly HeaderSpec[];
-    readonly body?: BodySpec;
-    readonly responses: readonly {
-        readonly status: number;
-        readonly schema?: string;
-    }[];
-};
-
-export type ManifestService = {
-    readonly definitions: {
-        readonly [name: string]: Json;
-    };
-    readonly operations: readonly ManifestOperation[];
-};
-
-/** A validated service manifest carrying the generated client type. */
-export interface Generated<Client> {
-    readonly [generatedBrand]: true;
-    readonly service: ManifestService;
-    readonly client?: Client;
-}
-
-/**
- * Validates a generated service manifest for `Tinfra.bind`.
- * @typeParam Client - The generated client interface.
- * @param value - The service manifest.
- * @returns A branded generated contract.
- * @throws If the manifest has an invalid shape.
- * @example
- * ```ts
- * const contract = generated<MyClient>({ definitions: {}, operations: [] });
- * ```
- */
-export declare function generated<Client>(value: ManifestService): Generated<Client>;
-
 /**
  * The immutable root of a Tinfra project. Start from it, add capabilities with `use`, resources with
  * `bind`, values with `value`, and run them with `start` or `run`.
@@ -234,7 +190,7 @@ export interface ResourceBinding<Outputs extends Record<string, string>> {
 }
 
 /**
- * A bound resource that also hands the test a typed client; see `Tinfra.bind` with a `contract`.
+ * A bound resource that also hands the test a typed client; see `Tinfra.bind` with a `client`.
  *
  * @typeParam Client - The type of the `client` the test receives next to the outputs.
  */
@@ -320,8 +276,8 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      * @param options - What the test receives and how long the resource lives:
      *
      * - `client`: the primary client, `(outputs, { signal }) => Promise<Client>`. Its siblings build
-     *   it from what the resource declares instead: a generated `contract` (with `credentials`), `schema`
-     *   for typed reads of a database, `store: true` for a key-value store and
+     *   it from what the resource declares instead: `schema` for typed reads of a database,
+     *   `store: true` for a key-value store and
      *   `documents: { database, collections? }` for a document database. At most one of them.
      * - `clients`: more client factories, each under its alias in `clients`. A factory that states an
      *   `endpoint` needs a resource that offers it, `url` when it names none.
@@ -331,7 +287,8 @@ export interface Tinfra<B extends Bindings = NoBindings> extends Running<B>, Tin
      *   `isolate`) keeps the copy of a failed test. `fresh` starts a new instance instead.
      * - `startupTimeoutMs`, `expect`, `source` and `openapi`.
      *
-     * `http.bind(contract)` is a client factory for a manual or standalone generated contract.
+     * `http.bind(contract)` is a client factory for a manual or standalone generated contract, and
+     * `http.bindGenerated()` one for the contract that `tinfra generate` writes from `source`.
      *
      * `with` keeps all of them and asks them of the replacement.
      * @returns A new `Tinfra` that knows the name, the resource's outputs and the clients.
@@ -658,17 +615,6 @@ export declare function template(strings: TemplateStringsArray, ...values: reado
 ## Referenced, not exported
 
 ````text
-/** What the client sends to authenticate every request. */
-export type HttpCredentials = {
-    readonly type: 'bearer';
-    readonly token: string;
-} | {
-    readonly type: 'api-key';
-    readonly name: string;
-    readonly value: string;
-    readonly in: 'header';
-};
-
 /**
  * How an element is found. Prefer them in this order: role and accessible name, label, test
  * identifier, text. Raw CSS and positional selectors are deliberately not part of the port.
@@ -1332,10 +1278,6 @@ export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer
 
 /** What a binding can add next to the outputs of its resource. */
 export interface ClientOptions {
-    /** A generated project contract. Bind a manual one with `client: http.bind(contract)`. */
-    readonly contract?: Generated<unknown>;
-    /** Authenticates every request of the `contract` client; needs a `contract`. */
-    readonly credentials?: HttpCredentials;
     readonly schema?: DatabaseSchema;
     readonly store?: true;
     readonly documents?: DocumentOptions;
@@ -1347,6 +1289,8 @@ export interface ClientOptions {
 }
 
 export type ClientFactory<Client> = (outputs: Readonly<Record<string, string>>, context: {
+    /** The name of the binding, with the prefix of `include`. */
+    readonly binding: string;
     readonly signal: AbortSignal;
     readonly outputRoot: string;
     readonly outputProject?: string;
@@ -1373,23 +1317,6 @@ export type KeyedClientOf<O> = O extends {
         readonly collections: infer C extends DocumentSchemas;
     };
 } ? DocumentClient<C> : DocumentClient;
-
-type Json = null | boolean | number | string | readonly Json[] | {
-    readonly [key: string]: Json;
-};
-
-export type BodySpec = {
-    readonly required: boolean;
-    readonly schema: string;
-};
-
-export type HeaderSpec = {
-    readonly name: string;
-    readonly required: boolean;
-    readonly schema: string;
-};
-
-declare const generatedBrand: unique symbol;
 
 export interface TinfraSources {
     readonly express: ExpressSourceOptions;
@@ -1477,7 +1404,7 @@ export interface Runner<O extends object = object> {
 /** Everything `bind` accepts next to a resource. */
 export type BindOptions = ClientOptions & BindingOptions;
 
-type ClientKey = 'client' | 'contract' | 'schema' | 'store' | 'documents';
+type ClientKey = 'client' | 'schema' | 'store' | 'documents';
 
 export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true] ? {
     readonly [K in Key]: never;
@@ -1504,10 +1431,6 @@ export type Borrowed<R> = R extends {
     };
 } ? [P] extends ['borrowed'] ? true : false : false;
 
-export type LacksUrl<R> = string extends keyof OutputsOf<R> ? false : OutputsOf<R> extends {
-    readonly url: string;
-} ? false : true;
-
 /** The endpoints `R` certainly offers; `unknown` leaves the question to planning. */
 type Offered<R> = 'endpoints' extends keyof R ? [Exclude<R['endpoints'], undefined>] extends [never] ? object : R extends {
     readonly endpoints: infer E;
@@ -1515,9 +1438,7 @@ type Offered<R> = 'endpoints' extends keyof R ? [Exclude<R['endpoints'], undefin
 
 type OrUrl<N> = [N] extends [never] ? 'url' : N;
 
-type WantedName<Q> = 'name' extends keyof Q ? Q extends {
-    readonly name?: infer N;
-} ? OrUrl<Exclude<N, undefined>> : 'url' : 'url';
+type WantedName<Q> = 'name' extends keyof Q ? OrUrl<Exclude<Q['name'], undefined>> : 'url';
 
 /** The endpoint a client factory states it needs; nothing for any other factory. */
 type Requirement<F> = F extends {
@@ -1556,13 +1477,12 @@ type Reachable<R, O> = (O extends {
     };
 } : unknown);
 
-type ClientRules<R, O> = ('contract' extends keyof O ? unknown : Refuse<Has<O, 'credentials'>, 'credentials'>) & Refuse<Both<Has<O, 'contract'>, LacksUrl<R>>, 'contract'> & ('client' extends keyof O ? unknown : 'clients' extends keyof O ? unknown : Refuse<Has<O, 'clientScope'>, 'clientScope'>) & ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
+type ClientRules<R, O> = ('client' extends keyof O ? unknown : 'clients' extends keyof O ? unknown : Refuse<Has<O, 'clientScope'>, 'clientScope'>) & ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
 
 type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fresh'> & ('isolate' extends keyof O ? unknown : Refuse<Has<O, 'keep'>, 'keep'>) & Refuse<Both<Has<O, 'isolate'>, Lacks<R, 'isolation'>>, 'isolate'> & Refuse<Both<Has<O, 'isolate'>, Borrowed<R>>, 'isolate'> & Refuse<Both<Has<O, 'fresh'>, Borrowed<R>>, 'fresh'>;
 
 /** The options that are objects, whose own keys a captured `O` would not check. */
 interface Nested {
-    readonly credentials: HttpCredentials;
     readonly documents: DocumentOptions;
     readonly expect: NonNullable<Resource['expect']>;
 }
@@ -1627,16 +1547,10 @@ export type Suggested<R> = ClientOptions & Pick<BindingOptions, keyof BindingOpt
 
 type ClientOf<F> = F extends (...args: never[]) => infer P ? Awaited<P> : never;
 
-type ContractClient<C> = C extends Generated<infer G> ? G : never;
-
 type PrimaryOf<O> = O extends {
     readonly client: infer F;
 } ? {
     readonly client: ClientOf<F>;
-} : O extends {
-    readonly contract: infer C;
-} ? {
-    readonly client: ContractClient<C>;
 } : O extends {
     readonly schema: infer S extends DatabaseSchema;
 } ? {
@@ -1670,7 +1584,7 @@ type Mark<Set extends boolean, Key extends string> = [Set] extends [true] ? {
 } : unknown;
 
 /** What the binding options ask of the resource, kept so that `with` can ask its replacement. */
-type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> & Mark<Has<O, 'fresh'>, 'freshens'> & Mark<Has<O, 'contract'>, 'needsUrl'> & ([Requires<O>] extends [never] ? unknown : {
+type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> & Mark<Has<O, 'fresh'>, 'freshens'> & ([Requires<O>] extends [never] ? unknown : {
     readonly requires: Requires<O> extends infer Q ? (Q extends unknown ? Q : never) : never;
 });
 
@@ -1894,8 +1808,6 @@ type Replacement<X> = X extends (...args: never[]) => infer R ? R : X;
 type Recheck<Old, R> = R extends Resource ? Reserved<R> & (Old extends {
     readonly requires: infer Q;
 } ? Reach<R, Q> : unknown) & (Old extends {
-    readonly needsUrl: true;
-} ? Refuse<LacksUrl<R>, 'missingUrl'> : unknown) & (Old extends {
     readonly isolates: true;
 } ? Refuse<Lacks<R, 'isolation'>, 'cannotIsolate'> & Refuse<Borrowed<R>, 'cannotIsolate'> : unknown) & (Old extends {
     readonly freshens: true;
@@ -1916,7 +1828,7 @@ export type Rechecked<B extends Bindings, V> = {
     readonly [K in keyof V]: K extends keyof B ? B[K] extends ResourceBinding<Record<string, string>> ? Recheck<B[K], Exclude<Replacement<V[K]>, undefined>> : unknown : never;
 };
 
-type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'needsUrl' | 'requires';
+type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'requires';
 
 type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never] ? unknown : Pick<Old, Extract<keyof Old, OptionKey>>;
 
