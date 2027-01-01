@@ -3,7 +3,7 @@
 '@tinfra/kit': minor
 ---
 
-Breaking: `withSession` is gone. Bind the resources to a project and open a session, which its owner closes:
+Breaking: `withSession` and its types `Session` and `SessionOptions` are gone. Bind the resources to a project and open a session, which its owner closes:
 
 ```ts
 // Before

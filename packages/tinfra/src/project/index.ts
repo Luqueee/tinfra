@@ -65,7 +65,6 @@ export type {
 } from '../infrastructure/components';
 export type { Environment } from '../runtime/resources';
 export type { Host, Scope, SessionScope, SuiteScope } from '../runtime/environment';
-export type { Session, SessionOptions } from '../runtime/execution';
 export type { IntrospectOptions, IntrospectResult } from '../runtime/environment/introspect';
 export { components } from './groups';
 export { infra } from './generation/compose-adapter';

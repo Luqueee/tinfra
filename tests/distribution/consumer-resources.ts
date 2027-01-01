@@ -74,8 +74,6 @@ import type {
   Scope,
   infra,
   Environment,
-  Session,
-  SessionOptions,
 } from 'tinfra/project';
 import type { nodeTest } from 'tinfra/node-test';
 import type { vitest } from 'tinfra/vitest';
@@ -128,7 +126,7 @@ export type RuntimeExports = [
   CycleError,
   Lease<{ url: string }>,
   Provider<unknown, { url: string }>,
-  [Ref, Resource, ResourceError, RunningContainer, Session, SessionOptions],
+  [Ref, Resource, ResourceError, RunningContainer],
 ];
 export const environment: Same<Parameters<typeof infra.plan>[0], Environment> = true;
 export const outputs: Same<

@@ -338,8 +338,6 @@
         "Secret",
         "SelectionOptions",
         "ServiceSpec",
-        "Session",
-        "SessionOptions",
         "SessionScope",
         "Start",
         "SuiteScope",
