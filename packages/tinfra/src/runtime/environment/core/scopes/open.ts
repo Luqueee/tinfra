@@ -4,6 +4,7 @@ import { attempt, closeLifetime, disposeOf, own, run, SessionError } from '../li
 import type { Lifetime } from '../lifetime';
 import type { State, ValueEntry } from '../state';
 import type { CloseOptions, Deadline, ScopeKind } from '../../types';
+import { guard } from '../hosting';
 import type { ScopedPlan } from '../hosting';
 import type { SessionOutputs } from '../../types';
 
@@ -43,6 +44,8 @@ export interface Open extends Child {
   fail(options: CloseOptions): void;
   /** Opens what of `names` this scope does not have yet, each where it lives. */
   extend(names: readonly string[]): Promise<unknown>;
+  /** Runs `work` while what this scope and the enclosing ones use stays up. */
+  guard<A>(work: () => Promise<A>): Promise<A>;
 }
 
 export interface Parts {
@@ -133,6 +136,19 @@ function release(children: ReadonlySet<Child>, lifetime: Lifetime) {
   });
 }
 
+/** What is up for a scope: what the session shares, and what it and the enclosing scopes started. */
+function guarding({ owner, parent, lifetime }: Parts): Open['guard'] {
+  const outer: Open['guard'] = (work) => (parent ?? owner).guard(work);
+  const { lost } = lifetime;
+  if (!lost) return outer;
+  const death = () => {
+    const reason: unknown = lost.signal.reason;
+    return reason instanceof TinfraError ? reason : undefined;
+  };
+  const started = { signal: lost.signal, death };
+  return (work) => outer(() => guard(started, work));
+}
+
 export function assemble(parts: Parts): Open {
   const children = new Set<Child>();
   let closed: Promise<void> | undefined;
@@ -146,6 +162,7 @@ export function assemble(parts: Parts): Open {
     owner: parts.owner,
     children,
     extend: parts.extend ?? ((names) => parts.owner.get(names)),
+    guard: guarding(parts),
     get closing() {
       return closed !== undefined;
     },
