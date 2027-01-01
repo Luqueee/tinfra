@@ -445,6 +445,8 @@
         "SchemaSource",
         "SelectStatement",
         "SourceAdapter",
+        "SourceAdapterConformanceCheck",
+        "SourceAdapterConformanceOptions",
         "SourceAdapterDefinition",
         "SourceContext",
         "Subscription",
@@ -467,7 +469,8 @@
           "keyValue": "runKeyValueDriverConformance",
           "relational": "runRelationalDriverConformance",
           "runner": "runRunnerConformance",
-          "web": "runWebDriverConformance"
+          "web": "runWebDriverConformance",
+          "source": "runSourceAdapterConformance"
         },
         "drivers": {
           "postgres": "postgresDriver",

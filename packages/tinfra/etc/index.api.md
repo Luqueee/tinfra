@@ -409,6 +409,7 @@ export interface ValueOptions<Kind extends ScopeKind, Needs extends readonly str
 export type SourceBinding = {
     readonly source: ServiceSource;
     readonly openapi?: string;
+    readonly transform?: ContractTransform;
 };
 
 /** Options of a test declared through {@link TinfraTest}: the runner's own, plus the bindings it uses. */
@@ -820,6 +821,62 @@ export interface WebClientPage<Element extends string> {
 
 export interface WebClient<Model> extends AsyncDisposable {
     open<Page extends keyof Model & string>(page: Page): Promise<WebClientPage<Elements<Model, Page>>>;
+}
+
+export interface PortableHttpParameter {
+    readonly name: string;
+    readonly in: 'path' | 'query' | 'header';
+    readonly required: boolean;
+    readonly schema: string;
+    readonly style?: 'form';
+    readonly explode?: true;
+}
+
+export interface PortableHttpResponse {
+    readonly status: number;
+    readonly schema?: string;
+}
+
+export interface PortableHttpOperation {
+    readonly id: string;
+    readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    readonly path: string;
+    readonly parameters: readonly PortableHttpParameter[];
+    readonly responses: readonly PortableHttpResponse[];
+    readonly requestBody?: {
+        readonly required: boolean;
+        readonly schema: string;
+    };
+    readonly source: string;
+    readonly pointer: string;
+}
+
+export interface PortableHttpContract extends PortableContract<'http'> {
+    readonly version: 1;
+    readonly schemas: readonly PortableSchema[];
+    readonly operations: readonly PortableHttpOperation[];
+}
+
+export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
+    readonly [key: string]: JsonValue;
+};
+
+export interface PortableSchema {
+    readonly id: string;
+    readonly source: string;
+    readonly pointer: string;
+    readonly schema: JsonValue;
+}
+
+export interface PortableSource {
+    readonly id: string;
+    readonly sha256: string;
+}
+
+export interface PortableContract<TProtocol extends string = string> {
+    readonly version: number;
+    readonly protocol: TProtocol;
+    readonly sources: readonly PortableSource[];
 }
 
 /** A document as a store holds it; an `_id` that the store generated is given back as a string. */
@@ -1846,12 +1903,21 @@ export type Replaced<B extends Bindings, V> = [keyof V] extends [never] ? B : No
     readonly [K in keyof B & string]: K extends keyof V ? Rebound<B[K], Replacement<V[K]>> : B[K];
 };
 
+/**
+ * Changes the imported HTTP contract of a source before anything is written from it, the same way
+ * in `generate` and in every check. It receives a copy and returns the contract to emit, which is
+ * validated like an imported one and must keep its `sources`.
+ */
+export type ContractTransform = (contract: PortableHttpContract) => PortableHttpContract;
+
 type SourceOptions = {
     readonly source?: ServiceSource;
     readonly openapi?: never;
+    readonly transform?: never;
 } | {
     readonly source: ServiceSource;
     readonly openapi?: string;
+    readonly transform?: ContractTransform;
 };
 
 /**

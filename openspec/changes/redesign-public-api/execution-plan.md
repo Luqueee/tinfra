@@ -441,6 +441,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **Block 6F, network faults, approved 2027-01-01.** `http.faults(net, { when? })` has `loseReply`, `unreachable`, `respond` and `latency`, each with `once()` or `always()`, and `during` runs one without a check. The registry lets `tinfra/protocols` and `clients/http/client` import `tinfra/protocols/network`, and `tinfra/protocols` import `tinfra/protocols/checks` for its types.
 
+**Block 4I, sources, approved 2027-01-01.** A binding with an HTTP source takes `transform`, which changes the imported contract the same way in `generate` and `--check`. `conformance.source` checks a source adapter written outside the repository. A failed OpenAPI or TypeSpec source throws `SourceError`.
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks
