@@ -184,6 +184,7 @@ export function workspaces<Spec>(runtime: WorkspaceRuntime<Spec>): WorkspaceFact
       provider,
       config: { spec, readyPath: options.readyPath ?? '/', startupTimeoutMs },
       inputs: {},
+      endpoints: { url: { protocol: 'http' } },
       startupTimeoutMs,
     };
   };

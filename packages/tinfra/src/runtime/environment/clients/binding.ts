@@ -53,7 +53,11 @@ function endpointRefusal(factory: unknown, what: string): Refusal | undefined {
     const declared =
       endpoints && Object.hasOwn(endpoints, name) ? protocolOf(endpoints[name]) : undefined;
     if (declared === protocol) return undefined;
-    return `it needs the ${protocol} endpoint "${name}", and the resource declares ${declared === undefined ? 'no endpoint with that name' : `it as ${declared}`}`;
+    const found =
+      declared === undefined
+        ? `no endpoint with that name; declare it with endpoints: { ${name}: { protocol: '${protocol}' } }`
+        : `it as ${declared}`;
+    return `it needs the ${protocol} endpoint "${name}", and the resource declares ${found}`;
   };
 }
 

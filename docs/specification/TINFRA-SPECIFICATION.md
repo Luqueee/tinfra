@@ -139,28 +139,28 @@ Built-in web drivers provision Chromium only on launch if no compatible executab
 ### 4.2 Raw and manual clients (illustrative)
 
 ```ts
-import { http } from 'tinfra/http';
+import { http } from 'tinfra/protocols';
 
-const api = http.client({ baseUrl: 'http://localhost:8080' });
-const result = await api.get('/health');
-// Assert result.status using your own test runner.
+const api = http.client({ baseUrl: 'http://localhost:8080', contract: {} });
+const response = await http.transport(api).get('/health');
+// Assert response.status using your own test runner.
 ```
 
 ```ts
-import { http } from 'tinfra/http';
+import { http } from 'tinfra/protocols';
 import { z } from 'zod';
 
 const users = http.define({
   getUser: {
     method: 'GET',
-    path: '/users/:id',
-    params: z.object({ id: z.string() }),
-    response: z.object({ id: z.string(), name: z.string() }),
+    path: '/users/{id}',
+    input: { path: z.object({ id: z.string() }) },
+    responses: { 200: z.object({ id: z.string(), name: z.string() }) },
   },
 });
 
 const api = http.client({ baseUrl: 'http://localhost:8080', contract: users });
-const user = await api.getUser({ id: '123' });
+const user = await api.getUser.call({ path: { id: '123' } });
 ```
 
 The manual path MUST work without the compiler package, file generation or global registration. Third-party schema support is capability-dependent: validation/inference alone does not guarantee serialization, introspection or generation.
@@ -194,7 +194,7 @@ export default tinfra
   );
 ```
 
-This describes a managed environment. A child created with `with` binds the same logical names to other infrastructure, such as existing endpoints (see 4.7). `ref(db, 'url')` is a reference descriptor whose value is resolved only when the corresponding resource is available; the parameter of a `bind` callback is a typed handle, so a misspelled name or output does not compile. The process provider must either support configurable ports/isolation or reject unsafe parallel duplication. No implicit shell evaluation of command arrays. `tinfra.bind('api', service(...), { contract })` gives the test `api.client`, an HTTP client typed by a manual contract; deriving the contract from the service, database migrations and `web` resources come in later steps (ADR 0012). `defineProject` and `defineTestConfig` remain as sugar over the same object until a separate deprecation decision.
+This describes a managed environment. A child created with `with` binds the same logical names to other infrastructure, such as existing endpoints (see 4.7). `ref(db, 'url')` is a reference descriptor whose value is resolved only when the corresponding resource is available; the parameter of a `bind` callback is a typed handle, so a misspelled name or output does not compile. The process provider must either support configurable ports/isolation or reject unsafe parallel duplication. No implicit shell evaluation of command arrays. `tinfra.bind('api', service(...), { client: http.bind(contract) })` gives the test `api.client`, an HTTP client typed by a manual contract; deriving the contract from the service, database migrations and `web` resources come in later steps (ADR 0012). `defineProject` and `defineTestConfig` remain as sugar over the same object until a separate deprecation decision.
 
 ### 4.4 Generate and test
 
@@ -518,9 +518,7 @@ Public APIs must expose stable, intentional signatures. Explicit return types fo
 Use type inference from descriptors and schemas, literal-preserving generics, `const` type parameters and `satisfies` where useful. Generic type parameters should be descriptive (`TContract`, `TInput`, `TOutput`, `TServices`); `T`, `A`, `B` are acceptable for small generic algorithms; `A`, `E`, `R` follow Effect semantics when applicable. Avoid overloads or recursive type machinery unless justified by measurable DX. Preserve optionality, nullability and literal unions. Type tests must verify that invalid inputs fail and correct inputs retain precise types. Do not widen to `any` to make inference compile.
 
 ```ts
-export function defineHttpContract<const TContract extends HttpContract>(
-  contract: TContract,
-): TContract {
+export function define<const TContract extends HttpContract>(contract: TContract): TContract {
   return contract;
 }
 ```

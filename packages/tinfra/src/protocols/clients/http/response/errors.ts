@@ -8,8 +8,9 @@ export class HttpResponseParseError extends TinfraError {
   declare readonly code: 'http_parse';
   readonly response: Response;
 
-  constructor(response: Response, cause: unknown) {
-    super('http_parse', 'HTTP response was not valid JSON', { cause });
+  // No cause: the parser quotes the body in its message, and causes reach logs and reports.
+  constructor(response: Response) {
+    super('http_parse', 'HTTP response was not valid JSON');
     this.name = 'HttpResponseParseError';
     this.response = response;
   }

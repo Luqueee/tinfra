@@ -40,12 +40,12 @@ function checkTypes(directory: string, operationPath: string): void {
 import { createClient } from './${operationPath.slice(0, -3)}';
 const client = createClient({ baseUrl: 'http://localhost:3000' });
 async function readEmail(): Promise<string> {
-  const response = await client.validateEmail({ body: { email: 'alex@example.com' } });
+  const response = await client.validateEmail.call({ body: { email: 'alex@example.com' } });
   return response.email;
 }
 void readEmail;
 type Assert<T extends true> = T;
-type Input = Parameters<typeof client.validateEmail>[0];
+type Input = Parameters<typeof client.validateEmail.call>[0];
 type RejectNumber = Assert<{ body: { email: 123 } } extends Input ? false : true>;
 type RequireEmail = Assert<{ body: {} } extends Input ? false : true>;
 `,

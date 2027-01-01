@@ -159,8 +159,6 @@ function validateOperations(
 ): void {
   validateHttpOperations(operations, { strict: projectClients });
   for (const item of operations) {
-    if (!projectClients && (item.id === 'raw' || item.id === 'result'))
-      throw new Error(`Unsupported operationId reserved by generated client: ${item.id}`);
     if (
       !sourceIds.has(item.source) ||
       (projectClients ? item.id.length === 0 : !/^[A-Za-z_$][\w$]*$/.test(item.id))

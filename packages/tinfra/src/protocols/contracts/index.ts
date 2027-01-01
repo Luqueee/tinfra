@@ -1,5 +1,4 @@
-export { defineHttpContract } from './http';
-export type { GetOperation, HttpContract, HttpInput, HttpMethod, HttpOperation } from './http';
+export type { HttpContract, HttpInput, HttpMethod, HttpOperation } from './http';
 export type {
   PortableHttpContract,
   PortableHttpOperation,

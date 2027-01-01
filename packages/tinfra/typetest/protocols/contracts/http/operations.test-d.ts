@@ -3,7 +3,7 @@ import { expectTypeOf } from 'vitest';
 import {
   defineOperations,
   mergeOperations,
-  type ExecutableContract,
+  type HttpContract,
 } from '../../../../src/protocols/contracts/http';
 
 declare const schema: StandardSchemaV1<unknown, string>;
@@ -23,7 +23,7 @@ expectTypeOf<keyof typeof merged>().toEqualTypeOf<'getOrder' | 'getUser'>();
 mergeOperations(orders, orders);
 
 // Dynamic contracts have no known IDs: the runtime compares them.
-declare const dynamic: ExecutableContract;
+declare const dynamic: HttpContract;
 mergeOperations(dynamic, users);
 mergeOperations(users, dynamic);
 

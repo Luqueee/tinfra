@@ -53,6 +53,11 @@ export const paramsSchema: StandardSchemaV1<{ readonly id: string }, { readonly 
 };
 
 export const contract = http.define({
-  getUser: { method: 'GET', path: '/users/:id', params: paramsSchema, response: userSchema },
-  health: { method: 'GET', path: '/health', response: stringSchema },
+  getUser: {
+    method: 'GET',
+    path: '/users/{id}',
+    input: { path: paramsSchema },
+    responses: { 200: userSchema },
+  },
+  health: { method: 'GET', path: '/health', responses: { 200: stringSchema } },
 });

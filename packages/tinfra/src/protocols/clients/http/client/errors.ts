@@ -101,7 +101,7 @@ export type ResponseFailure = HttpValidationError | HttpResponseParseError | Htt
 
 function renewed(error: ResponseFailure, response: Response): ResponseFailure {
   if (HttpStatusError.is(error)) return new HttpStatusError(response);
-  if (HttpResponseParseError.is(error)) return new HttpResponseParseError(response, error);
+  if (HttpResponseParseError.is(error)) return new HttpResponseParseError(response);
   return new HttpValidationError('response', error.issues);
 }
 

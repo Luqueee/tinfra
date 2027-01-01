@@ -7,6 +7,8 @@
 ````text
 export * as grpc { bidiStream: bidiStream, client: client, clientStream: clientStream, handle: handle, serve: serve, serverStream: serverStream, unary: unary };
 
+export * as http { bind: bind, client: createOperationClient, define: defineOperations, merge: mergeOperations, transport: operationTransport };
+
 export * as web { launch: launch };
 
 export declare class HttpStatusError extends TinfraError {
@@ -16,14 +18,33 @@ export declare class HttpStatusError extends TinfraError {
     constructor(response: Response, data?: unknown);
 }
 
-export declare const http: {
-    readonly client: typeof createHttpClient;
-    readonly define: typeof defineHttpContract;
+/**
+ * A managed client of `contract` on an `http` endpoint of the bound resource, `url` unless
+ * `endpoint` names another one.
+ */
+export declare function bind<const TContract extends HttpContract, const TEndpoint extends string = never>(contract: TContract, options?: {
+    readonly endpoint?: TEndpoint;
+    readonly credentials?: HttpCredentials;
+}): ((outputs: Readonly<Record<string, string>>) => Promise<HttpClient<TContract>>) & {
+    endpoint: {
+        readonly protocol: "http";
+        readonly name?: TEndpoint;
+    };
 };
 
-export interface HttpClientOptions<TContract extends HttpContract = HttpContract> {
+export declare function createOperationClient<const TContract extends HttpContract>(options: HttpClientOptions & {
+    readonly contract: TContract;
+}): HttpClient<TContract>;
+
+export declare function createOperationClient(options: HttpClientOptions & {
+    readonly contract?: never;
+}): HttpRawClient;
+
+/** The raw interface of a client: no contract, same connection. */
+export declare function operationTransport(client: object): HttpRawClient;
+
+export interface HttpClientOptions {
     readonly baseUrl: string;
-    readonly contract?: TContract;
     readonly fetch?: typeof globalThis.fetch;
     readonly credentials?: HttpCredentials;
 }
@@ -39,48 +60,63 @@ export type HttpCredentials = {
     readonly in: 'header';
 };
 
-export interface HttpRequestOptions {
+export type HttpRequestOptions = {
     readonly signal?: AbortSignal;
-    readonly validateRequest?: boolean;
-}
+    readonly timeoutMs?: number;
+};
 
 export type HttpOperationResult<TOperation> = TOperation extends {
     readonly responses: infer TResponses;
 } ? {
     [TStatus in keyof TResponses]: StatusResult<TStatus, TResponses[TStatus]>;
-}[keyof TResponses] : ({
-    readonly ok: true;
-    readonly status: number;
-    readonly data: OperationOutput<TOperation>;
-} | {
-    readonly ok: false;
-    readonly status: number;
-    readonly data: undefined;
-}) & HttpResponseEvidence;
+}[keyof TResponses] : never;
 
-export interface HttpClient<TContract extends HttpContract = HttpContract> {
-    readonly get: (path: string, options?: HttpRequestOptions) => Promise<Response>;
-    readonly call: <TKey extends keyof TContract & string>(name: TKey, ...args: OperationArguments<TContract[TKey]>) => Promise<OperationOutput<TContract[TKey]>>;
-    readonly result: <TKey extends keyof TContract & string>(name: TKey, ...args: OperationArguments<TContract[TKey]>) => Promise<HttpOperationResult<TContract[TKey]>>;
-    readonly raw: {
-        <TKey extends keyof TContract & string>(name: TKey, ...args: OperationArguments<TContract[TKey]>): Promise<HttpRawResult>;
-        <TKey extends keyof TContract & string>(name: TContract[TKey] extends {
-            readonly input: HttpInput;
-        } ? TKey : never, input: {
-            path?: unknown;
-            query?: unknown;
-            headers?: unknown;
-            body?: unknown;
-        }, options: HttpRequestOptions & {
-            readonly validateRequest: false;
-        }): Promise<HttpRawResult>;
+/** What `exchange` saw: the response and how both sides of the contract held. */
+export type HttpExchange = HttpResponseEvidence & {
+    readonly requestValidation: 'valid' | 'skipped' | 'not-applicable';
+    readonly responseValidation: {
+        readonly ok: true;
+        readonly data: unknown;
+    } | {
+        readonly ok: false;
+        readonly error: HttpValidationError | HttpResponseParseError | HttpStatusError;
     };
+};
+
+export type Assertable<R extends {
+    readonly status: number;
+}> = R & {
+    /** Returns this result narrowed to `status`, or throws naming both statuses. */
+    readonly expectStatus: <S extends R['status']>(status: S) => Extract<R, {
+        readonly status: S;
+    }>;
+};
+
+/** Not callable: an operation named `then` stays a plain property. */
+export interface HttpOperationHandle<TOperation extends HttpOperation> {
+    /** Validated 2xx data; throws on anything else. */
+    readonly call: (...args: CheckedArgs<OperationInput<TOperation>>) => Promise<OperationOutput<TOperation>>;
+    /** Any declared status, validated. */
+    readonly result: (...args: CheckedArgs<OperationInput<TOperation>>) => Promise<Assertable<HttpOperationResult<TOperation>>>;
+    /** What was sent and received, without throwing on an unexpected response. */
+    readonly exchange: (...args: ExchangeArgs<OperationInput<TOperation>>) => Promise<HttpExchange>;
+}
+
+/** One object with `call`, `result` and `exchange` per operation of the contract. */
+export type HttpClient<TContract extends HttpContract = HttpContract> = {
+    readonly [K in keyof TContract]: HttpOperationHandle<TContract[K]>;
+};
+
+/** Requests outside the contract, with the same origin, credentials and cancellation. */
+export interface HttpRawClient {
+    readonly get: (path: string, options?: HttpRequestOptions) => Promise<Response>;
+    readonly request: (path: string, init?: RawRequestInit) => Promise<Response>;
 }
 
 export declare class HttpResponseParseError extends TinfraError {
     readonly code: 'http_parse';
     readonly response: Response;
-    constructor(response: Response, cause: unknown);
+    constructor(response: Response);
 }
 
 export declare class HttpValidationError extends TinfraError {
@@ -395,24 +431,21 @@ export interface HttpInput {
     readonly body?: StandardSchemaV1;
 }
 
-export type HttpOperation = {
+/** An executable HTTP operation: `{id}` route, located inputs and one schema per status. */
+export interface HttpOperation {
     readonly method: HttpMethod;
     readonly path: string;
-} & ({
-    readonly response: StandardSchemaV1;
-    readonly responses?: Readonly<Record<number, StandardSchemaV1 | undefined>>;
-} | {
-    readonly response?: StandardSchemaV1 | undefined;
+    readonly input?: HttpInput;
+    /** `undefined` declares an empty body. */
     readonly responses: Readonly<Record<number, StandardSchemaV1 | undefined>>;
-}) & ({
-    readonly params?: StandardSchemaV1;
-    readonly input?: never;
-} | {
-    readonly input: HttpInput;
-    readonly params?: never;
-});
+}
 
 export type HttpContract = Readonly<Record<string, HttpOperation>>;
+
+export declare function defineOperations<const TContract extends HttpContract>(contract: TContract): TContract;
+
+/** Joins two contracts with disjoint operation IDs; an ID in both is rejected even when identical. */
+export declare function mergeOperations<const A extends HttpContract, const B extends HttpContract>(first: A, second: B & Readonly<Record<SharedIds<A, B>, never>>): A & B;
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
     readonly [key: string]: JsonValue;
@@ -726,19 +759,13 @@ export declare function isRow<T extends TableSchema>(table: T, value: unknown): 
 ## Referenced, not exported
 
 ```text
-export declare function createHttpClient<const TContract extends HttpContract = Record<string, never>>(options: HttpClientOptions<TContract>): HttpClient<TContract>;
+export type CheckedOptions = HttpRequestOptions & {
+    readonly validateRequest?: never;
+};
 
-type ParamsInput<TOperation> = TOperation extends {
-    readonly params: infer TSchema extends StandardSchemaV1;
-} ? StandardSchemaV1.InferInput<TSchema> : never;
-
-export type OperationOutput<TOperation> = TOperation extends {
-    readonly responses: infer TResponses;
-} ? {
-    [TStatus in keyof TResponses]: StatusNumber<TStatus> extends infer N extends number ? `${N}` extends `2${string}` ? SchemaOutput<TResponses[TStatus]> : never : never;
-}[keyof TResponses] : TOperation extends {
-    readonly response: infer TSchema extends StandardSchemaV1;
-} ? StandardSchemaV1.InferOutput<TSchema> : never;
+export type SkipValidation = HttpRequestOptions & {
+    readonly validateRequest: false;
+};
 
 type LocationInput<TInput> = {
     readonly [K in keyof TInput as TInput[K] extends StandardSchemaV1 ? undefined extends StandardSchemaV1.InferInput<TInput[K]> ? never : K : never]: TInput[K] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TInput[K]> : never;
@@ -746,19 +773,33 @@ type LocationInput<TInput> = {
     readonly [K in keyof TInput as TInput[K] extends StandardSchemaV1 ? undefined extends StandardSchemaV1.InferInput<TInput[K]> ? K : never : never]?: TInput[K] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TInput[K]> : never;
 };
 
-export type OperationArguments<TOperation> = HttpContract[string] extends TOperation ? [input: never] : [TOperation] extends [{
-    readonly params: StandardSchemaV1;
-}] ? [input: ParamsInput<TOperation>, options?: HttpRequestOptions] : TOperation extends {
-    readonly input: infer TInput;
-} ? {
-    [K in keyof TInput]-?: {} extends Pick<TInput, K> ? K : never;
-}[keyof TInput] extends never ? {} extends LocationInput<TInput> ? [input?: LocationInput<TInput>, options?: HttpRequestOptions] : [input: LocationInput<TInput>, options?: HttpRequestOptions] : [input: never] : 'params' extends keyof TOperation ? [TOperation] extends [{
-    readonly params?: never;
-}] ? [options?: HttpRequestOptions] : [input: never] : [options?: HttpRequestOptions];
+/** The locations that may be missing, which then say nothing about what a call needs. */
+type UnsureLocation<TInput> = {
+    readonly [K in keyof TInput]-?: {} extends Pick<TInput, K> ? K : never;
+}[keyof TInput];
+
+type DeclaredInput<TOperation> = TOperation extends {
+    readonly input: infer TInput extends HttpInput;
+} ? [UnsureLocation<TInput>] extends [never] ? {} extends LocationInput<TInput> ? LocationInput<TInput> | undefined : LocationInput<TInput> : never : undefined;
+
+/** `undefined` for an operation without input, `never` for one whose type was widened. */
+export type OperationInput<TOperation> = HttpOperation extends TOperation ? never : DeclaredInput<TOperation>;
+
+export type CheckedArgs<I> = [I] extends [never] ? [input: never] : [I] extends [undefined] ? [options?: CheckedOptions] : undefined extends I ? [input?: I, options?: CheckedOptions] : [input: I, options?: CheckedOptions];
+
+type InvalidInput<I> = Readonly<Partial<Record<keyof NonNullable<I>, unknown>>>;
+
+export type ExchangeArgs<I> = CheckedArgs<I> | ([I] extends [undefined] ? never : [input: InvalidInput<I> | Extract<I, undefined>, options: SkipValidation]);
 
 type SchemaOutput<TSchema> = TSchema extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<TSchema> : undefined;
 
 type StatusNumber<TStatus> = TStatus extends number ? TStatus : TStatus extends `${infer N extends number}` ? N : never;
+
+export type OperationOutput<TOperation> = TOperation extends {
+    readonly responses: infer TResponses;
+} ? {
+    [TStatus in keyof TResponses]: StatusNumber<TStatus> extends infer N extends number ? `${N}` extends `2${string}` ? SchemaOutput<TResponses[TStatus]> : never : never;
+}[keyof TResponses] : never;
 
 type HttpResponseEvidence = {
     /** Declared response bodies are consumed; use body to inspect their captured text. */
@@ -777,16 +818,7 @@ type StatusResult<TStatus, TSchema> = StatusNumber<TStatus> extends infer N exte
     readonly data: SchemaOutput<TSchema>;
 } & HttpResponseEvidence : never;
 
-export type HttpRawResult = HttpResponseEvidence & {
-    readonly requestValidation: 'valid' | 'skipped' | 'not-applicable';
-    readonly responseValidation: {
-        readonly ok: true;
-        readonly data: unknown;
-    } | {
-        readonly ok: false;
-        readonly error: HttpValidationError | HttpResponseParseError | HttpStatusError;
-    };
-};
+export type RawRequestInit = Omit<RequestInit, 'signal'> & HttpRequestOptions;
 
 export interface UnaryOptions {
     readonly metadata?: Metadata;
@@ -1072,7 +1104,7 @@ export interface PageOptions {
     readonly observe?: ObserveOptions;
 }
 
-export declare function defineHttpContract<const TContract extends HttpContract>(contract: TContract): TContract;
+type SharedIds<A, B> = string extends keyof A | keyof B ? never : keyof A & keyof B;
 
 type Provenance = {
     readonly kind: 'declared' | 'static' | 'observed';

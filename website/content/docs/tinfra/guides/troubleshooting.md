@@ -108,7 +108,7 @@ For SSH workspaces, check the host alias and remote Docker access as the same us
 
 ### HTTP request failed with status
 
-An `HttpStatusError` means that `client.call` received a non-success status. If the failure is the expected behavior, assert on it with `client.result`.
+An `HttpStatusError` means that an operation, such as `client.getUser.call`, received a non-success status. If the failure is the expected behavior, assert on it with `client.getUser.result`.
 
 ### HTTP response did not match its declared schema
 

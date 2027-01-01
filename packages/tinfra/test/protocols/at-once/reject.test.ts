@@ -52,7 +52,7 @@ describe.concurrent('atOnce', () => {
     expect(count.started).toBe(8);
   });
 
-  it.each(['result', 'raw'] as const)('sees a refusal in `client.%s`', async (method) => {
+  it.each(['result', 'exchange'] as const)('sees a refusal in `client.%s`', async (method) => {
     const client = http.client({
       baseUrl: 'http://team.test',
       contract: http.define({
@@ -60,7 +60,7 @@ describe.concurrent('atOnce', () => {
       }),
       fetch: async () => new Response(null, { status: 401 }),
     });
-    const leave = () => client[method]('leave');
+    const leave = () => client.leave[method]();
     const error = await failure(atOnce({ ...nothing, run: { first: leave, second: leave } }));
     expect(error.code).toBe('scenario_failed');
     expect(error.message).toContain('`first` is refused in both orders');
