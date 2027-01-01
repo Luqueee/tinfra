@@ -116,7 +116,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
       return inheritOutput(this, new Root(withImporter(this.#state, source)));
     if (!(project instanceof Root))
       throw new TinfraError('invalid_binding', 'include() needs a project made with tinfra');
-    return inheritOutput(this, new Root(include(this.#state, source, project.#state, project)));
+    return inheritOutput(this, new Root(include(this.#state, source, project.#state)));
   }
 
   sources() {
