@@ -562,7 +562,10 @@ export interface RequestLog {
  * tinfra.bind('site', site, { client: web.bind(playwright()) });
  * ```
  */
-export declare function bind<Native, const TEndpoint extends string = never>(driver: WebDriver<Native>, options?: WebBindOptions<TEndpoint>): ((outputs: Readonly<Record<string, string>>, context: ModelLocation & {
+export declare function bind<Native, const TEndpoint extends string = never>(driver: WebDriver<Native>, options?: WebBindOptions<TEndpoint>): ((outputs: Readonly<Record<string, string>>, context: {
+    readonly binding: string;
+    readonly outputRoot: string;
+    readonly outputProject?: string;
     readonly signal: AbortSignal;
 }) => Promise<WebClient<Native>>) & {
     endpoint: {
@@ -1397,13 +1400,6 @@ export interface WebBindOptions<TEndpoint extends string = string> {
 /** What `launch` accepts: the driver's options and a signal that cancels the launch. */
 export interface LaunchSettings extends LaunchOptions {
     readonly signal?: AbortSignal;
-}
-
-/** Where `tinfra generate` wrote the model of a binding. */
-export interface ModelLocation {
-    readonly binding: string;
-    readonly outputRoot: string;
-    readonly outputProject?: string;
 }
 
 /** How to open a page. */

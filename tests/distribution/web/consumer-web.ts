@@ -1,5 +1,13 @@
 import type { tinfra } from 'tinfra';
-import type { web, WebContract, WebClient, WebView } from 'tinfra/protocols';
+import type {
+  web,
+  WebContract,
+  WebClient,
+  WebNavigation,
+  WebShape,
+  WebView,
+  WebWait,
+} from 'tinfra/protocols';
 import type {
   generateWebModel,
   artifacts,
@@ -27,10 +35,10 @@ import type { ServiceSpec } from '@tinfra/kit';
 type Equal<TActual, TExpected> = 0 extends 1 & TActual
   ? false
   : [TActual] extends [TExpected]
-    ? [TExpected] extends [TActual]
-      ? true
-      : false
-    : false;
+  ? [TExpected] extends [TActual]
+  ? true
+  : false
+  : false;
 type Assert<TValue extends true> = TValue;
 
 export type WebModelExports = [
@@ -57,6 +65,9 @@ export type WebClientExports = [
   Assert<Equal<keyof WebClient<string, DistributionModel>, 'open' | typeof Symbol.asyncDispose>>,
   Assert<Equal<Home['ui']['login'] extends { click(): Promise<void> } ? true : false, true>>,
   Assert<Equal<'fill' extends keyof Home['ui']['login'] ? true : false, false>>,
+  Assert<Equal<DistributionModel extends WebShape ? true : false, true>>,
+  Assert<Equal<Parameters<Home['ui']['login']['waitFor']>, [options?: WebWait]>>,
+  Assert<Equal<keyof WebNavigation, 'timeoutMs' | 'signal'>>,
 ];
 export type WebDiscoveryExports = [
   Assert<Equal<ReturnType<typeof resolveWebDiscovery>, Promise<WebDiscoveryResult>>>,
