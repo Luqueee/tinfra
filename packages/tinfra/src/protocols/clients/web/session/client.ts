@@ -23,6 +23,24 @@ export interface WebClient<Model> extends AsyncDisposable {
   ): Promise<WebClientPage<Elements<Model, Page>>>;
 }
 
+interface FactoryContext {
+  readonly signal: AbortSignal;
+  readonly outputRoot?: string;
+  readonly outputProject?: string;
+  /** Set by `include`: the web model stays in the included project's own output. */
+  readonly includedOutputRoot?: string;
+}
+
+/** The model of an included project is beside it, whatever output the run chose for its own. */
+function modelOf(
+  { root, model }: { readonly root: URL; readonly model: string },
+  { outputRoot, outputProject, includedOutputRoot }: FactoryContext,
+) {
+  return includedOutputRoot === undefined
+    ? loadModel(root, model, outputRoot, outputProject)
+    : loadModel(root, model, includedOutputRoot);
+}
+
 /** Creates a test-scoped client factory without loading the generated model or launching a browser. */
 export function webClient<Key extends Extract<keyof WebModels, string>>(options: {
   readonly driver: WebDriver;
@@ -36,10 +54,11 @@ export function webClient<Key extends Extract<keyof WebModels, string>>(options:
     readonly outputProject?: string;
   },
 ) => Promise<WebClient<WebModels[Key]>> {
-  return async (outputs, { signal, outputRoot, outputProject }) => {
+  return async (outputs, context: FactoryContext) => {
+    const { signal } = context;
     const baseUrl = outputs['url'];
     if (baseUrl === undefined) throw new TypeError('A web client resource needs a url');
-    const model = await loadModel(options.root, options.model, outputRoot, outputProject);
+    const model = await modelOf(options, context);
     const browser = await launch(options.driver, { signal });
     return {
       async open<Page extends keyof WebModels[Key] & string>(
