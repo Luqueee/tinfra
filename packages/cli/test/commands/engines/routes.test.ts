@@ -42,12 +42,20 @@ const inside = container({
   },
 });
 
+const bridged = container({
+  image: 'alpine:3.22',
+  command: ['sleep', '600'],
+  env: { LEDGER: ref(ledger, 'url') },
+  ready: { type: 'exec', command: ['true'] },
+});
+
 const t = tinfra
   .use(docker())
   .bind('billing', billing)
   .bind('ledger', ledger)
   .bind('checkout', checkout)
-  .bind('inside', inside);
+  .bind('inside', inside)
+  .bind('bridged', bridged);
 
 it('gives a process the address of a process and of a container', async () => {
   const heard = await t.run({ needs: ['checkout'] }, async ({ checkout: app }) =>
@@ -58,4 +66,11 @@ it('gives a process the address of a process and of a container', async () => {
 
 it('reaches a process and a container from a container on the network of the host', async () => {
   await expect(t.run({ needs: ['inside'] }, () => 'reached')).resolves.toBe('reached');
+}, 180_000);
+
+it('refuses to start a bridged container that would receive an address of the host', async () => {
+  await expect(t.run({ needs: ['bridged'] }, () => 'ran')).rejects.toMatchObject({
+    id: 'bridged',
+    cause: { code: 'unreachable_address' },
+  });
 }, 180_000);

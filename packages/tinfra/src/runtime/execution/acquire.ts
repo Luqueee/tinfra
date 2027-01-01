@@ -1,15 +1,8 @@
 import { Effect } from 'effect';
-import {
-  bounded,
-  mapRefs,
-  refTarget,
-  releaseLate,
-  startupTimeout,
-  unbounded,
-  unlessExpired,
-} from '../resources';
+import { bounded, releaseLate, startupTimeout, unbounded, unlessExpired } from '../resources';
 import type { AcquireContext, Capabilities, Fork, Lease, Resource, Startup } from '../resources';
 import { reapOrphans, reapStateDirectories } from '../resources/containers';
+import { resolvedInputs } from './graph';
 import { asFailure, ResourceError, ResourceFailure, startFailure } from './errors';
 import { prepareTarget } from './isolation';
 import type { SessionOptions } from './model';
@@ -92,19 +85,6 @@ function acquireContext(
   };
 }
 
-function resolvedInputs(state: State, resource: Resource, { outputs }: Attempt): Outputs {
-  const inputs: Outputs = {};
-  for (const [key, value] of Object.entries(resource.inputs)) {
-    inputs[key] = mapRefs(value, (reference) => {
-      const id = refTarget(reference, state.ids, state.environment);
-      const output = id === undefined ? undefined : outputs[id]?.[reference.output];
-      if (output === undefined) throw new Error('Referenced resource output is missing');
-      return output;
-    });
-  }
-  return inputs;
-}
-
 /** Calls the provider, and records how to release the lease before anything else can happen. */
 function lease(id: string, resource: Resource, state: State, running: Running) {
   const record = (release: Releases[number]) => {
@@ -116,7 +96,7 @@ function lease(id: string, resource: Resource, state: State, running: Running) {
       const work = (async () =>
         resource.provider.acquire(
           resource.config,
-          resolvedInputs(state, resource, running),
+          resolvedInputs(state, { id, resource }, running.outputs),
           acquireContext(id, state, running.signal),
         ))();
       const { expired } = running.startup;
