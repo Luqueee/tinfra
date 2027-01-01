@@ -111,10 +111,13 @@ function lazySession<C extends AsyncDisposable>(
   const guard = guarded(stopped);
   let connecting: Promise<C> | undefined;
   let connection: C | undefined;
+  // Each attempt has its own scope: a refused one is released and forgotten, so the next call dials.
   const dial = async () => {
+    const acquisition = Effect.runSync(Scope.fork(scope));
     const opening = open(driver, outputs, stopped, (error) => failures.push(error));
-    const made = await guard(Scope.provide(opening, scope)).catch(async (error: unknown) => {
-      await close();
+    const made = await guard(Scope.provide(opening, acquisition)).catch(async (error: unknown) => {
+      await settle(Scope.close(acquisition, Exit.void));
+      connecting = undefined;
       throw error;
     });
     connection = made;

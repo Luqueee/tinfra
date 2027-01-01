@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { defaultTestTimeoutMs } from '../model';
 import { processLauncher } from '../process';
 
 /** `bun test`, with one module registry per file as the `Runner` port requires. */
@@ -9,6 +10,8 @@ export const bun = processLauncher({
   args: (files, preloads) => [
     'test',
     '--isolate',
+    // `setDefaultTimeout` and the limit of a test still win; Bun reads none from `bunfig.toml`.
+    `--timeout=${defaultTestTimeoutMs}`,
     ...preloads.flatMap((preload) => ['--preload', fileURLToPath(preload)]),
     ...files,
   ],

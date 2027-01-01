@@ -660,6 +660,25 @@ A runner adapter written outside Tinfra SHALL work with `project.test(runner)` u
 - **WHEN** an adapter ignores the cancellation of a test or drops its failure
 - **THEN** `conformance.runner` fails and names the broken rule
 
+### Requirement: Give a test time to start its resources
+
+When the project sets no test limit, a Vitest or `bun:test` run of `tinfra test` or `testProjects` SHALL give each test 60,000 ms. It SHALL NOT replace a limit the project or a test sets. A Vitest config with `test.projects`, a runner started directly and `node:test` SHALL keep the runner's own limit.
+
+#### Scenario: A slow first start
+
+- **WHEN** a project with no test limit runs a test that takes longer than 5 seconds under `tinfra test`
+- **THEN** the test passes with Vitest and with Bun
+
+#### Scenario: The project sets a limit
+
+- **WHEN** a Vitest config, `setDefaultTimeout` of Bun or one test sets a limit, also one of exactly 5,000 ms
+- **THEN** that limit applies
+
+#### Scenario: Vitest projects
+
+- **WHEN** a Vitest config has `test.projects` and no limit
+- **THEN** Vitest's own limit applies
+
 ### Requirement: Give each consumer its own view of a shared client
 
 A client factory MAY state `scoped`. The client SHALL be made once; each test that uses the binding SHALL receive its own view, and a direct session or script one for its life. The signal of the view SHALL abort when that consumer ends, and SHALL NOT affect the client or other views. A disposable view SHALL be released before the client. Factories of longer-lived values SHALL receive the client.

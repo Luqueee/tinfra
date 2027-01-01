@@ -74,7 +74,7 @@ async function fakeBun() {
   await writeFile(
     join(bin, 'bun'),
     `#!/bin/sh
-{ printf '%s\\n' "$@"; echo "CONNECTION=\${TINFRA_CONNECTION:-none}"; cat "$4"; echo; echo "CWD=$(pwd)"; } > "${cwd}/call"
+{ printf '%s\\n' "$@"; echo "CONNECTION=\${TINFRA_CONNECTION:-none}"; cat "$5"; echo; echo "CWD=$(pwd)"; } > "${cwd}/call"
 case "$*" in *fail*) exit 3;; esac
 `,
   );
@@ -92,8 +92,8 @@ it('runs bun test isolated over the matched files', async () => {
     signal,
   });
   const call = (await readFile(join(cwd, 'call'), 'utf8')).split('\n');
-  expect(call.slice(0, 3)).toEqual(['test', '--isolate', '--preload']);
-  expect(call.slice(4, 6).map((file) => basename(file))).toEqual(['a.test.ts', 'b.spec.ts']);
+  expect(call.slice(0, 4)).toEqual(['test', '--isolate', '--timeout=60000', '--preload']);
+  expect(call.slice(5, 7).map((file) => basename(file))).toEqual(['a.test.ts', 'b.spec.ts']);
   // What a test starts inherits the environment of `bun test`: the connection comes in a preload.
   expect(call).toContain('CONNECTION=none');
   expect(
