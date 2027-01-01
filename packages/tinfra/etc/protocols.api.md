@@ -5,7 +5,7 @@
 ## Exports
 
 ````text
-export * as grpc { bidiStream: bidiStream, client: client, clientStream: clientStream, handle: handle, serve: serve, serverStream: serverStream, unary: unary };
+export * as grpc { bidiStream: bidiStream, bind: bind, bindGenerated: bindGenerated, client: client, clientStream: clientStream, handle: handle, serve: serve, serverStream: serverStream, status: status, unary: unary };
 
 export * as http { bind: bind, bindGenerated: bindGenerated, client: createOperationClient, define: defineOperations, faults: httpFaults, jsonSchemas: jsonSchemas, merge: mergeOperations, transport: operationTransport };
 
@@ -199,6 +199,61 @@ export declare class HttpValidationError extends TinfraError {
     constructor(phase: 'request' | 'response', issues: readonly StandardSchemaV1.Issue[]);
 }
 
+/**
+ * A managed client of a service descriptor, or of several under aliases, on an endpoint of the
+ * bound resource that speaks `grpc`, `url` unless `endpoint` names another one.
+ */
+export declare function bind<const TService extends DescService | DescServices, const TEndpoint extends string = never>(service: TService, options: ManagedOptions<TEndpoint>): ((outputs: Readonly<Record<string, string>>) => Promise<GrpcServiceClient<TService>>) & {
+    readonly endpoint: {
+        readonly protocol: 'grpc';
+        readonly name?: NoInfer<TEndpoint>;
+    };
+    readonly scoped: (client: GrpcServiceClient<TService>, context: {
+        readonly signal: AbortSignal;
+    }) => GrpcServiceClient<TService>;
+};
+
+/**
+ * A managed client of the service that `tinfra generate` writes from the descriptor `source` of the
+ * binding, so the configuration imports nothing generated. The project view types it.
+ */
+export declare function bindGenerated<const TService extends string, const TEndpoint extends string = never>(options: ManagedOptions<TEndpoint> & {
+    readonly service: TService;
+}): ((outputs: Readonly<Record<string, string>>, context: {
+    readonly binding: string;
+    readonly outputRoot: string;
+    readonly outputProject?: string;
+}) => Promise<{
+    readonly '~grpcService'?: TService;
+}>) & {
+    readonly endpoint: {
+        readonly protocol: 'grpc';
+        readonly name?: NoInfer<TEndpoint>;
+    };
+    readonly scoped: (client: {
+        readonly '~grpcService'?: TService;
+    }, context: {
+        readonly signal: AbortSignal;
+    }) => {
+        readonly '~grpcService'?: TService;
+    };
+};
+
+/**
+ * A client of the gRPC peer at `baseUrl` or `socketPath`, over one channel that disposing closes.
+ * With `service` it has the operations of that service by local name, with `services` those of each
+ * one under its alias, and with neither it binds the method descriptors you pass to `bind`.
+ */
+export declare function client<const S extends DescService>(options: GrpcClientOptions & {
+    readonly service: S;
+    readonly services?: never;
+}): GrpcServiceClient<S>;
+
+export declare function client<const S extends DescServices>(options: GrpcClientOptions & {
+    readonly services: S;
+    readonly service?: never;
+}): GrpcServiceClient<S>;
+
 export declare function client(options: GrpcClientOptions): GrpcClient;
 
 export declare class UnaryCallError extends TinfraError {
@@ -221,6 +276,27 @@ export declare class StreamCallError extends TinfraError {
     }, trailers?: Readonly<Record<string, readonly (string | Uint8Array)[]>>, cause?: unknown);
 }
 
+/** The gRPC status codes by name, so that reading one does not load the transport. */
+export declare const status: {
+    readonly OK: 0;
+    readonly CANCELLED: 1;
+    readonly UNKNOWN: 2;
+    readonly INVALID_ARGUMENT: 3;
+    readonly DEADLINE_EXCEEDED: 4;
+    readonly NOT_FOUND: 5;
+    readonly ALREADY_EXISTS: 6;
+    readonly PERMISSION_DENIED: 7;
+    readonly RESOURCE_EXHAUSTED: 8;
+    readonly FAILED_PRECONDITION: 9;
+    readonly ABORTED: 10;
+    readonly OUT_OF_RANGE: 11;
+    readonly UNIMPLEMENTED: 12;
+    readonly INTERNAL: 13;
+    readonly UNAVAILABLE: 14;
+    readonly DATA_LOSS: 15;
+    readonly UNAUTHENTICATED: 16;
+};
+
 export type Metadata = Readonly<Record<string, readonly (string | Uint8Array)[]>>;
 
 export interface UnaryStatus {
@@ -228,19 +304,33 @@ export interface UnaryStatus {
     readonly message: string;
 }
 
+/** Who ended a call on this side. Absent: its status says the rest. */
+export type EndedBy = 'caller' | 'deadline';
+
+/** What a unary call ended with. `expectCode` asserts the status and narrows. */
 export type UnaryResult<T> = {
     readonly status: UnaryStatus;
     readonly headers: Metadata;
     readonly trailers: Metadata;
+    /** The caller's signal cancelled the call, or its own deadline ran out. */
+    readonly endedBy?: EndedBy;
+    /** Throws `UnaryCallError` on another code; `OK` also needs a decoded message. */
+    expectCode<C extends number>(code: C): [C] extends [0] ? Exclude<UnaryResult<T>, {
+        readonly error: Error;
+    }> : 0 extends C ? UnaryResult<T> : Extract<UnaryResult<T>, {
+        readonly error: Error;
+    }> & {
+        readonly status: {
+            readonly code: C;
+        };
+    };
+} & ({
     readonly data: T;
 } | {
-    readonly status: UnaryStatus;
-    readonly headers: Metadata;
-    readonly trailers: Metadata;
     readonly error: Error;
     readonly data?: T;
     readonly decodeError?: Error;
-};
+});
 
 export type GrpcClientOptions = {
     readonly baseUrl: string;
@@ -259,6 +349,14 @@ export interface StreamStatus {
     readonly status: UnaryStatus;
     readonly headers: Metadata;
     readonly trailers: Metadata;
+    /** The caller cancelled the stream, or its own deadline ran out. */
+    readonly endedBy?: EndedBy;
+    /** Throws `StreamCallError` on another code. */
+    expectCode<C extends number>(code: C): StreamStatus & {
+        readonly status: {
+            readonly code: C;
+        };
+    };
 }
 
 /** The messages of a server-streaming call; iterate once. A status other than OK throws `StreamCallError`. */
@@ -290,6 +388,14 @@ export interface GrpcClient extends AsyncDisposable {
     bind<M extends DescMethodClientStreaming>(method: M): ClientStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
     bind<M extends DescMethodBiDiStreaming>(method: M): BidiStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>>;
 }
+
+/** Services to call over one channel, by the alias the client gives each one. */
+export type DescServices = Readonly<Record<string, DescService>>;
+
+/** The operations of one service by local name, or of several under their aliases. */
+export type GrpcServiceClient<S extends DescService | DescServices> = (S extends DescService ? Operations<S> : {
+    readonly [K in keyof S]: S[K] extends DescService ? Operations<S[K]> : never;
+}) & AsyncDisposable;
 
 /**
  * Finds a unary method of a descriptor registry and types its messages.
@@ -390,7 +496,7 @@ export interface GrpcServeOptions {
  * @example
  * ```ts
  * await using peer = await grpc.serve([grpc.handle(register, () => ({ accepted: true }))]);
- * const client = await grpc.client(service, { baseUrl: peer.address, security: { kind: 'insecure' } });
+ * await using client = grpc.client({ baseUrl: peer.address, security: { kind: 'insecure' }, service: Registry });
  * ```
  */
 export declare function serve(handlers: readonly Handler[], options?: GrpcServeOptions): Promise<GrpcServer>;
@@ -976,6 +1082,11 @@ type StatusResult<TStatus, TSchema> = StatusNumber<TStatus> extends infer N exte
 
 export type RawRequestInit = Omit<RequestInit, 'signal'> & HttpRequestOptions;
 
+interface ManagedOptions<TEndpoint extends string> {
+    readonly security: ClientSecurity;
+    readonly endpoint?: TEndpoint;
+}
+
 export interface UnaryOptions {
     readonly metadata?: Metadata;
     readonly signal?: AbortSignal;
@@ -1013,6 +1124,12 @@ export interface ServerStreamMethod<I, O> {
 export interface ClientStreamMethod<I, O> {
     open(options?: StreamOptions): ClientStream<I, O>;
 }
+
+type Operation<M> = M extends DescMethodUnary ? UnaryMethod<MessageInitShape<M['input']>, MessageShape<M['output']>> : M extends DescMethodServerStreaming<DescMessage, infer O> ? ServerStreamMethod<MessageInitShape<M['input']>, MessageShape<O>> : M extends DescMethodClientStreaming ? ClientStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>> : M extends DescMethodBiDiStreaming ? BidiStreamMethod<MessageInitShape<M['input']>, MessageShape<M['output']>> : never;
+
+type Operations<S extends DescService> = {
+    readonly [K in keyof S['method']]: Operation<S['method'][K]>;
+};
 
 /** Anything that finds a service by its full name: a `FileRegistry`, or a registry of generated code. */
 export interface ServiceLookup {
