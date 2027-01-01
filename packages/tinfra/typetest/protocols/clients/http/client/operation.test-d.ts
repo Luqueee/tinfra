@@ -3,7 +3,7 @@ import { expectTypeOf } from 'vitest';
 import {
   createOperationClient,
   operationTransport,
-  type RequestOptions,
+  type HttpRequestOptions,
   type SkipValidation,
 } from '../../../../../src/protocols/clients/http/client';
 import { defineOperations } from '../../../../../src/protocols/contracts/http';
@@ -30,7 +30,7 @@ const api = createOperationClient({ baseUrl: 'http://localhost', contract });
 
 declare const signal: AbortSignal;
 declare const flag: boolean;
-declare const options: RequestOptions;
+declare const options: HttpRequestOptions;
 
 // No input: options only.
 void api.health.call();

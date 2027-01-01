@@ -1,5 +1,4 @@
-import type { HttpClient, HttpCredentials } from '../../../protocols/clients/http';
-import type { HttpContract } from '../../../protocols/contracts/http';
+import type { HttpCredentials } from '../../../protocols/clients/http';
 import type { DatabaseSchema, RelationalClient } from '../../databases';
 import type { Resource } from '../../resources';
 import type {
@@ -200,8 +199,7 @@ export type Suggested<R> = ClientOptions &
 
 type ClientOf<F> = F extends (...args: never[]) => infer P ? Awaited<P> : never;
 
-type ContractClient<C> =
-  C extends Generated<infer G> ? G : C extends HttpContract ? HttpClient<C> : never;
+type ContractClient<C> = C extends Generated<infer G> ? G : never;
 
 type PrimaryOf<O> = O extends { readonly client: infer F }
   ? { readonly client: ClientOf<F> }

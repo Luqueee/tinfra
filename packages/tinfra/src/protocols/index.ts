@@ -17,6 +17,10 @@ export type {
 } from './clients/rpc';
 export { http, HttpResponseParseError, HttpStatusError, HttpValidationError } from './clients/http';
 export type {
+  Assertable,
+  HttpExchange,
+  OperationHandle,
+  RawClient,
   HttpClient,
   HttpClientOptions,
   HttpCredentials,

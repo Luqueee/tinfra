@@ -1,8 +1,8 @@
 import { Effect } from 'effect';
-import type { ExecutableContract, ExecutableOperation } from '../../../contracts/http';
+import type { HttpContract, HttpOperation } from '../../../contracts/http';
 import type { Classified } from '../../../checks';
 import { HttpValidationError } from '../validation';
-import { createTransport, prepareRequest, structuredValues } from './client';
+import { createTransport, prepareRequest, structuredValues } from './connection';
 import {
   brokenResponse,
   callFailure,
@@ -14,13 +14,13 @@ import {
 } from './errors';
 import { executeRequest, runAbortable } from './execute';
 import type {
-  ConnectionOptions,
-  OperationClient,
+  HttpClient,
+  HttpClientOptions,
+  HttpExchange,
+  HttpRequestOptions,
   RawClient,
   RawRequestInit,
-  RequestOptions,
-} from './operation-types';
-import type { HttpRawResult } from './types';
+} from './types';
 
 interface Connection {
   readonly transport: ReturnType<typeof createTransport>;
@@ -29,15 +29,15 @@ interface Connection {
 }
 interface Target {
   readonly connection: Connection;
-  readonly operation: ExecutableOperation;
+  readonly operation: HttpOperation;
   readonly subject: string;
 }
 type Mode = 'checked' | 'exchange';
-type AttemptOptions = RequestOptions & { readonly validateRequest?: boolean };
+type AttemptOptions = HttpRequestOptions & { readonly validateRequest?: boolean };
 
 const clients = new WeakMap<
   object,
-  { connection: Connection; contract: ExecutableContract | undefined }
+  { connection: Connection; contract: HttpContract | undefined }
 >();
 
 function anySignal(...items: readonly (AbortSignal | undefined)[]): AbortSignal | undefined {
@@ -80,7 +80,7 @@ function isOptions(value: unknown): value is AttemptOptions | undefined {
 }
 
 /** The declaration, not the values, says whether the first argument is the input. */
-function attemptArguments(operation: ExecutableOperation, args: readonly unknown[], mode: Mode) {
+function attemptArguments(operation: HttpOperation, args: readonly unknown[], mode: Mode) {
   const [input, options] = operation.input === undefined ? [undefined, args[0]] : args;
   if (!isOptions(options)) throw new TypeError('HTTP request options must be an object');
   const skip = mode === 'exchange' && options?.validateRequest === false;
@@ -119,7 +119,7 @@ async function send(
   target: Target,
   args: readonly unknown[],
   mode: Mode,
-): Promise<HttpRawResult & Partial<Classified>> {
+): Promise<HttpExchange & Partial<Classified>> {
   const { operation, subject } = target;
   const outcome = await exchange(target, args, mode).catch((error: unknown) => {
     // Not an assignment: an error of the author's schema may be frozen.
@@ -190,12 +190,13 @@ function rawClient(connection: Connection): RawClient {
     });
   };
   return Object.freeze({
-    get: (path: string, options?: RequestOptions) => request(path, { ...options, method: 'GET' }),
+    get: (path: string, options?: HttpRequestOptions) =>
+      request(path, { ...options, method: 'GET' }),
     request,
   });
 }
 
-function bind(connection: Connection, contract: ExecutableContract | undefined): object {
+function bind(connection: Connection, contract: HttpContract | undefined): object {
   const client =
     contract === undefined
       ? rawClient(connection)
@@ -223,14 +224,14 @@ function bound(client: object) {
   return found;
 }
 
-export function createOperationClient<const TContract extends ExecutableContract>(
-  options: ConnectionOptions & { readonly contract: TContract },
-): OperationClient<TContract>;
+export function createOperationClient<const TContract extends HttpContract>(
+  options: HttpClientOptions & { readonly contract: TContract },
+): HttpClient<TContract>;
 export function createOperationClient(
-  options: ConnectionOptions & { readonly contract?: never },
+  options: HttpClientOptions & { readonly contract?: never },
 ): RawClient;
 export function createOperationClient(
-  options: ConnectionOptions & { readonly contract?: ExecutableContract },
+  options: HttpClientOptions & { readonly contract?: HttpContract },
 ): unknown {
   return bind({ transport: createTransport(options), lifetime: undefined }, options.contract);
 }

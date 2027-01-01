@@ -1,18 +1,17 @@
 import type { HttpCredentials } from '../../../protocols/clients/http';
-import type { HttpContract } from '../../../protocols/contracts/http';
 import type { DatabaseSchema } from '../../databases';
 import type { Resource } from '../../resources';
 import { isGenerated } from './manifest';
 import type { Generated } from './manifest';
 import { databaseClient } from './database';
-import { httpClient } from './http';
 import { documentsClient } from './documents';
 import type { DocumentOptions } from './documents';
 import { storeClient } from './store';
 
 /** What a binding can add next to the outputs of its resource. */
 export interface ClientOptions {
-  readonly contract?: HttpContract | Generated<unknown>;
+  /** A generated project contract. Bind a manual one with `client: http.bind(contract)`. */
+  readonly contract?: Generated<unknown>;
   /** Authenticates every request of the `contract` client; needs a `contract`. */
   readonly credentials?: HttpCredentials;
   readonly schema?: DatabaseSchema;
@@ -76,8 +75,13 @@ export function clientOf(options: ClientOptions | undefined): ResourceClientFact
   }
   if (options.credentials && !options.contract)
     throw new TypeError('credentials need a contract: they authenticate its client');
-  if (isGenerated(options.contract)) return generatedClient(options.contract, options.credentials);
-  if (options.contract) return httpClient(options.contract, options.credentials);
+  if (options.contract) {
+    if (!isGenerated(options.contract))
+      throw new TypeError(
+        '`contract` takes a generated contract; bind another with `client: http.bind(contract)`',
+      );
+    return generatedClient(options.contract, options.credentials);
+  }
   if (options.schema) return databaseClient(options.schema);
   return resourceClient(options);
 }

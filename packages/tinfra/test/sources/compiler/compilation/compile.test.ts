@@ -56,7 +56,7 @@ it('composes interchangeable importers with the same HTTP generator', async () =
   expect(typeof generated.artifacts.files['runtime.ts']).toBe('string');
 });
 
-it.each(['raw', 'result'])('rejects the reserved generated facade operationId %s', async (id) => {
+it.each(['raw', 'result', 'then'])('reserves no operationId for the client: %s', async (id) => {
   const input: PortableHttpContract = {
     version: 1,
     protocol: 'http',
@@ -74,9 +74,9 @@ it.each(['raw', 'result'])('rejects the reserved generated facade operationId %s
       },
     ],
   };
-  await expect(generateClient(input)).rejects.toThrow(
-    `Unsupported operationId reserved by generated client: ${id}`,
-  );
+  const { files } = await generateClient(input);
+  const operation = Object.entries(files).find(([path]) => path.endsWith(`/${id}.ts`));
+  expect(operation?.[1]).toContain(`http.define({ ["${id}"]:`);
 });
 
 it('preserves an importer failure without invoking the generator', async () => {

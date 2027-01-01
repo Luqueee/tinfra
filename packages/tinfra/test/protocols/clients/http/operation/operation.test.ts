@@ -8,7 +8,7 @@ import { HttpValidationError } from '../../../../../src/protocols/clients/http/v
 import {
   defineOperations,
   mergeOperations,
-  type ExecutableContract,
+  type HttpContract,
 } from '../../../../../src/protocols/contracts/http';
 import { field, peer, reply, schema, type Peer } from './fixtures';
 
@@ -226,6 +226,6 @@ it('merges disjoint contracts and rejects a repeated ID, even an identical one',
   });
   expect(await merged.health.call()).toEqual({ id: 'listed' });
   expect(await merged.getUser.call(at('found'))).toEqual({ id: 'found' });
-  const dynamic: ExecutableContract = contract;
+  const dynamic: HttpContract = contract;
   expect(() => mergeOperations(contract, dynamic)).toThrow('Duplicate HTTP operation: getUser');
 });

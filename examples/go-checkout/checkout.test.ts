@@ -9,7 +9,7 @@ const test = t.test(nodeTest);
 for (const totalCents of [2500, 4200]) {
   test(`creates a ${totalCents}-cent order in its own database`, async ({ checkout, sql }) => {
     const purchase = { key: 'checkout', totalCents };
-    const result = await checkout.client.result('createOrder', {
+    const result = await checkout.client.createOrder.result({
       headers: { 'idempotency-key': purchase.key },
       body: { totalCents },
     });

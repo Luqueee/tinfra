@@ -6,9 +6,8 @@ describe('status-aware HTTP operations', () => {
   const declared = http.define({
     user: {
       method: 'GET',
-      path: '/users/:id',
-      params: paramsSchema,
-      response: userSchema,
+      path: '/users/{id}',
+      input: { path: paramsSchema },
       responses: { 200: userSchema, 404: stringSchema },
     },
   });
@@ -18,7 +17,6 @@ describe('status-aware HTTP operations', () => {
       health: {
         method: 'GET',
         path: '/health',
-        response: stringSchema,
         responses: { 204: undefined, 200: undefined },
       },
     });
@@ -27,13 +25,13 @@ describe('status-aware HTTP operations', () => {
       contract: bodyless,
       fetch: async () => new Response(null, { status: 204 }),
     });
-    await expect(empty.call('health')).resolves.toBeUndefined();
+    await expect(empty.health.call()).resolves.toBeUndefined();
     const extra = http.client({
       baseUrl: 'http://example.test',
       contract: bodyless,
       fetch: async () => new Response('unexpected'),
     });
-    await expect(extra.result('health')).rejects.toMatchObject({
+    await expect(extra.health.result()).rejects.toMatchObject({
       name: 'HttpValidationError',
       phase: 'response',
     });
@@ -48,13 +46,13 @@ describe('status-aware HTTP operations', () => {
           headers: { 'content-type': 'text/plain' },
         }),
     });
-    await expect(client.call('user', { id: 'u' })).rejects.toMatchObject({
+    await expect(client.user.call({ path: { id: 'u' } })).rejects.toMatchObject({
       name: 'HttpValidationError',
     });
-    await expect(client.result('user', { id: 'u' })).rejects.toMatchObject({
+    await expect(client.user.result({ path: { id: 'u' } })).rejects.toMatchObject({
       name: 'HttpValidationError',
     });
-    expect((await client.raw('user', { id: 'u' })).responseValidation).toMatchObject({
+    expect((await client.user.exchange({ path: { id: 'u' } })).responseValidation).toMatchObject({
       ok: false,
       error: { name: 'HttpValidationError' },
     });

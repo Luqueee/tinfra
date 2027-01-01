@@ -6,14 +6,14 @@ import t from './tinfra.config';
 const test = t.test(vitest);
 
 test('returns a user that exists', async ({ api }) => {
-  expect(await api.client.call('getUser', { id: 'ada' })).toEqual({
+  expect(await api.client.getUser.call({ path: { id: 'ada' } })).toEqual({
     id: 'ada',
     name: 'Ada Lovelace',
   });
 });
 
 test('exposes a declared failure as data', async ({ api }) => {
-  const result = await api.client.result('getUser', { id: 'nobody' });
+  const result = await api.client.getUser.result({ path: { id: 'nobody' } });
   expect(result.ok).toBe(false);
   expect(result.status).toBe(404);
 });

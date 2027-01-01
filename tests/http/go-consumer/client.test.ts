@@ -95,15 +95,15 @@ const client = createClient({ baseUrl: 'http://localhost:8080' });
   writeFileSync(
     source,
     `${prefix}
-void client.createItem({ path: { scope: 'test', id: 'item' }, headers: { 'X-Trace': 'value' }, body: { name: 'ok' } });
+void client.createItem.call({ path: { scope: 'test', id: 'item' }, headers: { 'X-Trace': 'value' }, body: { name: 'ok' } });
 `,
   );
   execFileSync(compiler, options, { stdio: 'inherit' });
   writeFileSync(
     source,
     `${prefix}
-void client.createItem({ headers: { 'X-Trace': 'value' }, body: { name: 'ok' } });
-void client.createItem({ path: { scope: 'test', id: 1 }, headers: { 'X-Trace': 'value' }, body: { name: 'ok' } });
+void client.createItem.call({ headers: { 'X-Trace': 'value' }, body: { name: 'ok' } });
+void client.createItem.call({ path: { scope: 'test', id: 1 }, headers: { 'X-Trace': 'value' }, body: { name: 'ok' } });
 `,
   );
   const invalid = spawnSync(compiler, options, { encoding: 'utf8' });
@@ -116,26 +116,28 @@ async function executeGoConformance(): Promise<void> {
   const contract = http.define({
     getUser: {
       method: 'GET',
-      path: '/users/:id',
-      params: {
-        '~standard': {
-          version: 1,
-          vendor: 'tinfra-go-conformance',
-          validate(value: unknown) {
-            if (
-              typeof value === 'object' &&
-              value !== null &&
-              'id' in value &&
-              typeof value.id === 'string' &&
-              /^[a-z0-9-]+$/.test(value.id)
-            ) {
-              return { value: { id: value.id } };
-            }
-            return { issues: [{ message: 'Expected id' }] };
+      path: '/users/{id}',
+      input: {
+        path: {
+          '~standard': {
+            version: 1,
+            vendor: 'tinfra-go-conformance',
+            validate(value: unknown) {
+              if (
+                typeof value === 'object' &&
+                value !== null &&
+                'id' in value &&
+                typeof value.id === 'string' &&
+                /^[a-z0-9-]+$/.test(value.id)
+              ) {
+                return { value: { id: value.id } };
+              }
+              return { issues: [{ message: 'Expected id' }] };
+            },
           },
         },
       },
-      response: responseSchema,
+      responses: { 200: responseSchema },
     },
   });
   const client = http.client({ baseUrl, contract });
@@ -163,47 +165,49 @@ async function executeGoConformance(): Promise<void> {
         import { createClient as updateItem } from './updateItem.mjs';
         import { createClient as deleteItem } from './deleteItem.mjs';
         const client = createClient({ baseUrl: ${JSON.stringify(baseUrl)} });
-        assert.deepEqual(await client.getUser({ id: 'user-42' }), { id: 'user-42', name: 'Ada' });
-        await assert.rejects(() => client.getUser({ id: 'malformed' }), HttpValidationError);
-        await assert.rejects(() => client.getUser({ id: 'missing' }), HttpStatusError);
-        await assert.rejects(() => client.getUser({ id: 'INVALID' }), HttpValidationError);
+        assert.deepEqual(await client.getUser.call({ path: { id: 'user-42' } }), { id: 'user-42', name: 'Ada' });
+        await assert.rejects(() => client.getUser.call({ path: { id: 'malformed' } }), HttpValidationError);
+        await assert.rejects(() => client.getUser.call({ path: { id: 'missing' } }), HttpStatusError);
+        await assert.rejects(() => client.getUser.call({ path: { id: 'INVALID' } }), HttpValidationError);
         const path = { scope: 'generated', id: 'unicodé /?#' };
         const headers = { 'X-Trace': 'generated-trace' };
         const create = createItem({ baseUrl: ${JSON.stringify(baseUrl)} });
-        const created = await create.createItem({
+        const created = await create.createItem.call({
           path, headers, query: { tags: ['a/b', 'ñ &'] }, body: { name: 'first' },
         });
         assert.equal(created.item.name, 'first');
         assert.deepEqual(created.request.query.tags, ['a/b', 'ñ &']);
         assert.deepEqual(created.request.headers['X-Trace'], ['generated-trace']);
         const get = getItem({ baseUrl: ${JSON.stringify(baseUrl)} });
-        assert.equal((await get.getItem({ path, headers })).item.name, 'first');
+        assert.equal((await get.getItem.call({ path, headers })).item.name, 'first');
         const replace = replaceItem({ baseUrl: ${JSON.stringify(baseUrl)} });
-        assert.equal((await replace.replaceItem({ path, body: { name: 'second' } })).item.name, 'second');
+        assert.equal((await replace.replaceItem.call({ path, body: { name: 'second' } })).item.name, 'second');
         const update = updateItem({ baseUrl: ${JSON.stringify(baseUrl)} });
-        assert.equal((await update.updateItem({ path, body: { name: 'third' } })).item.name, 'third');
+        assert.equal((await update.updateItem.call({ path, body: { name: 'third' } })).item.name, 'third');
         const remove = deleteItem({ baseUrl: ${JSON.stringify(baseUrl)} });
-        assert.equal((await remove.result.deleteItem({ path })).status, 204);
-        assert.equal((await get.result.getItem({ path, headers })).status, 404);
+        assert.equal((await remove.deleteItem.result({ path })).status, 204);
+        assert.equal((await get.getItem.result({ path, headers })).status, 404);
       `,
     );
     execFileSync('node', [runner]);
-    await expect(client.call('getUser', { id: 'user-42' })).resolves.toEqual({
+    await expect(client.getUser.call({ path: { id: 'user-42' } })).resolves.toEqual({
       id: 'user-42',
       name: 'Ada',
     });
-    await expect(client.call('getUser', { id: 'malformed' })).rejects.toBeInstanceOf(
+    await expect(client.getUser.call({ path: { id: 'malformed' } })).rejects.toBeInstanceOf(
       HttpValidationError,
     );
-    await expect(client.call('getUser', { id: 'missing' })).rejects.toBeInstanceOf(HttpStatusError);
-    await expect(client.call('getUser', { id: 'INVALID' })).rejects.toBeInstanceOf(
+    await expect(client.getUser.call({ path: { id: 'missing' } })).rejects.toBeInstanceOf(
+      HttpStatusError,
+    );
+    await expect(client.getUser.call({ path: { id: 'INVALID' } })).rejects.toBeInstanceOf(
       HttpValidationError,
     );
   } finally {
     rmSync(generatedDirectory, { recursive: true, force: true });
   }
 
-  const missing = await client.get('/missing');
+  const missing = await http.transport(client).get('/missing');
   expect(missing.status).toBe(404);
   expect(await missing.text()).toContain('not found');
 }
@@ -223,34 +227,30 @@ async function exerciseMethods(): Promise<void> {
   const headers = Schema.toStandardSchemaV1(Schema.Struct({ 'x-trace': Schema.String }));
   const body = Schema.toStandardSchemaV1(Schema.Struct({ name: Schema.String }));
   const response = Schema.toStandardSchemaV1(Schema.Unknown);
-  const endpoint = '/fixture/:scope/items/:id';
+  const endpoint = '/fixture/{scope}/items/{id}';
   const contract = http.define({
     create: {
       method: 'POST',
       path: endpoint,
       input: { path, query, headers, body },
-      response,
       responses: { 201: response, 400: response, 409: response },
     },
     getItem: {
       method: 'GET',
       path: endpoint,
       input: { path },
-      response,
       responses: { 200: response, 404: response },
     },
     replace: {
       method: 'PUT',
       path: endpoint,
       input: { path, body },
-      response,
       responses: { 200: response },
     },
     modify: {
       method: 'PATCH',
       path: endpoint,
       input: { path, body },
-      response,
       responses: { 200: response },
     },
     remove: {
@@ -262,7 +262,7 @@ async function exerciseMethods(): Promise<void> {
   });
   const client = http.client({ baseUrl, contract });
   const key = { scope: 'wire', id: 'unicodé /?#' };
-  const created = await client.call('create', {
+  const created = await client.create.call({
     path: key,
     query: { tags: ['a/b', 'ñ &'], zero: 0, flag: false, empty: '' },
     headers: { 'x-trace': 'trace-value' },
@@ -278,22 +278,20 @@ async function exerciseMethods(): Promise<void> {
       body: '{"name":"first"}',
     },
   });
-  await expect(client.call('getItem', { path: key })).resolves.toMatchObject({
+  await expect(client.getItem.call({ path: key })).resolves.toMatchObject({
     item: { name: 'first' },
   });
-  await expect(
-    client.call('replace', { path: key, body: { name: 'second' } }),
-  ).resolves.toMatchObject({
-    item: { name: 'second' },
-  });
-  await expect(
-    client.call('modify', { path: key, body: { name: 'third' } }),
-  ).resolves.toMatchObject({
+  await expect(client.replace.call({ path: key, body: { name: 'second' } })).resolves.toMatchObject(
+    {
+      item: { name: 'second' },
+    },
+  );
+  await expect(client.modify.call({ path: key, body: { name: 'third' } })).resolves.toMatchObject({
     item: { name: 'third' },
   });
-  const removed = await client.result('remove', { path: key });
+  const removed = await client.remove.result({ path: key });
   expect(removed).toMatchObject({ ok: true, status: 204, data: undefined });
-  const missing = await client.result('getItem', { path: key });
+  const missing = await client.getItem.result({ path: key });
   expect(missing).toMatchObject({ ok: false, status: 404, data: { code: 'not_found' } });
 }
 
@@ -306,29 +304,25 @@ async function exerciseNegativeRequests(): Promise<void> {
     contract: http.define({
       inspect: {
         method: 'POST',
-        path: '/fixture/:scope/inspect/input',
+        path: '/fixture/{scope}/inspect/input',
         input: { path, body },
-        response,
         responses: { 200: response },
       },
       unsafe: {
         method: 'GET',
-        path: '/fixture/:scope/unsafe-number',
+        path: '/fixture/{scope}/unsafe-number',
         input: { path },
-        response,
         responses: { 200: response },
       },
       delay: {
         method: 'GET',
-        path: '/fixture/:scope/delay',
+        path: '/fixture/{scope}/delay',
         input: { path },
-        response,
         responses: { 200: response },
       },
     }),
   });
-  const raw = await client.raw(
-    'inspect',
+  const raw = await client.inspect.exchange(
     { path: { scope: 'negative' }, body: { name: 42 } },
     { validateRequest: false },
   );
@@ -337,13 +331,9 @@ async function exerciseNegativeRequests(): Promise<void> {
     ok: true,
     data: { body: '{"name":42}' },
   });
-  await expect(client.call('unsafe', { path: { scope: 'negative' } })).rejects.toThrow();
+  await expect(client.unsafe.call({ path: { scope: 'negative' } })).rejects.toThrow();
   const controller = new AbortController();
-  const pending = client.call(
-    'delay',
-    { path: { scope: 'negative' } },
-    { signal: controller.signal },
-  );
+  const pending = client.delay.call({ path: { scope: 'negative' } }, { signal: controller.signal });
   controller.abort();
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
 }

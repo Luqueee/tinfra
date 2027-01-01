@@ -10,9 +10,8 @@ const failure = z.object({ message: z.string() });
 const contract = http.define({
   getUser: {
     method: 'GET',
-    path: '/users/:id',
-    params: z.object({ id: z.string() }),
-    response: user,
+    path: '/users/{id}',
+    input: { path: z.object({ id: z.string() }) },
     responses: { 200: user, 404: failure },
   },
 });
@@ -22,9 +21,11 @@ const t = tinfra.bind(
   service({
     command: [process.execPath, fileURLToPath(new URL('../servers/users.ts', import.meta.url))],
     ready: { type: 'http', path: '/health', timeoutMs: 5000 },
+    // `url` speaks HTTP, so an HTTP client can be bound to it.
+    endpoints: { url: { protocol: 'http' } },
   }),
-  // With a contract the test receives `api.client`, typed: operations, inputs and responses.
-  { contract },
+  // The test receives `api.client`, typed: operations, inputs and responses.
+  { client: http.bind(contract) },
 );
 
 export default t;

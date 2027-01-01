@@ -313,23 +313,26 @@ describe('isolation of a resource with a client', () => {
         typeof value === 'string' ? { value } : { issues: [{ message: 'Expected a string' }] },
     },
   };
-  const contract = http.define({ hello: { method: 'GET', path: '/hello', response: text } });
+  const contract = http.define({
+    hello: { method: 'GET', path: '/hello', responses: { 200: text } },
+  });
 
   it('builds the client from the private copy, not from the shared outputs', async () => {
     const shared = await serve('shared');
     const copy = await serve('private');
     const resource: Resource<Outputs> = {
       ...database([], { url: shared.url }),
+      endpoints: { url: { protocol: 'http' } },
       isolation: {
         prepare: async (outputs) => ({ outputs, release: async () => {} }),
         fork: async () => ({ outputs: { url: copy.url }, release: async () => {} }),
       },
     };
     try {
-      const t = tinfra.bind('api', resource, { contract, isolate: 'test' });
+      const t = tinfra.bind('api', resource, { client: http.bind(contract), isolate: 'test' });
       await using session = await t.runtime.session(['api']);
       await using test = await session.test(['api']);
-      expect(await test.values.api.client.call('hello')).toBe('private');
+      expect(await test.values.api.client.hello.call()).toBe('private');
     } finally {
       await Promise.all([shared.close(), copy.close()]);
     }

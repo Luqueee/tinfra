@@ -9,8 +9,8 @@ await once(server, 'listening');
 try {
   const client = createClient({ baseUrl: `http://127.0.0.1:${server.address().port}` });
   const body = { email: 'alex@example.com' };
-  assert.deepEqual(await client.validateEmail({ body }), body);
-  const { ok, status, data } = await client.result.validateEmail({ body });
+  assert.deepEqual(await client.validateEmail.call({ body }), body);
+  const { ok, status, data } = await client.validateEmail.result({ body });
   assert.deepEqual({ ok, status, data }, { ok: true, status: 200, data: body });
   const rejected = await fetch(`http://127.0.0.1:${server.address().port}/api/users/validate`, {
     method: 'POST',

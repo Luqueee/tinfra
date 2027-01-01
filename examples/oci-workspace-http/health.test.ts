@@ -5,5 +5,5 @@ import t from './tinfra.config';
 const test = t.test(vitest);
 
 test('returns the configured greeting', async ({ api }) => {
-  expect(await api.client.call('health')).toBe('hello from Tinfra');
+  expect(await api.client.health.call()).toBe('hello from Tinfra');
 });
