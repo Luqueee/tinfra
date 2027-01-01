@@ -97,7 +97,8 @@ it('has nothing to generate for a tinfra project', () => {
   expect(existsSync(join(root, '.tinfra'))).toBe(false);
 });
 
-it('refuses to run the tests with plain vitest, where nothing acquired the resources', () => {
+it('runs the tests with plain vitest, where each file owns what it opens', () => {
+  rmSync(join(root, 'api.pid'));
   const vitest = join(workspace, 'node_modules/vitest/vitest.mjs');
   const result = spawnSync(process.execPath, [vitest, 'run', '--root', root], {
     cwd: root,
@@ -105,6 +106,8 @@ it('refuses to run the tests with plain vitest, where nothing acquired the resou
     env: { ...process.env, CI: 'true', NO_COLOR: '1' },
     timeout: 60_000,
   });
-  expect(result.status).not.toBe(0);
-  expect(result.stderr + result.stdout).toContain('Run these tests with `tinfra test`');
+  expect(result.stderr + result.stdout).toContain('2 passed');
+  expect(result.status).toBe(0);
+  const pid = Number(readFileSync(join(root, 'api.pid'), 'utf8'));
+  expect(() => process.kill(pid, 0)).toThrow();
 });
