@@ -123,10 +123,28 @@ function startScoped(parts: ForkParts, roots: readonly string[]) {
       const told = heeding(live, () => lost.abort(live.death()));
       yield* Effect.forkIn(told, scope, { startImmediately: true });
     }
+    yield* publish(parts, owned);
+  });
+}
+
+/**
+ * Gives the scope what it just started. It is up whatever happens to its clients, so its outputs are
+ * there before any of them: a client that fails makes none of them start again.
+ */
+function publish(parts: ForkParts, owned: Acquired) {
+  return Effect.gen(function* () {
     const fresh = newOutputs(owned.outputs, parts.outputs);
-    const values = yield* withClients(parts.state, parts.resources, fresh, parts);
     Object.assign(parts.outputs, fresh);
-    for (const [name, value] of values) parts.all.set(name, owned.views?.get(name) ?? value);
+    // Every other client is opened too, and the first failure is the one the caller receives.
+    const opened = Object.entries(fresh).map(([name, outputs]) =>
+      withClients(parts.state, parts.resources, { [name]: outputs }, parts).pipe(
+        Effect.tap((made) =>
+          Effect.sync(() => parts.all.set(name, owned.views?.get(name) ?? made.get(name))),
+        ),
+        Effect.result,
+      ),
+    );
+    for (const result of yield* Effect.all(opened)) yield* Effect.fromResult(result);
   });
 }
 
