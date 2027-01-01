@@ -80,7 +80,6 @@
         "tinfra/project/observation",
         "tinfra/project/test-run",
         "tinfra/runtime/environment/config",
-        "tinfra/runtime/environment/clients/manifest",
         "tinfra/runtime/environment/introspect",
         "tinfra/runtime/environment/clients",
         "tinfra/runtime/environment/types",
@@ -914,19 +913,6 @@
       "allowedModules": ["tinfra/sources/core", "tinfra/sources/core/sources"]
     },
     {
-      "id": "tinfra/runtime/environment/clients/manifest",
-      "package": "tinfra",
-      "path": "packages/tinfra/src/runtime/environment/clients/manifest",
-      "entryPoints": ["packages/tinfra/src/runtime/environment/clients/manifest/index.ts"],
-      "allowedModules": [
-        "tinfra/protocols/clients/http",
-        "tinfra/protocols/clients/http/client",
-        "tinfra/protocols/clients/http/request",
-        "tinfra/protocols/clients/http/response",
-        "tinfra/protocols/clients/http/validation"
-      ]
-    },
-    {
       "id": "tinfra/runtime/environment/introspect",
       "package": "tinfra",
       "path": "packages/tinfra/src/runtime/environment/introspect",
@@ -951,7 +937,6 @@
         "tinfra/protocols/clients/http/response",
         "tinfra/protocols/clients/http/validation",
         "tinfra/runtime/databases",
-        "tinfra/runtime/environment/clients/manifest",
         "tinfra/runtime/resources",
         "tinfra/runtime/errors"
       ]

@@ -232,8 +232,9 @@ export default tinfra.bind(
 ```
 
 The `openapi` option requests a copy of the contract in OpenAPI format at `docs/api.json`.
-Run `tinfra generate` to write `.tinfra/api/contract.ts`; import its `contract` and
-pass it to `bind` alongside `source` to give tests a typed client. `tinfra generate
+Run `tinfra generate` to write `.tinfra/contracts/api.mjs` and its types; pass
+`client: http.bindGenerated()` to `bind` alongside `source` to give tests a client of it.
+The configuration never imports a generated file. `tinfra generate
 --check` reports missing or stale contracts and OpenAPI documents without writing.
 Commit generated contracts and OpenAPI documents, but not `.tinfra/*/source-*.json`
 discovery caches. Generation refuses to replace handwritten files at its

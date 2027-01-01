@@ -1,10 +1,13 @@
-import type { Client } from './.tinfra/forms/contract';
+import type { HttpClient } from 'tinfra/protocols';
+import type { contract } from './.tinfra/contracts/forms.mjs';
+
+type Client = HttpClient<typeof contract>;
 
 type Assert<T extends true> = T;
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
   ? true
   : false;
-type BindStruct = Client['bindStruct'];
+type BindStruct = Client['bindStruct']['result'];
 type Input = Parameters<BindStruct>[0];
 type Body = NonNullable<Input extends { body: infer T } ? T : never>;
 type Success = Extract<Awaited<ReturnType<BindStruct>>, { status: 200 }>['data'];

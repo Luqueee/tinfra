@@ -1,8 +1,9 @@
 import { expectTypeOf } from 'vitest';
 import { external, postgres, service } from '../../../../src/infrastructure';
 import { ref } from '../../../../src';
+import { http as protocol } from '../../../../src/protocols/clients/http';
 import { tinfra } from '../../../../src/runtime/environment';
-import type { ClientFactory, Generated } from '../../../../src/runtime/environment/clients';
+import type { ClientFactory } from '../../../../src/runtime/environment/clients';
 import type { Resource } from '../../../../src/runtime/resources';
 
 interface Orders {
@@ -10,7 +11,6 @@ interface Orders {
 }
 
 declare const http: ClientFactory<Orders> & { readonly endpoint: { readonly protocol: 'http' } };
-declare const generated: Generated<Orders>;
 
 const api = service({
   command: ['api'],
@@ -62,9 +62,9 @@ void parent.with({ api: () => external({ url: 'u' }) });
 // @ts-expect-error -- not a bound name
 void parent.with({ missing: borrowed });
 
-const contracted = tinfra.bind('api', api, { contract: generated });
-void contracted.with({ api: external({ url: 'u' }) });
-// @ts-expect-error -- the contract client needs a `url`
+const contracted = tinfra.bind('api', api, { client: protocol.bindGenerated() });
+void contracted.with({ api: borrowed });
+// @ts-expect-error -- the generated client needs a `url`
 void contracted.with({ api: external({ other: 'u' }) });
 
 const isolated = tinfra.bind('db', postgres(), { isolate: 'test' });

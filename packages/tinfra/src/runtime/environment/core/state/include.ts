@@ -22,9 +22,13 @@ function prefixed(generator: GeneratorCapability, prefix: string): GeneratorCapa
   };
 }
 
-/** The factory with the output folder of the including project. */
+/** The factory with the output folder of the including project, unless the run chose another. */
 function rooted(create: BoundClient['create'], outputRoot: string): BoundClient['create'] {
-  return (outputs, resource, { signal }) => create(outputs, resource, { signal, outputRoot });
+  return (outputs, resource, context) =>
+    create(outputs, resource, {
+      ...context,
+      outputRoot: context.outputProject === undefined ? outputRoot : context.outputRoot,
+    });
 }
 
 function renamed(entry: Entry, prefix: string, outputRoot: string): Entry {

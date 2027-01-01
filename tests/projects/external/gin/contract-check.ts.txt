@@ -1,13 +1,16 @@
-import type { Client } from './.tinfra/basic/contract';
+import type { HttpClient } from 'tinfra/protocols';
+import type { contract } from './.tinfra/contracts/basic.mjs';
+
+type Client = HttpClient<typeof contract>;
 
 type Assert<T extends true> = T;
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
   ? true
   : false;
 type Basic = Client;
-type Found = Extract<Awaited<ReturnType<Basic['getUser']>>, { status: 200 }>['data'];
-type Saved = Extract<Awaited<ReturnType<Basic['admin']>>, { status: 200 }>['data'];
-type AdminInput = Parameters<Basic['admin']>[0];
+type Found = Extract<Awaited<ReturnType<Basic['getUser']['result']>>, { status: 200 }>['data'];
+type Saved = Extract<Awaited<ReturnType<Basic['admin']['result']>>, { status: 200 }>['data'];
+type AdminInput = Parameters<Basic['admin']['result']>[0];
 type AdminBody = AdminInput extends { body: infer T } ? NonNullable<T> : never;
 
 // The two 200 shapes of GET /user/:name arrive as a union of both.

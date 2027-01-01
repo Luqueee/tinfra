@@ -57,9 +57,12 @@ async function project() {
 it('generates one contract from several documents, and reports it stale when a document changes', async () => {
   const { cwd, options } = await project();
   try {
-    expect(await prepareBinding({ ...options, write: false })).toEqual(['.tinfra/api/contract.ts']);
+    expect(await prepareBinding({ ...options, write: false })).toEqual([
+      '.tinfra/contracts/api.d.mts',
+      '.tinfra/contracts/api.mjs',
+    ]);
     await prepareBinding({ ...options, write: true });
-    const file = join(cwd, '.tinfra/api/contract.ts');
+    const file = join(cwd, '.tinfra/contracts/api.d.mts');
     const generated = await readFile(file, 'utf8');
     expect(generated).toContain('"things"');
     expect(generated).toContain('"users"');
@@ -70,7 +73,10 @@ it('generates one contract from several documents, and reports it stale when a d
       join(cwd, 'api/common.yaml'),
       'Id:\n  type: string\nThing:\n  type: object\n  properties:\n    id:\n      $ref: "#/Id"\n    name:\n      type: string\n  required: [id]\n',
     );
-    expect(await prepareBinding({ ...options, write: false })).toEqual(['.tinfra/api/contract.ts']);
+    expect(await prepareBinding({ ...options, write: false })).toEqual([
+      '.tinfra/contracts/api.d.mts',
+      '.tinfra/contracts/api.mjs',
+    ]);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -105,18 +111,18 @@ it.each(['file', 'symbolic link'])(
         join(cwd, 'tinfra.config.ts'),
         `import { tinfra } from ${JSON.stringify(resolve('packages/tinfra/src/index.ts'))}; import { external } from ${JSON.stringify(resources)};\nexport default tinfra${binding('first')}${binding('second')};\n`,
       );
-      await mkdir(join(cwd, '.tinfra/second'), { recursive: true });
-      const contract = join(cwd, '.tinfra/second/contract.ts');
-      const handwritten = join(cwd, kind === 'file' ? '.tinfra/second/contract.ts' : 'mine.ts');
+      await mkdir(join(cwd, '.tinfra/contracts'), { recursive: true });
+      const contract = join(cwd, '.tinfra/contracts/second.mjs');
+      const handwritten = kind === 'file' ? contract : join(cwd, 'mine.ts');
       await writeFile(handwritten, 'export const mine = 1;\n');
       if (kind !== 'file') await symlink(handwritten, contract);
 
       expect(await checkProjects({ cwd })).toContainEqual({
         project: 'second',
-        stale: ['.tinfra/second/contract.ts'],
+        stale: ['.tinfra/contracts/second.d.mts', '.tinfra/contracts/second.mjs'],
       });
-      await expect(generateProjects({ cwd })).rejects.toThrow('.tinfra/second/contract.ts');
-      expect(existsSync(join(cwd, '.tinfra/first'))).toBe(false);
+      await expect(generateProjects({ cwd })).rejects.toThrow('.tinfra/contracts/second.mjs');
+      expect(existsSync(join(cwd, '.tinfra/contracts/first.mjs'))).toBe(false);
       expect(await readFile(contract, 'utf8')).toBe('export const mine = 1;\n');
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -204,7 +210,10 @@ it.each(stale)('reports the contract stale after %s changes', async (_name, chan
     await prepareBinding({ ...options, write: true });
     expect(await prepareBinding({ ...options, write: false })).toEqual([]);
     await change(api);
-    expect(await prepareBinding({ ...options, write: false })).toEqual(['.tinfra/api/contract.ts']);
+    expect(await prepareBinding({ ...options, write: false })).toEqual([
+      '.tinfra/contracts/api.d.mts',
+      '.tinfra/contracts/api.mjs',
+    ]);
     await prepareBinding({ ...options, write: true });
     expect(await prepareBinding({ ...options, write: false })).toEqual([]);
   } finally {
