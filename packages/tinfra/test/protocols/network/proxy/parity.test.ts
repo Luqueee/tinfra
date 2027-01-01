@@ -28,18 +28,22 @@ it('goes on giving a function the upload it is reading after it replied', async 
 
 it('lets a function that reads after replying know that the caller left', async () => {
   let read: Promise<string> | undefined;
+  let signal: AbortSignal | undefined;
   const { url } = await through((request) => {
+    signal = request.signal;
     read = request.text();
-    read.catch(() => {});
+    read.catch(() => { });
     return new Response('ok');
   });
   const { sent, replied } = call(url, put());
   sent.write('abc');
   await text(await replied);
 
+  expect(signal?.aborted).toBe(false);
   sent.destroy();
 
   await expect(read).rejects.toThrow('abandoned');
+  expect(signal?.aborted).toBe(true);
 });
 
 it.each(['GET', 'HEAD'])('gives a function an empty chunked %s', async (method) => {

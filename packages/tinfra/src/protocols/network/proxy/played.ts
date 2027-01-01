@@ -39,7 +39,7 @@ async function ask(service: Handler, { method, url, headers, body, signal }: Cal
 }
 
 /** The upload as a web stream that reads only when asked, and never closes the connection. */
-function uploadOf(source: Readable, incoming: IncomingMessage) {
+function uploadOf(source: Readable, incoming: IncomingMessage, abandoned: () => void) {
   let control: ReadableStreamDefaultController<Uint8Array> | undefined;
   const take = (chunk: Uint8Array) => {
     source.pause();
@@ -79,18 +79,18 @@ function uploadOf(source: Readable, incoming: IncomingMessage) {
   const watch = () => {
     if (incoming.complete) return;
     const { socket } = incoming;
-    socket.once('close', lost);
-    source.once('end', () => socket.off('close', lost));
+    socket.once('close', lost).once('close', abandoned);
+    source.once('end', () => socket.off('close', lost).off('close', abandoned));
   };
   return { stream, done };
 }
 
 /** The body of the `Request`, and what to do with the upload once the reply is over. */
-async function bodyOf(incoming: IncomingMessage, source: Readable) {
+async function bodyOf(incoming: IncomingMessage, source: Readable, abandoned: () => void) {
   const none = { body: null, done: () => {} };
   if (!hasBody(incoming)) return none;
   if (incoming.method !== 'GET' && incoming.method !== 'HEAD') {
-    const { stream, done } = uploadOf(source, incoming);
+    const { stream, done } = uploadOf(source, incoming, abandoned);
     return { body: stream, done };
   }
   // A `Request` of a read takes no body, also when the caller framed an empty one.
@@ -145,12 +145,13 @@ const streamed = async (
   { signal, body = incoming, lose }: Tap & { readonly signal: AbortSignal },
 ) => {
   const left = new AbortController();
+  const leave = () => left.abort(new Error('The caller left'));
   let lost = false;
   outgoing.once('close', () => {
-    if (!outgoing.writableFinished && !lost) left.abort(new Error('The caller left'));
+    if (!outgoing.writableFinished && !lost) leave();
   });
   if (incoming.headers.expect !== undefined) outgoing.writeContinue();
-  const upload = await bodyOf(incoming, body);
+  const upload = await bodyOf(incoming, body, leave);
   const { response, status, headers } = await ask(service, {
     method: incoming.method ?? 'GET',
     url,
