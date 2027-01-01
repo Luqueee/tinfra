@@ -54,8 +54,12 @@ function refuseProtocols(server: Server, name: string, wire: Wire): void {
     const text = `Service "${name}": the network does not carry ${protocol}`;
     reject(socket, '501 Not Implemented', text);
   };
+  // A fixed name: what the caller wrote in the header must not reach reports or errors.
   server.on('upgrade', ({ headers }: IncomingMessage, socket: Duplex) =>
-    refuse((headers.upgrade ?? 'upgrade').toLowerCase(), socket),
+    refuse(
+      /^(websocket|h2c)$/i.exec(headers.upgrade ?? '')?.[0].toLowerCase() ?? 'upgrade',
+      socket,
+    ),
   );
   server.on('connect', (_: IncomingMessage, socket: Duplex) => refuse('connect', socket));
   server.on('clientError', (error: NodeJS.ErrnoException, socket: Duplex) => {

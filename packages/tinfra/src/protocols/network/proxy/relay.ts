@@ -23,14 +23,24 @@ function answer(response: IncomingMessage, outgoing: ServerResponse): void {
   });
 }
 
-/** Sends the upload on as it arrives, at the pace of the service. */
-function upload(incoming: IncomingMessage, upstream: ClientRequest): void {
-  incoming.pipe(upstream, { end: false });
+/**
+ * Sends the upload on as it arrives, at the pace of the service; returns how to stop. Not `pipe`:
+ * Node no longer emits `drain` on a request once its reply has ended.
+ */
+function upload(incoming: IncomingMessage, upstream: ClientRequest): () => void {
+  const send = (chunk: Buffer) => {
+    incoming.pause();
+    upstream.write(chunk, () => incoming.resume());
+  };
+  incoming.on('data', send);
   incoming.once('end', () => {
     if (upstream.destroyed) return;
     upstream.addTrailers(incoming.trailers);
     upstream.end();
   });
+  return () => {
+    incoming.off('data', send).resume();
+  };
 }
 
 /**
@@ -44,6 +54,7 @@ export const relay = (
 ) =>
   Effect.callback<void>((resume) => {
     const upstream = open();
+    let stop: (() => void) | undefined;
     const { socket } = incoming;
     let replied = false;
     let closed = false;
@@ -67,8 +78,7 @@ export const relay = (
     upstream.once('close', () => {
       closed = true;
       // The service wants no more: take the rest, so that the caller can finish and read.
-      incoming.unpipe(upstream);
-      incoming.resume();
+      stop?.();
       settle();
     });
     outgoing.once('close', () => {
@@ -77,7 +87,7 @@ export const relay = (
       settle();
     });
     socket.once('close', left);
-    upload(incoming, upstream);
+    stop = upload(incoming, upstream);
     incoming.on('end', settle);
     return Effect.sync(() => {
       socket.off('close', left);

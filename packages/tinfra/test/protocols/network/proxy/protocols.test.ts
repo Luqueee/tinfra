@@ -88,25 +88,26 @@ it('forwards to an https service', async () => {
   }
 });
 
-it.each(['websocket', 'h2c'])(
-  'refuses an upgrade to %s without calling the service',
-  async (to) => {
-    let calls = 0;
-    const bank = await upstream((_, response) => {
-      calls += 1;
-      response.end();
-    });
-    const { url } = await through(bank.url);
+it.each([
+  ['websocket', 'websocket'],
+  ['H2C', 'h2c'],
+  ['secret-token', 'upgrade'],
+])('refuses an upgrade to %s without calling the service', async (to, named) => {
+  let calls = 0;
+  const bank = await upstream((_, response) => {
+    calls += 1;
+    response.end();
+  });
+  const { url } = await through(bank.url);
 
-    const { sent, replied } = call(url, { headers: { connection: 'Upgrade', upgrade: to } });
-    sent.end();
-    const reply = await replied;
+  const { sent, replied } = call(url, { headers: { connection: 'Upgrade', upgrade: to } });
+  sent.end();
+  const reply = await replied;
 
-    expect(reply.statusCode).toBe(501);
-    expect(await text(reply)).toBe(`Service "bank": the network does not carry ${to}`);
-    expect(calls).toBe(0);
-  },
-);
+  expect(reply.statusCode).toBe(501);
+  expect(await text(reply)).toBe(`Service "bank": the network does not carry ${named}`);
+  expect(calls).toBe(0);
+});
 
 it('closes an HTTP/2 connection, and goes on carrying HTTP/1.1', async () => {
   const bank = await upstream((_, response) => response.end('ok'));
@@ -132,6 +133,30 @@ it('says in the report what it refused to carry', async () => {
   const report = await fragile(shop.net.survives(shop.scenario));
 
   expect(String(report)).toContain('– refused, not carried: bank websocket');
+});
+
+async function upgrade(url: string) {
+  const { sent, replied } = call(url, { headers: { connection: 'Upgrade', upgrade: 'websocket' } });
+  sent.end();
+  return (await replied).statusCode ?? 0;
+}
+
+it('does not add to a report what it refused afterwards', async () => {
+  await using shop = await openShop({ forgetsKey: true });
+  const report = await fragile(shop.net.survives(shop.scenario));
+
+  await upgrade(shop.net.url.bank);
+
+  expect(String(report)).not.toContain('refused, not carried');
+});
+
+it('names what it refused when the scenario fails on its own', async () => {
+  await using shop = await openShop({ forgetsKey: true });
+  const run = async () => new Response(null, { status: await upgrade(shop.net.url.bank) });
+
+  await expect(shop.net.survives({ ...shop.scenario, run })).rejects.toThrow(
+    'Refused, not carried: bank websocket',
+  );
 });
 
 it('does not say that a reply was lost when the service never gave one', async () => {

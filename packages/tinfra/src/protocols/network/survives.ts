@@ -29,6 +29,9 @@ function variantsOf({ example, variants = {} }: Script): Variant[] {
   return all.length > 0 ? all : [{ name: 'scenario', data: undefined }];
 }
 
+const notCarried = (refused: ReadonlySet<string>) =>
+  refused.size > 0 ? `. Refused, not carried: ${[...refused].join(', ')}` : '';
+
 /** Without this, a mistake in the scenario would be reported as a fragile application. */
 const runUnbroken = (stage: Stage, variant: Variant) =>
   Effect.gen(function* () {
@@ -40,7 +43,8 @@ const runUnbroken = (stage: Stage, variant: Variant) =>
     return yield* Effect.fail(
       new TinfraError(
         'scenario_failed',
-        `${variant.name} fails on its own, before breaking anything: ${why}`,
+        `${variant.name} fails on its own, before breaking anything: ${why}` +
+          notCarried(stage.wire.refused),
         cause === undefined ? undefined : { cause },
       ),
     );
@@ -51,7 +55,7 @@ const unused = (names: readonly string[], refused: ReadonlySet<string>) =>
     'scenario_failed',
     `The application made no call through this network, so there was nothing to break. ` +
       `Give it these addresses instead of the real ones: ${names.map((name) => `url.${name}`).join(', ')}` +
-      (refused.size > 0 ? `. Refused, not carried: ${[...refused].join(', ')}` : ''),
+      notCarried(refused),
   );
 
 const tried = (
