@@ -1,9 +1,9 @@
 import { Effect, Scope } from 'effect';
 import { external } from '../../../resources/providers';
-import { failuresAfter, listedFailures, TinfraError } from '../../../errors';
+import { failuresAfter, TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
 import type { ScopeKind, SessionOutputs } from '../../types';
-import { acquire, heeding } from '../hosting';
+import { acquire, failedResources, heeding } from '../hosting';
 import type { Acquired, ScopedPlan } from '../hosting';
 import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
@@ -12,11 +12,6 @@ import type { Lifetime } from '../lifetime';
 import { clientsFor, rank } from '../state';
 import type { State } from '../state';
 import type { Values } from './open';
-/** The id of the resource that `failure` says could not be acquired. */
-function failedResource(failure: unknown): string | undefined {
-  const failed = failure instanceof TinfraError && failure.code === 'resource_failed';
-  return failed && 'id' in failure ? String(failure.id) : undefined;
-}
 
 export function withClients(
   state: State,
@@ -133,10 +128,7 @@ function startScoped(parts: ForkParts, roots: readonly string[]) {
       Effect.tapError(({ cause }) =>
         Effect.sync(() => {
           // Only what failed: the others of the batch were released and can be asked for again.
-          for (const failure of listedFailures(cause)) {
-            const id = failedResource(failure);
-            if (id !== undefined) parts.failed?.set(id, failure);
-          }
+          for (const [id, failure] of failedResources(cause)) parts.failed?.set(id, failure);
         }),
       ),
     );
