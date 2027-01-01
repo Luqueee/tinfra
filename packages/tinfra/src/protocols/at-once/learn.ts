@@ -1,7 +1,8 @@
 import { Effect } from 'effect';
-import { differences, outcomeOf } from './compare';
-import { crashedAloneMessage, orderName, unstableMessage } from './message';
-import type { Operations, Reply, Script, Serial } from './model';
+import { differences, observedOf, orderName, unstableMessage } from '../checks';
+import type { Serial } from '../checks';
+import { crashedAloneMessage } from './message';
+import type { Operations, Reply, Script } from './model';
 import { call, crashed, observe, start, unjudged } from './perform';
 
 /** The two runs of an order start this far apart, so that a date in seconds differs too. */
@@ -43,7 +44,7 @@ const oneAfterTheOther = (script: Script, operations: Operations) =>
         unjudged('`read` returned a `Response`, which cannot be compared: return its body.'),
       );
     }
-    const outcome = outcomeOf(replies, seen.value);
+    const outcome = observedOf(replies, seen.value);
     const run: Run = { order, outcome, id: round.id, replies, durations };
     return run;
   });

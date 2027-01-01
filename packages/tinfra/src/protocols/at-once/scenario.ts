@@ -1,6 +1,6 @@
 import { Cause, Effect, Exit } from 'effect';
 import { blameCaller } from '../../runtime/resources';
-import { matches, outcomeOf } from './compare';
+import { matches, observedOf } from '../checks';
 import { learn } from './learn';
 import type { Learned } from './learn';
 import { brokenMessage, crashedMessage } from './message';
@@ -23,7 +23,7 @@ const look = (script: Script, serial: Learned['serial'], round: Round, replies: 
       const got: Broken['got'] = { threw: seen.error.said };
       return { got, cause: seen.error.cause, explained: false };
     }
-    const got: Broken['got'] = outcomeOf(replies, seen.value);
+    const got: Broken['got'] = observedOf(replies, seen.value);
     return { got, cause: undefined, explained: matches(serial, got) };
   });
 
