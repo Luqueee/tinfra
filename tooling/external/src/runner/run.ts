@@ -13,7 +13,7 @@ import {
 import type { ExternalCase } from './case';
 import { createReport, createTempDirectory, stage } from './stage';
 import { stageGo, testGrpcHealth } from './go';
-import { bindings, withoutContract } from './generation';
+import { bindings } from './generation';
 
 const root = resolve(import.meta.dir, '../../../..');
 const git = [
@@ -97,24 +97,35 @@ async function generate(context: Context): Promise<void> {
   await phase('generate');
   const start = performance.now();
   try {
-    execute(container, '/work/case', ['sh', '-c', withoutContract], 300_000);
+    execute(
+      container,
+      '/work/case',
+      ['bun', '/work/packages/cli/dist/commands/bin.js', 'generate'],
+      300_000,
+    );
   } finally {
     result.generationDurationMs = performance.now() - start;
   }
 }
 
-async function testCase(context: Context, spec: ExternalCase): Promise<void> {
+async function saveContract(context: Context): Promise<void> {
   const { container, id, resultDirectory, result, phase, save } = context;
-  await generate(context);
   await phase('artifacts');
   const hashes: Record<string, string> = {};
-  for (const file of ['contract.ts']) {
-    const data = artifact(container, bindings[id] ?? id, file);
+  const binding = bindings[id] ?? id;
+  for (const file of [`${binding}.mjs`, `${binding}.d.mts`]) {
+    const data = artifact(container, 'contracts', file);
     await Bun.write(join(resultDirectory, file), data);
     hashes[file] = new Bun.CryptoHasher('sha256').update(data).digest('hex');
     result.artifacts = hashes;
     await save();
   }
+}
+
+async function testCase(context: Context, spec: ExternalCase): Promise<void> {
+  const { container, id, phase } = context;
+  await generate(context);
+  await saveContract(context);
   await phase('typecheck');
   execute(
     container,

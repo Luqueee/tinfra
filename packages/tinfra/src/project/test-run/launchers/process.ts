@@ -2,8 +2,7 @@ import { spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
 import { withCleanup } from '../cleanup';
-import { readPlan } from '../plan';
-import { discover, writeLoader } from './files';
+import { discover, writePreload } from './files';
 import type { LaunchOptions, Launcher } from './model';
 
 /** Thrown before any resource starts when the runner's executable is not on the `PATH`. */
@@ -45,8 +44,6 @@ export interface ProcessSpec {
   readonly patterns: readonly string[];
   /** Whether the runner treats a file argument that names nothing as part of a path. */
   readonly substringFilters?: boolean;
-  /** Module that applies the inferred needs to the sources, when the runner loads it. */
-  readonly loader?: string;
   /**
    * Hands the connection over in a preload that each test file runs, not in the environment of the
    * runner: Bun gives that environment to what a test starts, also after the variable is deleted.
@@ -94,16 +91,14 @@ function spawnRunner(
 async function runChild(
   spec: ProcessSpec,
   { cwd, files }: { readonly cwd: string; readonly files: readonly string[] },
-  loader: string | undefined,
   options: LaunchOptions,
 ): Promise<void> {
   const value = JSON.stringify(options.connection);
   const handed = spec.preloadsConnection
-    ? await writeLoader(`globalThis[Symbol.for('tinfra.connection')] = ${value};\n`, new Map())
+    ? await writePreload(`globalThis[Symbol.for('tinfra.connection')] = ${value};\n`)
     : undefined;
-  const preloads = [handed?.preload, loader].filter((preload) => preload !== undefined);
   await withCleanup(
-    () => spawnRunner(spec, cwd, spec.args(files, preloads), options),
+    () => spawnRunner(spec, cwd, spec.args(files, handed ? [handed.preload] : []), options),
     async () => handed?.close(),
   );
 }
@@ -119,17 +114,11 @@ export function processLauncher(spec: ProcessSpec): Launcher {
           },
         }
       : {}),
-    run: (cwd, files, options) => runChild(spec, { cwd, files }, undefined, options),
-    plan: async (cwd, filters) => {
+    run: async (cwd, filters, options) => {
       const files = await discover(cwd, filters, spec.patterns, spec.substringFilters);
-      const { needs, changes } = await readPlan(files);
-      const loaded =
-        spec.loader && changes.size > 0 ? await writeLoader(spec.loader, changes) : undefined;
-      return {
-        needs,
-        run: (options) => runChild(spec, { cwd, files }, loaded?.preload, options),
-        close: loaded?.close ?? (() => Promise.resolve()),
-      };
+      // Without files the runner would search on its own, by other rules.
+      if (files.length === 0) throw new Error('No test files found');
+      await runChild(spec, { cwd, files }, options);
     },
   };
 }

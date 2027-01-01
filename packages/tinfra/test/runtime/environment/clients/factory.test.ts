@@ -172,9 +172,7 @@ it('passes the configured output root to session and test-scoped clients', async
       }),
     { output: 'generated' },
   );
-  const derived = project
-    .with({ shared: external({ url: 'http://localhost' }) })
-    .testing({ inferNeeds: false });
+  const derived = project.with({ shared: external({ url: 'http://localhost' }) });
   const session = await derived.runtime.session(['shared', 'perTest']);
   const suite = await session.suite(['shared', 'perTest']);
   const test = await suite.test(['shared', 'perTest']);

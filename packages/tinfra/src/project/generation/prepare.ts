@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import { relative, resolve, sep } from 'node:path';
 import type { PortableHttpContract } from '../../protocols/contracts/http';
-import { generateServiceContract } from '../../artifacts';
 import type { SourceAdapter, SourceContext } from '../../sources/core';
-import { sourceKey, readCached, readOwned, writeCached, writeChanged } from './cache';
-import { openApiDocument, prepareOpenApi, writeOpenApi } from './openapi';
+import { sourceKey, readCached, readOwned, writeCached } from './cache';
+import { openApiDocument, planContractModule, prepareOpenApi, writeOpenApi } from './outputs';
 import {
   isGeneratorCapability,
   isGeneratorPlan,
@@ -152,7 +151,6 @@ async function planHttpBinding(
   options: PlanBindingOptions,
   adapter: SourceAdapter<PortableHttpContract>,
   directory: string,
-  prefix: string,
 ): Promise<BindingPlan> {
   const { cwd, name, source, signal, openapi, outputRoot } = options;
   const context = { cwd, signal };
@@ -163,32 +161,27 @@ async function planHttpBinding(
     const message = cause instanceof Error ? cause.message : String(cause);
     throw new Error(`Cannot generate ${name}: ${message}`, { cause });
   }
-  const content = await generateServiceContract(name, service.contract);
-  const file = resolve(directory, 'contract.ts');
+  const module = await planContractModule({
+    cwd,
+    root: resolve(directory, '..'),
+    name,
+    contract: service.contract,
+    validateOwnership: options.validateOwnership,
+  });
   const output = openapi === undefined ? undefined : outputPath(cwd, outputRoot, openapi);
   const document =
     output === undefined ? undefined : openApiDocument(output, name, service.contract);
-  const paths = [
-    `${prefix}contract.ts`,
-    ...(document === undefined ? [] : [document.output]),
-  ].toSorted();
+  const paths = [...module.paths, ...(document === undefined ? [] : [document.output])].toSorted();
   const staleOpenApi = await prepareOpenApi(cwd, document);
-  const header = content.slice(0, content.indexOf('\n') + 1);
-  // A write rejects a handwritten contract before any output; a check only lists it as stale.
-  const current = await readOwned(file, options.validateOwnership ? header : undefined);
-  const staleContract = current === content ? [] : [`${prefix}contract.ts`];
   return {
     paths,
-    stale: [...staleContract, ...staleOpenApi].toSorted(),
+    stale: [...module.stale, ...staleOpenApi].toSorted(),
     write: async () => {
       signal.throwIfAborted();
-      await readOwned(file, header);
       await ownedDirectory(resolve(cwd, '.tinfra'), name);
       await writeServiceCache(context, service);
       if (document !== undefined) await writeOpenApi(cwd, document);
-      await ownedDirectory(resolve(directory, '..'), name);
-      await readOwned(file, header);
-      await writeChanged(file, content);
+      await module.write();
       return paths;
     },
   };
@@ -212,7 +205,7 @@ export async function planBinding(options: PlanBindingOptions): Promise<BindingP
     );
   return isPlanAdapter(adapter)
     ? planArtifactBinding(options, adapter, directory, prefix)
-    : planHttpBinding(options, adapter, directory, prefix);
+    : planHttpBinding(options, adapter, directory);
 }
 
 /** Generates or compares the contract of one source-backed binding. */

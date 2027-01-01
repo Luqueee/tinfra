@@ -11,7 +11,7 @@ import type {
   Values,
 } from './bindings';
 import type { TinfraInspection, ValueOptions } from './options';
-import type { TinfraTesting, Running } from './runner';
+import type { Running } from './runner';
 import type { Checked, Overrides, Replaced, TinfraDerivation } from './derivation';
 
 /**
@@ -35,7 +35,7 @@ import type { Checked, Overrides, Replaced, TinfraDerivation } from './derivatio
  * ```
  */
 export interface Tinfra<B extends Bindings = NoBindings>
-  extends Running<B>, TinfraInspection, TinfraTesting<Tinfra<B>>, TinfraDerivation<Tinfra<B>> {
+  extends Running<B>, TinfraInspection, TinfraDerivation<Tinfra<B>> {
   /**
    * Registers a platform capability, such as where containers run.
    *
@@ -54,8 +54,8 @@ export interface Tinfra<B extends Bindings = NoBindings>
    * @param options - What the test receives and how long the resource lives:
    *
    * - `client`: the primary client, `(outputs, { signal }) => Promise<Client>`. Its siblings build
-   *   it from what the resource declares instead: a generated `contract` (with `credentials`), `schema`
-   *   for typed reads of a database, `store: true` for a key-value store and
+   *   it from what the resource declares instead: `schema` for typed reads of a database,
+   *   `store: true` for a key-value store and
    *   `documents: { database, collections? }` for a document database. At most one of them.
    * - `clients`: more client factories, each under its alias in `clients`. A factory that states an
    *   `endpoint` needs a resource that offers it, `url` when it names none.
@@ -65,7 +65,8 @@ export interface Tinfra<B extends Bindings = NoBindings>
    *   `isolate`) keeps the copy of a failed test. `fresh` starts a new instance instead.
    * - `startupTimeoutMs`, `expect`, `source` and `openapi`.
    *
-   * `http.bind(contract)` is a client factory for a manual or standalone generated contract.
+   * `http.bind(contract)` is a client factory for a manual or standalone generated contract, and
+   * `http.bindGenerated()` one for the contract that `tinfra generate` writes from `source`.
    *
    * `with` keeps all of them and asks them of the replacement.
    * @returns A new `Tinfra` that knows the name, the resource's outputs and the clients.

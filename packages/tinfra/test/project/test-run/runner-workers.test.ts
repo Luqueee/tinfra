@@ -31,30 +31,39 @@ async function project() {
   await writeFile(join(cwd, 'bunfig.toml'), '[test]\npreload = ["./setup.mjs"]\n');
   await writeFile(
     join(cwd, 'tinfra.config.ts'),
-    `import { tinfra } from 'tinfra';
+    `import { appendFileSync } from 'node:fs';
+import { tinfra } from 'tinfra';
 import { service } from 'tinfra/resources';
-export default tinfra.bind('api', service({
+const api = service({
   command: [process.execPath, 'server.mjs'],
   cwd: ${JSON.stringify(cwd)},
   ready: { type: 'http', path: '/' },
-}));
+});
+const used = async () => (appendFileSync(${JSON.stringify(join(cwd, 'checks'))}, 'checked\\n'), true);
+export default tinfra.bind('api', api, { expect: { used, reason: 'nothing asked it' } });
 `,
   );
 }
 
+/** A callback its test files import: its names are read from it, as the runner loaded it. */
+const body = `import { appendFileSync } from 'node:fs';
+export const asks = async ({ api }) => {
+  appendFileSync('answers', (await (await fetch(api.url)).text()) + '\\n');
+};
+`;
+
 /** Two test files of `runner`; each records which service answered it. */
 async function files(entry: string, name: string) {
   const names = ['a', 'b'].map((file) => `${file}.test.mjs`);
+  await writeFile(join(cwd, 'body.mjs'), body);
   for (const file of names)
     await writeFile(
       join(cwd, file),
-      `import { appendFileSync } from 'node:fs';
+      `import { asks } from './body.mjs';
 import { ${name} } from '${entry}';
 import t from './tinfra.config.ts';
 const test = t.test(${name});
-test('asks the service', { needs: ['api'] }, async ({ api }) => {
-  appendFileSync('answers', (await (await fetch(api.url)).text()) + '\\n');
-});
+test('asks the service', asks);
 `,
     );
   return names;
@@ -67,13 +76,14 @@ it.each([
   ['node:test', 'tinfra/node-test', 'nodeTest'],
   ['bun:test', 'tinfra/bun-test', 'bunTest'],
 ] as const)(
-  'serves one service to two files of %s, which never see the connection in it',
+  'serves one service to two files of %s and checks its use once, out of the connection',
   async (runner, entry, name) => {
     await testProjects({ cwd, runner, files: await files(entry, name) });
     expect(await lines('starts')).toEqual(['clean']);
     const answers = await lines('answers');
     expect(answers).toHaveLength(2);
     expect(new Set(answers).size).toBe(1);
+    expect(await lines('checks')).toHaveLength(1);
   },
   60_000,
 );
@@ -94,6 +104,7 @@ it.each([
     // Two services, so two different processes answered.
     expect(await lines('starts')).toEqual(['clean', 'clean']);
     expect(new Set(await lines('answers')).size).toBe(2);
+    expect(await lines('checks')).toHaveLength(2);
   },
   60_000,
 );

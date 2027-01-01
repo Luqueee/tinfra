@@ -2,7 +2,6 @@ import { Effect, Exit, Result } from 'effect';
 import { combineFailures, TinfraError } from '../../../errors';
 import { attempt, closeLifetime, disposeOf, own, run, SessionError } from '../lifetime';
 import type { Lifetime } from '../lifetime';
-import { rank } from '../state';
 import type { State, ValueEntry } from '../state';
 import type { CloseOptions, Deadline, ScopeKind } from '../../types';
 import type { ScopedPlan } from '../hosting';
@@ -18,6 +17,8 @@ export interface Owner {
   get(names: readonly string[]): Promise<unknown>;
   /** The death that ended the session, if one did. */
   death(): Error | undefined;
+  /** Runs `work` while what is up stays up. */
+  guard<A>(work: () => Promise<A>): Promise<A>;
 }
 
 /** What a scope holds of each child, from before it is open until it is released. */
@@ -40,6 +41,8 @@ export interface Open extends Child {
   /** Whether it or an enclosing scope is closing: nothing more opens inside it. */
   readonly ending: boolean;
   fail(options: CloseOptions): void;
+  /** Opens what of `names` this scope does not have yet, each where it lives. */
+  extend(names: readonly string[]): Promise<unknown>;
 }
 
 export interface Parts {
@@ -52,6 +55,8 @@ export interface Parts {
   readonly lifetime: Lifetime;
   readonly owner: Owner;
   readonly parent?: Open;
+  /** How a scope of its own grows; without it, what the session shares is all it can ask for. */
+  readonly extend?: Open['extend'];
 }
 
 /** Closes after `error`; what fails to close follows it and never replaces it. */
@@ -140,6 +145,7 @@ export function assemble(parts: Parts): Open {
     names: parts.names,
     owner: parts.owner,
     children,
+    extend: parts.extend ?? ((names) => parts.owner.get(names)),
     get closing() {
       return closed !== undefined;
     },
@@ -189,16 +195,5 @@ export function build(name: string, entry: ValueEntry, all: Values, lifetime: Li
     );
     all.set(name, value);
     return undefined;
-  });
-}
-
-export function fill(parts: Parts, values: readonly string[]) {
-  return Effect.gen(function* () {
-    for (const name of values) {
-      const entry = parts.state.entries.get(name);
-      if (entry?.kind === 'value' && rank[entry.scope] === rank[parts.kind])
-        yield* build(name, entry, parts.all, parts.lifetime);
-    }
-    return assemble(parts);
   });
 }

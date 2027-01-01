@@ -67,6 +67,7 @@ it('generates typed clients for Gin routes with binding rules and basic auth and
               cwd: root,
               command: [join(root, 'server')],
               ready: { type: 'http', path: '/health', timeoutMs: 5000 },
+              endpoints: { url: { protocol: 'http' } },
             },
           },
         },
@@ -74,18 +75,15 @@ it('generates typed clients for Gin routes with binding rules and basic auth and
     },
   };
   const api = config.projects['methods-gin'].services.api;
-  const configure = (contract: boolean) =>
-    writeFileSync(
-      join(root, 'tinfra.config.ts'),
-      `import { tinfra } from 'tinfra'; import { service } from 'tinfra/resources';\n${contract ? "import { contract } from './.tinfra/api/contract';" : ''}\nexport default tinfra.bind('api', service(${JSON.stringify(api.process)}), { source: ${JSON.stringify(api.source)}${contract ? ', contract' : ''} });\n`,
-    );
-  configure(false);
+  writeFileSync(
+    join(root, 'tinfra.config.ts'),
+    `import { tinfra } from 'tinfra'; import { http } from 'tinfra/protocols'; import { service } from 'tinfra/resources';\nexport default tinfra.bind('api', service(${JSON.stringify(api.process)}), { source: ${JSON.stringify(api.source)}, client: http.bindGenerated() });\n`,
+  );
   const generation = run('generate');
   expect(generation.status, generation.stdout + generation.stderr).toBe(0);
-  const manifest = readFileSync(join(root, '.tinfra/api/contract.ts'), 'utf8');
+  const manifest = readFileSync(join(root, '.tinfra/contracts/api.mjs'), 'utf8');
   expect(manifest).toContain('getUser');
   expect(manifest).toContain('deleteUser');
-  configure(true);
   expect(manifest).toContain('"minLength":3');
   expect(manifest).toContain('"Authorization"');
   execFileSync(
@@ -104,7 +102,6 @@ it('generates typed clients for Gin routes with binding rules and basic auth and
       'esnext',
       '--types',
       'node',
-      join(root, '.tinfra/api/contract.ts'),
       join(root, 'resource.test.ts'),
     ],
     { cwd: root, stdio: 'inherit', timeout: 20_000 },

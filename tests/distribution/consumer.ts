@@ -89,7 +89,10 @@ export type SourceAdapterExports = [
   typeof sourceAdapters.fastify,
 ];
 export type ServiceContract = Assert<
-  Equal<ReturnType<typeof generateServiceContract>, Promise<string>>
+  Equal<
+    Awaited<ReturnType<typeof generateServiceContract>>,
+    { readonly module: string; readonly declarations: string }
+  >
 >;
 export type OpenApiEmitter = Assert<
   Equal<ReturnType<typeof generateOpenApi>, { readonly files: Readonly<Record<string, string>> }>

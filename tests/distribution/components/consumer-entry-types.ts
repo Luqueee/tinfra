@@ -8,8 +8,6 @@ import type {
   SourceBinding,
   ValueBinding,
   Dependency,
-  ManifestOperation,
-  ManifestService,
   Input,
 } from 'tinfra';
 import type {
@@ -101,8 +99,6 @@ export type {
   SourceBinding,
   ValueBinding,
   Dependency,
-  ManifestOperation,
-  ManifestService,
   Input,
   SocketReady,
   StartedReady,

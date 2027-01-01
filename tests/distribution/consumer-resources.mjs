@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {
-  generated,
   TinfraError as FacadeTinfraError,
   tinfra,
   ref as facadeRef,
@@ -63,7 +62,6 @@ for (const runner of [vitest, nodeTest])
 assert.ok([CycleError, ResourceError].every((type) => type.prototype instanceof TinfraError));
 assert.equal(new TinfraError('x', 'y').code, 'x');
 assert.equal(FacadeTinfraError, TinfraError);
-assert.equal(typeof generated, 'function');
 assert.deepEqual(infra.plan({}), []);
 assert.equal(await withSession({}, async (session) => Object.keys(session.outputs).length), 0);
 

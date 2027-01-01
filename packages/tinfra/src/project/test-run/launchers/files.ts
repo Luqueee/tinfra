@@ -59,21 +59,16 @@ async function addContaining(
   }
 }
 
-/**
- * Writes `loader` next to `plan.json`, which holds the inferred source changes it reads; returns
- * the loader's URL and the removal of the directory.
- */
-export async function writeLoader(loader: string, changes: ReadonlyMap<string, string>) {
+/** Writes a module for a runner to preload; returns its URL and the removal of it. */
+export async function writePreload(source: string) {
   const dir = await mkdtemp(join(tmpdir(), 'tinfra-test-'));
   const close = () => rm(dir, { recursive: true, force: true });
-  const file = join(dir, 'loader.mjs');
-  await writeFile(join(dir, 'plan.json'), JSON.stringify(Object.fromEntries(changes)))
-    .then(() => writeFile(file, loader))
-    .catch(async (error: unknown) => {
-      await close().catch((cleanupError: unknown) => {
-        throw new AggregateError([error, cleanupError], 'Test planning and cleanup failed');
-      });
-      throw error;
+  const file = join(dir, 'preload.mjs');
+  await writeFile(file, source).catch(async (error: unknown) => {
+    await close().catch((cleanupError: unknown) => {
+      throw new AggregateError([error, cleanupError], 'Writing a preload and its cleanup failed');
     });
+    throw error;
+  });
   return { preload: pathToFileURL(file).href, close };
 }

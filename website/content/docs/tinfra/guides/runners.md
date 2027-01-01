@@ -39,7 +39,7 @@ npx tinfra test --runner=node:test node/users.test.ts
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: inventory, api
+[success] Ready: resources start when a test asks for them
 ✔ the service received the inventory URL (11.598204ms)
 ℹ tests 1
 …
@@ -53,7 +53,7 @@ The assertion is the same one you would write with Vitest: the body returned by 
 
 This needs `bun` on your `PATH`. Tinfra starts `bun test --isolate`, so every file gets its own scopes.
 
-Bun's per-test options (`timeout`, `retry`, `repeats`) can be passed only in explicit mode, where the options object also lists the test's bindings in `needs`. With [inference](/guides/projects#how-tinfra-infers-what-a-test-uses) on, a test that has options but no `needs` fails to load.
+Bun's per-test options (`timeout`, `retry`, `repeats`) go in the options object, before the callback. `needs` in the same object is optional: without it, Tinfra reads the names [from the callback](/guides/projects#how-a-test-says-what-it-uses).
 
 ```ts title="bun/users.test.ts"
 import { expect } from 'bun:test';
@@ -73,7 +73,7 @@ npx tinfra test --runner=bun:test bun/users.test.ts
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: inventory, api
+[success] Ready: resources start when a test asks for them
 bun test v1.5.0 (9749a871a)
 
  1 pass

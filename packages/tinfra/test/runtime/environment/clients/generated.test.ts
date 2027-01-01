@@ -1,46 +1,38 @@
-import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
+import type { PortableHttpContract } from '../../../../src/protocols/contracts/http';
+import { generateServiceContract } from '../../../../src/artifacts/generation/http/project-contract';
 import { external, port, service } from '../../../../src/infrastructure';
+import { http } from '../../../../src/protocols/clients/http';
 import { ref } from '../../../../src/runtime/resources';
-import { generated, tinfra } from '../../../../src';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { tinfra } from '../../../../src/runtime/environment';
 import type { ServiceSource } from '../../../../src/runtime/environment/config';
 
-interface Client {
-  get(input: { path: { id: unknown }; query: { tag: unknown } }): Promise<unknown>;
-  post(input: { body: unknown }): Promise<unknown>;
-  unexpected(): Promise<unknown>;
-}
-
-const contract = generated<Client>({
-  definitions: { schema0: { type: 'string' } },
+const document = (path: string): PortableHttpContract => ({
+  version: 1,
+  protocol: 'http',
+  sources: [{ id: 'root0/api', sha256: 'a'.repeat(64) }],
+  schemas: [],
   operations: [
     {
-      id: 'get',
+      id: 'ping',
       method: 'GET',
-      path: '/users/{id}',
-      params: [{ name: 'id', schema: 'schema0' }],
-      query: [{ name: 'tag', required: true, schema: 'schema0' }],
-      responses: [{ status: 204 }, { status: 404 }],
-    },
-    {
-      id: 'post',
-      method: 'POST',
-      path: '/users',
-      body: { required: true, schema: 'schema0' },
+      path,
+      parameters: [],
       responses: [{ status: 204 }],
+      source: 'root0/api',
+      pointer: '/ping',
     },
-    { id: 'unexpected', method: 'GET', path: '/unexpected', responses: [{ status: 204 }] },
   ],
 });
+
 const requests: string[] = [];
 const server = createServer((request, response) => {
-  requests.push(`${request.method} ${request.url}`);
-  response.statusCode = request.url?.startsWith('/users/missing')
-    ? 404
-    : request.url === '/unexpected'
-      ? 418
-      : 204;
+  requests.push(`${request.url} ${request.headers.authorization ?? ''}`);
+  response.statusCode = 204;
   response.end();
 });
 let url = '';
@@ -56,43 +48,92 @@ afterAll(async () => {
   await once(server, 'close');
 });
 
-it('rejects unexpected manifest properties', () => {
-  const invalid = { definitions: {}, operations: [], unexpected: true };
-  expect(() => generated<unknown>(invalid)).toThrow();
+const borrowed = (at = url) => external({ url: at }, { endpoints: { url: { protocol: 'http' } } });
+
+/** A project whose output directory a run chose, as `--output` does. */
+async function output() {
+  const directory = await mkdtemp(resolve('packages/tinfra/.tinfra-generated-'));
+  onTestFinished(async () => {
+    vi.unstubAllEnvs();
+    await rm(directory, { recursive: true, force: true });
+  });
+  vi.stubEnv('TINFRA_OUTPUT_PROJECT', directory);
+  vi.stubEnv('TINFRA_OUTPUT_ROOT', join(directory, 'build'));
+  await mkdir(join(directory, 'build/contracts'), { recursive: true });
+  const generate = async (binding: string, path: string, named = binding) => {
+    const { module } = await generateServiceContract(named, document(path));
+    await writeFile(join(directory, 'build/contracts', `${binding}.mjs`), module);
+  };
+  return { directory, generate };
+}
+
+/** Calls `ping` on the client that the session of `project` made for `name`. */
+async function ping(
+  acquired: Promise<AsyncDisposable & { readonly values: object }>,
+  name: string,
+): Promise<void> {
+  await using session = await acquired;
+  const value: unknown = Reflect.get(session.values, name);
+  const client: unknown = Reflect.get(Object(value), 'client');
+  const handle: unknown = Reflect.get(Object(client), 'ping');
+  const call: unknown = Reflect.get(Object(handle), 'call');
+  if (typeof call !== 'function') throw new Error('Missing ping');
+  await Reflect.apply(call, handle, []);
+}
+
+it('loads the generated contract of the binding, and again after it is regenerated', async () => {
+  const { generate } = await output();
+  const project = tinfra.bind('api', borrowed(), {
+    client: http.bindGenerated({ credentials: { type: 'bearer', token: 's3cret' } }),
+  });
+  requests.length = 0;
+  await generate('api', '/first');
+  await ping(project.runtime.session(['api']), 'api');
+  await generate('api', '/second');
+  await ping(project.runtime.session(['api']), 'api');
+  expect(requests).toEqual(['/first Bearer s3cret', '/second Bearer s3cret']);
 });
-it('binds a generated client and validates requests and statuses', async () => {
+
+it('finds the contract of an included binding by its full name in the chosen output', async () => {
+  const { generate } = await output();
+  const shop = tinfra.bind('api', borrowed(), { client: http.bindGenerated() });
+  await generate('shop-api', '/included');
+  requests.length = 0;
+  await ping(tinfra.include('shop', shop).runtime.session(['shop-api']), 'shop-api');
+  expect(requests).toEqual(['/included ']);
+});
+
+it('names the command when the contract is missing', async () => {
+  await output();
+  const project = tinfra.bind('api', borrowed(), { client: http.bindGenerated() });
+  await expect(ping(project.runtime.session(['api']), 'api')).rejects.toThrow(
+    /generated contract of "api" at .*build\/contracts\/api\.mjs. Run tinfra generate api\./,
+  );
+});
+
+it('refuses the module of another binding', async () => {
+  const { generate } = await output();
+  await generate('api', '/other', 'orders');
+  const project = tinfra.bind('api', borrowed(), { client: http.bindGenerated() });
+  await expect(ping(project.runtime.session(['api']), 'api')).rejects.toThrow(
+    'is not the generated contract of "api"',
+  );
+});
+
+it('keeps the source of a binding that with() redefines', () => {
   const source: ServiceSource = {
     kind: 'express',
     root: '.',
     entry: 'app.ts',
     operation: { id: 'get', path: '/users/:id' },
   };
-  const project = tinfra.bind('api', external({ url: 'http://127.0.0.1:1' }), {
-    contract,
+  const project = tinfra.bind('api', borrowed('http://127.0.0.1:1'), {
+    client: http.bindGenerated(),
     source,
-    startupTimeoutMs: 1000,
   });
-  const child = project.with({ api: external({ url }) });
-  expect(project.sources()).toEqual({ api: { source } });
-  expect(child.sources()).toEqual({ api: { source } });
-  await using env = await child.start({ needs: ['api'] });
-  await env.values.api.client.get({ path: { id: 'a/b' }, query: { tag: 'x y' } });
-  expect(requests[0]).toBe('GET /users/a%2Fb?tag=x%20y');
-  expect(
-    await env.values.api.client.get({ path: { id: 'missing' }, query: { tag: 'x' } }),
-  ).toMatchObject({
-    status: 404,
-  });
-  await env.values.api.client.post({ body: 'ok' });
-  await expect(
-    env.values.api.client.get({ path: { id: 1 }, query: { tag: 'x' } }),
-  ).rejects.toThrow();
-  await expect(
-    env.values.api.client.get({ path: { id: 'x' }, query: { tag: 1 } }),
-  ).rejects.toThrow();
-  await expect(env.values.api.client.post({ body: 1 })).rejects.toThrow();
-  await expect(env.values.api.client.unexpected()).rejects.toThrow();
+  expect(project.with({ api: borrowed() }).sources()).toEqual({ api: { source } });
 });
+
 it('exposes only explicit direct web service execution metadata', () => {
   const project = tinfra.bind(
     'site',

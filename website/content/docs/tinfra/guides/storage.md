@@ -133,7 +133,7 @@ npx tinfra test
 
 ```text title="Output"
 [start] Starting resources
-[success] Ready: db
+[success] Ready: resources start when a test asks for them
 …
  Test Files  1 passed (1)
       Tests  2 passed (2)

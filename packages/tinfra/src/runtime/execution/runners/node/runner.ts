@@ -1,9 +1,9 @@
 import { after, test } from 'node:test';
 import type { TestOptions } from 'node:test';
-import type { Runner, TestContext } from '../../../environment/types';
+import type { Runner } from '../../../environment/types';
 import { readConnection } from '../connection';
 
-type Body = (context?: Partial<TestContext>) => unknown;
+type Body = (context?: { readonly signal?: AbortSignal }) => unknown;
 
 /** Tests and `afterAll` hooks that have not finished. */
 let running = 0;
@@ -27,7 +27,8 @@ async function tracked(work: () => unknown): Promise<void> {
 }
 
 /** `node:test` wants a body that returns nothing; ours may return anything. */
-const awaited = (fn: Body) => (context?: Partial<TestContext>) => tracked(() => fn(context));
+const awaited = (fn: Body) => (context?: { readonly signal?: AbortSignal }) =>
+  tracked(() => fn(context));
 
 const released = (fn: () => unknown) => () =>
   tracked(async () => {

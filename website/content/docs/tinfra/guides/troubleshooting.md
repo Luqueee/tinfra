@@ -66,9 +66,9 @@ The message is `The host does not serve: <names>; add them to its names`. A test
 
 ### A callback does not receive a binding
 
-A test receives only what its callback destructures. A service that reads a database URL does not give the database to the test; destructure the database binding too if the test needs it.
+A test receives only what its callback destructures or lists in `needs`. A service that reads a database URL does not give the database to the test; ask for the database too if the test needs it.
 
-`Binding "api" is inferred only by tinfra test, for a test declared in the same file` means the test was not analyzed. Declare the test in the test file itself and run it with `tinfra test`, without `inferNeeds: false` in the config, or get the binding with `await use('api')`. See [what Tinfra can analyze](/guides/projects#how-tinfra-infers-what-a-test-uses).
+`Write the needs of test "…"` (code `needs_required`) means Tinfra could not read the names from the callback. Destructure the names in its first argument, or pass `{ needs: ['api'] }`. See [how a test says what it uses](/guides/projects#how-a-test-says-what-it-uses).
 
 ## Startup
 

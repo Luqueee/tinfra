@@ -7,7 +7,7 @@
 ````text
 export * as grpc { bidiStream: bidiStream, client: client, clientStream: clientStream, handle: handle, serve: serve, serverStream: serverStream, unary: unary };
 
-export * as http { bind: bind, client: createOperationClient, define: defineOperations, merge: mergeOperations, transport: operationTransport };
+export * as http { bind: bind, bindGenerated: bindGenerated, client: createOperationClient, define: defineOperations, jsonSchemas: jsonSchemas, merge: mergeOperations, transport: operationTransport };
 
 export * as web { launch: launch };
 
@@ -19,16 +19,40 @@ export declare class HttpStatusError extends TinfraError {
 }
 
 /**
+ * Standard Schema validators over the JSON Schema 2020-12 `definitions` of a contract. The modules
+ * that `tinfra generate` writes use it, so a project needs no validator of its own.
+ */
+export declare function jsonSchemas(definitions: Readonly<Record<string, unknown>>): {
+    /** The validator of one definition. */
+    schema: (name: string) => StandardSchemaV1<unknown, unknown>;
+    /** The validator of an object of parameters, each one with its definition. */
+    parameters: (properties: readonly (readonly [name: string, definition: string])[], required: readonly string[]) => StandardSchemaV1<unknown, unknown>;
+};
+
+/**
  * A managed client of `contract` on an `http` endpoint of the bound resource, `url` unless
  * `endpoint` names another one.
  */
-export declare function bind<const TContract extends HttpContract, const TEndpoint extends string = never>(contract: TContract, options?: {
-    readonly endpoint?: TEndpoint;
-    readonly credentials?: HttpCredentials;
-}): ((outputs: Readonly<Record<string, string>>) => Promise<HttpClient<TContract>>) & {
+export declare function bind<const TContract extends HttpContract, const TEndpoint extends string = never>(contract: TContract, options?: ManagedOptions<TEndpoint>): ((outputs: Readonly<Record<string, string>>) => Promise<HttpClient<TContract>>) & {
     endpoint: {
         readonly protocol: "http";
-        readonly name?: TEndpoint;
+        readonly name?: NoInfer<TEndpoint>;
+    };
+};
+
+/**
+ * A managed client of the contract that `tinfra generate` writes from the `source` of the binding,
+ * so the configuration imports nothing generated. The test reads it as `unknown`; give it its type
+ * with `HttpClient<typeof contract>`.
+ */
+export declare function bindGenerated<const TEndpoint extends string = never>(options?: ManagedOptions<TEndpoint>): ((outputs: Readonly<Record<string, string>>, context: {
+    readonly binding: string;
+    readonly outputRoot: string;
+    readonly outputProject?: string;
+}) => Promise<unknown>) & {
+    endpoint: {
+        readonly protocol: "http";
+        readonly name?: NoInfer<TEndpoint>;
     };
 };
 
@@ -759,6 +783,11 @@ export declare function isRow<T extends TableSchema>(table: T, value: unknown): 
 ## Referenced, not exported
 
 ```text
+interface ManagedOptions<TEndpoint extends string> {
+    readonly endpoint?: TEndpoint;
+    readonly credentials?: HttpCredentials;
+}
+
 export type CheckedOptions = HttpRequestOptions & {
     readonly validateRequest?: never;
 };
@@ -773,9 +802,14 @@ type LocationInput<TInput> = {
     readonly [K in keyof TInput as TInput[K] extends StandardSchemaV1 ? undefined extends StandardSchemaV1.InferInput<TInput[K]> ? K : never : never]?: TInput[K] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TInput[K]> : never;
 };
 
+/** The locations that may be missing, which then say nothing about what a call needs. */
+type UnsureLocation<TInput> = {
+    readonly [K in keyof TInput]-?: {} extends Pick<TInput, K> ? K : never;
+}[keyof TInput];
+
 type DeclaredInput<TOperation> = TOperation extends {
     readonly input: infer TInput extends HttpInput;
-} ? HttpInput extends TInput ? never : {} extends LocationInput<TInput> ? LocationInput<TInput> | undefined : LocationInput<TInput> : undefined;
+} ? [UnsureLocation<TInput>] extends [never] ? {} extends LocationInput<TInput> ? LocationInput<TInput> | undefined : LocationInput<TInput> : never : undefined;
 
 /** `undefined` for an operation without input, `never` for one whose type was widened. */
 export type OperationInput<TOperation> = HttpOperation extends TOperation ? never : DeclaredInput<TOperation>;

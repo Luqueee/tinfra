@@ -1,3 +1,3 @@
 export { generateClient } from './generate';
-export { generateServiceContract } from './project-clients';
+export { generateServiceContract } from './project-contract';
 export { generateOpenApi } from './openapi';
