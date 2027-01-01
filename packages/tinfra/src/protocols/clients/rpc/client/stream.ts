@@ -1,7 +1,6 @@
 import type { DescMessage, MessageInitShape, MessageShape } from '@bufbuild/protobuf';
 import type { Client, Metadata as GrpcMetadata, StatusObject } from '@grpc/grpc-js';
-import { StreamCallError } from './errors';
-import { fromGrpcMetadata, toGrpcMetadata } from './metadata';
+import { endedBy, status, streamError, streamStatus } from './evidence';
 import type {
   BidiStream,
   ClientStream,
@@ -10,7 +9,7 @@ import type {
   StreamOptions,
   StreamStatus,
 } from './model';
-import { codec, transport } from './transport';
+import { codec, fromGrpcMetadata, toGrpcMetadata } from './transport';
 
 /** The two ends of a call that every kind has: how it was opened and how it ended. */
 interface Method<I extends DescMessage, O extends DescMessage> {
@@ -41,69 +40,68 @@ interface Call {
   cancel(): void;
 }
 
-function callOptions(options: StreamOptions) {
-  return options.timeoutMs === undefined ? {} : { deadline: Date.now() + options.timeoutMs };
+/** One call of one method: its options and whether a reply could not be decoded. */
+function attempt<I extends DescMessage, O extends DescMessage>(
+  method: Method<I, O>,
+  options: StreamOptions,
+) {
+  const { timeoutMs } = options;
+  const state = {
+    operation: method.path.slice(1),
+    options,
+    deadlineAt: timeoutMs === undefined ? undefined : performance.now() + timeoutMs,
+    callOptions: timeoutMs === undefined ? {} : { deadline: Date.now() + timeoutMs },
+    decoded: true,
+    // The transport ends the call with INTERNAL; the checks must still see a decoding failure.
+    decode: (bytes: Buffer) => {
+      try {
+        return method.decode(bytes);
+      } catch (error) {
+        state.decoded = false;
+        throw error;
+      }
+    },
+  };
+  return state;
 }
 
-function serviceError(cause: unknown): StreamCallError {
-  if (cause instanceof StreamCallError) return cause;
-  if (typeof cause === 'object' && cause !== null && 'code' in cause && 'details' in cause) {
-    const { code, details } = cause;
-    if (typeof code === 'number' && typeof details === 'string') {
-      const trailers =
-        'metadata' in cause && cause.metadata instanceof transport().Metadata
-          ? fromGrpcMetadata(cause.metadata)
-          : {};
-      return new StreamCallError({ code, message: details }, trailers, cause);
-    }
-  }
-  return new StreamCallError(
-    { code: transport().status.UNKNOWN, message: String(cause) },
-    {},
-    cause,
-  );
-}
+type Attempt = ReturnType<typeof attempt>;
 
 /** What every kind shares: lifecycle, cancellation (own or by signal) and the final status. */
-function lifecycle(call: Call, options: StreamOptions) {
+function lifecycle(call: Call, own: Attempt) {
+  const { signal } = own.options;
   let headers: Metadata = {};
-  let cancelledHere = false;
+  let cancelled = false;
+  let ended = false;
   const done = new Promise<StreamStatus>((resolve) => {
     call.on('metadata', (metadata: GrpcMetadata) => {
       headers = fromGrpcMetadata(metadata);
     });
-    call.on('status', (status: StatusObject) =>
-      resolve({
-        status: { code: status.code, message: status.details },
+    call.on('status', (terminal: StatusObject) => {
+      ended = true;
+      const ending = {
+        status: { code: terminal.code, message: terminal.details },
         headers,
-        trailers: fromGrpcMetadata(status.metadata),
-      }),
-    );
+        trailers: fromGrpcMetadata(terminal.metadata),
+        ...endedBy(terminal.code, { cancelled, deadlineAt: own.deadlineAt }),
+      };
+      resolve(streamStatus(own.operation, ending, own.decoded));
+    });
   });
   // An error is reported by whoever reads or sends; this sink keeps a late one from being unhandled.
   call.on('error', () => {});
-  let over = false;
   const cancel = () => {
-    cancelledHere = true;
-    over = true;
+    // A status that arrived first stays the server's.
+    if (!ended) cancelled = true;
     call.cancel();
   };
-  if (options.signal?.aborted) cancel();
-  else options.signal?.addEventListener('abort', cancel, { once: true });
-  void done.then(() => {
-    over = true;
-    options.signal?.removeEventListener('abort', cancel);
-  });
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
+  void done.then(() => signal?.removeEventListener('abort', cancel));
   return {
     done,
     cancel,
-    isOver: () => over,
-    /** The error to surface for a failure of the call: none when we cancelled it ourselves. */
-    surface: (cause: unknown) => {
-      const error = serviceError(cause);
-      const cancelled: number = transport().status.CANCELLED;
-      return cancelledHere && error.status.code === cancelled ? undefined : error;
-    },
+    isOver: () => ended || cancelled,
     dispose: async () => {
       cancel();
       await done;
@@ -111,15 +109,26 @@ function lifecycle(call: Call, options: StreamOptions) {
   };
 }
 
-async function* messages<O>(
-  readable: AsyncIterable<O>,
-  surface: (cause: unknown) => StreamCallError | undefined,
-): AsyncGenerator<O> {
+type Lifecycle = ReturnType<typeof lifecycle>;
+
+async function* messages<O>(readable: AsyncIterable<O>, state: Lifecycle): AsyncGenerator<O> {
+  let finished = false;
   try {
-    yield* readable;
-  } catch (cause) {
-    const error = surface(cause);
-    if (error) throw error;
+    let cause: unknown;
+    try {
+      yield* readable;
+    } catch (error) {
+      cause = error;
+    }
+    finished = true;
+    const ended = await state.done;
+    // The transport reports a failure as an event: a reader that starts after it sees only the end.
+    const failed = cause !== undefined || ended.status.code !== status.OK;
+    // None when we cancelled it ourselves.
+    if (failed && ended.endedBy !== 'caller') throw streamError(ended, cause);
+  } finally {
+    // Leaving the loop early is the caller cancelling.
+    if (!finished) state.cancel();
   }
 }
 
@@ -140,19 +149,20 @@ export function openServerStream<I extends DescMessage, O extends DescMessage>(
   input: MessageInitShape<I>,
   options: StreamOptions,
 ): ServerStream<MessageShape<O>> {
+  const own = attempt(method, options);
   const call = client.makeServerStreamRequest(
     method.path,
     method.encode,
-    method.decode,
+    own.decode,
     input,
     toGrpcMetadata(options.metadata),
-    callOptions(options),
+    own.callOptions,
   );
-  const state = lifecycle(call, options);
+  const state = lifecycle(call, own);
   return {
     done: state.done,
     cancel: state.cancel,
-    [Symbol.asyncIterator]: () => messages<MessageShape<O>>(call, state.surface),
+    [Symbol.asyncIterator]: () => messages<MessageShape<O>>(call, state),
     [Symbol.asyncDispose]: state.dispose,
   };
 }
@@ -168,16 +178,17 @@ export function openClientStream<I extends DescMessage, O extends DescMessage>(
   });
   // The response may never be asked for (a cancelled call): its rejection is not unhandled.
   response.catch(() => {});
+  const own = attempt(method, options);
   const call = client.makeClientStreamRequest(
     method.path,
     method.encode,
-    method.decode,
+    own.decode,
     toGrpcMetadata(options.metadata),
-    callOptions(options),
+    own.callOptions,
     (failure, value) =>
       failure || value === undefined ? settle?.reject(failure) : settle?.resolve(value),
   );
-  const state = lifecycle(call, options);
+  const state = lifecycle(call, own);
   const send = sender<MessageInitShape<I>>(call, state.isOver);
   return {
     done: state.done,
@@ -185,8 +196,8 @@ export function openClientStream<I extends DescMessage, O extends DescMessage>(
     send,
     async finish() {
       call.end();
-      return response.catch((cause: unknown) => {
-        throw state.surface(cause) ?? serviceError(cause);
+      return response.catch(async (cause: unknown) => {
+        throw streamError(await state.done, cause);
       });
     },
     [Symbol.asyncDispose]: state.dispose,
@@ -198,14 +209,15 @@ export function openBidiStream<I extends DescMessage, O extends DescMessage>(
   method: Method<I, O>,
   options: StreamOptions,
 ): BidiStream<MessageInitShape<I>, MessageShape<O>> {
+  const own = attempt(method, options);
   const call = client.makeBidiStreamRequest(
     method.path,
     method.encode,
-    method.decode,
+    own.decode,
     toGrpcMetadata(options.metadata),
-    callOptions(options),
+    own.callOptions,
   );
-  const state = lifecycle(call, options);
+  const state = lifecycle(call, own);
   return {
     done: state.done,
     cancel: state.cancel,
@@ -215,7 +227,7 @@ export function openBidiStream<I extends DescMessage, O extends DescMessage>(
         call.once('finish', () => resolve());
         call.end();
       }),
-    [Symbol.asyncIterator]: () => messages<MessageShape<O>>(call, state.surface),
+    [Symbol.asyncIterator]: () => messages<MessageShape<O>>(call, state),
     [Symbol.asyncDispose]: state.dispose,
   };
 }

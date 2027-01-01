@@ -4,7 +4,6 @@ import type {
   MessageInitShape,
   MessageShape,
 } from '@bufbuild/protobuf';
-import { codec, transport } from './transport';
 import type {
   Client,
   Interceptor,
@@ -13,33 +12,19 @@ import type {
   StatusObject,
 } from '@grpc/grpc-js';
 import { Effect } from 'effect';
-import { fromGrpcMetadata, toGrpcMetadata } from './metadata';
+import { endedBy, status, unaryResult } from './evidence';
+import type { Body } from './evidence';
 import type { Metadata, UnaryOptions, UnaryResult } from './model';
+import { codec, fromGrpcMetadata, toGrpcMetadata, transport } from './transport';
 
-function finish<O extends DescMessage>(
-  output: O,
-  state: {
-    readonly headers: Metadata;
-    readonly status: StatusObject;
-    readonly error: ServiceError | null;
-    readonly bytes: Buffer | undefined;
-  },
-): UnaryResult<MessageShape<O>> {
-  const evidence = {
-    headers: state.headers,
-    trailers: fromGrpcMetadata(state.status.metadata),
-    status: { code: state.status.code, message: state.status.details },
-  };
-  if (state.bytes === undefined)
-    return { ...evidence, error: state.error ?? new Error('Missing unary response') };
+function bodyOf(output: DescMessage, error: ServiceError | null, bytes: Buffer | undefined): Body {
+  if (bytes === undefined) return { error: error ?? new Error('Missing unary response') };
   try {
-    const data = codec().fromBinary(output, state.bytes);
-    return state.error ? { ...evidence, error: state.error, data } : { ...evidence, data };
+    const data = codec().fromBinary(output, bytes);
+    return error ? { error, data } : { data };
   } catch (cause) {
     const decodeError = new Error('Cannot decode unary response', { cause });
-    return state.error
-      ? { ...evidence, error: state.error, decodeError }
-      : { ...evidence, error: decodeError };
+    return error ? { error, decodeError } : { error: decodeError };
   }
 }
 
@@ -58,13 +43,38 @@ function captureResponse(capture: (bytes: Buffer) => void): Interceptor {
     });
 }
 
-function cancelled(headers: Metadata, cause: unknown): UnaryResult<never> {
-  return {
-    headers,
-    trailers: {},
-    status: { code: transport().status.CANCELLED, message: 'Cancelled' },
-    error: new Error('Cancelled', { cause }),
-  };
+type Response = { error: ServiceError | null; bytes: Buffer | undefined };
+
+/** Sends the request; `response` fills as the transport reads, and is whole at `status`. */
+function send<I extends DescMessage, O extends DescMessage>(
+  client: Client,
+  method: DescMethodUnary<I, O>,
+  input: MessageInitShape<I>,
+  options: UnaryOptions,
+) {
+  const response: Response = { error: null, bytes: undefined };
+  const { create, toBinary } = codec();
+  const request = Buffer.from(toBinary(method.input, create(method.input, input)));
+  const call = client.makeUnaryRequest(
+    `/${method.parent.typeName}/${method.name}`,
+    (value: Buffer) => value,
+    (value: Buffer) => value,
+    request,
+    toGrpcMetadata(options.metadata),
+    {
+      ...(options.timeoutMs === undefined ? {} : { deadline: Date.now() + options.timeoutMs }),
+      interceptors: [
+        captureResponse((value) => {
+          response.bytes = value;
+        }),
+      ],
+    },
+    (failure, value) => {
+      response.error = failure;
+      if (value !== undefined) response.bytes = value;
+    },
+  );
+  return { call, response };
 }
 
 export async function execute<I extends DescMessage, O extends DescMessage>(
@@ -73,46 +83,37 @@ export async function execute<I extends DescMessage, O extends DescMessage>(
   input: MessageInitShape<I>,
   options: UnaryOptions = {},
 ): Promise<UnaryResult<MessageShape<O>>> {
+  const operation = `${method.parent.typeName}/${method.name}`;
+  const { timeoutMs, signal } = options;
+  const deadlineAt = timeoutMs === undefined ? undefined : performance.now() + timeoutMs;
   let headers: Metadata = {};
   const program = Effect.callback<UnaryResult<MessageShape<O>>>((resume) => {
-    let error: ServiceError | null = null;
-    let bytes: Buffer | undefined;
-    const { create, toBinary } = codec();
-    const request = Buffer.from(toBinary(method.input, create(method.input, input)));
-    const call = client.makeUnaryRequest(
-      `/${method.parent.typeName}/${method.name}`,
-      (value: Buffer) => value,
-      (value: Buffer) => value,
-      request,
-      toGrpcMetadata(options.metadata),
-      {
-        ...(options.timeoutMs === undefined ? {} : { deadline: Date.now() + options.timeoutMs }),
-        interceptors: [
-          captureResponse((value) => {
-            bytes = value;
-          }),
-        ],
-      },
-      (failure, value) => {
-        error = failure;
-        if (value !== undefined) bytes = value;
-      },
-    );
+    const { call, response } = send(client, method, input, options);
     call.on('metadata', (metadata: GrpcMetadata) => {
       headers = fromGrpcMetadata(metadata);
     });
     call.on('status', (terminal: StatusObject) => {
-      resume(Effect.succeed(finish(method.output, { headers, status: terminal, error, bytes })));
+      const ending = {
+        status: { code: terminal.code, message: terminal.details },
+        headers,
+        trailers: fromGrpcMetadata(terminal.metadata),
+        ...endedBy(terminal.code, { cancelled: false, deadlineAt }),
+      };
+      const body = bodyOf(method.output, response.error, response.bytes);
+      resume(Effect.succeed(unaryResult(operation, ending, body)));
     });
     return Effect.sync(() => call.cancel());
   });
   try {
-    return await Effect.runPromise(
-      program,
-      options.signal ? { signal: options.signal } : undefined,
-    );
+    return await Effect.runPromise(program, signal ? { signal } : undefined);
   } catch (cause) {
-    if (!options.signal?.aborted) throw cause;
-    return cancelled(headers, cause);
+    if (!signal?.aborted) throw cause;
+    const ending = {
+      status: { code: status.CANCELLED, message: 'Cancelled' },
+      headers,
+      trailers: {},
+      endedBy: 'caller' as const,
+    };
+    return unaryResult(operation, ending, { error: new Error('Cancelled', { cause }) });
   }
 }

@@ -79,7 +79,7 @@ export function generateDescriptors(set: FileDescriptorSet) {
     create(CodeGeneratorRequestSchema, {
       fileToGenerate: set.file.map((file) => file.name),
       protoFile: set.file,
-      parameter: 'target=ts,import_extension=js',
+      parameter: 'target=js+dts,import_extension=js',
     }),
   );
   return Effect.tryPromise({

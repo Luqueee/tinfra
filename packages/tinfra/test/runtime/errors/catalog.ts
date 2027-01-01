@@ -18,7 +18,10 @@ import {
 import { createReport } from '../../../src/protocols/network/report';
 
 const status = { code: 5, message: 'no such item' };
-const failed = { status, headers: {}, trailers: {}, error: new Error('rpc') };
+const unused = (): never => {
+  throw new Error('unused');
+};
+const failed = { status, headers: {}, trailers: {}, error: new Error('rpc'), expectCode: unused };
 
 /** One error of every class Tinfra exports, with the code it must carry. */
 export const catalog = [

@@ -429,6 +429,10 @@ await channel.send({ requestId, ok: true });
 for await (const request of channel) await channel.send(answer(request));
 ```
 
+Pass `service` (or `services` for several on one channel) to get every method by its local name, as in
+`client.register.call(input)`, and use `grpc.bind(Service, { security })` as the client of a resource. `expectCode` asserts
+one of the `grpc.status` codes, and `endedBy` says whether your signal or your `timeoutMs` ended a call.
+
 A method found in a descriptor registry at runtime has no field types. `grpc.unary<Req, Res>(registry, 'pkg.Service/Method')`
 (and `serverStream`, `clientStream`, `bidiStream`) finds it by its wire name, checks its kind and types it with the request
 and reply you declare, for `bind` and `grpc.handle`. The shapes are your statement, not derived from the descriptor. A field

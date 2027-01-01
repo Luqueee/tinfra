@@ -5,6 +5,7 @@ import { discoverCached, readOwned } from './cache';
 import {
   openApiDocument,
   planContractModule,
+  planModuleBinding,
   prepareOpenApi,
   transformed,
   writeOpenApi,
@@ -17,12 +18,7 @@ import {
   validateOutputDirectory,
 } from '../config';
 import type { AdapterRegistry } from '../config';
-import {
-  outputPath,
-  ownedDirectory,
-  planArtifactBinding,
-  planArtifactInputs,
-} from './artifact-output';
+import { outputPath, ownedDirectory, planArtifactInputs } from './artifact-output';
 import type { BindingPlan, GeneratorSelection, PlannedGenerator } from './artifact-output';
 import type { Bindings, SourceBinding, Tinfra } from '../../runtime/environment';
 import {
@@ -171,7 +167,7 @@ export async function planBinding(options: PlanBindingOptions): Promise<BindingP
   if (isPlanAdapter(adapter) && options.transform)
     throw new Error(`\`transform\` of ${name} requires a source of an HTTP contract`);
   return isPlanAdapter(adapter)
-    ? planArtifactBinding(options, adapter, directory, prefix)
+    ? planModuleBinding(options, adapter, directory, prefix)
     : planHttpBinding(options, adapter, directory);
 }
 
