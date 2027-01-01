@@ -1042,6 +1042,8 @@ export interface RelationalDriverSpec<Conn> {
 }
 
 export type ClientFactory<Client> = (outputs: Readonly<Record<string, string>>, context: {
+    /** The name of the binding, with the prefix of `include`. */
+    readonly binding: string;
     readonly signal: AbortSignal;
     readonly outputRoot: string;
     readonly outputProject?: string;

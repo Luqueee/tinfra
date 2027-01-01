@@ -232,8 +232,9 @@ export default tinfra.bind(
 ```
 
 The `openapi` option requests a copy of the contract in OpenAPI format at `docs/api.json`.
-Run `tinfra generate` to write `.tinfra/api/contract.ts`; import its `contract` and
-pass it to `bind` alongside `source` to give tests a typed client. `tinfra generate
+Run `tinfra generate` to write `.tinfra/contracts/api.mjs` and its types; pass
+`client: http.bindGenerated()` to `bind` alongside `source` to give tests a client of it.
+The configuration never imports a generated file. `tinfra generate
 --check` reports missing or stale contracts and OpenAPI documents without writing.
 Commit generated contracts and OpenAPI documents, but not `.tinfra/*/source-*.json`
 discovery caches. Generation refuses to replace handwritten files at its
@@ -255,7 +256,7 @@ environment values or resolves resource references.
 A service described by OpenAPI documents can be a source too. `source: { kind: 'openapi', files: [...], roots: [...] }`
 joins the documents into one contract that `tinfra generate` writes and `generate --check` compares. The importer rejects
 what it cannot represent; list `ignore: ['security', 'headers', 'extensions']` to drop those parts on purpose (send the
-credentials with `credentials` on `bind`), and `limits` to raise the 20 operations / 128 schemas slice per document.
+credentials with `client: http.bindGenerated({ credentials })`), and `limits` to raise the 20 operations / 128 schemas slice per document.
 `mergeContracts`, from `tinfra/codegen`, joins portable contracts programmatically.
 
 With [TypeSpec](https://typespec.io) use `source: { kind: 'typespec', entry: 'main.tsp' }`: the entry is compiled and

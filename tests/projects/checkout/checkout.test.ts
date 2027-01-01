@@ -63,15 +63,8 @@ it('runs the checkout pilot cold and warm against persisted invoices', () => {
           NO_COLOR: '1',
         },
       });
-    const configPath = join(root, 'tinfra.config.ts');
-    const config = readFileSync(configPath, 'utf8');
-    writeFileSync(
-      configPath,
-      config.replace(/^import \{ contract as .*\n/gm, '').replace(/^    contract: .*,$/gm, ''),
-    );
     const generated = run('generate');
     expect(generated.status, generated.stdout + generated.stderr).toBe(0);
-    writeFileSync(configPath, config);
     const cold = run('test');
     expect(cold.status, cold.stdout + cold.stderr).toBe(0);
     expect(readFileSync(count, 'utf8')).toBe('x');
@@ -91,13 +84,12 @@ it('runs the checkout pilot cold and warm against persisted invoices', () => {
         'esnext',
         '--types',
         'node',
-        ...['orders', 'billing'].map((name) => join(root, '.tinfra', name, 'contract.ts')),
         join(root, 'checkout.test.ts'),
       ],
       { cwd: root, stdio: 'inherit', timeout: 10_000 },
     );
     const outputs = ['orders', 'billing'].flatMap((name) => [
-      join(root, '.tinfra', name, 'contract.ts'),
+      join(root, '.tinfra', 'contracts', `${name}.mjs`),
       join(root, '.tinfra', name, `source-${createHash('sha256').update(name).digest('hex')}.json`),
     ]);
     const timestamps = outputs.map((path) => statSync(path).mtimeMs);

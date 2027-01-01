@@ -109,7 +109,10 @@ it('reports the contract stale when an imported TypeSpec file changes', async ()
     await prepareBinding({ ...options, write: true });
     expect(await prepareBinding({ ...options, write: false })).toEqual([]);
     await writeFile(join(cwd, 'kind.tsp'), 'enum Kind { kena, custom, guest }\n');
-    expect(await prepareBinding({ ...options, write: false })).toEqual(['.tinfra/api/contract.ts']);
+    expect(await prepareBinding({ ...options, write: false })).toEqual([
+      '.tinfra/contracts/api.d.mts',
+      '.tinfra/contracts/api.mjs',
+    ]);
   });
 });
 
@@ -121,7 +124,7 @@ it('generates and checks a binding that declares a typespec source', async () =>
 export default tinfra.bind('pets', external({ url: 'http://pets' }), { source: { kind: 'typespec', entry: 'main.tsp' } });\n`,
     );
     await generateProjects({ cwd });
-    expect(await readFile(join(cwd, '.tinfra/pets/contract.ts'), 'utf8')).toContain('/pets');
+    expect(await readFile(join(cwd, '.tinfra/contracts/pets.mjs'), 'utf8')).toContain('/pets');
     expect(await checkProjects({ cwd })).toEqual([{ project: 'pets', stale: [] }]);
   });
 });
