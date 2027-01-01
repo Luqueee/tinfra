@@ -77,17 +77,20 @@ describe('runWebDriverConformance', () => {
     expect(checks.map(({ name }) => name).toSorted()).toEqual(Object.keys(breaking).toSorted());
   });
 
-  it.each(Object.entries(breaking))('fails "%s" for a driver that breaks it', async (name, faults) => {
-    const memory = memoryDriver(faults);
-    const check = runWebDriverConformance(memory.driver, {
-      exercise,
-      openResources: memory.open,
-      fixture: { url: 'http://fixture.test/' },
-      timeoutMs: 50,
-    }).find((item) => item.name === name);
-    if (!check) throw new Error(`missing check ${name}`);
-    await expect(check.run()).rejects.toThrow();
-  });
+  it.each(Object.entries(breaking))(
+    'fails "%s" for a driver that breaks it',
+    async (name, faults) => {
+      const memory = memoryDriver(faults);
+      const check = runWebDriverConformance(memory.driver, {
+        exercise,
+        openResources: memory.open,
+        fixture: { url: 'http://fixture.test/' },
+        timeoutMs: 50,
+      }).find((item) => item.name === name);
+      if (!check) throw new Error(`missing check ${name}`);
+      await expect(check.run()).rejects.toThrow();
+    },
+  );
 
   it('lists only the checks the options allow', () => {
     const { driver } = memoryDriver();
@@ -127,9 +130,9 @@ it.each([true, false])(
                 return {
                   ...page,
                   locate: () => ({
-                    click: async () => { },
-                    fill: async () => { },
-                    waitFor: async () => { },
+                    click: async () => {},
+                    fill: async () => {},
+                    waitFor: async () => {},
                     text: async () => {
                       ready.emit('ready');
                       return 'Tinfra';

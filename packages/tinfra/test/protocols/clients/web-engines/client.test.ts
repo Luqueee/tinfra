@@ -1,7 +1,9 @@
+import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Page } from 'puppeteer-core';
 import { generateWebModel, artifacts } from 'tinfra/codegen';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { playwright, puppeteer, web } from '../../../../src/protocols/clients/web';
@@ -55,7 +57,8 @@ describe.each([
         outputProject: root,
       },
     );
-    return handle as WebClient<unknown, SpaModel>;
+    if (!modeled<WebClient<unknown, SpaModel>>(handle)) throw new Error('not a web client');
+    return handle;
   }
 
   it('waits for hydration and keeps every open a separate user', async () => {
@@ -101,10 +104,37 @@ describe.each([
     const home = await client.open('home');
     await home.ui.greeting.waitFor({ text: 'Ready', timeoutMs: 5000 });
     await home.ui.replace.click();
-    await expect(
-      home.locate({ by: 'label', label: 'Name' }).fill('x', short),
-    ).rejects.toThrow();
+    await expect(home.locate({ by: 'label', label: 'Name' }).fill('x', short)).rejects.toThrow();
     await home.ui.greet.click();
     expect(await home.ui.greeting.text()).toBe('Replaced');
   }, 60_000);
 });
+
+it('starts a new browser after the process of the shared one is killed', async () => {
+  const factory = web.bind(puppeteer());
+  await using client = await factory(
+    { url },
+    {
+      binding: 'site',
+      signal: new AbortController().signal,
+      outputRoot: '.tinfra',
+      outputProject: root,
+    },
+  );
+  if (!modeled<WebClient<Page, SpaModel>>(client)) throw new Error('not a web client');
+  const first = await client.open('home');
+  const process = first.native.browser().process();
+  if (!process) throw new Error('no browser process');
+  const exited = once(process, 'exit');
+  process.kill('SIGKILL');
+  await exited;
+  await expect(client.open('home')).rejects.toThrow('has closed or crashed');
+  const second = await client.open('home');
+  await second.ui.greeting.waitFor({ text: 'Ready', timeoutMs: 5000 });
+  await first.close();
+}, 60_000);
+
+/** The types a project view gives a client; the value is the same. */
+function modeled<Client extends object>(client: object): client is Client {
+  return 'open' in client;
+}

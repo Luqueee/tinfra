@@ -155,6 +155,8 @@ function resource(binding: Binding, context: Context): string {
         ['command', strings(binding.command)],
         cwd === undefined ? undefined : ['cwd', location(cwd, context)],
         listen(binding.listen),
+        // `web.bind` opens the endpoint that the resource declares.
+        binding.webClient ? ['endpoints', "{ url: { protocol: 'http' } }"] : undefined,
         env(binding.env, context),
         ready(binding.ready),
       ),

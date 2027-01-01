@@ -47,8 +47,13 @@ type Service<Services, Name> = Extract<Services[Name & keyof Services], DescServ
 type Connected<S extends DescService> = Awaited<ReturnType<ReturnType<typeof grpc.bind<S>>>>;
 `;
 
-function view(grpc: boolean): string {
-  const client = grpc ? named : untyped;
+/** A web client is declared without a model; the generated one is added to its native page type. */
+const modeled = (client: string) =>
+  `Declared[K] extends WebClient<infer Native> ? Client extends WebClient<unknown, infer Model> ? WebClient<Native, Model> : ${client} : ${client}`;
+
+function view(grpc: boolean, web: boolean): string {
+  const declared = grpc ? named : untyped;
+  const client = web ? modeled(declared) : declared;
   const services = grpc ? ', Services' : '';
   const of = grpc ? ', Services[K & keyof Services]' : '';
   return `type Named<Declared, Client${services}> = { readonly [K in keyof Declared]: ${client} };
@@ -58,44 +63,72 @@ export declare const project: typeof configured extends Tinfra<infer Declared> ?
 `;
 }
 
-/** What the view knows of a binding: its HTTP declarations, or its gRPC module. */
-type Contract = readonly [binding: string, declarations: string, grpc: boolean];
+type Kind = 'http' | 'grpc' | 'web';
+
+/** What the view knows of a binding: its HTTP declarations, or which module it imports. */
+type Contract = readonly [binding: string, declarations: string, kind: Kind];
+
+const clientTypes: Readonly<Record<Kind, (binding: string) => string>> = {
+  http: (binding) => `HttpClient<typeof ${namespace(binding)}.contract>`,
+  grpc: () => 'unknown',
+  web: (binding) => `WebClient<unknown, typeof ${namespace(binding)}>`,
+};
+
+function importsText(contracts: readonly Contract[]): string {
+  const has = (wanted: Kind) => contracts.some(([, , kind]) => kind === wanted);
+  const used = [...(has('http') ? ['HttpClient'] : []), ...(has('web') ? ['WebClient'] : [])];
+  const protocols = used.length
+    ? `import type { ${used.join(', ')} } from 'tinfra/protocols';\n`
+    : '';
+  const modules = contracts.map(([binding, , kind]) => {
+    if (kind === 'http') return '';
+    const [name, from] =
+      kind === 'grpc' ? ['contract', `contracts/${binding}.mjs`] : ['web', `${binding}/web.js`];
+    return `import type { ${name} as ${namespace(binding)} } from './${from}';\n`;
+  });
+  return `${protocols}${has('grpc') ? connected : ''}${modules.join('')}`;
+}
 
 function declarationsText(header: string, config: string, contracts: readonly Contract[]): string {
-  const http = contracts.filter(([, , grpc]) => !grpc);
-  const grpc = contracts.filter(([, , isGrpc]) => isGrpc);
-  const imports = [
-    ...(http.length ? ["import type { HttpClient } from 'tinfra/protocols';\n"] : []),
-    ...(grpc.length ? [connected] : []),
-    ...grpc.map(
-      ([binding]) =>
-        `import type { contract as ${namespace(binding)} } from './contracts/${binding}.mjs';\n`,
-    ),
-  ].join('');
-  const clients = contracts.map(([binding, , isGrpc]) => {
-    const type = isGrpc ? 'unknown' : `HttpClient<typeof ${namespace(binding)}.contract>`;
-    return `  readonly ${JSON.stringify(binding)}: ${type};`;
-  });
+  const grpc = contracts.filter(([, , kind]) => kind === 'grpc');
+  const clients = contracts.map(
+    ([binding, , kind]) => `  readonly ${JSON.stringify(binding)}: ${clientTypes[kind](binding)};`,
+  );
   const services = grpc.map(
     ([binding]) => `  readonly ${JSON.stringify(binding)}: typeof ${namespace(binding)};`,
   );
   const table = grpc.length ? `type Services = {\n${services.join('\n')}\n};\n` : '';
-  const sections = http.map(([binding, text]) => section(binding, text)).join('');
+  const sections = contracts
+    .map(([binding, text, kind]) => (kind === 'http' ? section(binding, text) : ''))
+    .join('');
   // The `.js` name of a TypeScript file resolves to it without `allowImportingTsExtensions`.
   const types = JSON.stringify(config.replace(/ts$/, 'js'));
-  return `${header}import type configured from ${types};\nimport type { Tinfra } from 'tinfra';\n${imports}\n${sections}type Clients = {\n${clients.join('\n')}\n};\n${table}${view(grpc.length > 0)}`;
+  const web = contracts.some(([, , kind]) => kind === 'web');
+  return `${header}import type configured from ${types};\nimport type { Tinfra } from 'tinfra';\n${importsText(contracts)}\n${sections}type Clients = {\n${clients.join('\n')}\n};\n${table}${view(grpc.length > 0, web)}`;
 }
 
-/** The names of the bindings whose contract Tinfra generates, and whether it is a gRPC one. */
-function contractBindings(project: ProjectContext): readonly (readonly [string, boolean])[] {
+/** The names of the bindings whose contract Tinfra generates, and what kind each one is. */
+function contractBindings(project: ProjectContext): readonly (readonly [string, Kind])[] {
   return Object.entries(project.tinfra.sources())
-    .flatMap<readonly [string, boolean]>(([name, { source }]) => {
+    .flatMap<readonly [string, Kind]>(([name, { source }]) => {
       const adapter = project.registry.get(source.kind);
       if (adapter === undefined) return [];
-      if (!isPlanAdapter(adapter)) return [[name, false]];
-      return adapter.module === undefined ? [] : [[name, true]];
+      if (source.kind === 'web') return [[name, 'web']];
+      if (!isPlanAdapter(adapter)) return [[name, 'http']];
+      return adapter.module === undefined ? [] : [[name, 'grpc']];
     })
     .toSorted(([left], [right]) => (left < right ? -1 : 1));
+}
+
+/** The generated file that says a binding has a contract, when it is there and whole. */
+async function declarationsOf(
+  root: string,
+  [binding, kind]: readonly [string, Kind],
+  planned: ReadonlyMap<string, string>,
+): Promise<string | undefined> {
+  if (kind === 'web') return readOwned(resolve(root, binding, 'web.ts'));
+  const file = resolve(root, 'contracts', `${binding}.d.mts`);
+  return unsealed(planned.get(binding) ?? (await readOwned(file)));
 }
 
 /** Refuses a view that Tinfra did not generate, or that belongs to another project. */
@@ -147,10 +180,9 @@ export async function planProjectView(
   );
   const assemble = async () => {
     const contracts: Contract[] = [];
-    for (const [binding, grpc] of bindings) {
-      const file = resolve(root, 'contracts', `${binding}.d.mts`);
-      const text = unsealed(planned.get(binding) ?? (await readOwned(file)));
-      if (text !== undefined) contracts.push([binding, text, grpc]);
+    for (const entry of bindings) {
+      const text = await declarationsOf(root, entry, planned);
+      if (text !== undefined) contracts.push([entry[0], text, entry[1]]);
     }
     return declarationsText(header, config, contracts);
   };

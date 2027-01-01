@@ -277,13 +277,14 @@ it('generates typed model artifacts from observed identifiers and removes stale 
 
 it('keeps the observed fact that a control is a text input', () => {
   const pageFact: WebEvidence = { kind: 'page', subject: page, value: true, provenance };
-  const element = (value: object): WebEvidence => ({
+  const element = (value: WebEvidence['value']): WebEvidence => ({
     kind: 'element',
     subject: `${page}-element-id`,
     value,
     provenance,
   });
-  const text = (value: object) => generate([pageFact, element(value)]).files['web.ts'];
+  const text = (value: WebEvidence['value']) =>
+    generate([pageFact, element(value)]).files['web.ts'];
   expect(text({ testId: 'name', control: 'textInput' })).toContain('"control": "textInput"');
   expect(text({ role: 'textbox', name: 'Name', control: 'textInput' })).toContain('"textInput"');
   expect(text({ testId: 'name' })).not.toContain('textInput');

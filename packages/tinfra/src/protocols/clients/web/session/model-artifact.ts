@@ -58,8 +58,7 @@ async function readModelFile(directory: string, files: Readonly<Record<string, s
     if (file === 'web.json') model = content;
     if (file === 'discovery.json') discovery = content;
   }
-  if (!model || !files['web.ts'])
-    throw new Error('Incomplete web model manifest');
+  if (!model || !files['web.ts']) throw new Error('Incomplete web model manifest');
   return { model, discovery };
 }
 function checkAutomaticInput(discovery: Uint8Array | undefined, expected: string) {

@@ -5,7 +5,7 @@ group: Guides
 order: 50
 ---
 
-Use `webClient` when a test has to click and type. With your consent, Tinfra opens your running site, records its pages and elements, and generates a typed client from what it found, so you don't write selectors. The generated model describes what the browser saw during that observation; your test assertions still decide what the site should do.
+Use `web.bind` when a test has to click and type. With your consent, Tinfra opens your running site, records its pages and elements, and generates a typed client from what it found, so you don't write selectors. The generated model describes what the browser saw during that observation; your test assertions still decide what the site should do.
 
 ## Before you start
 
@@ -51,35 +51,34 @@ createServer((_req, res) => {
 
 ## Bind the client
 
-Here `source` names a browser driver instead of a contract file, which tells Tinfra to build the model by observing the application. Observation needs a `service` with an explicit command, `cwd`, fixed port and HTTP readiness check. `clientScope: 'test'` gives each test its own browser client.
+Here `source` names a browser driver instead of a contract file, which tells Tinfra to build the model by observing the application. Observation needs a `service` with an explicit command, `cwd`, fixed port and HTTP readiness check. `web.bind` takes the browser engine and opens the service's `url` endpoint, so the service declares it. Every test gets its own browser contexts.
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
-import { tinfra, webClient } from 'tinfra';
+import { tinfra } from 'tinfra';
 import { service } from 'tinfra/resources';
 import { playwright } from 'tinfra/engines';
-
-const root = new URL('.', import.meta.url);
+import { web } from 'tinfra/protocols';
 
 export default tinfra.bind(
   'site',
   service({
     command: ['node', 'server.ts'],
-    cwd: fileURLToPath(root),
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
     listen: { port: 3100 },
+    endpoints: { url: { protocol: 'http' } },
     ready: { type: 'http', path: '/', timeoutMs: 60_000 },
   }),
   {
     source: { kind: 'web', driver: 'playwright' },
-    clientScope: 'test',
-    client: webClient({ driver: playwright(), model: 'site', root }),
+    client: web.bind(playwright()),
   },
 );
 ```
 
 ## Write the test
 
-The test refers to elements by the IDs that observation generates:
+The test imports `project` from the view that generation writes in `.tinfra/`, which types each client with its model. It refers to pages and elements by the IDs that observation generates:
 
 The IDs come from what the browser saw, and `.tinfra/site/web.json` lists them after the first run. For this page they are:
 
@@ -93,15 +92,15 @@ The IDs come from what the browser saw, and `.tinfra/site/web.json` lists them a
 ```ts title="home.test.ts"
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
+import { project } from './.tinfra/project.mjs';
 
-t.test(vitest)('greets by name', async ({ site }) => {
+project.test(vitest)('greets by name', async ({ site }) => {
   const home = await site.client.open('page-root');
-  const greeting = 'element-testid-greeting-18f6b0200b6f';
-  expect(await home.text(greeting)).toBe('Hello, stranger!');
-  await home.fill('element-textbox-your-name', 'Ada');
-  await home.click('element-button-greet');
-  expect(await home.text(greeting)).toBe('Hello, Ada!');
+  const greeting = home.ui['element-testid-greeting-18f6b0200b6f'];
+  expect(await greeting.text()).toBe('Hello, stranger!');
+  await home.ui['element-textbox-your-name'].fill('Ada');
+  await home.ui['element-button-greet'].click();
+  expect(await greeting.text()).toBe('Hello, Ada!');
 });
 ```
 
@@ -117,11 +116,15 @@ Tinfra shows the command it will start and the target URL, then waits for you to
 
 For this plain Node server, **keep `--generate` on subsequent runs**. It has no framework route files that Tinfra could check offline, so without the flag `tinfra test` reports stale generated files, even immediately after a passing run. On your own page, take the IDs from `.tinfra/site/web.json`, and don't edit generated files.
 
-With Playwright, `fill` waits for an input to become enabled, so a field that is disabled until hydration needs no extra wait. Each `open` returns an isolated page. A hydrated page does not show what the server sent, so to test server rendering, also `fetch(site.url)` and assert on the HTML.
+`home.ui` holds the page's elements. All of them have `text()` and `waitFor()`; buttons and links also have `click()`, and text inputs have `fill()`. With Playwright, `fill` waits for an input to become enabled, so a field that is disabled until hydration needs no extra wait. Each `open` is a new browser context, an independent user; close it early with `close()`, or leave it to the end of the test.
+
+`home.goto(page)` navigates the same tab, keeping the session. `home.at(page)` waits for the application to show a page by itself, for example after a button submits a form, without navigating. Both return the view of that page, and the previous view refuses further actions. A page with route parameters takes them first: `client.open('user', { id: '7' })`. `client.open()` without a page opens the site's root with no model.
+
+When two pages of a contract share a route pattern, give them a `marker`: the ID of an element that only that page has. A hydrated page does not show what the server sent, so to test server rendering, also `fetch(site.url)` and assert on the HTML.
 
 ## When you need a non-interactive test
 
-Observation asks for consent, so it cannot run in CI without an interactive terminal. There, declare a web contract instead. The [Next.js example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/next-ssr) pairs a [contract file](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/examples/next-ssr/web-contract.json) with `source: { kind: 'web', path: 'web-contract.json' }`. In that project, `npx tinfra generate site` builds the model offline from the contract, and `npx tinfra generate site --check` detects drift between the two. Use the IDs from that contract, not the observed IDs above.
+Observation asks for consent, so it cannot run in CI without an interactive terminal. There, declare a web contract instead. The [Next.js example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/next-ssr) pairs a [contract file](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/examples/next-ssr/web-contract.json) with `source: { kind: 'web', path: 'web-contract.json' }`. In that project, `npx tinfra generate site` builds the model offline from the contract, and `npx tinfra generate site --check` detects drift between the two. Use the IDs from that contract, not the observed IDs above. A declared input gets `fill()` only when its element says `"control": "textInput"`.
 
 ## Static routes and observed pages
 

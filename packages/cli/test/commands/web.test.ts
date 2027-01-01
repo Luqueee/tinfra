@@ -89,6 +89,7 @@ it('checks without writing, writes a typed model and protects owned files', asyn
       `import { tinfra } from ${JSON.stringify(entry)}; import { external } from ${JSON.stringify(resources)};\nexport default tinfra.bind('site', external({url:'http://127.0.0.1:1'}), {source:{kind:'web',path:'web.json'}});`,
     );
     expect(await checkProjects({ cwd })).toEqual([
+      { project: 'project view', stale: ['.tinfra/project.d.mts', '.tinfra/project.mjs'] },
       {
         project: 'site',
         stale: [
@@ -106,7 +107,10 @@ it('checks without writing, writes a typed model and protects owned files', asyn
     await expect(readFile(join(cwd, '.tinfra/site/web.ts'))).rejects.toThrow();
     const written = run('generate', 'site');
     expect(written.status, written.stderr).toBe(0);
-    expect(await checkProjects({ cwd })).toEqual([{ project: 'site', stale: [] }]);
+    expect(await checkProjects({ cwd })).toEqual([
+      { project: 'project view', stale: [] },
+      { project: 'site', stale: [] },
+    ]);
     expect(run('generate', 'site', '--check').status).toBe(0);
     const model = join(cwd, '.tinfra/site/web.ts');
     const original = await readFile(model, 'utf8');
@@ -131,7 +135,7 @@ it('checks without writing, writes a typed model and protects owned files', asyn
       join(cwd, 'web.json'),
       JSON.stringify({ ...contract, pages: [{ ...contract.pages[0], elements: [login] }] }),
     );
-    expect((await checkProjects({ cwd }))[0]?.stale).toContain('.tinfra/site/web.ts');
+    expect((await checkProjects({ cwd })).at(-1)?.stale).toContain('.tinfra/site/web.ts');
     expect(await readFile(model, 'utf8')).toBe(original);
     await generateProjects({ cwd });
     expect(typed().status).not.toBe(0);
@@ -141,7 +145,7 @@ it('checks without writing, writes a typed model and protects owned files', asyn
     await writeFile(join(cwd, 'web.json'), JSON.stringify(contract));
     await generateProjects({ cwd });
     await writeFile(model, original + '// edited\n');
-    expect((await checkProjects({ cwd }))[0]?.stale).toContain('.tinfra/site/web.ts');
+    expect((await checkProjects({ cwd })).at(-1)?.stale).toContain('.tinfra/site/web.ts');
     await expect(generateProjects({ cwd })).rejects.toThrow('modified file');
     expect(await readFile(model, 'utf8')).toBe(original + '// edited\n');
   } finally {
@@ -236,8 +240,12 @@ it('uses a configured output root and CLI override, and gates tests on generated
           'configured/site/web.ts',
         ],
       },
+      { project: 'project view', files: ['configured/project.d.mts', 'configured/project.mjs'] },
     ]);
-    expect(await checkProjects({ cwd: root })).toEqual([{ project: 'site', stale: [] }]);
+    expect(await checkProjects({ cwd: root })).toEqual([
+      { project: 'project view', stale: [] },
+      { project: 'site', stale: [] },
+    ]);
     const configuredWeb = await readFile(join(root, 'configured/site/web.ts'), 'utf8');
     await testProjects({
       cwd: root,
@@ -250,8 +258,12 @@ it('uses a configured output root and CLI override, and gates tests on generated
     expect(await readFile(join(root, 'test-ran'), 'utf8')).toBe('ran');
     expect(await readFile(join(root, 'override/site/web.ts'), 'utf8')).toContain('export');
     expect(await readFile(join(root, 'configured/site/web.ts'), 'utf8')).toBe(configuredWeb);
-    expect(await checkProjects({ cwd: root })).toEqual([{ project: 'site', stale: [] }]);
+    expect(await checkProjects({ cwd: root })).toEqual([
+      { project: 'project view', stale: [] },
+      { project: 'site', stale: [] },
+    ]);
     expect(await checkProjects({ cwd: root, output: 'override' })).toEqual([
+      { project: 'project view', stale: [] },
       { project: 'site', stale: [] },
     ]);
     await expect(generateProjects({ cwd: root, output: '../outside' })).rejects.toThrow(

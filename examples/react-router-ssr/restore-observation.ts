@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { artifacts } from 'tinfra/codegen';
@@ -9,7 +9,7 @@ const cwd = await realpath(fileURLToPath(new URL('.', import.meta.url)));
 const rootPath = resolve(cwd, '.tinfra');
 const samePath = (a: string, b: string) =>
   a === b || (process.platform === 'win32' && a.toLowerCase() === b.toLowerCase());
-const names = ['discovery.json', 'registry.d.ts', 'web.json', 'web.ts'];
+const names = ['discovery.json', 'web.json', 'web.ts'];
 const bundle: unknown = JSON.parse(
   await readFile(new URL('saved-observation.json', import.meta.url), 'utf8'),
 );
@@ -73,17 +73,22 @@ if (!exists) {
   await artifacts.writeNew(
     {
       files,
-      generator: 'tinfra-web-model-2',
+      generator: 'tinfra-web-model-3',
       dependencies: {},
       sources: [{ id: source.id, sha256: source.sha256 }],
     },
     output,
   );
 }
+// The project view sits next to the binding directory and is not one of its files.
+for (const name of ['project.d.mts', 'project.mjs'])
+  await writeFile(resolve(root, name), content(name), { flag: 'wx' }).catch((error: unknown) => {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+  });
 const checked = await checkProjects({ cwd, project: 'routerSite' });
 if (
-  checked.length !== 1 ||
-  checked.some(({ stale, unknown }) => stale.length > 0 || !unknown?.length)
+  !checked.some(({ project, unknown }) => project === 'routerSite' && unknown?.length) ||
+  checked.some(({ stale }) => stale.length > 0)
 )
   throw new Error(
     'Saved observation is missing, modified, or incompatible; existing files were not replaced',

@@ -43,9 +43,9 @@ type WebArgs<Page> = Page extends {
   readonly route: { readonly parameters: readonly [string, ...string[]] };
 }
   ? [
-    params: { readonly [K in Page['route']['parameters'][number]]: string },
-    options?: WebNavigation,
-  ]
+      params: { readonly [K in Page['route']['parameters'][number]]: string },
+      options?: WebNavigation,
+    ]
   : [options?: WebNavigation];
 
 // Distributes over the names, so a name typed as a union needs arguments that suit each page.

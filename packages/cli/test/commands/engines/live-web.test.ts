@@ -214,7 +214,10 @@ it.each(engines)(
       expect(await isListening(port)).toBe(false);
 
       permission.settle('yes');
-      await expect(running).resolves.toMatchObject([{ project: 'site' }]);
+      await expect(running).resolves.toMatchObject([
+        { project: 'site' },
+        { project: 'project view' },
+      ]);
       expect(await isListening(port)).toBe(false);
       const output = readFileSync(join(fixture.cwd, '.tinfra', 'site', 'web.ts'), 'utf8');
       expect(output).toContain('"element-button-public-control"');

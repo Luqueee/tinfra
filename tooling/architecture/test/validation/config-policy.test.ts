@@ -37,7 +37,6 @@ async function generated(root: string, automatic = false, changedContract = fals
   const source = JSON.stringify(contract);
   const files: Record<string, string> = {
     'web.ts': 'export const web = {} as const;\n',
-    'registry.d.ts': "import type { web } from './web.js';\n",
     'web.json': '{}\n',
   };
   if (automatic)
@@ -54,7 +53,7 @@ async function generated(root: string, automatic = false, changedContract = fals
     path.join(directory, 'tinfra-manifest.json'),
     JSON.stringify({
       version: 1,
-      generator: 'tinfra-web-model-2',
+      generator: 'tinfra-web-model-3',
       dependencies: {},
       sources: [
         { id: automatic ? 'tinfra:automatic-web-discovery' : 'site.json', sha256: hash(source) },
@@ -217,7 +216,7 @@ describe('owned web artifacts', () => {
     expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
     await generated(root, true);
     await removeFile(path.join(root, 'project/.tinfra/site/discovery.json'));
-    expect(await violations(root)).toContain('project/.tinfra/site/registry.d.ts');
+    expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
     await linkPath(
       path.join(root, 'project/site.json'),
       path.join(root, 'project/.tinfra/site/discovery.json'),
@@ -232,7 +231,7 @@ describe('owned web artifacts', () => {
     expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
     await generated(root);
     await Bun.write(path.join(root, 'project/site.json'), '{}');
-    expect(await violations(root)).toContain('project/.tinfra/site/registry.d.ts');
+    expect(await violations(root)).toContain('project/.tinfra/site/web.ts');
     await generated(root);
     await Bun.write(path.join(root, 'project/.tinfra/site/tinfra-manifest.json'), '{}');
     expect(await violations(root)).toContain('project/.tinfra/site/web.ts');

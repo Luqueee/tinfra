@@ -20,7 +20,8 @@
         {
           "id": "name",
           "provenance": { "kind": "declared", "source": "web-contract.json" },
-          "locator": { "by": "label", "label": "Your name" }
+          "locator": { "by": "label", "label": "Your name" },
+          "control": "textInput"
         },
         {
           "id": "greet",

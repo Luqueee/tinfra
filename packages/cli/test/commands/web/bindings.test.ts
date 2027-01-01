@@ -45,7 +45,10 @@ it('uses a Kit-prepared binding to generate the model loaded by its web client',
       }),
       join(cwd, 'tinfra.config.ts'),
     );
-    expect(await generateProjects({ cwd })).toMatchObject([{ project: 'kit-fixture' }]);
+    expect(await generateProjects({ cwd })).toMatchObject([
+      { project: 'kit-fixture' },
+      { project: 'project view' },
+    ]);
     expect(existsSync(join(cwd, '.tinfra', 'web-discovery'))).toBe(false);
     const bodyCapabilities = { request: false, response: false };
     const driver: WebDriver = {
@@ -146,9 +149,11 @@ it('plans separate web roots together and checks shared-root bindings independen
     expect(await generateProjects({ cwd })).toMatchObject([
       { project: 'first' },
       { project: 'second' },
+      { project: 'project view' },
     ]);
     expect(await checkProjects({ cwd })).toEqual([
       { project: 'first', stale: [] },
+      { project: 'project view', stale: [] },
       { project: 'second', stale: [] },
     ]);
     writeFileSync(join(cwd, 'tinfra.config.ts'), config(first));
@@ -156,6 +161,7 @@ it('plans separate web roots together and checks shared-root bindings independen
     await generateProjects({ cwd, project: 'second' });
     expect(await checkProjects({ cwd })).toEqual([
       { project: 'first', stale: [] },
+      { project: 'project view', stale: [] },
       { project: 'second', stale: [] },
     ]);
     writeFileSync(

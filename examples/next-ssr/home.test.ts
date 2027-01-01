@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
+import { project } from './.tinfra/project.mjs';
 
-const test = t.test(vitest);
+const test = project.test(vitest);
 const renderId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 test('renders fresh server values and initial semantics', async ({ site }) => {
@@ -22,24 +22,24 @@ test('renders fresh server values and initial semantics', async ({ site }) => {
   expect(secondId).not.toBe(firstId);
 
   const home = await site.client.open('home');
-  expect(await home.text('heading')).toBe('Server-rendered Next.js');
-  expect(await home.text('renderId')).toMatch(renderId);
-  expect(await home.text('greeting')).toBe('Hello, stranger!');
+  expect(await home.ui.heading.text()).toBe('Server-rendered Next.js');
+  expect(await home.ui.renderId.text()).toMatch(renderId);
+  expect(await home.ui.greeting.text()).toBe('Hello, stranger!');
 });
 
 test('hydrates greetings and isolates open pages', async ({ site }) => {
   const home = await site.client.open('home');
   const other = await site.client.open('home');
-  await home.fill('name', '  Ada  ');
-  await home.click('greet');
-  expect(await home.text('greeting')).toBe('Hello, Ada!');
-  expect(await other.text('greeting')).toBe('Hello, stranger!');
-  await home.fill('name', '   ');
-  await home.click('greet');
-  expect(await home.text('greeting')).toBe('Hello, stranger!');
+  await home.ui.name.fill('  Ada  ');
+  await home.ui.greet.click();
+  expect(await home.ui.greeting.text()).toBe('Hello, Ada!');
+  expect(await other.ui.greeting.text()).toBe('Hello, stranger!');
+  await home.ui.name.fill('   ');
+  await home.ui.greet.click();
+  expect(await home.ui.greeting.text()).toBe('Hello, stranger!');
 });
 
 test('starts each test with a fresh greeting', async ({ site }) => {
   const home = await site.client.open('home');
-  expect(await home.text('greeting')).toBe('Hello, stranger!');
+  expect(await home.ui.greeting.text()).toBe('Hello, stranger!');
 });

@@ -20,6 +20,7 @@ import type { WebDriver, WebDiscoveryAdapter } from 'tinfra/adapters';
 import { checkProjects, generateProjects, testProjects } from 'tinfra/project';
 import { context } from '../../src/project/generation/adapters';
 import { planAutomaticWeb } from '../../src/project/generation/prepare';
+import { planProjectView } from '../../src/project/generation/view';
 import {
   checkObservedArtifacts,
   observeConfiguredWeb,
@@ -30,7 +31,11 @@ const resources = resolve('packages/tinfra/src/infrastructure/index.ts');
 
 type ObservedModel = {
   readonly 'page-root': {
-    readonly elements: { readonly 'element-button-greet': { readonly locator: { readonly by: 'role'; readonly role: 'button' } } };
+    readonly elements: {
+      readonly 'element-button-greet': {
+        readonly locator: { readonly by: 'role'; readonly role: 'button' };
+      };
+    };
   };
 };
 const close = async () => {};
@@ -96,17 +101,10 @@ async function assertConsumer(cwd: string, signal: AbortSignal) {
     },
   };
   const factory = web.bind(driver);
-  const context = {
-    binding: 'observedFixture',
-    signal,
-    outputRoot: '.tinfra',
-    outputProject: cwd,
-  };
+  const opening = { binding: 'observedFixture', signal, outputRoot: '.tinfra', outputProject: cwd };
   const open = async () => {
-    await using client = (await factory(
-      { url: 'http://localhost:43993' },
-      context,
-    )) as WebClient<unknown, ObservedModel>;
+    await using client = await factory({ url: 'http://localhost:43993' }, opening);
+    if (!modeled<WebClient<unknown, ObservedModel>>(client)) throw new Error('not a web client');
     const page = await client.open('page-root');
     await page.ui['element-button-greet'].click();
   };
@@ -369,6 +367,8 @@ it.each(['next', 'react-router'])(
       });
       if (!plan) throw new Error('Expected web plan');
       await plan.write();
+      // Written by hand here, as `generate` would write it after the model.
+      await (await planProjectView(project))?.write();
       for (const staticCoverage of ['incomplete', 'unknown', undefined] as const) {
         expect(
           await checkObservedArtifacts(
@@ -414,3 +414,8 @@ it.each(['next', 'react-router'])(
   },
   120_000,
 );
+
+/** The types a project view gives a client; the value is the same. */
+function modeled<Client extends object>(client: object): client is Client {
+  return 'open' in client;
+}

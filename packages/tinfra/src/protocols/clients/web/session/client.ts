@@ -1,9 +1,7 @@
-import { Effect } from 'effect';
-import type { EndpointClientFactory } from '../../../../runtime/environment/clients';
+import { Effect, Result } from 'effect';
 import { attempt, cancellable, run } from '../driver';
 import type { LaunchOptions, WebDriver } from '../driver';
-import { launch } from './launch';
-import type { LaunchedBrowser } from './launch';
+import { sharedBrowser } from './launch';
 import { loadModel } from './model-artifact';
 import type { Model, ModelLocation } from './model-artifact';
 import type { ObservedPage } from './page';
@@ -19,22 +17,18 @@ export interface WebBindOptions<TEndpoint extends string = string> {
 /** A promise made on first use and kept; a failed one is forgotten. */
 function once<A>(make: () => Promise<A>) {
   let made: Promise<A> | undefined;
-  return {
-    get: () =>
-      (made ??= make().catch((error: unknown) => {
-        made = undefined;
-        throw error;
-      })),
-    made: () => made,
-  };
+  return () =>
+    (made ??= make().catch((error: unknown) => {
+      made = undefined;
+      throw error;
+    }));
 }
 
 /** What the clients of one binding share: one browser and one model, both made on first use. */
 interface Site<Native> {
   readonly baseUrl: string;
-  readonly browser: () => Promise<LaunchedBrowser<Native>>;
+  readonly browser: ReturnType<typeof sharedBrowser<Native>>;
   readonly model: () => Promise<Model>;
-  readonly close: () => Promise<void>;
 }
 
 interface SiteRequest<Native> {
@@ -47,17 +41,10 @@ interface SiteRequest<Native> {
 
 function site<Native>(request: SiteRequest<Native>): Site<Native> {
   const { driver, signal } = request;
-  const browser = once(() => launch(driver, { ...request.launch, signal }));
-  const model = once(() => loadModel(request.location));
   return {
     baseUrl: request.baseUrl,
-    browser: browser.get,
-    model: model.get,
-    close: async () => {
-      const launched = browser.made();
-      // A launch that failed left nothing to close.
-      if (launched) await (await launched.catch(() => undefined))?.close();
-    },
+    browser: sharedBrowser(driver, { ...request.launch, signal }),
+    model: once(() => loadModel(request.location)),
   };
 }
 
@@ -69,20 +56,19 @@ interface Opening<Native> {
 
 /** A new context and tab, closed again unless `use` succeeds. */
 function opened<Native, A>(
-  client: Opening<Native>,
+  own: Opening<Native>,
   options: WebNavigation,
   use: (page: ObservedPage<Native>) => Promise<A>,
 ): Promise<A> {
-  const signal = options.signal
-    ? AbortSignal.any([client.signal, options.signal])
-    : client.signal;
+  const signal = options.signal ? AbortSignal.any([own.signal, options.signal]) : own.signal;
   const program = Effect.gen(function* () {
-    const browser = yield* cancellable(attempt(client.site.browser), signal);
+    const { browser } = own.site;
+    yield* cancellable(attempt(browser.ready), signal);
     // Not interrupted: a page that arrives after an abort must still be closed.
     const page = yield* Effect.uninterruptible(
-      attempt(() => browser.page({ baseUrl: client.site.baseUrl })),
+      attempt(() => browser.page({ baseUrl: own.site.baseUrl })),
     );
-    client.pages.add(page);
+    own.pages.add(page);
     return yield* Effect.gen(function* () {
       yield* Effect.try({ try: () => signal.throwIfAborted(), catch: (error) => error });
       return yield* cancellable(
@@ -94,13 +80,13 @@ function opened<Native, A>(
   return run(program);
 }
 
-function openRoot<Native>(client: Opening<Native>, options: WebNavigation) {
+function openRoot<Native>(own: Opening<Native>, options: WebNavigation) {
   const signal = AbortSignal.any([
-    client.signal,
+    own.signal,
     AbortSignal.timeout(options.timeoutMs ?? 30_000),
     ...(options.signal ? [options.signal] : []),
   ]);
-  return opened(client, options, async (page) => {
+  return opened(own, options, async (page) => {
     await page.goto('/', { signal });
     return page;
   });
@@ -112,21 +98,30 @@ function optionsOf(model: Model, id: string, args: readonly unknown[]): WebNavig
   return (options ?? {}) as WebNavigation;
 }
 
-async function openPage<Native>(client: Opening<Native>, id: string, args: readonly unknown[]) {
-  const model = await client.site.model();
-  return opened(client, optionsOf(model, id, args), (page) => {
-    const tab = { page, model, baseUrl: client.site.baseUrl, signal: client.signal, generation: 0 };
+async function openPage<Native>(own: Opening<Native>, id: string, args: readonly unknown[]) {
+  const model = await own.site.model();
+  return opened(own, optionsOf(model, id, args), (page) => {
+    const tab = { page, model, baseUrl: own.site.baseUrl, signal: own.signal, generation: 0 };
     return show(tab, { id, args, navigate: true });
   });
 }
 
-async function closeAll(pages: Set<ObservedPage<unknown>>): Promise<void> {
-  const closed = await Promise.allSettled([...pages].map((page) => page.close()));
-  pages.clear();
-  const failed = closed.flatMap((result) =>
-    result.status === 'rejected' ? [result.reason as unknown] : [],
-  );
-  if (failed.length) throw new AggregateError(failed, 'Could not close every web page');
+/** Closes the contexts, then what they ran in; every failure is reported. */
+function disposal(pages: Set<ObservedPage<unknown>>, release: (() => Promise<void>) | undefined) {
+  return Effect.gen(function* () {
+    const closed = yield* Effect.forEach(
+      [...pages],
+      (page) => Effect.result(attempt(() => page.close())),
+      { concurrency: 'unbounded' },
+    );
+    pages.clear();
+    const released = release ? [yield* Effect.result(attempt(release))] : [];
+    const failures = [...closed, ...released].flatMap((result) =>
+      Result.isFailure(result) ? [result.failure] : [],
+    );
+    if (failures.length)
+      return yield* Effect.fail(new AggregateError(failures, 'Could not close the web client'));
+  });
 }
 
 function client<Native>(
@@ -140,13 +135,7 @@ function client<Native>(
   return {
     // The model's types come from the generated project view, not from this value.
     open: open as WebClient<Native>['open'],
-    [Symbol.asyncDispose]: async () => {
-      try {
-        await closeAll(own.pages);
-      } finally {
-        await release?.();
-      }
-    },
+    [Symbol.asyncDispose]: () => run(Effect.uninterruptible(disposal(own.pages, release))),
   };
 }
 
@@ -172,11 +161,12 @@ export function bind<Native, const TEndpoint extends string = never>(
     context: ModelLocation & { readonly signal: AbortSignal },
   ): Promise<WebClient<Native>> => {
     const baseUrl = outputs[name ?? 'url'];
-    if (baseUrl === undefined) throw new TypeError(`The web client needs the output "${name ?? 'url'}"`);
+    if (baseUrl === undefined)
+      throw new TypeError(`The web client needs the output "${name ?? 'url'}"`);
     const { signal, binding, outputRoot, outputProject } = context;
     const location = { binding, outputRoot, ...(outputProject ? { outputProject } : {}) };
     const shared = site({ driver, launch: launchOptions, baseUrl, signal, location });
-    const handle = client(shared, signal, shared.close);
+    const handle = client(shared, signal, shared.browser.close);
     sites.set(handle, shared);
     return handle;
   };
@@ -186,7 +176,7 @@ export function bind<Native, const TEndpoint extends string = never>(
     if (!shared) throw new TypeError('Not a client of this web binding');
     return client(shared, context.signal);
   };
-  const endpoint: EndpointClientFactory<unknown, 'http', NoInfer<TEndpoint>>['endpoint'] = {
+  const endpoint: { readonly protocol: 'http'; readonly name?: NoInfer<TEndpoint> } = {
     protocol: 'http',
     ...(name === undefined ? {} : { name }),
   };

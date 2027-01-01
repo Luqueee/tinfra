@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { generateWebModel, writeArtifacts } from '../../../../../src/artifacts';
 import type { Locator, WebDriver } from '../../../../../src/protocols/clients/web';
 import { memoryDriver } from '../driver/memory';
@@ -59,6 +60,8 @@ export interface Site {
   readonly navigations: string[];
   readonly acted: string[];
   launches: number;
+  /** How long a navigation takes. */
+  slowMs?: number;
 }
 
 const name = (locator: Locator) => (locator.by === 'testId' ? locator.id : locator.by);
@@ -112,7 +115,7 @@ export function fakeSite(faults: Faults = {}) {
                   const path = new URL(url).pathname;
                   state.url = new URL(state.redirects[path] ?? url, url).href;
                   state.navigations.push(path);
-                  return Promise.resolve();
+                  return state.slowMs ? setTimeout(state.slowMs) : Promise.resolve();
                 },
                 url: () => address(state),
                 locate: (locator: Locator) => element(state, locator),

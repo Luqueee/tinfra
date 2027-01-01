@@ -7,8 +7,7 @@
     "packages/**/*.ts",
     "tests/**/*.ts",
     "examples/**/*.ts",
-    "examples/**/*.tsx",
-    "examples/next-ssr/.tinfra/site/registry.d.ts"
+    "examples/**/*.tsx"
   ],
   "exclude": [
     "**/node_modules",

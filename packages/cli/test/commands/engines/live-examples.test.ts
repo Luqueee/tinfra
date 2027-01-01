@@ -294,12 +294,7 @@ function assertTransferredSsr(cwd: string, fixture: Example, port: number) {
   const transferred = createConsumer(fixture, port);
   try {
     cpSync(join(cwd, '.tinfra'), join(transferred, '.tinfra'), { recursive: true });
-    for (const name of [
-      'discovery.json',
-      'web.json',
-      'web.ts',
-      'tinfra-manifest.json',
-    ]) {
+    for (const name of ['discovery.json', 'web.json', 'web.ts', 'tinfra-manifest.json']) {
       const content = readFileSync(join(transferred, '.tinfra', fixture.binding, name), 'utf8');
       expect(content).not.toContain(cwd);
     }

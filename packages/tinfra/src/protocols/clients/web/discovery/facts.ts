@@ -61,11 +61,8 @@ function recordTestIds(
   counts: ReadonlyMap<string, number>,
 ): void {
   for (const candidate of testIds.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-    if (
-      crawl.containsProtected(candidate.id) ||
-      (candidate.role !== undefined && crawl.containsProtected(candidate.role)) ||
-      (candidate.name !== undefined && crawl.containsProtected(candidate.name))
-    ) {
+    const { id, role, name } = candidate;
+    if ([id, role, name].some((part) => part !== undefined && crawl.containsProtected(part))) {
       diagnostic(crawl, 'WEB-PROTECTED-OMITTED', 'A protected element was omitted.', target.url);
       continue;
     }

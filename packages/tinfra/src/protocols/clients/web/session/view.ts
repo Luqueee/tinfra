@@ -139,6 +139,8 @@ export function show(tab: Tab, step: Step): Promise<object> {
       catch: (error) => error,
     });
     const { timeoutMs = defaultTimeoutMs, signal } = options;
+    // Navigating and recognizing share the one budget of the call.
+    const started = Date.now();
     const reach = Effect.gen(function* () {
       if (step.navigate) {
         tab.generation += 1;
@@ -154,7 +156,7 @@ export function show(tab: Tab, step: Step): Promise<object> {
           catch: (error) => error,
         });
       }
-      yield* recognize(tab.page, target, timeoutMs);
+      yield* recognize(tab.page, target, { timeoutMs, started });
     });
     const own = cancellable(reach, tab.signal);
     yield* signal ? cancellable(own, signal) : own;

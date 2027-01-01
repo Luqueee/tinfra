@@ -25,9 +25,7 @@ function routePath(id: string, page: ModelPage, params: Readonly<Record<string, 
   if (!page.route) return page.path;
   return page.route.pattern
     .split('/')
-    .map((part) =>
-      part.startsWith(':') ? segment(part.slice(1), params[part.slice(1)]) : part,
-    )
+    .map((part) => (part.startsWith(':') ? segment(part.slice(1), params[part.slice(1)]) : part))
     .join('/');
 }
 
@@ -53,7 +51,12 @@ function decode(part: string): string {
 }
 
 const segments = (url: URL) =>
-  JSON.stringify(url.pathname.replace(/(.)\/$/, '$1').split('/').map(decode));
+  JSON.stringify(
+    url.pathname
+      .replace(/(.)\/$/, '$1')
+      .split('/')
+      .map(decode),
+  );
 
 /** Origin, path and, when the model declares one, the query. */
 export function atUrl(current: string, target: URL): boolean {
@@ -91,8 +94,15 @@ export function marked(tab: ObservedPage, target: Destination, timeoutMs: number
   return attempt(() => tab.locate(element.locator).waitFor({ timeoutMs }));
 }
 
+/** The time budget of one call, and when it began. */
+export interface Budget {
+  readonly timeoutMs: number;
+  readonly started: number;
+}
+
 /** Waits for the tab to show the destination. It never navigates. */
-export function recognize(tab: ObservedPage, target: Destination, timeoutMs: number) {
+export function recognize(tab: ObservedPage, target: Destination, budget: Budget) {
+  const { timeoutMs, started } = budget;
   let last: unknown;
   const sample = Effect.gen(function* () {
     if (!atUrl(tab.url(), target.url)) return false;
@@ -105,7 +115,7 @@ export function recognize(tab: ObservedPage, target: Destination, timeoutMs: num
   });
   return wait.pipe(
     Effect.timeoutOrElse({
-      duration: timeoutMs,
+      duration: Math.max(0, timeoutMs - (Date.now() - started)),
       orElse: () =>
         Effect.fail(
           new Error(

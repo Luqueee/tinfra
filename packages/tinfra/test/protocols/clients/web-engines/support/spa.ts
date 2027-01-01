@@ -53,7 +53,7 @@ interface Shown {
 }
 
 /** What the generated `web.ts` of the contract says to the types. */
-export interface SpaModel {
+export type SpaModel = {
   readonly home: {
     readonly elements: {
       readonly name: Field;
@@ -70,11 +70,7 @@ export interface SpaModel {
     readonly route: { readonly parameters: readonly ['id'] };
     readonly elements: { readonly userId: Shown };
   };
-  readonly [page: string]: {
-    readonly elements: Readonly<Record<string, object>>;
-    readonly route?: { readonly parameters: readonly string[] };
-  };
-}
+};
 
 // The input of `home` stays disabled for a while, as a server-rendered page does before hydration.
 export const document = `<!doctype html><main></main><script>

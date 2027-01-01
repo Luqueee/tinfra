@@ -1,4 +1,5 @@
-import { tinfra, webClient } from 'tinfra';
+import { tinfra } from 'tinfra';
+import { web } from 'tinfra/protocols';
 import { service } from 'tinfra/resources';
 import { playwright } from 'tinfra/engines';
 
@@ -7,12 +8,12 @@ const t = tinfra.bind(
   service({
     command: ['npm', 'run', 'dev'],
     listen: { port: 3100 },
+    endpoints: { url: { protocol: 'http' } },
     ready: { type: 'http', path: '/', timeoutMs: 60_000 },
   }),
   {
     source: { kind: 'web', path: 'web-contract.json' },
-    clientScope: 'test',
-    client: webClient({ driver: playwright(), model: 'site', root: new URL('.', import.meta.url) }),
+    client: web.bind(playwright()),
   },
 );
 

@@ -51,9 +51,7 @@ try {
       JSON.stringify({
         version: 1,
         protocol: 'web',
-        pages: [
-          { id: 'home', path, provenance: { kind: 'declared', source: id }, elements: [] },
-        ],
+        pages: [{ id: 'home', path, provenance: { kind: 'declared', source: id }, elements: [] }],
       }),
     );
     const target = join(root, 'override', name);

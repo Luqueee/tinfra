@@ -24,7 +24,8 @@ async function bound(faults: Parameters<typeof fakeSite>[0] = {}, signal = never
   const files = await project();
   const factory = web.bind(site.driver);
   const handle = await factory(outputs, files.context());
-  const client = factory.scoped(handle, { signal }) as Client;
+  const client = factory.scoped(handle, { signal });
+  if (!modeled<Client>(client)) throw new Error('not a web client');
   return {
     ...site,
     files,
@@ -121,7 +122,9 @@ it('refuses parameters that do not name the page', async () => {
   const home = await site.client.open('login');
   await expect(home.goto('user', { id: '' })).rejects.toThrow('non-empty string');
   await expect(home.goto('user', { id: '..' })).rejects.toThrow('non-empty string');
-  await expect(home.goto('user', { id: '1', other: '2' } as { id: string })).rejects.toThrow('no parameter other');
+  await expect(home.goto('user', { id: '1', other: '2' } as { id: string })).rejects.toThrow(
+    'no parameter other',
+  );
   await home.goto('user', { id: '1' });
   await expect(home.at('user', { id: '2' }, { timeoutMs: 60 })).rejects.toThrow('did not reach');
 });
@@ -159,3 +162,78 @@ it('waits for the text within one deadline and stops with the test', async () =>
   await expect(pending).rejects.toThrow('test ended');
   await expect(site.client.open()).rejects.toThrow('test ended');
 });
+
+it('spends one budget on navigating and recognizing', async () => {
+  await using site = await bound();
+  const home = await site.client.open('login');
+  site.state.slowMs = 400;
+  site.state.redirects['/dashboard'] = '/login';
+  const started = performance.now();
+  await expect(home.goto('dashboard', { timeoutMs: 600 })).rejects.toThrow('within 600ms');
+  // Two budgets would take a second; one ends with the call's 600ms.
+  expect(performance.now() - started).toBeLessThan(900);
+});
+
+it('replaces a browser that is gone, and keeps one that only failed to open a page', async () => {
+  const site = fakeSite();
+  await using files = await project();
+  let dead = false;
+  let broken = false;
+  const factory = web.bind({
+    ...site.driver,
+    async launch(options, context) {
+      const browser = await site.driver.launch(options, context);
+      const generation = site.state.launches;
+      return {
+        ...browser,
+        async newContext() {
+          if (dead && generation === 1) throw new Error('Connection closed');
+          const isolated = await browser.newContext();
+          if (!broken) return isolated;
+          return { ...isolated, newPage: () => Promise.reject(new Error('no page')) };
+        },
+      };
+    },
+  });
+  await using handle = await factory(outputs, files.context());
+  await handle.open();
+  broken = true;
+  await expect(handle.open()).rejects.toThrow('no page');
+  broken = false;
+  dead = true;
+  await expect(handle.open()).rejects.toThrow('has closed or crashed');
+  await handle.open();
+  expect(site.state.launches).toBe(2);
+});
+
+it('reports every failure of closing a client', async () => {
+  const site = fakeSite();
+  await using files = await project();
+  const factory = web.bind({
+    ...site.driver,
+    async launch(options, context) {
+      const browser = await site.driver.launch(options, context);
+      return {
+        ...browser,
+        async newContext() {
+          const isolated = await browser.newContext();
+          return { ...isolated, close: () => Promise.reject(new Error('context stuck')) };
+        },
+        close: () => Promise.reject(new Error('browser stuck')),
+      };
+    },
+  });
+  const handle = await factory(outputs, files.context());
+  await handle.open();
+  const failure: unknown = await Promise.resolve(handle[Symbol.asyncDispose]()).catch(
+    (error: unknown) => error,
+  );
+  expect(failure).toBeInstanceOf(AggregateError);
+  const causes = failure instanceof AggregateError ? failure.errors.map(String) : [];
+  expect(causes.join(' ')).toMatch(/context stuck[\s\S]*browser stuck/);
+});
+
+/** The types a project view gives a client; the value is the same. */
+function modeled<Client extends object>(client: object): client is Client {
+  return 'open' in client;
+}
