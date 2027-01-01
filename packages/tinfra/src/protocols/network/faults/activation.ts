@@ -1,6 +1,6 @@
 import { Deferred, Effect } from 'effect';
 import type { ArmedFault, Fault, FaultArming, FaultReport } from '../../checks';
-import { injectionsOf, lostOrigin } from './injections';
+import { injectionsOf, lostOrigin, madeBy } from './injections';
 import type { Entry, Loss } from './injections';
 import type { FaultRequest, HttpFaultSeen } from './model';
 import { described, generalize, labelOf, pathOf, selects } from './rule';
@@ -55,6 +55,8 @@ export class Activation implements ArmedFault<HttpFaultSeen> {
   readonly #turns = new Map<string, number>();
   readonly #calls: Discovered[] = [];
   readonly #losses: Loss[] = [];
+  /** Services of which the proxy cut a reply for a reason that is not the fault. */
+  readonly dropped = new Set<string>();
   readonly #blind: boolean;
   #admitting = true;
   #matches = 0;
@@ -95,10 +97,12 @@ export class Activation implements ArmedFault<HttpFaultSeen> {
   select(call: Incoming): Selected | undefined {
     const admitting = this.#admitting && this.#open.size > 0 && !this.#blind;
     if (!admitting || !selects(this.rule, call, this.arming.id)) return undefined;
+    // Who made the call is known now: a later submission may be the open one when it is broken.
+    const reached = [...this.#open];
     return {
       rule: this.rule,
       passes: (view) => this.#passes(call, view),
-      take: (status) => this.#take(call, status),
+      take: (status) => this.#take(call, reached, status),
     };
   }
 
@@ -118,6 +122,7 @@ export class Activation implements ArmedFault<HttpFaultSeen> {
     const { injections, untold } = injectionsOf({
       entries: this.#entries,
       losses: this.#losses,
+      dropped: this.dropped,
       endpoints: this.setting.endpoints,
       rule: this.rule,
       matches: this.#matches,
@@ -219,14 +224,17 @@ export class Activation implements ArmedFault<HttpFaultSeen> {
     return kind !== 'loseReply' || status === undefined || status === upstreamStatus;
   }
 
-  #take(call: Incoming, upstreamStatus?: number): Applied | undefined {
+  #take(
+    call: Incoming,
+    reached: readonly number[],
+    upstreamStatus: number | undefined,
+  ): Applied | undefined {
     const { kind } = this.rule;
     if (kind === 'observe' || !this.#wants(upstreamStatus) || !this.arming.admit())
       return undefined;
-    const [only] = this.#open;
     const entry: Entry = {
       label: labelOf(kind, this.rule, call, this.arming.id),
-      submission: this.#open.size === 1 && only !== undefined ? only : 'unproven',
+      ...madeBy(reached, this.#open),
       seen: {
         fault: kind,
         service: call.service,
