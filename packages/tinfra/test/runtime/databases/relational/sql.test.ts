@@ -142,6 +142,31 @@ describe('the guards of the sql tag', () => {
     },
   );
 
+  it('shares the connection of the client and reads no catalog', async () => {
+    const schema = {
+      events: { columns: { kind: { type: 'string', nullable: false } }, primaryKey: [] },
+    } as const;
+    const fake = sqlDriver('named', async () => []);
+    let catalogs = 0;
+    const driver: SqlDriver<'named'> = {
+      sqlRows: 'named',
+      async connect(outputs, options) {
+        const connection = await fake.driver.connect(outputs, options);
+        return { ...connection, catalog: async () => (catalogs++, schema) };
+      },
+    };
+    await using db = await relationalClient(
+      driver,
+      {},
+      { schema, signal: new AbortController().signal },
+    );
+    await db.sql`SELECT 1`;
+    await db.count('events');
+    await db.sql`SELECT 2`;
+    expect(fake.log.connects).toBe(1);
+    expect(catalogs).toBe(0);
+  });
+
   it('is a template tag only: a string is not a statement', async () => {
     const { db, statements } = await open('named', []);
     await using _ = db;

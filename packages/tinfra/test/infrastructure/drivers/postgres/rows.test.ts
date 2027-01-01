@@ -49,7 +49,8 @@ beforeAll(async () => {
       born date, seen timestamptz, active boolean NOT NULL DEFAULT true, avatar bytea, settings jsonb
     );
     CREATE TABLE pairs (tenant text, n int, PRIMARY KEY (tenant, n));
-    CREATE TABLE events (kind text NOT NULL)`);
+    CREATE TABLE events (kind text NOT NULL);
+    CREATE TABLE counters (id int PRIMARY KEY, hits int NOT NULL)`);
   await client.end();
   await using connection = await postgresSql.connect(outputs, { signal: signal() });
   schema = await connection.catalog();
@@ -149,6 +150,19 @@ describe('statements on PostgreSQL', () => {
     await using db = await open();
     await expect(db.sql`DELETE FROM events; SELECT 1`).rejects.toThrow('multiple commands');
     expect(await db.sql`UPDATE events SET kind = kind`).toEqual([]);
+  });
+
+  it('gives the returned rows, never the number of affected ones', async () => {
+    await using db = await open();
+    await db.sql`INSERT INTO counters VALUES (1, 0), (2, 0)`;
+    expect(await db.sql`UPDATE counters SET hits = hits + 1`).toEqual([]);
+    expect(await db.count('counters', { hits: 1 })).toBe(2);
+    await expect(db.sql.one`UPDATE counters SET hits = 2 WHERE id = ${1}`).rejects.toMatchObject({
+      code: 'no_match',
+    });
+    expect(await db.count('counters', { hits: 2 })).toBe(1);
+    expect(await db.sql`DELETE FROM counters`).toEqual([]);
+    expect(await db.count('counters')).toBe(0);
   });
 
   it('cancels a statement in flight and closes the connection', async () => {

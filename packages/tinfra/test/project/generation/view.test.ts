@@ -5,6 +5,7 @@ import ts from 'typescript';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadDefaultExport } from '../../../src/project/config/file';
 import { checkProjects, generateProjects } from '../../../src/project/generation/generate';
+import { editor as editorOn } from '../fixtures/editor';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -77,55 +78,6 @@ const shopFiles = {
   'accounts.json': document('getMe'),
 };
 
-/** An editor on `use.ts`: what it offers after each `/*name*\/` marker, and what it rejects. */
-function editor(cwd: string, code: string) {
-  const file = join(cwd, 'use.ts');
-  const options: ts.CompilerOptions = {
-    module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    target: ts.ScriptTarget.ESNext,
-    strict: true,
-    noEmit: true,
-    types: ['node'],
-    typeRoots: [resolve('node_modules/@types')],
-  };
-  let version = 0;
-  const service = ts.createLanguageService({
-    ...ts.sys,
-    useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
-    getCompilationSettings: () => options,
-    getScriptFileNames: () => [file],
-    getScriptVersion: (name) =>
-      name === file ? '0' : `${ts.sys.getModifiedTime?.(name)?.getTime()}.${version}`,
-    getProjectVersion: () => String(version),
-    getScriptSnapshot: (name) => {
-      const text = name === file ? code : ts.sys.readFile(name);
-      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-    },
-    getCurrentDirectory: () => cwd,
-    getDefaultLibFileName: ts.getDefaultLibFilePath,
-  });
-  return {
-    offered: (marker: string) => {
-      version += 1;
-      const at = code.indexOf(`/*${marker}*/`);
-      const found = service.getCompletionsAtPosition(file, at, {});
-      return (found?.entries ?? [])
-        .filter((entry) => entry.kind !== ts.ScriptElementKind.warning)
-        .map((entry) => entry.name)
-        .toSorted();
-    },
-    errors: () => {
-      version += 1;
-      const program = service.getProgram();
-      if (!program) throw new Error('The language service has no program');
-      return ts
-        .getPreEmitDiagnostics(program)
-        .map((found) => ts.flattenDiagnosticMessageText(found.messageText, '\n'));
-    },
-  };
-}
-
 const use = `import { project } from './.tinfra/project.mjs';
 const { values } = await project.runtime.session(['db', 'orders', 'accounts']);
 values.db.client./*db*/count('orders');
@@ -133,6 +85,17 @@ values.orders.client./*orders*/createOrder;
 values.orders.clients.admin./*admin*/createOrder;
 values.accounts.client./*accounts*/getMe;
 `;
+
+const options = (): ts.CompilerOptions => ({
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  target: ts.ScriptTarget.ESNext,
+  strict: true,
+  noEmit: true,
+  types: ['node'],
+  typeRoots: [resolve('node_modules/@types')],
+});
+const editor = (cwd: string, code: string) => editorOn(cwd, code, options());
 
 const generate = (cwd: string, project?: string) =>
   generateProjects({ cwd, ...(project ? { project } : {}) });
