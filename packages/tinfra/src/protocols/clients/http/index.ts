@@ -1,8 +1,8 @@
 export {
   type Assertable,
   type HttpExchange,
-  type OperationHandle,
-  type RawClient,
+  type HttpOperationHandle,
+  type HttpRawClient,
   type HttpClient,
   type HttpClientOptions,
   type HttpCredentials,

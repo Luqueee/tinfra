@@ -9,8 +9,8 @@ export type {
   HttpExchange,
   HttpOperationResult,
   HttpRequestOptions,
-  OperationHandle,
-  RawClient,
+  HttpOperationHandle,
+  HttpRawClient,
   RawRequestInit,
   SkipValidation,
 } from './types';

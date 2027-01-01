@@ -18,7 +18,7 @@ import type {
   HttpClientOptions,
   HttpExchange,
   HttpRequestOptions,
-  RawClient,
+  HttpRawClient,
   RawRequestInit,
 } from './types';
 
@@ -176,7 +176,7 @@ async function call(target: Target, args: readonly unknown[]): Promise<unknown> 
   throw error;
 }
 
-function rawClient(connection: Connection): RawClient {
+function rawClient(connection: Connection): HttpRawClient {
   const request = async (path: string, init: RawRequestInit = {}): Promise<Response> => {
     const { signal, timeoutMs, ...rest } = init;
     const attempt = attemptSignal(connection.lifetime, signal, timeoutMs);
@@ -229,7 +229,7 @@ export function createOperationClient<const TContract extends HttpContract>(
 ): HttpClient<TContract>;
 export function createOperationClient(
   options: HttpClientOptions & { readonly contract?: never },
-): RawClient;
+): HttpRawClient;
 export function createOperationClient(
   options: HttpClientOptions & { readonly contract?: HttpContract },
 ): unknown {
@@ -237,7 +237,7 @@ export function createOperationClient(
 }
 
 /** The raw interface of a client: no contract, same connection. */
-export function operationTransport(client: object): RawClient {
+export function operationTransport(client: object): HttpRawClient {
   return rawClient(bound(client).connection);
 }
 

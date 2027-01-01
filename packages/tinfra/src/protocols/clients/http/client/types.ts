@@ -136,7 +136,7 @@ export type Assertable<R extends { readonly status: number }> = R & {
 };
 
 /** Not callable: an operation named `then` stays a plain property. */
-export interface OperationHandle<TOperation extends HttpOperation> {
+export interface HttpOperationHandle<TOperation extends HttpOperation> {
   /** Validated 2xx data; throws on anything else. */
   readonly call: (
     ...args: CheckedArgs<OperationInput<TOperation>>
@@ -151,13 +151,13 @@ export interface OperationHandle<TOperation extends HttpOperation> {
 
 /** One object with `call`, `result` and `exchange` per operation of the contract. */
 export type HttpClient<TContract extends HttpContract = HttpContract> = {
-  readonly [K in keyof TContract]: OperationHandle<TContract[K]>;
+  readonly [K in keyof TContract]: HttpOperationHandle<TContract[K]>;
 };
 
 export type RawRequestInit = Omit<RequestInit, 'signal'> & HttpRequestOptions;
 
 /** Requests outside the contract, with the same origin, credentials and cancellation. */
-export interface RawClient {
+export interface HttpRawClient {
   readonly get: (path: string, options?: HttpRequestOptions) => Promise<Response>;
   readonly request: (path: string, init?: RawRequestInit) => Promise<Response>;
 }

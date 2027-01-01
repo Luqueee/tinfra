@@ -19,8 +19,8 @@ export { http, HttpResponseParseError, HttpStatusError, HttpValidationError } fr
 export type {
   Assertable,
   HttpExchange,
-  OperationHandle,
-  RawClient,
+  HttpOperationHandle,
+  HttpRawClient,
   HttpClient,
   HttpClientOptions,
   HttpCredentials,
