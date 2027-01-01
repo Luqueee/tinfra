@@ -1,7 +1,7 @@
 import { TinfraError } from '../errors';
 import { cleanupDeadline, refsOf } from '../resources';
 import type { Plugin, Resource } from '../resources';
-import { closeFailed, openChild, openSession, standaloneFailure } from './core';
+import { closeFailed, openChild, openSession, standaloneFailure, throwNews } from './core';
 import type { Attachable, Open, State, TestFile, TestScope } from './core';
 import type { CloseOptions, Tinfra, ViewOf } from './types';
 
@@ -91,9 +91,13 @@ async function openTest(suite: Open, needs: readonly string[]): Promise<TestScop
     await test.extend(names);
     return names.map((name) => test.all.get(name));
   };
-  const got = await get(needs).catch((error: unknown) =>
-    closeFailed(error, () => test.close({ failed: true })),
-  );
+  const got = await test
+    .guard(() => get(needs))
+    .catch((error: unknown) =>
+      closeFailed(error, () =>
+        test.close({ failed: true }).catch((closing: unknown) => throwNews(closing, error)),
+      ),
+    );
   return {
     values: Object.freeze(Object.fromEntries(needs.map((name, index) => [name, got[index]]))),
     get,
