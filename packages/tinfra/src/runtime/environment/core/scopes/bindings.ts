@@ -19,6 +19,8 @@ export interface Bound {
   readonly session: Session;
   /** Opens only what a session shares: what lives shorter is left to its children. */
   readonly shares: boolean;
+  /** Leases without using: the clients of a host's resources live in its workers. */
+  readonly hosts: boolean;
   /** What a host acquired: it is attached to, and nothing beyond it may be opened. */
   readonly attached: SessionOutputs | undefined;
   /** What the script, and whatever lives as short as it does, sees. */
@@ -105,8 +107,20 @@ function lease(bound: Bound, node: Node, name: string, plan: ScopedPlan) {
   });
 }
 
+/** What this process uses of an open resource: its clients, then its private scopes. */
+function present(bound: Bound, name: string, plan: ScopedPlan, lifetime: Lifetime) {
+  const { state, session, all, outputs } = bound;
+  return Effect.gen(function* () {
+    const own = { [name]: outputs[name] ?? {} };
+    const opened = yield* withClients(state, plan.resources, own, lifetime);
+    for (const [key, value] of opened) all.set(key, session.views.get(key) ?? value);
+    if (bound.shares) bound.shared.set(name, all.get(name));
+    else yield* enterScopes(bound, name, plan, lifetime);
+  });
+}
+
 function openResource(bound: Bound, name: string, plan: ScopedPlan): Binding['open'] {
-  const { state, session, attached, all, outputs } = bound;
+  const { session, attached, outputs } = bound;
   return (node) =>
     Effect.gen(function* () {
       const { lifetime } = node;
@@ -114,12 +128,8 @@ function openResource(bound: Bound, name: string, plan: ScopedPlan): Binding['op
       // What is attached is the host's to release; its clients are still cancelled with the node.
       if (attached) yield* cancellation(node);
       const leased = attached ? undefined : yield* lease(bound, node, name, plan);
-      const own = (attached ?? session.outputs)[name] ?? {};
-      outputs[name] = own;
-      const opened = yield* withClients(state, plan.resources, { [name]: own }, lifetime);
-      for (const [key, value] of opened) all.set(key, session.views.get(key) ?? value);
-      if (bound.shares) bound.shared.set(name, all.get(name));
-      else yield* enterScopes(bound, name, plan, lifetime);
+      outputs[name] = (attached ?? session.outputs)[name] ?? {};
+      if (!bound.hosts) yield* present(bound, name, plan, lifetime);
       // Not before: a client or a private copy that failed may have written something.
       if (leased) node.repeatable = retryable(leased);
     });

@@ -1,7 +1,9 @@
+import { TinfraError } from '../../../errors';
 import { acquire, missingIn, scopedPlan } from '../hosting';
 import { closure, environment } from '../state';
 import type { State } from '../state';
 import type { CloseOptions, Host, StartOptions } from '../../types';
+import { onDemand } from './on-demand';
 import { checkValueScopes } from './scoped-resources';
 
 function hostPlan(state: State, names: readonly string[] | undefined) {
@@ -57,6 +59,38 @@ export function planHost(state: State, names: readonly string[] | undefined) {
   return {
     resources: plan.resources,
     acquire: (options: HostOptions) => acquireHost(state, plan, options),
+  };
+}
+
+/**
+ * The host of a managed run: what the run shares starts as workers ask for it, once, in one session.
+ * Nothing outside what `only` needs is served. No client, value or shorter scope is made here.
+ */
+export function growingHost(
+  state: State,
+  only: readonly string[] | undefined,
+  { onProgress }: Pick<StartOptions, 'onProgress'> = {},
+) {
+  const permitted = only && new Set(Object.keys(hostPlan(state, only).resources));
+  const owner = onDemand(state, { shares: true, hosts: true, retries: false, onProgress });
+  return {
+    /** The outputs of the shared resources `names` need; an empty record starts in the worker. */
+    async acquire(names: readonly string[]) {
+      const plan = hostPlan(state, names);
+      const ids = Object.keys(plan.resources);
+      const refused = permitted ? ids.filter((id) => !permitted.has(id)) : [];
+      if (refused.length)
+        throw new TinfraError(
+          'missing_resource',
+          `The host does not serve: ${refused.join(', ')}; add them to its names`,
+        );
+      await owner.get(plan.shared);
+      return Object.fromEntries(
+        ids.map((id) => [id, plan.deferred.has(id) ? {} : (owner.outputs[id] ?? {})]),
+      );
+    },
+    /** Cancels what is still starting, checks `expect` and releases everything. */
+    close: (options: CloseOptions = {}) => owner.close(options),
   };
 }
 

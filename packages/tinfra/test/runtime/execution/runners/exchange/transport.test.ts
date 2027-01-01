@@ -1,0 +1,122 @@
+import { request } from 'node:http';
+import { Schema } from 'effect';
+import { expect, it, vi } from 'vitest';
+import { askHost, serveRun } from '../../../../../src/runtime/execution/runners/exchange';
+import { growingHost } from '../../../../../src/runtime/environment/core/scopes';
+import { fixture } from './project';
+import { json } from './spawn';
+
+const parts = json(
+  Schema.Struct({
+    version: Schema.Number,
+    port: Schema.Number,
+    run: Schema.String,
+    token: Schema.String,
+  }),
+);
+const unheld = () => {};
+
+const source = () => ({
+  acquire: vi.fn(async () => ({ api: { url: 'private-value' } })),
+  close: vi.fn(async () => {}),
+});
+
+interface Sent {
+  readonly body?: string;
+  readonly token?: string;
+  readonly method?: string;
+  readonly path?: string;
+}
+
+function send(connection: string, sent: Sent = {}) {
+  const { port, run, token } = parts(connection);
+  const body = sent.body ?? JSON.stringify({ version: 1, run, request: 'r', names: ['api'] });
+  return new Promise<{ status: number; text: string }>((done, fail) => {
+    const outgoing = request(
+      {
+        host: '127.0.0.1',
+        port,
+        agent: false,
+        method: sent.method ?? 'POST',
+        path: sent.path ?? '/v1/acquire',
+        headers: { authorization: `Bearer ${sent.token ?? token}` },
+      },
+      (response) => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => (text += chunk));
+        response.on('end', () => done({ status: response.statusCode ?? 0, text }));
+      },
+    );
+    outgoing.on('error', fail);
+    outgoing.end(body);
+  });
+}
+
+it('refuses malformed and unauthorized requests before anything is acquired', async () => {
+  const served = source();
+  await using host = await serveRun(served);
+  const { run } = parts(host.connection);
+  const valid = { version: 1, run, request: 'r', names: ['api'] };
+  const refused: [Sent, number][] = [
+    [{ token: 'guess' }, 401],
+    [{ token: '' }, 401],
+    [{ method: 'GET' }, 404],
+    [{ path: '/v1/other' }, 404],
+    [{ body: 'not json' }, 400],
+    [{ body: JSON.stringify({ ...valid, version: 2 }) }, 400],
+    [{ body: JSON.stringify({ ...valid, run: 'another' }) }, 400],
+    [{ body: JSON.stringify({ ...valid, extra: true }) }, 400],
+    [{ body: JSON.stringify({ ...valid, names: 'api' }) }, 400],
+    [{ body: JSON.stringify({ ...valid, names: ['a'.repeat(70_000)] }) }, 413],
+  ];
+  for (const [sent, status] of refused)
+    expect(await send(host.connection, sent)).toEqual({ status, text: '' });
+  expect(served.acquire).not.toHaveBeenCalled();
+});
+
+it('expires the token when the run starts closing', async () => {
+  let release = unheld;
+  const served = {
+    ...source(),
+    close: () => new Promise<void>((done) => (release = done)),
+  };
+  const first = await serveRun(served);
+  const closing = first.close();
+  expect(await send(first.connection)).toEqual({ status: 401, text: '' });
+  release();
+  await closing;
+  await expect(askHost(first.connection, ['api'])).rejects.toThrow('not reachable');
+
+  // The token of one run opens nothing in another, also on a port that it knows.
+  const next = source();
+  await using second = await serveRun(next);
+  const { port, run } = parts(second.connection);
+  const stale = JSON.stringify({ ...parts(first.connection), port, run });
+  await expect(askHost(stale, ['api'])).rejects.toThrow('refused');
+  expect(next.acquire).not.toHaveBeenCalled();
+});
+
+it('serves only the selection, and refuses the rest without telling any value', async () => {
+  const { state } = fixture('unused');
+  await using host = await serveRun(growingHost(state, []));
+  const { token } = parts(host.connection);
+  const refusals = [
+    [['secret'], 'missing_resource'],
+    [['nothing'], 'unknown_binding'],
+  ] as const;
+  for (const [names, code] of refusals) {
+    const error: unknown = await askHost(host.connection, names).catch((thrown: unknown) => thrown);
+    expect(error).toMatchObject({ code });
+    expect(String(error)).not.toContain('private-value');
+    expect(String(error)).not.toContain(token);
+  }
+});
+
+it('does not repeat an invalid connection in its error', async () => {
+  const error: unknown = await askHost('{"token":"do-not-print"}', []).catch(
+    (thrown: unknown) => thrown,
+  );
+  expect(String(error)).toContain('not a connection');
+  expect(String(error)).not.toContain('do-not-print');
+});
