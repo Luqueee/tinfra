@@ -32,7 +32,7 @@ it('lets a function that reads after replying know that the caller left', async 
   const { url } = await through((request) => {
     signal = request.signal;
     read = request.text();
-    read.catch(() => { });
+    read.catch(() => {});
     return new Response('ok');
   });
   const { sent, replied } = call(url, put());
