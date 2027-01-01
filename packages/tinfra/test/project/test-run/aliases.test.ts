@@ -73,12 +73,10 @@ it.each(sources)(
   'refuses an override that $from does not follow, before any resource',
   async ({ runner, file, declare }) => {
     await declare('.tinfra/contracts');
-    await expect(run(runner, 'build')).rejects.toMatchObject({
-      code: 'invalid_options',
-      message: expect.stringContaining(
-        `of ${join(cwd, file)} points into ${join(cwd, '.tinfra')}, but this run uses ${join(cwd, 'build')}`,
-      ),
-    });
+    const message: unknown = expect.stringContaining(
+      `of ${join(cwd, file)} points into ${join(cwd, '.tinfra')}, but this run uses ${join(cwd, 'build')}`,
+    );
+    await expect(run(runner, 'build')).rejects.toMatchObject({ code: 'invalid_options', message });
     await expect(readFile(join(cwd, 'built'))).rejects.toThrow('ENOENT');
 
     // The same alias is fine without an override.

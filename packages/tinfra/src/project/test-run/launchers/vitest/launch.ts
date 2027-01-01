@@ -102,6 +102,21 @@ function runError(
   return failures ? undefined : new Error('Vitest exited before reporting its result');
 }
 
+function isAlias(value: unknown): value is Alias {
+  if (typeof value !== 'object' || value === null) return false;
+  if (!('name' in value && 'target' in value && 'file' in value)) return false;
+  return [value.name, value.target, value.file].every((part) => typeof part === 'string');
+}
+
+/** The aliases the worker of this run asks about, if `message` is that question. */
+function askedAliases(message: unknown, run: string): readonly Alias[] | undefined {
+  if (typeof message !== 'object' || message === null || !('tinfraAliases' in message))
+    return undefined;
+  if (!('run' in message) || message.run !== run) return undefined;
+  const { tinfraAliases } = message;
+  return Array.isArray(tinfraAliases) ? tinfraAliases.filter(isAlias) : undefined;
+}
+
 /** Lets the worker run its tests only if the aliases of its configuration pass `check`. */
 function answerAliases(
   child: ChildProcess,
@@ -109,9 +124,8 @@ function answerAliases(
   run: string,
   check: AliasCheck,
 ): unknown {
-  const { tinfraAliases, run: asked } = Object(message);
-  if (asked !== run || !Array.isArray(tinfraAliases)) return undefined;
-  const aliases: readonly Alias[] = tinfraAliases;
+  const aliases = askedAliases(message, run);
+  if (!aliases) return undefined;
   try {
     check(aliases);
     child.send({ proceed: true });

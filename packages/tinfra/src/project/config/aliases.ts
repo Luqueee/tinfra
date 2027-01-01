@@ -45,7 +45,8 @@ async function packageImports(file: string): Promise<Alias[]> {
     // A run that does not need the manifest must not fail because of it.
     return [];
   }
-  return Object.entries(Object(imports)).flatMap(([name, value]) =>
+  if (typeof imports !== 'object' || imports === null) return [];
+  return Object.entries(imports).flatMap(([name, value]) =>
     paths(value).map((target) => ({ name, target, file })),
   );
 }
@@ -53,21 +54,22 @@ async function packageImports(file: string): Promise<Alias[]> {
 async function tsconfigPaths(file: string): Promise<Alias[]> {
   const { default: ts } = await import('typescript');
   const read = new Set([file]);
+  const text = (path: string) => ts.sys.readFile(path);
   const host = {
     ...ts.sys,
     // Only the options are wanted, not the files the configuration includes.
     readDirectory: () => [],
-    readFile: (path: string) => (read.add(path), ts.sys.readFile(path)),
+    readFile: (path: string) => (read.add(path), text(path)),
   };
-  const config: unknown = ts.readConfigFile(file, ts.sys.readFile).config ?? {};
+  const config: unknown = ts.readConfigFile(file, text).config ?? {};
   const { options } = ts.parseJsonConfigFileContent(config, host, dirname(file), undefined, file);
   if (!options.paths) return [];
-  const own = String(options['pathsBasePath'] ?? dirname(file));
+  const pathsBase = options['pathsBasePath'];
+  const own = typeof pathsBase === 'string' ? pathsBase : dirname(file);
   const base = options.baseUrl ?? own;
   // The configuration that declares `paths`, which may be one that `file` extends.
   const declares = (path: string) =>
-    dirname(path) === own &&
-    ts.readConfigFile(path, ts.sys.readFile).config?.compilerOptions?.paths;
+    dirname(path) === own && Boolean(ts.readConfigFile(path, text).config?.compilerOptions?.paths);
   const declared = [...read].find(declares) ?? file;
   return Object.entries(options.paths).flatMap(([name, targets]) =>
     targets.map((target) => ({ name, target: resolve(base, target), file: declared })),
@@ -86,7 +88,8 @@ export async function checkAliases(
   if (configured === effective) return undefined;
   const check: AliasCheck = (aliases) => refuse(aliases, configured, effective);
   const { default: ts } = await import('typescript');
-  const nearest = (name: string) => ts.findConfigFile(cwd, ts.sys.fileExists, name);
+  const exists = (path: string) => ts.sys.fileExists(path);
+  const nearest = (name: string) => ts.findConfigFile(cwd, exists, name);
   const manifest = nearest('package.json');
   const tsconfig = nearest('tsconfig.json');
   if (manifest) check(await packageImports(manifest));

@@ -87,14 +87,12 @@ const adapters = {
   'bun:test': ['tinfra/bun-test', 'bunTest'],
 } as const;
 
-it.each(Object.entries(adapters).map(([runner, [entry, name]]) => [runner, entry, name] as const))(
+const runners = ['vitest', 'node:test', 'bun:test'] as const;
+
+it.each(runners.map((runner) => [runner, ...adapters[runner]] as const))(
   'serves one service to two files of %s and checks its use once, out of the connection',
   async (runner, entry, name) => {
-    await testProjects({
-      cwd,
-      runner: runner as keyof typeof adapters,
-      files: await files(entry, name),
-    });
+    await testProjects({ cwd, runner, files: await files(entry, name) });
     expect(await lines('starts')).toEqual(['clean']);
     const answers = await lines('answers');
     expect(answers).toHaveLength(2);

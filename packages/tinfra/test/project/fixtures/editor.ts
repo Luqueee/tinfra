@@ -3,7 +3,11 @@ import ts from 'typescript';
 
 /** The compiler options of this repository, for code that imports its sources. */
 export function repositoryOptions(): ts.CompilerOptions {
-  const { config } = ts.readConfigFile(resolve('tsconfig.base.json'), ts.sys.readFile);
+  const config: unknown = ts.readConfigFile(resolve('tsconfig.base.json'), (path) =>
+    ts.sys.readFile(path),
+  ).config;
+  if (typeof config !== 'object' || config === null || !('compilerOptions' in config))
+    throw new Error('tsconfig.base.json has no compilerOptions');
   const { options } = ts.convertCompilerOptionsFromJson(config.compilerOptions, resolve('.'));
   return { ...options, noEmit: true, types: ['node'], typeRoots: [resolve('node_modules/@types')] };
 }
