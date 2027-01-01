@@ -617,7 +617,7 @@ The proposed HTTP and gRPC managed clients SHALL inherit cancellation from the o
 
 ### Requirement: Accept a runner from another package
 
-A runner adapter written outside Tinfra SHALL work with `project.test(runner)` with no change to Tinfra, both in a file that owns its resources and under a `project.runtime.host` that the caller opens. That host SHALL offer one opaque, serializable connection, which the caller hands to its workers and the adapter returns through its port. `conformance.runner` SHALL check both paths, retries, cancellation and release. `tinfra test --runner` SHALL start only the three built-in runners.
+A runner adapter written outside Tinfra SHALL work with `project.test(runner)` with no change to Tinfra, both in a file that owns its resources and under a `project.runtime.host` that the caller opens. That host SHALL offer one opaque, serializable `connection`, which the caller hands to its workers and the adapter returns from `connection()`. It is a secret of the run: no application process or report receives it. `project.runtime.host(names, { preload })` SHALL start before it resolves only what `preload` lists; anything else in `names` starts once, when a worker first asks for it, and a name outside them is refused. `conformance.runner` SHALL check both paths, retries, cancellation and release. `tinfra test --runner` SHALL start only the three built-in runners.
 
 #### Scenario: A fourth runner run directly
 

@@ -46,14 +46,15 @@ function openPlan(
 ) {
   const { bound, graph } = running;
   return Effect.gen(function* () {
+    // Planned first: what cannot be planned makes the host start nothing.
+    const plan = yield* Effect.try({
+      try: planned,
+      catch: (cause) => new SessionError({ cause }),
+    });
     // A dead session is the failure of whoever was waiting for it.
     yield* Effect.tryPromise({
       try: () => askFor(running, names),
       catch: (cause) => new SessionError({ cause: bound.session.death() ?? cause }),
-    });
-    const plan = yield* Effect.try({
-      try: planned,
-      catch: (cause) => new SessionError({ cause }),
     });
     yield* graph
       .request(plan)

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
+import { withCleanup } from '../cleanup';
 import { readPlan } from '../plan';
 import { discover, writeLoader } from './files';
 import type { LaunchOptions, Launcher } from './model';
@@ -98,14 +99,13 @@ async function runChild(
 ): Promise<void> {
   const value = JSON.stringify(options.connection);
   const handed = spec.preloadsConnection
-    ? await writeLoader(`process.env.TINFRA_CONNECTION = ${value};\n`, new Map())
+    ? await writeLoader(`globalThis[Symbol.for('tinfra.connection')] = ${value};\n`, new Map())
     : undefined;
   const preloads = [handed?.preload, loader].filter((preload) => preload !== undefined);
-  try {
-    await spawnRunner(spec, cwd, spec.args(files, preloads), options);
-  } finally {
-    await handed?.close();
-  }
+  await withCleanup(
+    () => spawnRunner(spec, cwd, spec.args(files, preloads), options),
+    async () => handed?.close(),
+  );
 }
 
 /** The launcher of a runner that starts a child process over the test files. */

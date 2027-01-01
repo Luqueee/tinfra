@@ -104,7 +104,9 @@ it('runs bun test isolated, hosting what the matched files need', async () => {
   expect(call.slice(6, 8).map((file) => basename(file))).toEqual(['a.test.ts', 'b.spec.ts']);
   // What a test starts inherits the environment of `bun test`: the connection comes in a preload.
   expect(call).toContain('CONNECTION=none');
-  expect(call.some((line) => line.startsWith('process.env.TINFRA_CONNECTION = '))).toBe(true);
+  expect(
+    call.some((line) => line.startsWith("globalThis[Symbol.for('tinfra.connection')] = ")),
+  ).toBe(true);
   expect(call.some((line) => line.startsWith('CWD=') && line.endsWith(basename(cwd)))).toBe(true);
   expect([acquired('db'), acquired('api'), acquired('cache')]).toEqual([true, true, false]);
 });

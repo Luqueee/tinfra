@@ -98,7 +98,7 @@ it('has nothing to generate for a tinfra project', () => {
 });
 
 it('runs the tests with plain vitest, where each file owns what it opens', () => {
-  rmSync(join(root, 'api.pid'));
+  rmSync(join(root, 'api.pid'), { force: true });
   const vitest = join(workspace, 'node_modules/vitest/vitest.mjs');
   const result = spawnSync(process.execPath, [vitest, 'run', '--root', root], {
     cwd: root,

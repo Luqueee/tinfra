@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { testProjects } from '../../../src/project';
 
 // Inside the repository, so that the files resolve `tinfra` as a project that installed it does.
@@ -26,6 +26,9 @@ server.listen(0, '127.0.0.1', () =>
 async function project() {
   await writeFile(join(cwd, 'package.json'), '{"type":"module"}');
   await writeFile(join(cwd, 'server.mjs'), server);
+  // A setup of the project that loads an adapter before the run hands over its connection.
+  await writeFile(join(cwd, 'setup.mjs'), "import 'tinfra/bun-test';\n");
+  await writeFile(join(cwd, 'bunfig.toml'), '[test]\npreload = ["./setup.mjs"]\n');
   await writeFile(
     join(cwd, 'tinfra.config.ts'),
     `import { tinfra } from 'tinfra';
@@ -88,7 +91,34 @@ it.each([
       timeout: 40_000,
     });
     expect(status, stderr).toBe(0);
-    expect(await lines('answers')).toHaveLength(2);
+    // Two services, so two different processes answered.
+    expect(await lines('starts')).toEqual(['clean', 'clean']);
+    expect(new Set(await lines('answers')).size).toBe(2);
   },
   60_000,
 );
+
+it('keeps the failure of the runner when what it was handed cannot be removed', async () => {
+  const temporary = join(cwd, 'temporary');
+  await mkdir(temporary);
+  await writeFile(
+    join(cwd, 'fails.test.mjs'),
+    `import { chmodSync } from 'node:fs';
+import { test } from 'bun:test';
+test('fails', () => {
+  chmodSync(${JSON.stringify(temporary)}, 0o500);
+  throw new Error('failing on purpose');
+});
+`,
+  );
+  vi.stubEnv('TMPDIR', temporary);
+  try {
+    const run = testProjects({ cwd, runner: 'bun:test', files: ['fails.test.mjs'] });
+    await expect(run).rejects.toMatchObject({
+      errors: [{ message: 'bun test failed with exit code 1' }, { code: 'EACCES' }],
+    });
+  } finally {
+    vi.unstubAllEnvs();
+    await chmod(temporary, 0o700);
+  }
+}, 60_000);

@@ -1,9 +1,9 @@
 import { Deferred, Effect, Scope } from 'effect';
 import { TinfraError } from '../../../errors';
-import { requireBinaries } from '../../../resources';
+import { missingBinaries, requireBinaries } from '../../../resources';
 import type { Resource } from '../../../resources';
 import type { ScopeKind } from '../../types';
-import { missingIn, retryable, scopedPlan } from '../hosting';
+import { retryable, scopedPlan } from '../hosting';
 import type { Binding, growSession, Node, ScopedPlan } from '../hosting';
 import type { Lifetime } from '../lifetime';
 import { closure, environment, rank } from '../state';
@@ -127,7 +127,11 @@ function openResource(bound: Bound, name: string, plan: ScopedPlan): Binding['op
       yield* forget(bound, name, lifetime);
       // What the run shares is the host's to release; its clients are still cancelled with the node.
       const borrowed = plan.deferred.has(name) ? undefined : attached;
-      if (borrowed) yield* cancellation(node);
+      const resource = plan.resources[name];
+      if (borrowed && resource) {
+        session.borrow(name, resource);
+        yield* cancellation(node);
+      }
       const leased = borrowed ? undefined : yield* lease(bound, node, name, plan);
       outputs[name] = (borrowed ?? session.outputs)[name] ?? {};
       if (!bound.hosts) yield* present(bound, name, plan, lifetime);
@@ -197,7 +201,13 @@ export function define(bound: Bound, names: readonly string[], preloading = fals
   checkValueScopes(state, scoped, needed.values);
   const own = attached ? [...scoped.deferred.keys()] : Object.keys(scoped.resources);
   // A session leaves to its children what lives shorter than it does, with the check of its binaries.
-  requireBinaries(missingIn(scoped.resources, shares ? (attached ? [] : scoped.shared) : own));
+  const starts: ReadonlySet<string> = new Set(shares ? (attached ? [] : scoped.shared) : own);
+  // Only what this process starts: what that needs and it borrows is not its business.
+  requireBinaries(
+    missingBinaries(
+      Object.fromEntries(Object.entries(scoped.resources).filter(([name]) => starts.has(name))),
+    ),
+  );
   const plan = new Map<string, Binding>();
   const seen = new Set<string>();
   const visit = (name: string) => {
