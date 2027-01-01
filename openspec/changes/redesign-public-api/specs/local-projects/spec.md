@@ -95,7 +95,7 @@
 
 ### Requirement: Generate and check project clients
 
-`tinfra generate` SHALL prepare every configured source-backed binding by default, or only the selected one, without starting services. `tinfra generate --check` SHALL regenerate the same selection in memory and report missing or changed files without writing project outputs or caches or evaluating generated code. SDK equivalents SHALL behave identically.
+`tinfra generate` SHALL prepare every configured source-backed binding by default, or the one named on the command, without starting services. `tinfra generate --check` SHALL regenerate the same selection in memory and report missing or changed files without writing project outputs or caches or evaluating generated code. SDK equivalents SHALL behave identically.
 
 #### Scenario: Gate committed outputs in CI
 
@@ -349,7 +349,12 @@ A managed run of any runner SHALL succeed only after workers report results, the
 
 ### Requirement: Resolve generated clients after source planning
 
-Project commands SHALL load the same source declarations before and after generation. `test --generate` SHALL complete generation before collection and acquisition; ordinary managed tests SHALL check freshness before acquisition without generating. Preparation SHALL cover the whole project unless `--only` or SDK `only` limits it. A missing or stale selected binding SHALL fail with an actionable diagnostic before its service is acquired.
+Project commands SHALL load the same source declarations before and after generation. `test --generate` SHALL complete generation before collection and acquisition; other managed tests SHALL only check freshness. With `--only` or SDK `only`, both SHALL cover the sources of the named bindings and of those they need, plus every web binding, and no other contract. A missing or stale one SHALL fail with an actionable diagnostic before any service is acquired.
+
+#### Scenario: Restrict the run to one binding
+
+- **WHEN** `--only=api` runs where `api` needs `auth`, both and `billing` have sources and a web binding exists that `--only` does not name
+- **THEN** `api`, `auth` and the web binding are generated with `--generate`, or checked without it, and `billing` is neither
 
 #### Scenario: Start with no client artifacts
 
