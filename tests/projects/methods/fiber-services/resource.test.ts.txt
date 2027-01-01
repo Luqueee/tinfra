@@ -1,18 +1,15 @@
-import type { HttpClient } from 'tinfra/protocols';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import t from './tinfra.config';
-import type { contract as apiContract } from './.tinfra/contracts/api.mjs';
+import { project } from './.tinfra/project.mjs';
 
-const test = t.test(vitest);
+const test = project.test(vitest);
 test('calls real Fiber GET, PUT and DELETE routes with path and query parameters', { needs: ['api'] }, async ({ api }) => {
-  const apiClient = api.client as HttpClient<typeof apiContract>;
-  const read = await apiClient.getUser.result({ path: { id: 'ada' }, query: { lang: 'en' } });
+  const read = await api.client.getUser.result({ path: { id: 'ada' }, query: { lang: 'en' } });
   expect(read).toMatchObject({ status: 200, data: { id: 'ada', lang: 'en' } });
-  const optional = await apiClient.getUser.result({ path: { id: 'grace' } });
+  const optional = await api.client.getUser.result({ path: { id: 'grace' } });
   expect(optional).toMatchObject({ status: 200, data: { id: 'grace', lang: '' } });
-  const write = await apiClient.putUser.result({ path: { id: 'ada' }, body: { name: 'Ada' } });
+  const write = await api.client.putUser.result({ path: { id: 'ada' }, body: { name: 'Ada' } });
   expect(write).toMatchObject({ status: 200, data: { name: 'Ada' } });
-  const remove = await apiClient.deleteUser.result({ path: { id: 'ada' } });
+  const remove = await api.client.deleteUser.result({ path: { id: 'ada' } });
   expect(remove).toMatchObject({ status: 200, data: { deleted: 'yes' } });
 });

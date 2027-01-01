@@ -3,8 +3,9 @@ import { assertDistinctAutomaticWeb, isPathlessWeb, observeConfiguredWeb } from 
 import { orderGenerators, sourcePlan, validateDestinations } from './artifact-output';
 import type { PlannedGenerator } from './artifact-output';
 import { planAutomaticWeb, planBinding, planResourceGenerators } from './prepare';
-import { context } from './context';
-import type { ProjectContext } from './context';
+import { context } from './adapters';
+import { planProjectView, viewName } from './view';
+import type { ProjectContext } from './adapters';
 import type { CheckedProject, CommandOptions, GeneratedProject } from '../config/options';
 
 function assertSelectedType(options: CommandOptions, plans: readonly PlannedGenerator[]) {
@@ -61,7 +62,8 @@ function sources(project: Project, options: CommandOptions) {
     .filter(([name, binding]) => {
       if (options.project !== undefined && options.project !== name) return false;
       if (options.type !== undefined && options.type !== binding.source.kind) return false;
-      return true;
+      // A restricted run checks no contract outside `only`; web evidence is the run's own.
+      return binding.source.kind === 'web' || (options.only?.includes(name) ?? true);
     })
     .toSorted(([left], [right]) => left.localeCompare(right));
 }
@@ -154,7 +156,10 @@ export async function generateSources(
 ): Promise<readonly GeneratedProject[]> {
   const plans = await planSources(project, options);
   validateDestinations(plans);
-  return writePlans(project, plans);
+  const view = await planProjectView(project);
+  await view?.preflight();
+  const generated = await writePlans(project, plans);
+  return view ? [...generated, { project: viewName, files: await view.write() }] : generated;
 }
 
 /** Discovers source-backed bindings and writes their generated contracts. */
@@ -169,6 +174,8 @@ type CheckExecution = {
   readonly options: CommandOptions;
   readonly plans: PlannedGenerator[];
   readonly checked: CheckedProject[];
+  /** The declarations of the checked contracts, for the project view. */
+  readonly declarations: Map<string, string>;
 };
 async function checkPathlessWebSource(execution: CheckExecution, name: string) {
   const { project, options, plans, checked } = execution;
@@ -202,6 +209,7 @@ async function checkSelectedSource(
     ...(project.output === undefined ? {} : { outputRoot: project.output }),
   });
   const dependencies = project.registry.get(binding.source.kind)?.dependsOn ?? [];
+  if (plan.declarations !== undefined) execution.declarations.set(name, plan.declarations);
   plans.push(
     sourcePlan(
       name,
@@ -226,7 +234,8 @@ export async function checkSources(
   const checked: CheckedProject[] = [];
   const selected = sources(project, options);
   const plans: PlannedGenerator[] = [];
-  const execution = { project, options, plans, checked };
+  const declarations = new Map<string, string>();
+  const execution = { project, options, plans, checked, declarations };
   for (const [name, binding] of selected) await checkSelectedSource(execution, name, binding);
   const discovered = includeAutomaticWeb
     ? await planAutomaticWeb(webRequest(project, options))
@@ -243,6 +252,8 @@ export async function checkSources(
   checked.push(...resources.map(({ name, stale = [] }) => ({ project: name, stale })));
   const ordered = orderGenerators(plans);
   validateDestinations(ordered);
+  const view = await planProjectView(project, declarations);
+  if (view) checked.push({ project: viewName, stale: await view.stale() });
   return checked.toSorted((left, right) => left.project.localeCompare(right.project));
 }
 

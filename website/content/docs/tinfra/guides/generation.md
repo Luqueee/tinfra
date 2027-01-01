@@ -70,6 +70,7 @@ npx tinfra generate api
 
 ```text title="Output"
 [success] Generated .tinfra/contracts/api.d.mts, .tinfra/contracts/api.mjs, docs/api.json
+[success] Generated .tinfra/project.d.mts, .tinfra/project.mjs
 ```
 
 Review both files, then commit them. Don't commit `.tinfra/*/source-*.json`, which are discovery caches. Tinfra does not overwrite a handwritten file at these paths.
@@ -104,22 +105,23 @@ export default tinfra.bind(
 );
 ```
 
-A generated client works like the client of a [handwritten contract](/guides/http-contracts): one operation per operation ID, with `call`, `result` and `exchange`. The test takes its type from the generated module:
+A generated client works like the client of a [handwritten contract](/guides/http-contracts): one operation per operation ID, with `call`, `result` and `exchange`.
+
+Tests import `project` from `.tinfra/project.mjs`. `tinfra generate` writes it next to the contracts: it is your project from `tinfra.config.ts`, with each generated client typed. Editors complete the operations after the first generation and pick up changes after the next one:
 
 ```ts title="items.test.ts"
-import type { HttpClient } from 'tinfra/protocols';
 import { expect } from 'vitest';
 import { vitest } from 'tinfra/vitest';
-import type { contract } from './.tinfra/contracts/api.mjs';
-import t from './tinfra.config';
+import { project } from './.tinfra/project.mjs';
 
-const test = t.test(vitest);
+const test = project.test(vitest);
 
 test('returns the item', async ({ api }) => {
-  const client = api.client as HttpClient<typeof contract>;
-  expect(await client.list.call()).toEqual({ id: '1', name: 'Keyboard' });
+  expect(await api.client.list.call()).toEqual({ id: '1', name: 'Keyboard' });
 });
 ```
+
+A binding whose `contracts/` module is missing or was edited by hand stays untyped until you generate it again; the other bindings keep their types. A client that you bind with `http.bind(contract)` keeps its own type. Only projects with an HTTP source binding get a view; elsewhere, import `tinfra.config.ts` as usual.
 
 ```sh title="Terminal"
 npx tinfra test
@@ -143,12 +145,13 @@ npx tinfra generate api --check
 
 ```text title="Output"
 [success] Up to date: api
+[success] Up to date: project view
 ```
 
 Add a property such as `stock: 3` to the response in `server.ts` and it exits with status 1:
 
 ```text title="Output"
-[error] Generated files are out of date: .tinfra/contracts/api.d.mts, .tinfra/contracts/api.mjs, docs/api.json. Run tinfra generate.
+[error] Generated files are out of date: .tinfra/contracts/api.d.mts, .tinfra/contracts/api.mjs, docs/api.json, .tinfra/project.d.mts. Run tinfra generate.
 ```
 
 `tinfra test` also checks local generated files before it starts anything. When a check fails, run `npx tinfra generate api` and review the diff before you commit it. `tinfra test --generate` generates first and then runs the tests. An offline check does not certify observed web evidence.

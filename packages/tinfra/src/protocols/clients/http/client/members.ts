@@ -138,7 +138,7 @@ async function generatedContract(context: GeneratedContext): Promise<HttpContrac
       cause,
     });
   });
-  // Loaded as the configuration is, so that a regenerated module loads anew.
+  // Vite, not `import()`: the architecture rules refuse computed paths. A regenerated module loads anew.
   const { loadConfigFromFile } = await import('vite');
   const env = { command: 'serve', mode: 'test' } as const;
   const loaded = (await loadConfigFromFile(env, file, outputProject, 'silent'))?.config;

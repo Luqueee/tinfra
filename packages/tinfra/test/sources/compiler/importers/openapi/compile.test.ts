@@ -125,7 +125,7 @@ export default tinfra.bind('pets', external({ url: 'http://pets' }), { source: {
     );
     await generateProjects({ cwd });
     expect(await readFile(join(cwd, '.tinfra/contracts/pets.mjs'), 'utf8')).toContain('/pets');
-    expect(await checkProjects({ cwd })).toEqual([{ project: 'pets', stale: [] }]);
+    expect((await checkProjects({ cwd })).flatMap(({ stale }) => stale)).toEqual([]);
   });
 });
 
