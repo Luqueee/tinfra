@@ -127,7 +127,10 @@ describe('migration preflight', () => {
     const environment = { first: database(), db: Object.assign(database(), extra) };
     await expect(withSession(environment, async () => {})).rejects.toMatchObject({ code });
     await expect(
-      tinfra.bind('first', environment.first).bind('db', environment.db).runtime.host(),
+      tinfra
+        .bind('first', environment.first)
+        .bind('db', environment.db)
+        .runtime.host(undefined, { preload: ['first', 'db'] }),
     ).rejects.toMatchObject({ code });
     expect(log).toEqual([]);
   });

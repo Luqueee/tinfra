@@ -52,6 +52,7 @@ describe('a resource bound with a contract', () => {
   it('builds the client in a worker that only attaches to outputs', async () => {
     const t = tinfra.bind('api', borrowed(url), { client: http.bind(contract) });
     await using host = await t.runtime.host();
+<<<<<<< HEAD
     await using session = await t.runtime.session(['api'], { outputs: host.outputs });
     expect(await session.values.api.client.hello.call()).toBe('world');
   });
@@ -74,5 +75,9 @@ describe('a resource that cannot serve `http.bind`', () => {
         contract,
       }),
     ).toThrow('client: http.bind(contract)');
+=======
+    await using session = await t.runtime.session(['api'], { connection: host.connection });
+    expect(await session.values.api.client.call('hello')).toBe('world');
+>>>>>>> origin/redesign/0.12
   });
 });

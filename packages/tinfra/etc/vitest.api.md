@@ -72,8 +72,8 @@ export declare function sweep(options?: SweepOptions): Sweep;
 /**
  * Vitest as a Tinfra {@link Runner}: pass it to `Tinfra.test`.
  *
- * `tinfra test` acquires the resources once, in its main process, and provides their outputs to the
- * workers; each test file then attaches to them. Vitest's own test options (`timeout`, `retry`...)
+ * `tinfra test` serves the resources from its main process and provides its connection to the
+ * workers; each test file asks it for what it needs. Vitest's own test options (`timeout`, `retry`...)
  * go in the options of each test next to `needs`.
  *
  * @remarks Needs `isolate` (Vitest's default): each file evaluates the module that calls
@@ -113,7 +113,7 @@ export type RunnerTest<O extends object> = (name: string, options: O, fn: (conte
  * @typeParam O - The runner's own per-test options (timeouts, retries...), passed through untouched.
  * @remarks `afterAll` must be per test file. Scopes are opened by the first test that runs, never in
  * a hook, because a runner may run hooks before the file has declared its tests (`node:test` does).
- * `outputs` returns what `tinfra test` handed to this process.
+ * `connection` returns what `tinfra test` handed to this process.
  */
 export interface Runner<O extends object = object> {
     /** Declares a test; `skip` and `only` declare a skipped or focused one. */
@@ -127,10 +127,10 @@ export interface Runner<O extends object = object> {
      * was not released, arrives before that of the runner. Pass it on as the timeout of the hook.
      */
     afterAll(fn: () => unknown, timeoutMs?: number): unknown;
-    /** The outputs of the resources `tinfra test` acquired; `undefined` outside `tinfra test`. */
-    outputs(): SessionOutputs | undefined;
+    /**
+     * The `Host.connection` that `tinfra test` handed to this process; `undefined` outside it, where
+     * each file acquires what its tests need. It is a secret: return it, and put it nowhere else.
+     */
+    connection(): string | undefined;
 }
-
-/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
-export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
 ```

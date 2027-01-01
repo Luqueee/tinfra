@@ -168,7 +168,8 @@ describe('scopes that a child extends', () => {
       expect(log).toEqual(['acquire']);
     }
     expect(log).toEqual(['acquire', 'release']);
-    await using attached = await t.runtime.session([], { outputs: {} });
+    await using host = await t.runtime.host([]);
+    await using attached = await t.runtime.session([], { connection: host.connection });
     await expect(attached.test(['x'])).rejects.toThrow(/db/);
     expect(log).toEqual(['acquire', 'release']);
   });

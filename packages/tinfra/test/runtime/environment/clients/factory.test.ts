@@ -122,7 +122,7 @@ it('creates clients in attached workers rather than in the host or session', asy
     client: async () => ({ id: ++created }),
   });
   const host = await project.runtime.host(['site']);
-  const session = await project.runtime.session(['site'], { outputs: host.outputs });
+  const session = await project.runtime.session(['site'], { connection: host.connection });
   expect(created).toBe(0);
   const test = await session.test(['site']);
   expect(test.values.site.client.id).toBe(1);

@@ -7,7 +7,6 @@ import type {
   Bindings,
   CloseOptions,
   Names,
-  SessionOutputs,
   SessionScope,
   SuiteScope,
   Tinfra,
@@ -96,11 +95,11 @@ export function standalone(root: Tinfra) {
 function openTestFile<B extends Bindings>(
   state: State,
   names: readonly Names<B>[],
-  outputs: SessionOutputs,
+  connection?: string,
 ): Promise<{ session: SessionScope<B, Names<B>>; suite: SuiteScope<B, Names<B>> }>;
 /** The session and suite scopes of a test file. Undoing a failure to open them has one deadline. */
-async function openTestFile(state: State, names: readonly string[], outputs: SessionOutputs) {
-  const session = await openSession(state, names, { outputs });
+async function openTestFile(state: State, names: readonly string[], connection?: string) {
+  const session = await openSession(state, names, connection === undefined ? {} : { connection });
   const deadline = cleanupDeadline(state.cleanupTimeoutMs);
   const suite = await openChild(session, 'suite', names, { deadline }).catch((error: unknown) =>
     closeFailed(error, () => session.close(undefined, deadline)),

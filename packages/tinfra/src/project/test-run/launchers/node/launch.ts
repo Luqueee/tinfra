@@ -26,7 +26,11 @@ export const node = processLauncher({
   command: process.execPath,
   // Under Bun, `execPath` is Bun, which lacks `registerHooks`: run the Node on the PATH.
   ...(process.versions['bun'] ? { bin: 'node' } : {}),
-  args: (files, preload) => [...(preload ? ['--import', preload] : []), '--test', ...files],
+  args: (files, preloads) => [
+    ...preloads.flatMap((preload) => ['--import', preload]),
+    '--test',
+    ...files,
+  ],
   patterns: [`**/{test,test-*,*.test,*-test,*_test}.{${scripts}}`, `**/test/**/*.{${scripts}}`],
   loader,
 });

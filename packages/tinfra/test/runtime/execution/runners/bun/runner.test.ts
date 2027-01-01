@@ -1,5 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { afterAll, afterEach, expect, it } from 'bun:test';
+import { resolve } from 'node:path';
+import { afterAll, expect, it } from 'bun:test';
 import { bunTest } from '../../../../../src/runtime/execution/runners/bun';
 
 const ran: string[] = [];
@@ -35,20 +37,18 @@ it('gives a signal only to a test with a timeout, and aborts it then', async () 
   expect(limited.reason).toMatchObject({ name: 'TimeoutError' });
 });
 
-afterEach(() => {
-  delete process.env['TINFRA_OUTPUTS'];
-});
-
-it('has no outputs outside tinfra test', () => {
-  expect(bunTest.outputs()).toBeUndefined();
-});
-
-it('reads the outputs tinfra test hands over', () => {
-  process.env['TINFRA_OUTPUTS'] = JSON.stringify({ db: { url: 'postgres://db' } });
-  expect(bunTest.outputs()).toEqual({ db: { url: 'postgres://db' } });
-});
-
-it('rejects outputs that are not those of a project', () => {
-  process.env['TINFRA_OUTPUTS'] = JSON.stringify({ db: { port: 5432 } });
-  expect(() => bunTest.outputs()).toThrow('TINFRA_OUTPUTS');
+// `tinfra test` sets it in a preload: a variable of the OS environment would reach `Bun.spawn`.
+it('takes the connection out of the environment while it loads, and keeps it', () => {
+  const entry = resolve(import.meta.dirname, '../../../../../src/runtime/execution/runners/bun');
+  // What the test process sees: the adapter answers, and a process it starts inherits nothing.
+  const script = `
+    process.env.TINFRA_CONNECTION = 'secret';
+    const { bunTest } = await import(${JSON.stringify(entry)});
+    const child = Bun.spawnSync([process.execPath, '-p', 'process.env.TINFRA_CONNECTION ?? "none"']);
+    console.log(bunTest.connection(), child.stdout.toString().trim());`;
+  const { stdout } = spawnSync(process.execPath, ['-e', script], {
+    encoding: 'utf8',
+    env: { ...process.env, TINFRA_CONNECTION: undefined },
+  });
+  expect(stdout.trim()).toBe('secret none');
 });
