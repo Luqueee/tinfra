@@ -9,6 +9,7 @@ import type { HttpClient, HttpCredentials } from './types';
 
 export { defineOperations as define, mergeOperations as merge } from '../../../contracts/http';
 export { createOperationClient as client, operationTransport as transport } from './operation';
+export { httpFaults as faults } from '../../../network';
 
 const schemaRef = (name: string) => `urn:tinfra:contract#/$defs/${name}`;
 

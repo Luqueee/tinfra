@@ -2,8 +2,12 @@ import { Cause, Deferred, Effect, Exit, Scope } from 'effect';
 import { TinfraError } from '../../runtime/errors';
 import { blameCaller } from '../../runtime/resources';
 import type { Input, Provider, Resource } from '../../runtime/resources';
+import { Activation } from './faults/activation';
+import { HOST } from './faults/host';
+import type { FaultHost } from './faults/host';
 import type { Network, NetworkOptions, Script } from './model';
-import { invalid, proxy } from './proxy/listen';
+import { invalid } from './proxy/invalid';
+import { proxy } from './proxy/listen';
 import type { Target } from './proxy/listen';
 import { survive } from './survives';
 import { Wire } from './wire';
@@ -42,6 +46,35 @@ async function execute<A>(effect: Effect.Effect<A, unknown>, signal?: AbortSigna
   throw Cause.squash(exit.cause);
 }
 
+const taken = () => {
+  const message = 'This network is already running a scenario: wait for it, or open another';
+  return new TinfraError('network_busy', message);
+};
+
+const wasClosed = () => new TinfraError('scenario_failed', 'The network was closed');
+
+/** What the faults of this network use. */
+function hosted(
+  wire: Wire,
+  url: Readonly<Record<string, string>>,
+  closed: () => boolean,
+): FaultHost {
+  return {
+    services: Object.keys(url),
+    arm: (rule, arming, found = () => []) => {
+      if (closed()) throw wasClosed();
+      const free = wire.claim();
+      if (!free) throw taken();
+      const done = () => {
+        wire.fault = undefined;
+        free();
+      };
+      const setting = { reused: wire.activations > 1, endpoints: url, found, done };
+      return (wire.fault = new Activation(rule, arming, setting));
+    },
+  };
+}
+
 /**
  * Listens and returns the live view. `close` is returned apart from it, so that releasing the
  * network does not depend on what whoever received the view did to it.
@@ -59,32 +92,28 @@ async function start(targets: readonly Target[], options: NetworkOptions, signal
   );
   const names = targets.map(([name]) => name);
 
-  let busy = false;
   const survives = (script: Script) => {
     const blame = blameCaller(survives);
-    const free = Effect.sync(() => {
-      busy = false;
-    });
     const program = Effect.suspend(() => {
-      if (busy) {
-        const message = 'This network is already running a scenario: wait for it, or open another';
-        return Effect.fail(new TinfraError('network_busy', message));
-      }
-      busy = true;
+      const free = wire.claim();
+      if (!free) return Effect.fail(taken());
       return survive(wire, script, names).pipe(
         Effect.raceFirst(Deferred.await(closed)),
-        Effect.ensuring(Effect.andThen(wire.end, free)),
+        Effect.ensuring(Effect.andThen(wire.end, Effect.sync(free))),
       );
     });
     return execute(Effect.mapError(program, blame), script.signal);
   };
 
   let closing: Promise<void> | undefined;
-  const stopped = new TinfraError('scenario_failed', 'The network was closed');
-  const close = () =>
-    (closing ??= execute(Effect.andThen(Deferred.fail(closed, stopped), release)));
+  const close = () => {
+    wire.fault?.interrupt();
+    return (closing ??= execute(Effect.andThen(Deferred.fail(closed, wasClosed()), release)));
+  };
   const url = Object.fromEntries(addresses);
   const view: Network = { url, survives, close, [Symbol.asyncDispose]: close };
+  const host = hosted(wire, { ...url }, () => closing !== undefined);
+  Object.defineProperty(view, HOST, { value: host });
   return { addresses, view, close };
 }
 

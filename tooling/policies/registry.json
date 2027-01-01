@@ -502,6 +502,7 @@
       "path": "packages/tinfra/src/protocols/clients/http/client",
       "entryPoints": ["packages/tinfra/src/protocols/clients/http/client/index.ts"],
       "allowedModules": [
+        "tinfra/protocols/network",
         "tinfra/protocols/checks",
         "tinfra/protocols/contracts/http",
         "tinfra/protocols/contracts/json-schema",
@@ -1179,6 +1180,8 @@
       "path": "packages/tinfra/src/protocols",
       "entryPoints": ["packages/tinfra/src/protocols/index.ts"],
       "allowedModules": [
+        "tinfra/protocols/checks",
+        "tinfra/protocols/network",
         "tinfra/protocols/clients/rpc",
         "tinfra/protocols/clients/http",
         "tinfra/protocols/clients/web",

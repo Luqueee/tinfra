@@ -71,6 +71,7 @@ export function remote(address: string): Service {
   const open = connector(address);
   return {
     forward: (message) => collect(open, message),
-    stream: (incoming, outgoing) => relay(() => onward(open, incoming), incoming, outgoing),
+    stream: (incoming, outgoing, tap) =>
+      relay(() => onward(open, incoming), [incoming, outgoing], tap),
   };
 }

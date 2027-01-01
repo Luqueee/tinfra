@@ -439,6 +439,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **Block 4I, generated contracts, approved 2027-01-01.** `http.bindGenerated({ endpoint?, credentials? })` uses the contract that `tinfra generate` writes, so one configuration generates, checks and tests without imports of generated files. `http.jsonSchemas` builds the validators that generated modules use, so a project needs only `tinfra`. The context of a client factory has `binding`. `generateServiceContract` returns `{ module, declarations }`. `generated`, `Generated`, `ManifestService`, `ManifestOperation` and the `contract` and `credentials` options of `bind` are gone.
 
+**Block 6F, network faults, approved 2027-01-01.** `http.faults(net, { when? })` has `loseReply`, `unreachable`, `respond` and `latency`, each with `once()` or `always()`, and `during` runs one without a check. The registry lets `tinfra/protocols` and `clients/http/client` import `tinfra/protocols/network`, and `tinfra/protocols` import `tinfra/protocols/checks` for its types.
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks
