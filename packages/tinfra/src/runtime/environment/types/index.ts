@@ -28,5 +28,17 @@ export type { Checked, Overrides, Rechecked, Replaced } from './derivation';
 export type { Deadline } from '../../resources';
 export type { Tinfra } from './model';
 export type { BindingOptions, SourceBinding, ValueOptions, WebBindingMetadata } from './options';
-export type { Runner, RunnerTest, TestContext } from './adapter';
-export type { TinfraRegister, TinfraTest, TinfraTestOptions, Running, Get } from './runner';
+export type {
+  Runner,
+  RunnerConformanceCheck,
+  RunnerConformanceOptions,
+  RunnerTest,
+} from './adapter';
+export type {
+  TinfraRegister,
+  TinfraTest,
+  TinfraTestOptions,
+  TestContext,
+  Running,
+  Get,
+} from './runner';

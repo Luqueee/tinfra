@@ -736,6 +736,8 @@ Host publication defaults to random loopback ports; internal consumers use a pri
 
 ### D10 — A portable, isolated interception path
 
+**Scope for 0.12, decided 2027-01-01.** Tinfra builds no bridge or tunnel. Processes and containers with `network: 'host'` reach every resource on loopback. A container on a bridged network that would receive a loopback address of another resource fails before it starts with `unreachable_address`. A prototype of private routes cost about 250 ms per scope and did not work on Docker Desktop. Where the text below asks for a bridge, this decision wins: the four topologies run with `network: 'host'` on each container that consumes another resource.
+
 The route is **Checkout → scoped proxy → Billing** in every fixture. Resolve each hop for its actual consumer, including references in templates and derived connection strings. Never substitute arbitrary URL substrings. Architecture B's host can share immutable endpoint descriptions and session infrastructure. Test-local dependencies move owned dependents into that scope. Each worker owns its proxy controller and its own `http.faults(net)` activations; no live controller, client, authorization token or mutable routing state travels to an application.
 
 | Checkout  | Billing   | Data route to prove with the same test                                                                       |
@@ -1442,7 +1444,7 @@ export const project = tinfra
 - R2: two scenarios produced five injections, so one shared counter does not bound traffic. Four independent owners admitted 20 actions under a limit of 5, so the limit is per check.
 - R5: with a 256 MiB body on Node, the released `network()` used 881 MiB of extra memory on download and 858 on upload; the prototype used 71 and 39. It also delivered the first event of an open stream and propagated cancellation. Selection by `when` was run with small bodies only. TLS, HTTP/2, upgrades, trailers, `100-continue` and high concurrency were not run.
 
-The body copy that `when` reads still needs measurement and approval before block 6F. `when` with faults that act before forwarding has not been tried.
+**Body copy, approved 2027-01-01.** The copy that `when` reads holds 1 MiB for each request, the limit already used for responses. `when` runs once for each request, with the copy taken: a fault that acts before forwarding waits until the body ends or passes the limit. Past the limit the request is still forwarded whole, reading `body` throws and the check is `incomplete`. In the prototype, with a body of exactly 1 MiB, the copy added 13 MiB on Node and 7 MiB on Bun for one request, and 221 and 150 MiB for 64 at once. A limit of 4 MiB took Bun to 927 MiB. TLS and HTTP/2 were not measured.
 
 ### Critical defect — Vitest false positives, corrected in 0.11.0
 
@@ -1509,7 +1511,6 @@ These rules fit §21.3: a breaking change before 1.0 needs at least a minor vers
 | Name of the connection that `project.runtime.host` offers and the member names of `conformance.runner`   | API report of phase 3 |
 | Callback shape of `check.sweep` and the error type of `check.eventually` on its deadline                 | API report of phase 6 |
 | SDK function behind `tinfra discover <binding>`                                                          | Phase 4               |
-| Body copy that `when` reads                                                                              | Before block 6F       |
 | Wait before 1.0                                                                                          | After 0.12            |
 
 **Approved after the specs were brought up to date:**
@@ -1737,7 +1738,7 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 - [ ] 3.1 Connect the run-local transport and runner port, re-import configuration in workers and isolate session values, test calls, database forks, service dependents and proxy controllers. Prove that malformed requests, expired tokens and child processes cannot obtain unauthorized outputs.
 - [ ] 3.2 Implement selection through original callback signatures, explicit `needs` and dynamic `get`. Cover imported callbacks, aliases, empty callbacks, opaque signatures, options without needs, filters, skip/only, direct registration and native runner configuration. Retire only the superseded selection machinery and migrate documentation. Run the `expect` cases on a file run directly, with two files under `tinfra test` and with a failed test.
 - [ ] 3.3 Run the phase gates. Demonstrate one server/template, independent private copies, a disappearing waiter, global cancellation, cold and preloaded startup, host death and recovery without deleting another run's resources. Repeat critical Vitest regressions on the integrated runner; the independent defect must not wait for this phase.
-- [ ] 3.4 Prove consumer-relative endpoint resolution and separation of data and control routes for D10. Exercise unsupported engines, no route, loopback-only applications, TLS, unauthorized routes and teardown of per-test bridges. The full fault matrix is a separate release gate in phase 6.
+- [ ] 3.4 Prove consumer-relative endpoint resolution and separation of data and control routes for D10. Exercise unsupported engines, no route, loopback-only applications, TLS and unauthorized routes. A bridged consumer fails with `unreachable_address`. The full fault matrix is a separate release gate in phase 6.
 - [ ] 3.5 Publish `conformance.runner` and pass it with the three built-in adapters and one written outside the repository against the packed packages, both directly and with two workers that share a `project.runtime.host`.
 
 ## Phase 4: Unify HTTP contracts and generated consumers

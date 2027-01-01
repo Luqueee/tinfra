@@ -11,7 +11,7 @@ export function createTransport(options: HttpClientOptions) {
   const baseUrl = new URL(options.baseUrl);
   if (!baseUrl.pathname.endsWith('/')) baseUrl.pathname += '/';
   const fetcher = options.fetch ?? globalThis.fetch;
-  return (path: string, init: RequestInit): Promise<Response> => {
+  const transport = (path: string, init: RequestInit): Promise<Response> => {
     const url = new URL(path.replace(/^\//, ''), baseUrl);
     if (url.origin !== baseUrl.origin || url.username || url.password)
       throw new TypeError('HTTP operation URL must remain on the configured origin');
@@ -27,6 +27,8 @@ export function createTransport(options: HttpClientOptions) {
     }
     return fetcher(url, { ...init, headers, redirect: 'error' });
   };
+  // Where its requests go. A `fetch` of the caller may send them elsewhere, so it says nothing.
+  return Object.assign(transport, { origin: options.fetch ? undefined : baseUrl.origin });
 }
 
 const locations = ['path', 'query', 'headers', 'body'] as const;

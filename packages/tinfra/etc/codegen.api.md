@@ -38,18 +38,22 @@ export declare function generateOpenApi(contract: PortableHttpContract, title: s
 };
 
 /**
- * Generate a TypeScript contract for a bound service.
+ * Generate the public contract module of a bound service: an ES module that exports `contract`,
+ * ready for `http.client` and `http.bind`, and its declarations.
  *
  * @param name - Binding name used in the generated header and errors.
  * @param contract - Discovered portable HTTP contract.
- * @returns The complete generated TypeScript file, ending with a newline.
+ * @returns The text of `<name>.mjs` and of `<name>.d.mts`.
  * @throws If the contract cannot be represented by a generated client.
  * @example
  * ```ts
- * const text = await generateServiceContract('api', portableContract);
+ * const { module, declarations } = await generateServiceContract('api', portableContract);
  * ```
  */
-export declare function generateServiceContract(name: string, contract: PortableHttpContract): Promise<string>;
+export declare function generateServiceContract(name: string, contract: PortableHttpContract): Promise<{
+    readonly module: string;
+    readonly declarations: string;
+}>;
 
 /** Load protobuf tooling only when RPC client generation is requested. */
 export declare const generateClients: (...args: Parameters<typeof generateClientsImpl>) => Promise<import("../index.js").ArtifactInputs>;
@@ -448,7 +452,8 @@ export interface PortableRpcEnumValue {
  * `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
  * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
  * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
- * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`. Protocol,
+ * `network_busy`, `scenario_failed`, `fragile`, `neither_order`, `operation_crashed` and
+ * `unreachable_address`. Protocol,
  * database and import errors use `http_status`, `http_validation`, `http_parse`, `grpc_status`,
  * `constraint_violation`, `invalid_compose`, `invalid_contract` and `invalid_descriptor`;
  * `SourceError`, `ProjectError` and `ComponentError` have several each.

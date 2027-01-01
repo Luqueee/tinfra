@@ -1,26 +1,22 @@
 import { Effect, Exit, Result } from 'effect';
-import { closeFailed, openScopes } from '../core';
-import type { Attachable, onDemand } from '../core';
+import { closeFailed, managedConnection, needsRequired } from '../core';
+import type { Attachable, TestFile, TestScope } from '../core';
 import type {
   Bindings,
   TinfraRegister,
   TinfraTest,
-  TinfraTestOptions,
   Get,
   Names,
   Runner,
-  Requested,
   RunnerTest,
-  Scope,
   Selected,
-  SessionScope,
-  SuiteScope,
   TestContext,
 } from '../types';
+import { signatureNeeds } from './signature';
 
-export async function runScoped<B extends Bindings, N extends Names<B>, V>(
-  open: () => Promise<Scope<B, N, 'test', V>>,
-  fn: (values: V) => unknown,
+async function runScoped(
+  open: () => Promise<TestScope>,
+  fn: (scope: TestScope) => unknown,
   name: string,
 ) {
   let cleanupError: unknown;
@@ -42,7 +38,7 @@ export async function runScoped<B extends Bindings, N extends Names<B>, V>(
             ),
           ),
       );
-      yield* Effect.tryPromise({ try: async () => fn(scope.values), catch: (error) => error });
+      yield* Effect.tryPromise({ try: async () => fn(scope), catch: (error) => error });
     }),
   );
   const result = await Effect.runPromise(Effect.result(program));
@@ -53,111 +49,92 @@ export async function runScoped<B extends Bindings, N extends Names<B>, V>(
   await cleanup();
 }
 
-/** The `use` of a test without `needs` and of a stack: acquires the binding, and what it needs, on first ask. */
-export function useOf<B extends Bindings>(resources: ReturnType<typeof onDemand>): Get<B> {
-  function use<N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
-  function use<const N extends readonly Names<B>[]>(
+/** `get`, of a test and of a script: one binding, or several in the order asked. */
+export function getOf<B extends Bindings>(resources: {
+  get(names: readonly string[]): Promise<readonly unknown[]>;
+}): Get<B> {
+  function get<N extends Names<B>>(name: N): Promise<Selected<B, N>[N]>;
+  function get<const N extends readonly Names<B>[]>(
     names: N,
   ): Promise<{ [I in keyof N]: Selected<B, N[I]>[N[I]] }>;
-  async function use(selection: string | readonly string[]) {
+  async function get(selection: string | readonly string[]) {
     if (typeof selection !== 'string') return resources.get(selection);
     const [value] = await resources.get([selection]);
     return value;
   }
-  return use;
+  return get;
 }
 
-/** The signal is always there, so a test can pass it on without asking which runner it has. */
-const contextOf = ({ signal }: Partial<TestContext> = {}): TestContext => ({
-  signal: signal ?? new AbortController().signal,
-});
-
-async function standalone(
-  create: () => ReturnType<typeof onDemand>,
-  fn: (values: never, context: TestContext) => unknown,
+/** The bindings a test asks for: those it says, or those its callback destructures. */
+function neededBy(
   name: string,
-  context: TestContext,
-) {
-  const resources = create();
-  const values = new Proxy(
-    { use: useOf(resources) },
-    {
-      get(target, key, receiver) {
-        if (key === 'use') return Reflect.get(target, key, receiver);
-        throw new Error(
-          `Binding "${String(key)}" is inferred only by tinfra test, for a test declared in the same file; pass { needs } or call use(name)`,
-        );
-      },
-    },
-  );
-  try {
-    await resources.guard(async (): Promise<unknown> =>
-      Reflect.apply(fn, undefined, [values, context]),
-    );
-  } catch (error) {
-    await closeFailed(error, () => resources.close({ name, failed: true }, error));
-  }
-  await resources.close({ name, failed: false });
+  needs: readonly string[] | undefined,
+  fn: (...args: never[]) => unknown,
+): readonly string[] {
+  const found = needs ?? signatureNeeds(fn);
+  if (found) return found;
+  throw needsRequired(name);
 }
 
-/** Closes the session if it opened; a failure to open was already reported by the tests. */
-async function closeOpened(
-  pending: Promise<{ session: { close(): Promise<void> } }> | undefined,
-): Promise<void> {
+/** Closes the file if it opened; a failure to open was already reported by the tests. */
+async function closeOpened(pending: Promise<TestFile> | undefined): Promise<void> {
   if (!pending) return;
   const program = Effect.gen(function* () {
     const result = yield* Effect.result(
       Effect.tryPromise({ try: () => pending, catch: (error) => error }),
     );
     if (Result.isSuccess(result))
-      yield* Effect.tryPromise({
-        try: () => result.success.session.close(),
-        catch: (error) => error,
-      });
+      yield* Effect.tryPromise({ try: () => result.success.close(), catch: (error) => error });
   });
   const result = await Effect.runPromise(Effect.result(program));
   if (Result.isFailure(result)) throw result.failure;
 }
 
+/** Any callback of a test, before its types. */
+type Body = (values: never, context: never) => unknown;
+
+type TestOptions<O> = O & { readonly needs?: readonly string[] };
+
 /** Connects a project to a runner; see `Tinfra.test`. */
 export function createTest<B extends Bindings, O extends object>(
-  t: Attachable<B>,
+  t: Attachable,
   runner: Runner<O>,
-  local: () => ReturnType<typeof onDemand>,
   hookTimeoutMs: number,
 ): TinfraTest<B, O> {
-  const wanted = new Set<Names<B>>();
-  let opened:
-    | Promise<{ session: SessionScope<B, Names<B>>; suite: SuiteScope<B, Names<B>> }>
-    | undefined;
-  // Opened by the first test that runs: by then the file has declared every test, so `wanted` is complete.
-  const open = () => (opened ??= openScopes(t, () => runner.outputs(), [...wanted]));
+  let opened: Promise<TestFile> | undefined;
+  // Opened by the first test that runs, never while the file is still declaring its tests.
+  const open = async () => (opened ??= t.openFile(managedConnection(runner.connection())));
   runner.afterAll(() => closeOpened(opened), hookTimeoutMs);
-  const register =
-    (run: RunnerTest<O>, skipped = false): TinfraRegister<B, O> =>
-    <const N extends readonly Names<B>[]>(
-      name: string,
-      options: TinfraTestOptions<N, O> | ((values: never, context: TestContext) => unknown),
-      fn?: (values: Requested<Selected<B, N[number]>, N>, context: TestContext) => unknown,
-    ) => {
-      if (typeof options === 'function') {
-        const body = (context?: Partial<TestContext>) =>
-          standalone(local, options, name, contextOf(context));
-        Reflect.apply(run, undefined, [name, {}, body]);
-        return;
-      }
-      if (fn === undefined) throw new TypeError('Expected a Tinfra test callback');
-      if (!skipped) for (const binding of options.needs) wanted.add(binding);
-      run(name, options, (context) =>
-        runScoped(
-          async () => (await open()).suite.test(options.needs),
-          (values) => fn(values, contextOf(context)),
-          name,
-        ),
-      );
+  const run = async (
+    name: string,
+    needs: readonly string[],
+    fn: Body,
+    signal = new AbortController().signal,
+  ) => {
+    const file = await open();
+    await runScoped(
+      () => file.test(needs),
+      (scope) => {
+        const context: TestContext<B> = { signal, get: getOf<B>(scope) };
+        return file.guard(async (): Promise<unknown> =>
+          Reflect.apply(fn, undefined, [scope.values, context]),
+        );
+      },
+      name,
+    );
+  };
+  const register = (declare: RunnerTest<O>): TinfraRegister<B, O> => {
+    return (name: string, second: Body | TestOptions<O>, third?: Body) => {
+      const options: TestOptions<object> = typeof second === 'function' ? {} : second;
+      const fn = typeof second === 'function' ? second : third;
+      if (!fn) throw new TypeError('Expected a Tinfra test callback');
+      const body = async (context?: { readonly signal?: AbortSignal }) =>
+        run(name, neededBy(name, options.needs, fn), fn, context?.signal);
+      Reflect.apply(declare, undefined, [name, options, body]);
     };
+  };
   return Object.assign(register(runner.test), {
-    skip: register(runner.test.skip, true),
+    skip: register(runner.test.skip),
     only: register(runner.test.only),
   });
 }

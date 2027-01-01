@@ -31,7 +31,7 @@ bun run example:database
 The test summary follows the generated schema:
 
 ```text title="Output"
-[success] Ready: db
+[success] Ready: resources start when a test asks for them
 …
  Test Files  2 passed (2)
       Tests  4 passed (4)

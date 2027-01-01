@@ -96,6 +96,42 @@ Set `stopTimeoutMs` to a whole number of milliseconds. Docker accepts whole seco
 
 This grace period is per container. It can't extend the [project's cleanup deadline](/guides/projects/#give-cleanup-more-time). If the deadline expires, Tinfra attempts forced removal and fails the run if it couldn't confirm cleanup in time.
 
+## Reach another resource from a container
+
+A container has its own network unless you set `network: 'host'`. In it, `127.0.0.1` is the container itself, so it can't reach an address that another resource publishes on your machine. That includes another container. If `env` takes such an address with `ref` or `template`, the run fails before the container starts, with the code `unreachable_address`. The error names both bindings and the variable.
+
+To let the container call the other resource, set [`network: 'host'`](#host-networking). Processes started with `service()` need no change.
+
+Sometimes the container doesn't call the address and only hands it to a browser, as in a CORS origin or a redirect URL. Write the host yourself and reference only the port:
+
+```ts title="tinfra.config.ts"
+import { ref, template, tinfra } from 'tinfra';
+import { docker } from 'tinfra/engines';
+import { container, port, service } from 'tinfra/resources';
+
+const webPort = port();
+const web = service({
+  command: ['node', 'web.js'],
+  listen: { env: 'PORT', port: ref(webPort, 'port') },
+  ready: { type: 'http', path: '/' },
+});
+
+export default tinfra
+  .use(docker())
+  .bind('webPort', webPort)
+  .bind(
+    'api',
+    container({
+      image: 'nginx:stable-alpine',
+      endpoints: { url: { protocol: 'http', port: 80 } },
+      env: { ALLOWED_ORIGIN: template`http://127.0.0.1:${ref(webPort, 'port')}` },
+    }),
+  )
+  .bind('web', web);
+```
+
+A literal value is always passed on as you wrote it, including the container's own public address.
+
 ## Host networking
 
 Use `network: 'host'` when a container needs to reach the host's `127.0.0.1` or listen directly on a fixed host port. This mode requires a Linux Docker engine. On Docker Desktop, the engine runs inside a virtual machine.

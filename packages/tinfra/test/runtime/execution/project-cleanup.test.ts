@@ -47,7 +47,7 @@ function hookTimeout(project: { test(runner: Runner): unknown }): number | undef
   project.test({
     test: Object.assign(noop.bind(null), { skip: noop, only: noop }),
     afterAll: (_fn, timeoutMs) => (timeout = timeoutMs),
-    outputs: () => undefined,
+    connection: () => undefined,
   });
   return timeout;
 }
@@ -79,11 +79,9 @@ describe('the cleanup deadline of a project', () => {
     const derived = configured
       .value('v', () => 1, { scope: 'test' })
       .with({ db: external({ url: 'postgres://other' }) })
-      .testing({ inferNeeds: false })
       .include('other', base.configure({ cleanupTimeoutMs: 1 }))
       .configure({});
     expect(hookTimeout(derived)).toBe(95_000);
-    expect(derived.testing()).toEqual({ inferNeeds: false });
   });
 
   it.each([0, 1.5, Number.NaN, 2 ** 31 - 5000])('cannot be %p', (cleanupTimeoutMs) => {
@@ -244,7 +242,6 @@ describe('what the cleanup deadline covers', () => {
           import { bunTest } from ${JSON.stringify(join(source, 'runtime/execution/runners/bun/index.ts'))};
           const project = tinfra.configure({ cleanupTimeoutMs: 5500 })
             .value('v', () => 'v', { scope: 'session', dispose: () => new Promise(() => {}) });
-          process.env.TINFRA_OUTPUTS = '{}';
           project.test(bunTest)('uses v', { needs: ['v'] }, () => {});
         `,
       );

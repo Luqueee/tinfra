@@ -759,10 +759,10 @@ export interface IntrospectResult {
     readonly stale: boolean;
 }
 
-/** Resources acquired by a process on behalf of others; see `Tinfra.runtime.host`. */
+/** Resources that a process shares with others; see `Tinfra.runtime.host`. */
 export interface Host extends AsyncDisposable {
-    /** Shared outputs and deferred binding names, to pass unchanged as `StartOptions.outputs`. */
-    readonly outputs: SessionOutputs;
+    /** What the workers attach with, as `StartOptions.connection`; a secret of this run. */
+    readonly connection: string;
     /**
      * Checks the `expect` of the resources, releases them in reverse order, and throws what failed.
      * `failed: true` skips the checks: the run already failed. Calling it again returns the same result.
@@ -1082,7 +1082,8 @@ export interface CommandOptions {
     readonly onWebConsent?: (name: string, metadata: WebBindingMetadata, notice: ConsentNotice) => Promise<boolean>;
     readonly onProgress?: StartOptions['onProgress'];
     readonly onStart?: () => void;
-    readonly onReady?: (outputs: SessionOutputs) => void;
+    /** Called when the run accepts requests, with the outputs of what was started ahead of them. */
+    readonly onReady?: (outputs: Readonly<Record<string, Readonly<Record<string, string>>>>) => void;
     readonly onWaitForKept?: (host: Pick<Host, 'kept'>, signal: AbortSignal) => Promise<void>;
     readonly onWarning?: (message: string) => void;
     readonly onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
@@ -1685,19 +1686,16 @@ export type ValueOf<Binding, S extends ScopeKind = 'test'> = Binding extends Res
     readonly clientScope: 'test';
 } ? S extends 'test' ? ClientsOf<Binding> : unknown : ClientsOf<Binding>) : Binding extends ValueBinding<infer V, ScopeKind> ? V : never;
 
-/** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */
-export type SessionOutputs = Readonly<Record<string, Readonly<Record<string, string>>>>;
-
 /** Options for opening a run. */
 export interface StartOptions {
     /** Cancels the start, or a running session, and releases everything that was acquired. */
     readonly signal?: AbortSignal;
     /**
-     * Attaches to shared resources acquired by `Tinfra.runtime.host`. Shorter scopes still start and release
-     * their own dependents of isolated resources. Every requested resource must be present in the
-     * host's outputs; an empty record marks one that starts in a shorter scope.
+     * The `Host.connection` of a run. What the run shares is asked of that host, which starts it once
+     * and releases it; this session only starts and releases what is its own, such as copies of
+     * isolated resources.
      */
-    readonly outputs?: SessionOutputs;
+    readonly connection?: string;
     /** Called while resources are acquired, for example with the lines of an image build. */
     readonly onProgress?: (event: ProgressEvent) => void;
 }
@@ -1742,7 +1740,8 @@ type Flat<T> = {
  * `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
  * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
  * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
- * `network_busy`, `scenario_failed`, `fragile`, `neither_order` and `operation_crashed`. Protocol,
+ * `network_busy`, `scenario_failed`, `fragile`, `neither_order`, `operation_crashed` and
+ * `unreachable_address`. Protocol,
  * database and import errors use `http_status`, `http_validation`, `http_parse`, `grpc_status`,
  * `constraint_violation`, `invalid_compose`, `invalid_contract` and `invalid_descriptor`;
  * `SourceError`, `ProjectError` and `ComponentError` have several each.
