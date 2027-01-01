@@ -80,6 +80,8 @@ Block 8I, approved on 2027-01-01, adds `RelationalResourceFactory`, `DocumentRes
 
 Block 9I, approved on 2027-01-01, adds `KeyValueResourceFactory` to `tinfra/adapters` and removes `KeyValueSource` and `drivers.keyValueSource`.
 
+Block 10, approved on 2027-01-01, adds `web.bind`, `WebNavigation`, `WebShape`, `WebView` and `WebWait` to `tinfra/protocols` and removes `webClient`, `WebModels` and `WebClientPage`.
+
 `tinfra/protocols` also exports four stream types that are not exported today: `BidiStream`, `ClientStream`, `ServerStream`, `StreamStatus`. `ServiceLookup` is not exported today either; the phase that touches it applies the same rule. The types of new APIs, such as the context and reports of `check`, follow the rule in their own phase.
 
 **9K.** `Subscription<M>` stays in `tinfra/adapters`, but it is now the client's result, not a driver implementation. The driver reports deliveries and disconnection and returns a close function. The installed consumer exports the subscription and the result of `receive` with an inferred schema. That result emits as a readonly `{ channel, message }` without a new import. A reference to the internal `ChannelMessage` instead failed with TS2883.

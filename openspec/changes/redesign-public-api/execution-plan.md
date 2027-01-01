@@ -451,6 +451,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **Block 9I, key-value, approved 2027-01-01.** `redis()`, `valkey()` and `dragonfly()`, and a component resource with a `keyValueDriver`, give `client` without more configuration. `store: true`, `Resource.store` and the `store` option of `bind` are gone. Redis has no `isolate`; a private instance is `fresh: 'test'`.
 
+**Block 10, web, approved 2027-01-01.** `web.bind(driver)` is the client of a web binding. The worker shares one browser and each test opens its own contexts. Actions come from the facts that a model declares: `control: 'textInput'` gives `fill`, and a button or a link gives `click`. `webClient`, `WebModels`, `WebClientPage` and the generated `registry.d.ts` are gone. On the same date the maintainer approved that an example imports `./.tinfra/project.mjs` with its extension (`MODULE-004`) and keeps its generated `project.d.mts` (`STRUCT-007`).
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks
