@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { session } from '../../../../src/runtime/databases/relational/open';
 import type { SqlDriver } from '../../../../src/runtime/databases/relational/sql';
-import { openTables } from '../../../../src/runtime/databases/relational/tables';
+import { relationalClient } from '../../../../src/runtime/databases/relational/tables';
 import { drain, gate, gatedSchema } from '../support';
 import { memoryDriver } from './memory-driver';
 
@@ -94,7 +94,7 @@ describe('cancellation against a delivery', () => {
           complete('validation');
           return { value };
         };
-        const db = await openTables(fake.driver, {}, { signal: controller.signal });
+        const db = await relationalClient(fake.driver, {}, { signal: controller.signal });
         return () => db.sql({ '~standard': { version: 1, vendor: 'test', validate } })`SELECT n`;
       });
       expect(seen.late).toBeLessThanOrEqual(1);
@@ -132,7 +132,7 @@ describe('the lifecycle of a client', () => {
     async (how) => {
       const controller = new AbortController();
       const fake = driver();
-      const db = await openTables(fake.driver, {}, { signal: controller.signal });
+      const db = await relationalClient(fake.driver, {}, { signal: controller.signal });
       const gated = gatedSchema(1);
       const pending = db.sql(gated.schema)`SELECT n`;
       await gated.stop.entered;
@@ -158,7 +158,7 @@ describe('the lifecycle of a client', () => {
         throw new Error('the close failed');
       },
     });
-    const db = await openTables(fake.driver, {}, { signal: new AbortController().signal });
+    const db = await relationalClient(fake.driver, {}, { signal: new AbortController().signal });
     const first = db[Symbol.asyncDispose]();
     let waiting = true;
     const second = db[Symbol.asyncDispose]().then(() => {

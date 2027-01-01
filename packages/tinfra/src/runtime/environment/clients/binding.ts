@@ -64,19 +64,14 @@ function endpointRefusal(factory: unknown, what: string): Refusal | undefined {
 // What the clients Tinfra writes itself need of a resource.
 const needsUrl: Refusal = ({ provider }) =>
   provider.outputs.includes('url') ? undefined : 'A resource with a contract needs a url';
-const needsDatabase: Refusal = ({ schema }) =>
-  schema?.client ? undefined : 'This resource offers no database client';
 const needsStore: Refusal = ({ store }) =>
   store ? undefined : 'This resource offers no key-value client';
-const needsDocuments: Refusal = ({ documents }) =>
-  documents ? undefined : 'This resource offers no document client';
 
 /** What the primary client of these options needs of its resource. */
 function primaryRefusal(options: ClientOptions): Refusal | undefined {
   if (options.client !== undefined) return endpointRefusal(options.client, '`client`');
   if (options.contract) return needsUrl;
-  if (options.schema) return needsDatabase;
-  return options.store ? needsStore : needsDocuments;
+  return needsStore;
 }
 
 function primaryClient(options: ClientOptions): readonly BoundClient[] {
@@ -105,10 +100,36 @@ function namedClients(clients: ClientOptions['clients']): readonly BoundClient[]
   });
 }
 
+/** Options that moved to the declaration of the resource; silently ignoring them would lose types. */
+function checkMoved(options: ClientOptions) {
+  for (const option of ['schema', 'documents'])
+    if (Reflect.get(options, option) !== undefined)
+      invalid(
+        `The binding option \`${option}\` is gone: declare \`schema\`, or \`database\` and \`collections\`, on the resource`,
+      );
+}
+
 /** The clients a binding's options ask for: the primary one first, then each alias. */
 export function boundClients(options: ClientOptions | undefined): readonly BoundClient[] {
   if (!options) return [];
+  checkMoved(options);
   return [...primaryClient(options), ...namedClients(options.clients)];
+}
+
+/**
+ * The clients to make for a binding on `resource`. Without a primary one of its own, the data client
+ * the resource offers comes first; a borrowed resource offers none.
+ */
+export function clientsFor(
+  resource: Resource,
+  bound: readonly BoundClient[] = [],
+): readonly BoundClient[] {
+  const { dataClient } = resource;
+  if (!dataClient || bound.some(({ alias }) => alias === undefined)) return bound;
+  const primary: BoundClient = {
+    create: (outputs, _resource, context) => dataClient(outputs, context),
+  };
+  return [primary, ...bound];
 }
 
 /**

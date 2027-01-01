@@ -1,3 +1,4 @@
+import type { ContainerOptions } from '../../../src/runtime/resources/providers';
 import { expect, it } from 'vitest';
 import {
   defineContainerResource,
@@ -102,12 +103,22 @@ it('gives a technology of a third party the same rules and its own outputs', () 
   expect(() => acme({ container: { env: { ACME_TOKEN: 'x' } } })).toThrow('ACME_TOKEN');
 });
 
-it.each(Object.entries({ postgres, mysql, mongo, redis, valkey, dragonfly }))(
-  'probes %s on the container port the user chose',
-  (_name, resource) => {
-    const { ready, endpoints } = resource({ container: { port: 6111 } }).config;
-    expect(endpoints?.['url']?.port).toBe(6111);
-    const command = ready && 'type' in ready && ready.type === 'exec' ? ready.command : [];
-    expect(command.join(' ')).toContain('6111');
-  },
-);
+type Placed = (options: { readonly container: { readonly port: number } }) => {
+  readonly config: Pick<ContainerOptions, 'ready' | 'endpoints'>;
+};
+
+it.each(
+  Object.entries<Placed>({
+    postgres,
+    mysql,
+    mongo: (options) => mongo(options),
+    redis,
+    valkey,
+    dragonfly,
+  }),
+)('probes %s on the container port the user chose', (_name, resource) => {
+  const { ready, endpoints } = resource({ container: { port: 6111 } }).config;
+  expect(endpoints?.['url']?.port).toBe(6111);
+  const command = ready && 'type' in ready && ready.type === 'exec' ? ready.command : [];
+  expect(command.join(' ')).toContain('6111');
+});

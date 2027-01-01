@@ -29,10 +29,9 @@ const base = {
 
 it('only adds schema when introspection is supported', async () => {
   expect(defineContainerResource(base)()).not.toHaveProperty('schema');
-  const schema = defineContainerResource({ ...base, relationalDriver: driver })().schema;
-  expect(schema).toHaveProperty('introspect');
-  expect(schema).toHaveProperty('client');
-  expect(postgres().schema).toHaveProperty('client');
+  const relational = defineContainerResource({ ...base, relationalDriver: driver })();
+  expect(relational.schema).toHaveProperty('introspect');
+  expect(relational.dataClient).toBeTypeOf('function');
 });
 
 const command = ['migrate', 'up'];

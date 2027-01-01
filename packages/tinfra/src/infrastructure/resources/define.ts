@@ -1,5 +1,5 @@
 import { container } from '../../runtime/resources/providers';
-import { documentSource, keyValueSource, relationalSchemaSource } from '../../runtime/databases';
+import { keyValueSource, relationalSchemaSource } from '../../runtime/databases';
 import type { ContainerOptions } from '../../runtime/resources/providers';
 import type {
   DatabasePreparation,
@@ -9,94 +9,29 @@ import type {
   KeyValueSource,
   RelationalDriver,
 } from '../../runtime/databases';
-import type { Isolation, Resource } from '../../runtime/resources';
+import type { Resource } from '../../runtime/resources';
 import type { IsolationFact, Written } from './facts';
+import { dataClientOf } from './factory';
+import type {
+  ContainerResourceFactory,
+  ContainerResourceSpec,
+  DataOptions,
+  Derived,
+  DocumentResourceFactory,
+  Listener,
+  RelationalResourceFactory,
+  ResourceCapabilities,
+} from './factory';
 import { checkOverrides, checkPlacement, derived, preparationOf } from './overrides';
 import type { ContainerBuild, ContainerOverrides } from './overrides';
 
 export type { ContainerBuild, ContainerOverrides };
-
-/**
- * The contract of a containerized technology: its defaults and a pure function from its own options.
- *
- * @typeParam Options - The options specific to the technology, all of them optional.
- * @typeParam Extra - Names of the derived outputs (for example `url`).
- * @typeParam Protocol - The protocol of the endpoint the server listens on.
- */
-export interface ContainerResourceSpec<
-  Options,
-  Extra extends string,
-  Protocol extends string = string,
-> {
-  /** Stable lowercase name, unique in the catalog. */
-  readonly name: string;
-  /** Image used unless the user overrides it; its tag must be pinned, never `latest`. */
-  readonly defaultImage: string;
-  /** Port the server listens on inside the image, unless the user overrides it. */
-  readonly defaultPort: number;
-  /** The protocol of that port, such as `postgres`; the resource declares it as the endpoint `url`. */
-  readonly protocol: Protocol;
-  /** Environment names the outputs depend on that `build` does not set; `container.env` cannot either. */
-  readonly protectedEnv?: readonly string[];
-  /**
-   * Pure and deterministic: no I/O, the same result for the same arguments.
-   *
-   * @param options - The options of the technology.
-   * @param port - The port the server is expected on; a probe that names a port uses this one.
-   */
-  build(options: Options | undefined, port: number): ContainerBuild<Extra>;
-  /**
-   * The database technology: lets Tinfra read the schema and open a typed client. Only databases a
-   * resource starts offer it, so the client never reaches a borrowed database.
-   */
-  readonly relationalDriver?: RelationalDriver;
-  /**
-   * The key-value technology: lets Tinfra open a typed client of the keys. Only stores a resource
-   * starts offer it, so the client never reaches a borrowed store. Not combined with `relationalDriver`.
-   */
-  readonly keyValueDriver?: KeyValueDriver;
-  /**
-   * The document technology: lets Tinfra open a typed client of the documents. Only databases a
-   * resource starts offer it, so the client never reaches a borrowed database. Not combined with
-   * the other drivers.
-   */
-  readonly documentDriver?: DocumentDriver;
-  /**
-   * Gives each test or test file a private copy of the resource, for `bind(..., { isolate })`.
-   * With `migrate`, its port also says where the template is, through `templateUrl`.
-   *
-   * @returns The isolation port of the resource.
-   */
-  isolation?(): Isolation;
-}
-
-/** The one endpoint of a container resource; its default value is the `url` output. */
-type Listener<Protocol extends string> = Readonly<
-  Record<'url', { readonly protocol: Protocol; readonly port: number; readonly hostPort?: number }>
->;
-
-type Derived = keyof typeof derived;
-
-type Described<Extra extends string, Protocol extends string> = Omit<
-  ReturnType<typeof container<Extra | Derived, Listener<Protocol>>>,
-  'isolation' // A technology may isolate its copies, unlike a bare container: its spec says.
->;
-
-/**
- * The function `defineContainerResource` returns: call it to describe the resource.
- *
- * @typeParam Offers - What the resource offers besides its outputs, such as its key-value client.
- */
-export type ContainerResourceFactory<
-  Options,
-  Extra extends string,
-  Offers = unknown,
-  Protocol extends string = string,
-> = ((
-  options?: Options & { readonly container?: ContainerOverrides },
-  // Offers first: its `store` is the precise one, so its signature is the one a call picks.
-) => Offers & Described<Extra, Protocol>) & {
-  readonly spec: ContainerResourceSpec<Options, Extra, Protocol>;
+export type {
+  ContainerResourceFactory,
+  ContainerResourceSpec,
+  DocumentResourceFactory,
+  RelationalResourceFactory,
+  ResourceCapabilities,
 };
 
 /**
@@ -138,12 +73,6 @@ export function compose<Options, const Extra extends string, const Protocol exte
   };
 }
 
-/** The optional database ports of a resource, as `ContainerResourceSpec` describes them. */
-export type ResourceCapabilities = Pick<
-  ContainerResourceSpec<never, string>,
-  'relationalDriver' | 'keyValueDriver' | 'documentDriver' | 'isolation'
->;
-
 /**
  * Adds to a resource what its drivers offer and how its database is prepared; the single rule of
  * every resource factory.
@@ -151,19 +80,22 @@ export type ResourceCapabilities = Pick<
  * @param base - The resource without them.
  * @param capabilities - The drivers and isolation of the technology.
  * @param preparation - Its migration and what is known about its data.
+ * @param data - What the declaration says about its data, for the client tests receive.
  */
 export function withCapabilities<R extends Resource>(
   base: R,
   capabilities: ResourceCapabilities,
   preparation: DatabasePreparation = {},
+  data?: DataOptions,
 ): R {
-  const { relationalDriver, keyValueDriver, documentDriver } = capabilities;
+  const { relationalDriver, keyValueDriver } = capabilities;
   const prepared = { ...base, ...preparation };
   const isolated = capabilities.isolation
     ? { ...prepared, isolation: capabilities.isolation() }
     : prepared;
   const keyed = keyValueDriver ? { ...isolated, store: keyValueSource(keyValueDriver) } : isolated;
-  const resource = documentDriver ? { ...keyed, documents: documentSource(documentDriver) } : keyed;
+  const dataClient = dataClientOf(capabilities, data);
+  const resource = dataClient ? { ...keyed, dataClient } : keyed;
   if (!relationalDriver) return resource;
   return { ...resource, schema: relationalSchemaSource(relationalDriver) };
 }
@@ -218,6 +150,26 @@ export function defineContainerResource<
   Options,
   const Extra extends string,
   const Protocol extends string,
+  Driver extends RelationalDriver,
+  S = unknown,
+>(
+  spec: Written<S, ContainerResourceSpec<never, string>> &
+    ContainerResourceSpec<Options, Extra, Protocol> & { readonly relationalDriver: Driver },
+): RelationalResourceFactory<Options, Extra, IsolationFact<S>, Protocol, Driver>;
+export function defineContainerResource<
+  Options,
+  const Extra extends string,
+  const Protocol extends string,
+  Driver extends DocumentDriver,
+  S = unknown,
+>(
+  spec: Written<S, ContainerResourceSpec<never, string>> &
+    ContainerResourceSpec<Options, Extra, Protocol> & { readonly documentDriver: Driver },
+): DocumentResourceFactory<Options, Extra, IsolationFact<S>, Protocol, Driver>;
+export function defineContainerResource<
+  Options,
+  const Extra extends string,
+  const Protocol extends string,
   S = unknown,
 >(
   spec: Written<S, ContainerResourceSpec<never, string>> &
@@ -230,12 +182,13 @@ export function defineContainerResource<
 >(
   spec: ContainerResourceSpec<Options, Extra, Protocol>,
 ): ContainerResourceFactory<Options, Extra, unknown, Protocol> {
-  const make = (options?: Options & { readonly container?: ContainerOverrides }) => {
+  const make = (options?: Options & { readonly container?: ContainerOverrides } & DataOptions) => {
     if (options) checkPlacement(spec.name, options);
     const over = options?.container ?? {};
     const own = spec.build(options, over.port ?? spec.defaultPort);
     const base = container(compose(spec, over, own));
-    return withCapabilities(base, spec, preparationOf(own, over.mounts));
+    // The data options are Tinfra's, like `container`: each factory type says which ones it takes.
+    return withCapabilities(base, spec, preparationOf(own, over.mounts), options);
   };
   return Object.assign(make, { spec });
 }

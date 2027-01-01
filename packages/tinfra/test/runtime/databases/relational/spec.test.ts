@@ -67,7 +67,7 @@ it('reports a broken integrity rule as a portable ConstraintViolation through th
   const schema = {
     items: { columns: { a: { type: 'number', nullable: false } }, primaryKey: [] },
   } as const;
-  await using client = await drivers.relationalClient(driver, {}, schema);
+  await using client = await drivers.relationalClient(driver, {}, { schema, signal: signal() });
   const failure = await client.insert('items', { a: 1 }).catch((cause: unknown) => cause);
   expect(failure).toBeInstanceOf(ConstraintViolation);
   expect(failure).toMatchObject({ kind: 'foreignKey', table: 'items', column: 'a' });

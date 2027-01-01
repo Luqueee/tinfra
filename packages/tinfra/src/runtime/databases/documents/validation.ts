@@ -1,16 +1,17 @@
-import { isDeepStrictEqual, types } from 'node:util';
+import { isDeepStrictEqual } from 'node:util';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Effect } from 'effect';
 import { isFields } from '../schema';
 import { DatabaseError } from '../relational/errors';
 import { step, validated } from '../relational/open';
-import type { CollectionConnection, Document } from './driver';
+import type { DocumentConnection, Document } from './driver';
+import { keeps, sameDocument } from './equality';
 import { cloned, isolated } from './isolated';
 
 export const isScalarId = (value: unknown) =>
   typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
 
-export function checkIdentity(connection: CollectionConnection, value: unknown, what: string) {
+export function checkIdentity(connection: DocumentConnection, value: unknown, what: string) {
   if (!isScalarId(value) && !connection.identifies(value))
     throw new DatabaseError({ message: `${what} must be a string, number, boolean or identity` });
 }
@@ -35,101 +36,6 @@ function identified(output: unknown, id: unknown, collection: string): Document 
   if (isDeepStrictEqual(output['_id'], id)) return output;
   throw changesId(collection);
 }
-
-type Open = readonly [walkedWithPartner: Map<object, object>, partners: Set<object>];
-
-/**
- * Whether two values are equal, with the fields of their objects and the entries of their maps in
- * the same order, which is the one a codec writes them in.
- */
-function sameValue(a: unknown, b: unknown, open: Open): boolean {
-  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null)
-    return Object.is(a, b);
-  // An object being walked has one partner, either way round: it ends a cycle, even for itself.
-  const [pairs, partners] = open;
-  const partner = pairs.get(a);
-  if (partner !== undefined || partners.has(b)) return partner === b;
-  if (a === b) return true;
-  pairs.set(a, b);
-  partners.add(b);
-  const same = sameObject(a, b, open);
-  pairs.delete(a);
-  partners.delete(b);
-  return same;
-}
-
-function sameObject(a: object, b: object, open: Open) {
-  // The bytes of a view are a binary payload, not fields of a document.
-  if (ArrayBuffer.isView(a)) return isDeepStrictEqual(a, b);
-  // What another built-in holds is for `node:util` to read; only its own fields are walked.
-  if (!types.isMap(a) && !Array.isArray(a) && !isFields(a))
-    return isDeepStrictEqual(a, b) && sameFields(a, b, open, true);
-  return (
-    sameKind(a, b) &&
-    (!types.isMap(a) || (types.isMap(b) && sameEntries(a, b, open))) &&
-    sameFields(a, b, open, true)
-  );
-}
-
-/** Whether two containers are of one class and, for arrays, one length. */
-const sameKind = (a: object, b: object) =>
-  Object.getPrototypeOf(a) === Object.getPrototypeOf(b) &&
-  Object.prototype.toString.call(a) === Object.prototype.toString.call(b) &&
-  (!Array.isArray(a) || (Array.isArray(b) && a.length === b.length));
-
-const enumerableSymbols = (value: object) =>
-  Object.getOwnPropertySymbols(value).filter((key) =>
-    Object.prototype.propertyIsEnumerable.call(value, key),
-  );
-
-/** Whether two objects hold the same own fields, in the same order if `ordered`. */
-function sameFields(a: object, b: object, open: Open, ordered: boolean) {
-  const keys = Object.keys(a);
-  const others = Object.keys(b);
-  const symbols = enumerableSymbols(a);
-  const sameField = (key: PropertyKey) =>
-    Object.prototype.propertyIsEnumerable.call(b, key) &&
-    sameValue(Reflect.get(a, key), Reflect.get(b, key), open);
-  return (
-    keys.length === others.length &&
-    symbols.length === enumerableSymbols(b).length &&
-    keys.every((key, index) => (!ordered || key === others[index]) && sameField(key)) &&
-    symbols.every(sameField)
-  );
-}
-
-// By position: keys that look alike cannot be told apart by looking them up.
-function sameEntries(
-  a: ReadonlyMap<unknown, unknown>,
-  b: ReadonlyMap<unknown, unknown>,
-  open: Open,
-) {
-  // `entries()` on both sides: a codec writes what it gives, and a class can override it.
-  const others = b.entries();
-  for (const [key, value] of a.entries()) {
-    const next = others.next();
-    if (next.done) return false;
-    const [otherKey, other] = next.value;
-    if (!sameValue(key, otherKey, open) || !sameValue(value, other, open)) return false;
-  }
-  return others.next().done === true;
-}
-
-/**
- * Whether two documents are stored the same: equal, and with their nested fields and map entries in
- * the same order, which a database keeps and compares. The order of the top-level keys does not
- * count.
- */
-export const sameDocument = (a: Document, b: Document) =>
-  Object.getPrototypeOf(a) === Object.getPrototypeOf(b) &&
-  sameFields(a, b, [new Map(), new Set()], false);
-
-/**
- * Whether a schema that answered `view` for `stored` keeps it: as it is, or in another form, as
- * `Buffer` for `Binary`, that `encode` stores the same.
- */
-export const keeps = (stored: Document, view: Document, encode: (view: Document) => Document) =>
-  sameDocument(view, stored) || sameDocument(encode(view), stored);
 
 /**
  * Tells, after a schema had the document of `id`, whether it wrote into it: the bytes of an identity
@@ -169,7 +75,7 @@ function inputOf(document: unknown) {
 
 /** The output of the schema under the identity it will be stored with. */
 function candidateOf(
-  connection: CollectionConnection,
+  connection: DocumentConnection,
   collection: string,
   given: unknown,
   output: unknown,
@@ -188,7 +94,7 @@ function candidateOf(
  * give the same, or what is stored would not be what a read accepts, and nothing is written.
  */
 export const prepare = (
-  connection: CollectionConnection,
+  connection: DocumentConnection,
   schema: StandardSchemaV1 | undefined,
   collection: string,
   document: unknown,
@@ -196,8 +102,13 @@ export const prepare = (
   Effect.gen(function* () {
     const { given, input } = yield* step(() => inputOf(document));
     const kept = unwritten(given);
+    // The schema gets a copy: what it writes into cannot reach the document of the caller.
     const output = schema
-      ? yield* validated(schema, input, `The document for ${collection}`)
+      ? yield* validated(
+          schema,
+          connection.stored ? isolated(input) : input,
+          `The document for ${collection}`,
+        )
       : input;
     if (!kept()) return yield* Effect.fail(changesId(collection));
     const candidate = yield* step(() => candidateOf(connection, collection, given, output));
@@ -209,7 +120,7 @@ const unstable = (collection: string) =>
   `The schema of ${collection} has to describe the stored document: validating what it produced rejects or changes it`;
 
 /** The refusal, before writing, of a schema that rejects what it would be given to validate. */
-export const unreadable = (collection: string) => (cause: unknown) =>
+const unreadable = (collection: string) => (cause: unknown) =>
   new DatabaseError({ message: `${unstable(collection)}. ${String(cause)}`, cause });
 
 /**
@@ -232,7 +143,7 @@ const snapshot = (collection: string, document: Document) =>
 // The schema gets the document itself, with the types it knows, and may write into it and hand it
 // back: so the candidate is compared with what the schema answers and with itself from before.
 const checkStable = (
-  connection: CollectionConnection,
+  connection: DocumentConnection,
   schema: StandardSchemaV1,
   collection: string,
   candidate: Document,

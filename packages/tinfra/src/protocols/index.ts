@@ -40,6 +40,9 @@ export type { HttpContract } from './contracts/http';
 export type { HttpInput, HttpMethod, HttpOperation, JsonValue, WebContract } from './contracts';
 export { ConstraintViolation, isRow } from '../runtime/databases';
 export type {
+  CollectionById,
+  CollectionFirst,
+  Collections,
   DatabaseSchema,
   Document,
   DocumentClient,
@@ -47,9 +50,13 @@ export type {
   DocumentSchemas,
   Insert,
   KeyValueClient,
+  NamedRow,
   RelationalClient,
   Row,
+  Sql,
+  SqlOne,
   SqlQuery,
+  SqlValue,
   TableSchema,
   Where,
 } from '../runtime/databases';

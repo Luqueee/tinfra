@@ -1,4 +1,4 @@
-import type { Handle, ProgressEvent, Resource } from '../../resources';
+import type { Handle, ImplicitClient, ProgressEvent, Resource } from '../../resources';
 
 /**
  * How long a binding lives.
@@ -68,7 +68,10 @@ type LocalPart<R> = R extends {
 export type ViewOf<R> = LocalPart<R> extends { readonly view: infer V } ? V : OutputsOf<R>;
 
 /** The record `bind` adds for a resource. */
-export type BoundResource<R> = ResourceBinding<OutputsOf<R>> & LocalPart<R>;
+// The condition always holds; it keeps the unexported name out of the declarations a project emits.
+export type BoundResource<R> = [R] extends [unknown]
+  ? ResourceBinding<OutputsOf<R>> & LocalPart<R> & ImplicitClient<R>
+  : never;
 
 /** Refuses client options on a local resource: the test receives its view, not `{ url, client }`. */
 export type NoLocalClient<R> =

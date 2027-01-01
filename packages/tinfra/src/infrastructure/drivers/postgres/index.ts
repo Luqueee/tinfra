@@ -1,1 +1,1 @@
-export { postgresDriver, postgresIsolation } from './driver';
+export { postgresDriver, postgresIsolation, postgresSql } from './driver';

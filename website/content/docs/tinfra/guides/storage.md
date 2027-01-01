@@ -71,7 +71,7 @@ The elided start of the path is your project directory. Commit the file so tests
 
 ## Turn on isolation
 
-By default, every test in a session would share one database. Import the schema and add the binding options: with `isolate: 'test'`, Tinfra migrates a template database once and copies it for each test.
+By default, every test in a session would share one database. Declare the schema on `postgres` and add the binding options: with `isolate: 'test'`, Tinfra migrates a template database once and copies it for each test.
 
 ```ts title="tinfra.config.ts" {3,10}
 import { fileURLToPath } from 'node:url';
@@ -84,8 +84,9 @@ export default tinfra.use(docker()).bind(
   'db',
   postgres({
     migrate: [process.execPath, fileURLToPath(new URL('./migrate.ts', import.meta.url))],
+    schema,
   }),
-  { schema, isolate: 'test', keep: 'on-failure' },
+  { isolate: 'test', keep: 'on-failure' },
 );
 ```
 

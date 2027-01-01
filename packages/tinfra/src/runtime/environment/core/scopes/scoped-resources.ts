@@ -9,7 +9,7 @@ import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
 import { attemptOwned, own, ownClients } from '../lifetime';
 import type { Lifetime } from '../lifetime';
-import { rank } from '../state';
+import { clientsFor, rank } from '../state';
 import type { State } from '../state';
 import type { Values } from './open';
 export function withClients(
@@ -25,17 +25,15 @@ export function withClients(
     for (const [name, ownOutputs] of Object.entries(outputs)) {
       const entry = state.entries.get(name);
       const resource = resources[name];
-      if (
-        entry?.kind !== 'resource' ||
-        !entry.clients ||
-        entry.clientScope === 'test' ||
-        entry.isolate ||
-        !resource
-      ) {
+      const made =
+        entry?.kind !== 'resource' || entry.clientScope === 'test' || entry.isolate || !resource
+          ? []
+          : clientsFor(resource, entry.clients);
+      if (!resource || !made.length) {
         all.set(name, ownOutputs);
         continue;
       }
-      const request = { name, resource, outputs: ownOutputs, clients: entry.clients };
+      const request = { name, resource, outputs: ownOutputs, clients: made };
       all.set(name, yield* ownClients(lifetime, { ...request, state, scope: clients }));
     }
     return all;
@@ -119,17 +117,18 @@ function testClient(parts: ForkParts, name: string, clients: Scope.Scope) {
     if (
       entry?.kind !== 'resource' ||
       entry.clientScope !== 'test' ||
-      !entry.clients ||
       !resource ||
       !outputs ||
       parts.testClients?.has(name)
     )
       return;
+    const made = clientsFor(resource, entry.clients);
+    if (!made.length) return;
     const view = yield* ownClients(parts.lifetime, {
       name,
       resource,
       outputs,
-      clients: entry.clients,
+      clients: made,
       state: parts.state,
       scope: clients,
       interruptible: true,

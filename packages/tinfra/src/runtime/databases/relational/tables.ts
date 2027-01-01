@@ -224,17 +224,17 @@ const helpers = <S extends DatabaseSchema>(opened: Session<RelationalConnection>
  *
  * @param options - `signal` cancels what is in flight and closes the connection.
  */
-export function openTables<D extends RelationalDriver>(
-  driver: D,
-  outputs: Readonly<Record<string, string>>,
-  options: { readonly signal: AbortSignal },
-): Promise<SqlMember<D> & AsyncDisposable>;
-export function openTables<D extends RelationalDriver, const S extends DatabaseSchema>(
+export function relationalClient<D extends RelationalDriver, const S extends DatabaseSchema>(
   driver: D,
   outputs: Readonly<Record<string, string>>,
   options: { readonly schema: S; readonly signal: AbortSignal },
 ): Promise<Tables<S> & SqlMember<D> & AsyncDisposable>;
-export async function openTables(
+export function relationalClient<D extends RelationalDriver>(
+  driver: D,
+  outputs: Readonly<Record<string, string>>,
+  options: { readonly signal: AbortSignal },
+): Promise<SqlMember<D> & AsyncDisposable>;
+export async function relationalClient(
   driver: RelationalDriver,
   outputs: Readonly<Record<string, string>>,
   { schema = {}, signal }: { readonly schema?: DatabaseSchema; readonly signal: AbortSignal },

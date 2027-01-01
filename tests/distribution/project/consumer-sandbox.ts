@@ -24,13 +24,7 @@ import type {
   ServerWriter,
 } from 'tinfra/protocols';
 import type { mergeContracts } from 'tinfra/codegen';
-import type {
-  DocumentConnection,
-  DocumentDriver,
-  DocumentSource,
-  drivers,
-  conformance,
-} from 'tinfra/adapters';
+import type { DocumentConnection, DocumentDriver, drivers, conformance } from 'tinfra/adapters';
 
 export type SandboxTypes = [
   CallContext,
@@ -40,7 +34,6 @@ export type SandboxTypes = [
   DocumentDriver,
   DocumentFilter,
   DocumentSchemas,
-  DocumentSource,
   GrpcServeOptions,
   GrpcServer,
   Handler,
@@ -54,7 +47,6 @@ export type SandboxTypes = [
 ];
 export type SandboxValues = [
   typeof drivers.documentClient,
-  typeof drivers.documentSource,
   typeof job,
   typeof logs,
   typeof mergeContracts,

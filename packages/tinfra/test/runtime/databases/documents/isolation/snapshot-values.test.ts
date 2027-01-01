@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { openCollections } from '../../../../../src/runtime/databases/documents/collections';
+import { documentClient } from '../../../../../src/runtime/databases/documents/collections';
 import { cloned } from '../../../../../src/runtime/databases/documents/isolated';
 import { bsonCollections } from '../bson';
 
@@ -30,10 +30,16 @@ const boxed = (): Changing => ({
   change: (given) => (given['n'] = new Number(2)),
 });
 
+function writeHeld(given: Given) {
+  const holding = given['held'];
+  if (!(holding instanceof Map) && !(holding instanceof Set)) return;
+  for (const value of holding.values()) if (value instanceof Uint8Array) value[0] = 9;
+}
+
 /** Shared bytes that only a `Map` or a `Set` holds. */
-const held = (container: (bytes: Uint8Array) => unknown) => (): Changing => {
+const held = (container: (bytes: Uint8Array) => Map<unknown, unknown> | Set<unknown>) => () => {
   const bytes = new Uint8Array(new SharedArrayBuffer(2));
-  return { document: { held: container(bytes) }, change: () => (bytes[0] = 9) };
+  return { document: { held: container(bytes) }, change: writeHeld };
 };
 
 const cases: [string, () => Changing][] = [
@@ -50,7 +56,7 @@ async function inserting({ document, change }: Changing, changes: boolean) {
   const things = z.custom<Given>().superRefine((given) => {
     if ((calls += 1) === 2 && changes) change(given);
   });
-  await using db = await openCollections(
+  await using db = await documentClient(
     driver,
     {},
     { database: 'app', collections: { things }, signal: new AbortController().signal },

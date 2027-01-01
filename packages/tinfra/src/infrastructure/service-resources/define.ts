@@ -4,6 +4,17 @@ import { outline } from '../components';
 import type { ComponentOutline } from '../components';
 import { preparationOf, withCapabilities } from '../resources';
 import type {
+  DatabaseSchema,
+  DataOptions,
+  DataResource,
+  DocumentClient,
+  DocumentDriver,
+  DocumentSchemas,
+  RelationalClient,
+  RelationalDriver,
+  SqlMember,
+} from '../resources';
+import type {
   ComponentReady,
   ComponentResource,
   ComponentResourceConfig,
@@ -84,8 +95,38 @@ function entryOf({ name, component, entry }: Options): string {
  * tinfra.bind('queue', queue, { fresh: 'test' });
  * ```
  */
+export function defineComponentResource<
+  const Output extends string,
+  Driver extends RelationalDriver,
+  const Schema extends DatabaseSchema,
+>(
+  options: ComponentResourceOptions<Output> & {
+    readonly relationalDriver: Driver;
+    readonly schema: Schema;
+  },
+): ComponentResource<Output> & DataResource<RelationalClient<Schema, Driver>>;
+export function defineComponentResource<
+  const Output extends string,
+  Driver extends RelationalDriver,
+>(
+  options: ComponentResourceOptions<Output> & { readonly relationalDriver: Driver },
+): ComponentResource<Output> & DataResource<SqlMember<Driver> & AsyncDisposable>;
+export function defineComponentResource<
+  const Output extends string,
+  Driver extends DocumentDriver,
+  const Collections extends DocumentSchemas | undefined = undefined,
+>(
+  options: ComponentResourceOptions<Output> & {
+    readonly documentDriver: Driver;
+    readonly database: string;
+    readonly collections?: Collections;
+  },
+): ComponentResource<Output> & DataResource<DocumentClient<Collections, Driver>>;
 export function defineComponentResource<const Output extends string>(
   options: ComponentResourceOptions<Output>,
+): ComponentResource<Output>;
+export function defineComponentResource<const Output extends string>(
+  options: ComponentResourceOptions<Output> & DataOptions,
 ): ComponentResource<Output> {
   const { name, component, outputs, inputs = {}, ready = { type: 'tcp' } } = options;
   const { startupTimeoutMs } = options;
@@ -113,5 +154,5 @@ export function defineComponentResource<const Output extends string>(
     inputs,
     ...(startupTimeoutMs === undefined ? {} : { startupTimeoutMs }),
   };
-  return withCapabilities(resource, options, preparationOf(options));
+  return withCapabilities(resource, options, preparationOf(options), options);
 }

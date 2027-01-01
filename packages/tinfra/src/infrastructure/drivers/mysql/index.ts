@@ -1,1 +1,1 @@
-export { mysqlDriver, mysqlIsolation } from './driver';
+export { mysqlDriver, mysqlIsolation, mysqlSql } from './driver';

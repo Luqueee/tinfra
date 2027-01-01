@@ -1,13 +1,7 @@
 import type { HttpCredentials } from '../../../protocols/clients/http';
-import type { DatabaseSchema, RelationalClient } from '../../databases';
-import type { Resource } from '../../resources';
-import type {
-  ClientOptions,
-  DocumentOptions,
-  Generated,
-  KeyedClient,
-  KeyedClientOf,
-} from '../clients';
+import type { KeyValueClient } from '../../databases';
+import type { DataResource, Resource } from '../../resources';
+import type { ClientOptions, Generated } from '../clients';
 import type { BoundResource, ClientBinding, NoLocalClient, OutputsOf } from './bindings';
 import type { BindingOptions } from './options';
 
@@ -19,7 +13,7 @@ import type { BindingOptions } from './options';
 /** Everything `bind` accepts next to a resource. */
 export type BindOptions = ClientOptions & BindingOptions;
 
-type ClientKey = 'client' | 'contract' | 'schema' | 'store' | 'documents';
+type ClientKey = 'client' | 'contract' | 'store';
 
 export type Refuse<Refused extends boolean, Key extends string> = [Refused] extends [true]
   ? { readonly [K in Key]: never }
@@ -125,7 +119,9 @@ type ClientRules<R, O> = ('contract' extends keyof O
     ? unknown
     : 'clients' extends keyof O
       ? unknown
-      : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
+      : R extends DataResource<unknown>
+        ? unknown
+        : Refuse<Has<O, 'clientScope'>, 'clientScope'>) &
   ([Extract<keyof O, ClientKey | 'clients'>] extends [never] ? unknown : NoLocalClient<R>);
 
 type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fresh'> &
@@ -137,7 +133,6 @@ type LifetimeRules<R, O> = Refuse<Both<Has<O, 'fresh'>, Has<O, 'isolate'>>, 'fre
 /** The options that are objects, whose own keys a captured `O` would not check. */
 interface Nested {
   readonly credentials: HttpCredentials;
-  readonly documents: DocumentOptions;
   readonly expect: NonNullable<Resource['expect']>;
 }
 
@@ -205,11 +200,9 @@ type PrimaryOf<O> = O extends { readonly client: infer F }
   ? { readonly client: ClientOf<F> }
   : O extends { readonly contract: infer C }
     ? { readonly client: ContractClient<C> }
-    : O extends { readonly schema: infer S extends DatabaseSchema }
-      ? { readonly client: RelationalClient<S> }
-      : O extends KeyedClient
-        ? { readonly client: KeyedClientOf<O> }
-        : unknown;
+    : O extends { readonly store: true }
+      ? { readonly client: KeyValueClient }
+      : unknown;
 
 type NamedOf<O> = O extends { readonly clients: infer M }
   ? [keyof M] extends [never]

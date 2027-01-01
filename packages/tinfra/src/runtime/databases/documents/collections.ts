@@ -1,15 +1,15 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { Effect } from 'effect';
-import type { DocumentSchemas } from '../model';
 import { isFields } from '../schema';
 import type { DatabaseFailure } from '../relational/errors';
 import { attempt, refuse, session, single, step } from '../relational/open';
 import type { Session } from '../relational/open';
 import type {
-  CollectionConnection,
-  CollectionDriver,
-  CollectionQuery,
   Document,
+  DocumentConnection,
+  DocumentDriver,
+  DocumentFilter,
+  DocumentSchemas,
   FilterValue,
 } from './driver';
 import { checkIdentity, isScalarId, prepare, readOne } from './validation';
@@ -67,7 +67,7 @@ export type Filter<C, K, Id> = C extends DocumentSchemas
           : F
       ]?: Extract<Stored<C, K, Id>[F], FilterValue | Id>;
     }
-  : CollectionQuery<Id>;
+  : DocumentFilter<Id>;
 
 /**
  * A name typed as a union takes only a value that suits every collection it may be, so it cannot
@@ -119,21 +119,32 @@ export interface CollectionFirst<C, Id> {
   ): Promise<Stored<C, K, Id> | undefined>;
 }
 
-/** The collections of a client, with `get` and `first` only where the type of its driver proves them. */
-export type CollectionsClient<C, D extends CollectionDriver> =
-  D extends CollectionDriver<infer Id, infer Identity, infer Ordered>
+/**
+ * Typed access to the collections of a document database, for assertions and fixtures; there is no
+ * update or delete. `get` and `first` exist only where the type of the driver proves them. Without a
+ * driver type it is that of a database with exact identities and order.
+ *
+ * @typeParam C - The Standard Schemas given by collection; without them documents are plain.
+ * @remarks Disposing it, or the scope that built it, closes its connection. Only resources that
+ * Tinfra itself starts offer one, so fixtures are never written to a borrowed database.
+ */
+export type DocumentClient<
+  C extends DocumentSchemas | undefined = undefined,
+  D extends DocumentDriver = DocumentDriver<object, true, true>,
+> =
+  D extends DocumentDriver<infer Id, infer Identity, infer Ordered>
     ? Collections<C, Known<Id>> &
         ([Identity] extends [true] ? CollectionById<C, Known<Id>> : object) &
         ([Ordered] extends [true] ? CollectionFirst<C, Known<Id>> : object) &
         AsyncDisposable
     : never;
 
-export const checkCollection = (name: unknown) =>
+const checkCollection = (name: unknown) =>
   typeof name === 'string' && name.length > 0 && !name.startsWith('system.') && !/[$\0]/.test(name)
     ? Effect.void
     : refuse('A collection must be a non-empty string without "$", NUL or a "system." prefix');
 
-function checkFilter(connection: CollectionConnection, filter: unknown) {
+function checkFilter(connection: DocumentConnection, filter: unknown) {
   if (filter === undefined) return Effect.succeed({});
   if (!isFields(filter)) return refuse('A filter must be an object');
   for (const [field, value] of Object.entries(filter)) {
@@ -154,13 +165,13 @@ const known = (schemas: DocumentSchemas | undefined, collection: string) =>
     : checkCollection(collection);
 
 /** Runs one command on a collection that the client has, with a filter it accepts. */
-function runner(opened: Session<CollectionConnection>, schemas: DocumentSchemas | undefined) {
+function runner(opened: Session<DocumentConnection>, schemas: DocumentSchemas | undefined) {
   return <A>(
     collection: string,
     filter: unknown,
     command: (
-      connection: CollectionConnection,
-      query: CollectionQuery<unknown>,
+      connection: DocumentConnection,
+      query: DocumentFilter<unknown>,
     ) => Effect.Effect<A, DatabaseFailure>,
   ) =>
     opened.run((connection) =>
@@ -172,15 +183,15 @@ function runner(opened: Session<CollectionConnection>, schemas: DocumentSchemas 
     );
 }
 
-function commands(opened: Session<CollectionConnection>, schemas: DocumentSchemas | undefined) {
+function commands(opened: Session<DocumentConnection>, schemas: DocumentSchemas | undefined) {
   const run = runner(opened, schemas);
   const read = (collection: string, stored: Document) =>
     readOne(schemas?.[collection], collection, stored);
   /** The matches, validated one at a time. */
   const matches = (
-    connection: CollectionConnection,
+    connection: DocumentConnection,
     collection: string,
-    query: CollectionQuery<unknown>,
+    query: DocumentFilter<unknown>,
     limit?: number,
   ) =>
     attempt(() => connection.find(collection, query, limit)).pipe(
@@ -227,16 +238,16 @@ function commands(opened: Session<CollectionConnection>, schemas: DocumentSchema
  *
  * @param options - The `database`, the schemas, and a `signal` that cancels and closes.
  */
-export function openCollections<
-  D extends CollectionDriver,
+export function documentClient<
+  D extends DocumentDriver,
   const C extends DocumentSchemas | undefined = undefined,
 >(
   driver: D,
   outputs: Readonly<Record<string, string>>,
   options: { readonly database: string; readonly collections?: C; readonly signal: AbortSignal },
-): Promise<CollectionsClient<C, D>>;
-export async function openCollections(
-  driver: CollectionDriver,
+): Promise<DocumentClient<C, D>>;
+export async function documentClient(
+  driver: DocumentDriver,
   outputs: Readonly<Record<string, string>>,
   options: {
     readonly database: string;

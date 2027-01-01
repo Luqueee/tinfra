@@ -2,12 +2,11 @@ import { Effect } from 'effect';
 import type { SchemaSource } from '../model';
 import { refuseMigration } from '../migration';
 import type { RelationalDriver } from './driver';
-import { relationalClient } from './client';
 import { attempt, open, settle } from './open';
 
 /**
  * The {@link SchemaSource} of a resource whose database is reached through `driver`: reads its
- * catalog and builds its schema-aware client.
+ * catalog.
  *
  * @param driver - The technology of the database.
  * @returns A schema source for `Resource.schema`.
@@ -29,6 +28,5 @@ export function relationalSchemaSource(
         ),
         signal,
       ),
-    client: (outputs, schema) => relationalClient(driver, outputs, schema),
   };
 }

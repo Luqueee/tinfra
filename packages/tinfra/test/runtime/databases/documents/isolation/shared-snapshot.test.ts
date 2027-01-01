@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { openCollections } from '../../../../../src/runtime/databases/documents/collections';
+import { documentClient } from '../../../../../src/runtime/databases/documents/collections';
 import { bsonCollections } from '../bson';
 
 type Given = Record<string, unknown>;
@@ -26,7 +26,7 @@ describe.each(memories)(
         // The second call is the check that validating the candidate again leaves it as it is.
         if ((calls += 1) === 2 && value instanceof Uint8Array) value[0] = 9;
       });
-      await using db = await openCollections(
+      await using db = await documentClient(
         driver,
         {},
         { database: 'app', collections: { things }, signal: new AbortController().signal },

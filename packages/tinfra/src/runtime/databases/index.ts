@@ -11,15 +11,14 @@ export type {
   TableSchema,
   Where,
 } from './schema';
+export type { RelationalClient, SchemaSource } from './model';
+export { documentClient } from './documents/collections';
 export type {
+  CollectionById,
+  CollectionFirst,
+  Collections,
   DocumentClient,
-  DocumentSchemas,
-  DocumentSource,
-  RelationalClient,
-  SchemaSource,
-} from './model';
-export { documentClient } from './documents/client';
-export { documentSource } from './documents/source';
+} from './documents/collections';
 export { runDocumentDriverConformance } from './lazy';
 export type { DocumentConformanceCheck, DocumentConformanceOptions } from './documents/conformance';
 export type {
@@ -27,6 +26,7 @@ export type {
   DocumentConnection,
   DocumentDriver,
   DocumentFilter,
+  DocumentSchemas,
   FilterValue,
 } from './documents/driver';
 export type { KeyValueClient, KeyValueSource } from './keyvalue/model';
@@ -43,7 +43,7 @@ export type {
 } from './keyvalue/driver';
 export type { KeyValueConformanceCheck, KeyValueConformanceOptions } from './keyvalue/conformance';
 export type { KeyValueDriverSpec } from './keyvalue/spec/model';
-export { relationalClient } from './relational/client';
+export { relationalClient } from './relational/tables';
 export { runRelationalDriverConformance } from './lazy';
 export { relationalSchemaSource } from './relational/source';
 export type {
@@ -59,8 +59,7 @@ export type {
 } from './relational/conformance';
 export { ConstraintViolation } from './relational/errors';
 export { defineRelationalDriver, defineSqlDriver } from './relational/spec/define';
-export type { SqlDriver } from './relational/sql';
-export type { CollectionConnection, CollectionDriver, CollectionQuery } from './documents/driver';
+export type { NamedRow, Sql, SqlDriver, SqlMember, SqlOne, SqlValue } from './relational/sql';
 export type {
   ConstraintInfo,
   ConstraintKind,

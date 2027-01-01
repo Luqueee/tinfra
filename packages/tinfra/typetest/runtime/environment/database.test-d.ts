@@ -1,5 +1,7 @@
 import { external } from '../../../src/infrastructure';
+import { mongo, mysql, postgres } from '../../../src/infrastructure/resources';
 import type { DatabaseSchema } from '../../../src/protocols';
+import type { NamedRow } from '../../../src/runtime/databases/relational/sql';
 import { expectTypeOf } from 'vitest';
 import { tinfra } from '../../../src/runtime/environment';
 
@@ -23,7 +25,7 @@ const schema = {
   },
 } as const satisfies DatabaseSchema;
 
-const t = tinfra.bind('db', external({ url: 'postgres://db' }), { schema });
+const t = tinfra.bind('db', postgres({ schema }), { isolate: 'test' });
 
 async function checks() {
   await using env = await t.start({ needs: ['db'] });
@@ -53,6 +55,7 @@ async function checks() {
   expectTypeOf(await client.count('users')).toEqualTypeOf<number>();
   await client.insert('users', { data: {}, name: 'Ana' });
   await client.insert('users', { id: 3, bio: null, data: {}, name: 'Ana' });
+  expectTypeOf(await client.sql`SELECT 1`).toEqualTypeOf<readonly NamedRow[]>();
   // @ts-expect-error -- a column without default or null must be provided
   await client.insert('users', { data: {} });
   // @ts-expect-error -- the database always generates this column
@@ -66,3 +69,35 @@ async function checks() {
   }>();
 }
 export type Checks = typeof checks;
+
+const plain = tinfra.bind('db', mysql(), { clientScope: 'test' });
+const documents = tinfra.bind('db', mongo({ database: 'app' }), { fresh: 'test' });
+const nameless = tinfra.bind('db', mongo());
+const borrowed = tinfra.bind('db', postgres({ schema })).with({ db: external({ url: 'x' }) });
+const replaced = t.with({ db: postgres() });
+
+async function declarations() {
+  await using sql = await plain.start({ needs: ['db'] });
+  await sql.values.db.client.sql`SELECT 1`;
+  // @ts-expect-error -- without `schema` there are no tables
+  await sql.values.db.client.find('users');
+  await using other = await replaced.start({ needs: ['db'] });
+  // @ts-expect-error -- the replacement declares no schema
+  await other.values.db.client.find('users');
+  await using store = await documents.start({ needs: ['db'] });
+  expectTypeOf(await store.values.db.client.count('users')).toEqualTypeOf<number>();
+  await using none = await nameless.start({ needs: ['db'] });
+  expectTypeOf(none.values.db).not.toHaveProperty('client');
+  await using outside = await borrowed.start({ needs: ['db'] });
+  expectTypeOf(outside.values.db).not.toHaveProperty('client');
+}
+export type Declarations = typeof declarations;
+
+// @ts-expect-error -- the schema is declared on the resource
+tinfra.bind('db', postgres(), { schema });
+// @ts-expect-error -- so are the database and its collections
+tinfra.bind('db', mongo(), { documents: { database: 'app' } });
+// @ts-expect-error -- collections need the database
+mongo({ collections: {} });
+// @ts-expect-error -- a client per test needs a client
+tinfra.bind('db', mongo(), { clientScope: 'test' });

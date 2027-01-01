@@ -1,4 +1,4 @@
-import { mysqlDriver, mysqlIsolation } from '../../drivers/mysql';
+import { mysqlIsolation, mysqlSql } from '../../drivers/mysql';
 import type { Address } from '../../../runtime/resources/providers';
 import { defineContainerResource } from '../define';
 import { refuseMigrateOn } from '../overrides';
@@ -45,7 +45,7 @@ export const mysql = defineContainerResource({
     'MYSQL_RANDOM_ROOT_PASSWORD',
     'MYSQL_ONETIME_PASSWORD',
   ],
-  relationalDriver: mysqlDriver,
+  relationalDriver: mysqlSql,
   isolation: mysqlIsolation,
   build: (options: MysqlOptions = {}, serverPort: number) => {
     refuseMigrateOn('mysql', options);
