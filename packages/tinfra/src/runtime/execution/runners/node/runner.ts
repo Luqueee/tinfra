@@ -1,7 +1,7 @@
 import { after, test } from 'node:test';
 import type { TestOptions } from 'node:test';
 import type { Runner, TestContext } from '../../../environment/types';
-import { readOutputs } from '../outputs';
+import { readConnection } from '../connection';
 
 type Body = (context?: Partial<TestContext>) => unknown;
 
@@ -10,12 +10,23 @@ const awaited = (fn: Body) => async (context?: Partial<TestContext>) => {
   await fn(context);
 };
 
+/** `node --test` waits for what a hung release left open, so a failed one ends the process itself. */
+const failing = (fn: () => unknown) => async () => {
+  try {
+    await fn();
+  } catch (error) {
+    // Unreferenced: a process with nothing left open ends on its own, with the failure reported.
+    setTimeout(() => process.exit(1), 500).unref();
+    throw error;
+  }
+};
+
 /**
  * `node:test` as a Tinfra {@link Runner}: pass it to `Tinfra.test`.
  *
- * Run the files with `tinfra test --runner=node:test`: it acquires the resources once and starts
- * `node --test`, handing the outputs to every file through `TINFRA_OUTPUTS`. Each file attaches to
- * them. The options of `node:test` (`timeout`, `concurrency`...) go in the options of each test
+ * Run the files with `tinfra test --runner=node:test`: it serves the resources of the run and starts
+ * `node --test`, handing every file the connection of that host, which each file asks for what it
+ * needs. The options of `node:test` (`timeout`, `concurrency`...) go in the options of each test
  * next to `needs`.
  *
  * @remarks The first test of a file opens its scopes, so it also pays for building the `session` and
@@ -42,6 +53,6 @@ export const nodeTest: Runner<TestOptions> = {
       only: (name: string, options: TestOptions, fn: Body) => test.only(name, options, awaited(fn)),
     },
   ),
-  afterAll: (fn, timeoutMs) => after(awaited(fn), timeoutMs ? { timeout: timeoutMs } : {}),
-  outputs: readOutputs,
+  afterAll: (fn, timeoutMs) => after(awaited(failing(fn)), timeoutMs ? { timeout: timeoutMs } : {}),
+  connection: readConnection,
 };

@@ -13,7 +13,7 @@ export type { Binding } from './demand';
 export type { Node } from './nodes';
 export type { Acquired } from './acquire';
 export { select } from '../../../execution/graph';
-export { openScopes } from './scopes';
+export { managedConnection, openScopes } from './scopes';
 export type { Attachable } from './scopes';
 export { scopedPlan, scopedResources } from './scoped-plan';
 export type { ScopedPlan } from './scoped-plan';

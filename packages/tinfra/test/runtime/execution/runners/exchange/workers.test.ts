@@ -2,16 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Schema } from 'effect';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { askHost, serveRun } from '../../../../../src/runtime/execution/runners/exchange';
 import { growingHost } from '../../../../../src/runtime/environment/core/scopes';
 import { fixture } from './project';
-import { gone, json, start, starts } from './spawn';
+import { gone, json, start, starts, stopAll, until } from './spawn';
 
-const values = Schema.Record(Schema.String, Schema.String);
 const report = json(
   Schema.Struct({
-    outputs: Schema.Record(Schema.String, values),
     who: Schema.Number,
     api: Schema.Number,
     own: Schema.Number,
@@ -24,6 +22,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'tinfra-exchange-'));
 });
 afterEach(async () => {
+  await stopAll();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -36,12 +35,8 @@ it('shares a service between two worker processes, which keep the rest to themse
   const [first, second] = await Promise.all(reports);
   if (!first || !second) throw new Error('Two workers report');
   expect(first.api).toBe(second.api);
-  expect(first.outputs.api).toEqual(second.outputs.api);
   expect(first.own).not.toBe(second.own);
   expect(first.who).not.toBe(second.who);
-  // What starts per test is only a name to the host, and what nobody asked for is not told.
-  expect(first.outputs.own).toEqual({});
-  expect(Object.keys(first.outputs).toSorted()).toEqual(['api', 'own']);
   const api = await starts(join(dir, 'api'));
   const own = await starts(join(dir, 'own'));
   expect(api.map(({ pid }) => pid)).toEqual([first.api]);
@@ -58,13 +53,22 @@ it('shares a service between two worker processes, which keep the rest to themse
 }, 60_000);
 
 it('goes on starting what an abandoned request asked for, for whoever else waits', async () => {
-  const { state } = fixture(dir, 500);
-  await using host = await serveRun(growingHost(state, undefined));
+  const { state } = fixture(dir, 2_000);
+  const grown = growingHost(state, undefined);
+  const acquire = vi.fn((names: readonly string[]) => grown.acquire(names));
+  await using host = await serveRun({ ...grown, acquire });
   const impatient = new AbortController();
-  const abandoned = askHost(host.connection, ['api'], { signal: impatient.signal });
+  let settled = false;
+  const abandoned = askHost(host.connection, ['api'], { signal: impatient.signal }).finally(
+    () => (settled = true),
+  );
+  const rejected = expect(abandoned).rejects.toThrow('no longer needed');
+  await until(async () => settled || (await starts(join(dir, 'api'))).length > 0);
   const patient = askHost(host.connection, ['api']);
-  setTimeout(() => impatient.abort(new Error('no longer needed')), 100);
-  await expect(abandoned).rejects.toThrow('no longer needed');
+  await until(() => acquire.mock.calls.length === 2);
+  expect(settled).toBe(false);
+  impatient.abort(new Error('no longer needed'));
+  await rejected;
   await expect(patient).resolves.toHaveProperty('api.url');
   expect(await starts(join(dir, 'api'))).toHaveLength(1);
 }, 60_000);
@@ -73,15 +77,75 @@ it('releases everything when the run is cancelled, also what is still starting',
   const { state } = fixture(dir, 60_000);
   const run = new AbortController();
   await using host = await serveRun(growingHost(state, undefined), { signal: run.signal });
-  const waiting = askHost(host.connection, ['api']);
+  let settled = false;
+  const waiting = askHost(host.connection, ['api']).finally(() => (settled = true));
   const rejected = expect(waiting).rejects.toHaveProperty('code');
-  while ((await starts(join(dir, 'api'))).length === 0)
-    await new Promise((done) => setTimeout(done, 20));
+  await until(async () => settled || (await starts(join(dir, 'api'))).length > 0);
+  expect(settled).toBe(false);
   run.abort();
   await rejected;
-  await host.close();
+  // The cancellation alone stops both: nothing here closes the host first.
   await gone((await starts(join(dir, 'api'))).map(({ pid }) => pid));
-  await expect(askHost(host.connection, ['api'])).rejects.toThrow('not reachable');
+  await until(() =>
+    askHost(host.connection, ['api']).then(
+      () => false,
+      (error: unknown) => String(error).includes('not reachable'),
+    ),
+  );
+}, 60_000);
+
+it('releases the rest at once when a shared resource dies', async () => {
+  const { state } = fixture(dir);
+  const host = growingHost(state, undefined);
+  try {
+    await host.acquire(['api', 'db']);
+    const pids = async (name: string) => (await starts(join(dir, name))).map(({ pid }) => pid);
+    for (const pid of await pids('api')) process.kill(pid, 'SIGKILL');
+    await gone(await pids('db'));
+    await expect(host.close()).rejects.toThrow('Resource api failed');
+  } finally {
+    await host.close().catch(() => {});
+  }
+}, 60_000);
+
+it('fails a worker with the cause when a shared service dies, and starts no second one', async () => {
+  const { state, project } = fixture(dir);
+  const host = await serveRun(growingHost(state, undefined));
+  const session = await project.runtime.session(['api'], { connection: host.connection });
+  const [started] = await starts(join(dir, 'api'));
+  if (!started) throw new Error('The host started the service');
+  process.kill(started.pid, 'SIGKILL');
+  await until(() =>
+    session.test(['api']).then(
+      async (test) => {
+        await test.close();
+        return false;
+      },
+      (error: unknown) => String(error).includes('Resource api failed'),
+    ),
+  );
+  await expect(session.close()).rejects.toThrow('Resource api failed');
+  await expect(host.close()).rejects.toThrow('Resource api failed');
+  expect(await starts(join(dir, 'api'))).toHaveLength(1);
+}, 60_000);
+
+it('tells an attached worker that the host is gone', async () => {
+  const { project } = fixture(dir);
+  const host = start('host.ts', dir);
+  const session = await project.runtime.session(['api'], { connection: await host.line() });
+  host.child.kill('SIGKILL');
+  await host.exited;
+  await until(() =>
+    session.test(['api']).then(
+      async (test) => {
+        await test.close();
+        return false;
+      },
+      (error: unknown) => String(error).includes('not reachable'),
+    ),
+  );
+  await expect(session.close()).rejects.toThrow('not reachable');
+  expect(await starts(join(dir, 'api'))).toHaveLength(1);
 }, 60_000);
 
 it('leaves no service behind when the host dies, and starts no other host', async () => {

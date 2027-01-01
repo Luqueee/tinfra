@@ -7,10 +7,23 @@ import { Schema } from 'effect';
 const here = new URL('./', import.meta.url);
 const hooks = pathToFileURL(fileURLToPath(new URL('resolve.ts', here))).href;
 
+const children = new Set<() => Promise<unknown>>();
+
+/** Kills every fixture that `start` ran, and waits until each one is gone. */
+export async function stopAll(): Promise<void> {
+  await Promise.all([...children].map((stop) => stop()));
+  children.clear();
+}
+
 /** Runs a fixture in a process of the runtime of this test, and reads it line by line. */
 export function start(fixture: string, cwd: string) {
   const file = fileURLToPath(new URL(fixture, here));
   const child = spawn(process.execPath, ['--import', hooks, file], { cwd });
+  const exited = new Promise<number | null>((done) => child.once('close', done));
+  children.add(() => {
+    child.kill('SIGKILL');
+    return exited;
+  });
   const errors: string[] = [];
   child.stderr.on('data', (chunk: Buffer) => errors.push(chunk.toString()));
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -19,7 +32,6 @@ export function start(fixture: string, cwd: string) {
     if (next.done) throw new Error(`${fixture} ended: ${errors.join('')}`);
     return next.value;
   };
-  const exited = new Promise<number | null>((done) => child.once('close', done));
   return { child, line, exited };
 }
 
@@ -52,11 +64,14 @@ const alive = (pid: number) => {
   }
 };
 
-/** Resolves once no process of `pids` is left; fails after ten seconds. */
-export async function gone(pids: readonly number[]): Promise<void> {
+/** Resolves once `done` answers true; fails after ten seconds. */
+export async function until(done: () => boolean | Promise<boolean>): Promise<void> {
   const deadline = Date.now() + 10_000;
-  while (pids.some(alive)) {
-    if (Date.now() > deadline) throw new Error(`Still running: ${pids.filter(alive).join(', ')}`);
-    await new Promise((done) => setTimeout(done, 20));
+  while (!(await done())) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for: ${String(done)}`);
+    await new Promise((next) => setTimeout(next, 20));
   }
 }
+
+/** Resolves once no process of `pids` is left; fails after ten seconds. */
+export const gone = (pids: readonly number[]) => until(() => !pids.some(alive));

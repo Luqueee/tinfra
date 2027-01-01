@@ -38,9 +38,9 @@ npm install --save-dev @tinfra/cli vitest@5
 
 The `node:test` runner does not need Vitest.
 
-### Run these tests with tinfra test: it acquires the project resources
+### `tinfra test` started this process but its test runner got no connection to the run host
 
-You started the test file with `vitest` or another runner directly, so nothing acquired the resources. Use `npx tinfra test`, adding `--runner=node:test` or `--runner=bun:test` to match the adapter in the file.
+Tinfra stops here so that it does not start the same resources a second time. Check that the adapter the test file imports matches `--runner`, and that `tinfra` and `@tinfra/cli` have the same version. You get the same error when a test starts another test run from inside `tinfra test`.
 
 ### Bun is required to run tests with --runner=bun:test
 

@@ -16,6 +16,9 @@ function checkChild(parent: Open, kind: 'suite' | 'test', names: readonly string
       'scope_violation',
       `A ${kind} scope cannot be opened inside a ${parent.kind} scope`,
     );
+  // A scope that a death closed fails with that death, not with the fact that it is closing.
+  const death = parent.owner.death();
+  if (death) throw death;
   if (parent.ending)
     throw new TinfraError(
       'scope_violation',

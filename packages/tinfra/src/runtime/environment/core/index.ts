@@ -1,8 +1,9 @@
-export { acquire, openScopes, select, standaloneFailure } from './hosting';
+export { acquire, managedConnection, openScopes, select, standaloneFailure } from './hosting';
 export type { Attachable } from './hosting';
 export {
   closeFailed,
-  hostState,
+  serveHost,
+  startedOutputs,
   missingFor,
   onDemand,
   openChild,

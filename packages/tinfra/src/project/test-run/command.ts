@@ -1,10 +1,5 @@
-import type {
-  Bindings,
-  Tinfra,
-  SessionOutputs,
-  StartOptions,
-  Host,
-} from '../../runtime/environment';
+import { selectedResources, startedOutputs } from '../../runtime/environment';
+import type { Bindings, Tinfra, StartOptions, Host } from '../../runtime/environment';
 import { checkSources, context, generateSources } from '../generation';
 import type { CommandOptions } from '../config/options';
 import { keepLogs, withLogs, type KeepSettings } from './logs';
@@ -21,25 +16,26 @@ function closeHost(
   const { logs } = options;
   return withCleanup(
     async () => {
-      if (logs) await keepLogs(host.outputs, logs);
+      if (logs) await keepLogs(startedOutputs(host), logs);
     },
     () => host.close({ failed }),
   );
 }
 
+/** The host of the run, which serves `only` and has started `preload`. */
 async function acquireHost(
   tinfra: Tinfra<Bindings>,
-  names: readonly string[] | undefined,
-  signal: AbortSignal,
-  onProgress?: StartOptions['onProgress'],
+  { only, signal, onProgress }: Parameters<typeof runTinfra>[1],
+  preload: readonly string[] | undefined,
 ) {
   signal.throwIfAborted();
   const controller = new AbortController();
   const abort = () => controller.abort(signal.reason);
   signal.addEventListener('abort', abort, { once: true });
   try {
-    return await tinfra.runtime.host(names, {
+    return await tinfra.runtime.host(only, {
       signal: controller.signal,
+      ...(preload ? { preload } : {}),
       ...(onProgress ? { onProgress } : {}),
     });
   } finally {
@@ -53,8 +49,8 @@ async function inferred(
 ): Promise<void> {
   const { cwd, files, only, runner, signal, outputRoot } = options;
   const plan = await launcherFor(runner).plan(cwd, files);
-  const launch = (outputs: SessionOutputs): LaunchOptions => ({
-    outputs,
+  const launch = (connection: string): LaunchOptions => ({
+    connection,
     outputRoot,
     signal,
     ...(options.onOutput ? { onOutput: options.onOutput } : {}),
@@ -62,11 +58,11 @@ async function inferred(
   await withCleanup(
     async () => {
       options.onStart?.();
-      const host = await acquireHost(tinfra, only ?? plan.needs, signal, options.onProgress);
+      const host = await acquireHost(tinfra, options, only ?? plan.needs);
       await withCleanup(
         async () => {
-          options.onReady?.(host.outputs);
-          await plan.run(launch(host.outputs));
+          options.onReady?.(startedOutputs(host));
+          await plan.run(launch(host.connection));
         },
         async (failed) => {
           await withCleanup(
@@ -83,8 +79,8 @@ async function inferred(
 }
 
 /**
- * Runs the tests of a `tinfra` project: acquires selected resources in this process and hands
- * their outputs to the test processes, which attach with `Tinfra.test`.
+ * Runs the tests of a `tinfra` project: this process is the host of the run, and the test processes
+ * that `Tinfra.test` runs in ask it for the resources.
  */
 export async function runTinfra(
   tinfra: Tinfra<Bindings>,
@@ -97,7 +93,7 @@ export async function runTinfra(
     readonly outputRoot: string;
     readonly onProgress?: StartOptions['onProgress'];
     readonly onStart?: () => void;
-    readonly onReady?: (outputs: SessionOutputs) => void;
+    readonly onReady?: CommandOptions['onReady'];
     readonly onWaitForKept?: (host: Pick<Host, 'kept'>, signal: AbortSignal) => Promise<void>;
     readonly onOutput?: CommandOptions['onOutput'];
     readonly logs?: KeepSettings;
@@ -107,12 +103,14 @@ export async function runTinfra(
   launcher.require?.();
   if (tinfra.testing().inferNeeds) return inferred(tinfra, options);
   options.onStart?.();
-  const host = await acquireHost(tinfra, options.only, options.signal, options.onProgress);
+  // Without inference every resource the run may use is started first, as it is with it.
+  const all = options.only ?? Object.keys(selectedResources(tinfra));
+  const host = await acquireHost(tinfra, options, all);
   await withCleanup(
     async () => {
-      options.onReady?.(host.outputs);
+      options.onReady?.(startedOutputs(host));
       await launcher.run(options.cwd, options.files, {
-        outputs: host.outputs,
+        connection: host.connection,
         outputRoot: options.outputRoot,
         signal: options.signal,
         ...(options.onOutput ? { onOutput: options.onOutput } : {}),

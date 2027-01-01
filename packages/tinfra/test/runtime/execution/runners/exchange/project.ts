@@ -19,10 +19,12 @@ export function fixture(dir: string, delayMs = 0) {
     });
   const api = running('api');
   const own = running('own');
+  const db = running('db');
   const secret = external({ token: 'private-value' });
   const project = tinfra
     .bind('api', api)
     .bind('secret', secret)
+    .bind('db', db)
     .bind('own', own, { fresh: 'test' })
     .value('who', who, { scope: 'session' });
   // The same bindings as the untyped state, which is what a host is made from.
@@ -31,6 +33,7 @@ export function fixture(dir: string, delayMs = 0) {
       entries: new Map([
         ['api', fromDefinition(api)],
         ['secret', fromDefinition(secret)],
+        ['db', fromDefinition(db)],
         ['own', fromDefinition(own, { fresh: 'test' })],
       ]),
       capabilities: {},

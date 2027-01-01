@@ -133,8 +133,8 @@ await assert.rejects(project.start({ needs: ['missing'] }), /Unknown binding "mi
 
 // A process that runs tests elsewhere acquires once; the workers attach to the outputs it hands over.
 const host = await staging.runtime.host(['db']);
-assert.deepEqual(host.outputs, { db: { url: 'postgres://staging/app' } });
-const attached = await project.runtime.session(['db'], { outputs: host.outputs });
+assert.equal(typeof host.connection, 'string');
+const attached = await project.runtime.session(['db'], { connection: host.connection });
 assert.equal(attached.values.db.url, 'postgres://staging/app');
 await attached[Symbol.asyncDispose]();
 await host.close();

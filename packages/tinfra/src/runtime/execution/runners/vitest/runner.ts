@@ -1,19 +1,19 @@
 import { afterAll, inject, test } from 'vitest';
 import type { TestOptions } from 'vitest';
-import type { Runner, SessionOutputs } from '../../../environment/types';
+import type { Runner } from '../../../environment/types';
 
 declare module 'vitest' {
   interface ProvidedContext {
-    /** Outputs of the resources that `tinfra test` acquired; present only when run by `tinfra test`. */
-    tinfraOutputs?: SessionOutputs;
+    /** The connection of the host of `tinfra test`; present only when run by it. */
+    tinfraConnection?: string;
   }
 }
 
 /**
  * Vitest as a Tinfra {@link Runner}: pass it to `Tinfra.test`.
  *
- * `tinfra test` acquires the resources once, in its main process, and provides their outputs to the
- * workers; each test file then attaches to them. Vitest's own test options (`timeout`, `retry`...)
+ * `tinfra test` serves the resources from its main process and provides its connection to the
+ * workers; each test file asks it for what it needs. Vitest's own test options (`timeout`, `retry`...)
  * go in the options of each test next to `needs`.
  *
  * @remarks Needs `isolate` (Vitest's default): each file evaluates the module that calls
@@ -34,5 +34,5 @@ declare module 'vitest' {
 export const vitest: Runner<TestOptions> = {
   test,
   afterAll: (fn, timeoutMs) => afterAll(fn, timeoutMs),
-  outputs: () => inject('tinfraOutputs'),
+  connection: () => inject('tinfraConnection'),
 };

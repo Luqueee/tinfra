@@ -87,7 +87,7 @@ async function fakeBun() {
   await writeFile(
     join(bin, 'bun'),
     `#!/bin/sh
-{ printf '%s\\n' "$@"; echo "OUTPUTS=$TINFRA_OUTPUTS"; echo "CWD=$(pwd)"; } > "${cwd}/call"
+{ printf '%s\\n' "$@"; echo "CONNECTION=\${TINFRA_CONNECTION:-none}"; cat "$4"; echo; echo "CWD=$(pwd)"; } > "${cwd}/call"
 case "$*" in *fail*) exit 3;; esac
 `,
   );
@@ -101,10 +101,10 @@ it('runs bun test isolated, hosting what the matched files need', async () => {
   await testProjects({ cwd, runner: 'bun:test', files: ['a.test', 'b.spec.ts'], signal });
   const call = (await readFile(join(cwd, 'call'), 'utf8')).split('\n');
   expect(call.slice(0, 3)).toEqual(['test', '--isolate', '--preload']);
-  expect(call.slice(4, 6).map((file) => basename(file))).toEqual(['a.test.ts', 'b.spec.ts']);
-  expect(
-    call.some((line) => line.startsWith('OUTPUTS=') && line.includes('"db":{"url":"db"}')),
-  ).toBe(true);
+  expect(call.slice(6, 8).map((file) => basename(file))).toEqual(['a.test.ts', 'b.spec.ts']);
+  // What a test starts inherits the environment of `bun test`: the connection comes in a preload.
+  expect(call).toContain('CONNECTION=none');
+  expect(call.some((line) => line.startsWith('process.env.TINFRA_CONNECTION = '))).toBe(true);
   expect(call.some((line) => line.startsWith('CWD=') && line.endsWith(basename(cwd)))).toBe(true);
   expect([acquired('db'), acquired('api'), acquired('cache')]).toEqual([true, true, false]);
 });

@@ -49,7 +49,7 @@ describe('a resource bound with a contract', () => {
   it('builds the client in a worker that only attaches to outputs', async () => {
     const t = tinfra.bind('api', external({ url }), { contract });
     await using host = await t.runtime.host();
-    await using session = await t.runtime.session(['api'], { outputs: host.outputs });
+    await using session = await t.runtime.session(['api'], { connection: host.connection });
     expect(await session.values.api.client.call('hello')).toBe('world');
   });
 });

@@ -94,7 +94,7 @@ let cwd = '';
 const path = process.env['PATH'];
 const bunSource = "import { bunTest } from 'tinfra/bun-test';\nconst check = t.test(bunTest);\n";
 const launch = (): LaunchOptions => ({
-  outputs: {},
+  connection: '{}',
   outputRoot: cwd,
   signal: new AbortController().signal,
 });
@@ -134,8 +134,9 @@ async function bunArgs(filters: string[]) {
 it('plans the files bun discovers and the needs inferred from them', async () => {
   const { needs, args } = await bunArgs([]);
   expect(needs).toEqual(['db', 'api']);
-  expect(args.slice(0, 3)).toEqual(['test', '--isolate', '--preload']);
-  expect(args.slice(4)).toEqual([join(cwd, 'src/a.test.ts'), join(cwd, 'src/b_spec.ts')]);
+  // The connection of the run and then the inferred needs.
+  expect([...args.slice(0, 3), args[4]]).toEqual(['test', '--isolate', '--preload', '--preload']);
+  expect(args.slice(6)).toEqual([join(cwd, 'src/a.test.ts'), join(cwd, 'src/b_spec.ts')]);
 });
 
 it('plans node files by its own patterns', async () => {
@@ -147,7 +148,7 @@ it('plans node files by its own patterns', async () => {
 it('plans only the given files and directories', async () => {
   const { needs, args } = await bunArgs(['src/b_spec.ts', 'test']);
   expect(needs).toEqual(['api']);
-  expect(args.slice(4)).toEqual([join(cwd, 'src/b_spec.ts')]);
+  expect(args.slice(6)).toEqual([join(cwd, 'src/b_spec.ts')]);
 });
 
 it('requires bun on the PATH before planning anything', () => {

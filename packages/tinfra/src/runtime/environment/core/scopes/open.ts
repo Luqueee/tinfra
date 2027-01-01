@@ -16,6 +16,8 @@ export interface Owner {
   readonly outputs: SessionOutputs;
   /** Opens what of `names` lives as long as the session, if it is not open yet. */
   get(names: readonly string[]): Promise<unknown>;
+  /** The death that ended the session, if one did. */
+  death(): Error | undefined;
 }
 
 /** What a scope holds of each child, from before it is open until it is released. */

@@ -265,11 +265,19 @@ function expectProject(events: string[]) {
   );
 }
 
-async function runExpect(test: string, events: string[]) {
+/** Runs one test with the body `body`, which asks the host for `sim`: only that makes it checked. */
+async function runExpect(body: string, events: string[]) {
   const cwd = await mkdtemp(resolve('.tinfra-expect-used-'));
   const previousExitCode = process.exitCode;
   try {
-    await writeFile(join(cwd, 'a.test.mjs'), `import { it } from 'vitest'; ${test}`);
+    await writeFile(
+      join(cwd, 'a.test.mjs'),
+      `import { tinfra } from 'tinfra';
+       import { vitest } from 'tinfra/vitest';
+       const test = tinfra.bind('sim', { kind: 'probe', config: {}, inputs: {},
+         provider: { kind: 'probe', ownership: 'owned', outputs: ['url'] } }).test(vitest);
+       test('one', { needs: ['sim'] }, () => { ${body} });`,
+    );
     return await runTinfra(expectProject(events), {
       cwd,
       runner: 'vitest',
@@ -286,7 +294,7 @@ async function runExpect(test: string, events: string[]) {
 
 it('fails a passing run whose expected binding was not used, before releasing it', async () => {
   const events: string[] = [];
-  const result = await runExpect("it('passes', () => {});", events);
+  const result = await runExpect('', events);
   expect(result).toEqual(
     expect.objectContaining({
       code: 'expectation_failed',
@@ -299,7 +307,7 @@ it('fails a passing run whose expected binding was not used, before releasing it
 
 it('reports the failed test and does not check an expectation after it', async () => {
   const events: string[] = [];
-  const result = await runExpect("it('fails', () => { throw new Error('test failed'); });", events);
+  const result = await runExpect("throw new Error('test failed');", events);
   expect(result).toEqual(expect.objectContaining({ message: 'Vitest test run failed' }));
   expect(result).not.toBeInstanceOf(AggregateError);
   expect(events).toEqual(['release']);
