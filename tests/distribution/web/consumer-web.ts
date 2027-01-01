@@ -35,10 +35,10 @@ import type { ServiceSpec } from '@tinfra/kit';
 type Equal<TActual, TExpected> = 0 extends 1 & TActual
   ? false
   : [TActual] extends [TExpected]
-  ? [TExpected] extends [TActual]
-  ? true
-  : false
-  : false;
+    ? [TExpected] extends [TActual]
+      ? true
+      : false
+    : false;
 type Assert<TValue extends true> = TValue;
 
 export type WebModelExports = [
