@@ -264,7 +264,10 @@ it('uses a container runtime that is a class instance', async () => {
     }
     async removeAll() {}
   }
-  const declared = manifest.plan().container('cache', { image: 'redis:7' });
+  const declared = manifest.plan().container('cache', {
+    image: 'redis:7',
+    endpoints: { main: { protocol: 'redis', port: 6379 } },
+  });
   const result = await probe(declared, {
     confirm: true,
     capabilities: { containers: new Engine() },
