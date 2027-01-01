@@ -1,7 +1,11 @@
 import { http } from 'tinfra/protocols';
 import type {
   HttpClient,
+  Assertable,
   HttpClientOptions,
+  HttpExchange,
+  HttpOperationHandle,
+  HttpRawClient,
   HttpOperationResult,
   HttpRequestOptions,
   HttpContract as ContractHttpContract,
@@ -129,6 +133,16 @@ const client = http.client({ ...options, contract: clientContract });
 const request: HttpRequestOptions = { signal: new AbortController().signal };
 const result = client.user.call({ path: { id: '1' } }, request);
 export type ResultIsExact = Assert<Equal<typeof result, Promise<{ name: string }>>>;
+export type HandleIsNamed = Assert<
+  Equal<typeof client.user, HttpOperationHandle<(typeof clientContract)['user']>>
+>;
+export type ExchangeIsNamed = Assert<
+  Equal<ReturnType<typeof client.user.exchange>, Promise<HttpExchange>>
+>;
+export type ResultIsAssertable = Assert<
+  Awaited<ReturnType<typeof client.user.result>> extends Assertable<{ status: 200 }> ? true : false
+>;
+export const rawClient: HttpRawClient = http.transport(options);
 // @ts-expect-error input must match the declared schema
 void client.user.call({ path: { id: 1 } });
 // @ts-expect-error unknown operations do not exist
