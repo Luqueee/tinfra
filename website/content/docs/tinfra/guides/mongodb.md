@@ -5,7 +5,7 @@ group: Guides
 order: 41
 ---
 
-`mongo()` starts MongoDB in a container that Tinfra owns and removes. With `documents`, the test gets a `client` for one database, so you don't need to install a MongoDB library.
+`mongo()` starts MongoDB in a container that Tinfra owns and removes. With `database`, the test gets a `client` for one database, so you don't need to install a MongoDB library.
 
 ## Before you start
 
