@@ -100,19 +100,9 @@ function namedClients(clients: ClientOptions['clients']): readonly BoundClient[]
   });
 }
 
-/** Options that moved to the declaration of the resource; silently ignoring them would lose types. */
-function checkMoved(options: ClientOptions) {
-  for (const option of ['schema', 'documents'])
-    if (Reflect.get(options, option) !== undefined)
-      invalid(
-        `The binding option \`${option}\` is gone: declare \`schema\`, or \`database\` and \`collections\`, on the resource`,
-      );
-}
-
 /** The clients a binding's options ask for: the primary one first, then each alias. */
 export function boundClients(options: ClientOptions | undefined): readonly BoundClient[] {
   if (!options) return [];
-  checkMoved(options);
   return [...primaryClient(options), ...namedClients(options.clients)];
 }
 

@@ -69,6 +69,8 @@ npx tinfra introspect db
 
 The elided start of the path is your project directory. Commit the file so tests can import it, and keep formatters from rewriting it.
 
+Your configuration can import `./.tinfra/db/schema` before the file exists: `introspect` loads it with an empty schema and writes the file. Write that import as a relative path.
+
 ## Turn on isolation
 
 By default, every test in a session would share one database. Declare the schema on `postgres` and add the binding options: with `isolate: 'test'`, Tinfra migrates a template database once and copies it for each test.
@@ -173,6 +175,8 @@ npx tinfra introspect db --check
 ```text title="Output"
 [success] Up to date …/.tinfra/db/schema.ts
 ```
+
+When they differ, the command fails and lists what changed, table by table, such as `users.bio: nullable false -> true`.
 
 ## Use MySQL
 

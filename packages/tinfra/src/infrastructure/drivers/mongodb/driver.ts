@@ -4,7 +4,7 @@ import type {
   Document as BsonDocument,
   MongoClient,
   MongoClientOptions,
-  ObjectId,
+  ObjectId as BsonObjectId,
 } from 'mongodb';
 import type {
   Document,
@@ -14,6 +14,12 @@ import type {
 } from '../../../runtime/databases';
 import { refused } from './errors';
 import { loadMongo } from './loader';
+
+/**
+ * The MongoDB identity. Its own name, so that a project that emits declarations can write it without
+ * depending on `bson`: strict package layouts do not let it name a dependency of Tinfra.
+ */
+export interface ObjectId extends BsonObjectId {}
 
 type Mongo = Awaited<ReturnType<typeof loadMongo>>;
 

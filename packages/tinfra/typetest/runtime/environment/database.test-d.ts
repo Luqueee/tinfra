@@ -30,6 +30,9 @@ const t = tinfra.bind('db', postgres({ schema }), { isolate: 'test' });
 async function checks() {
   await using env = await t.start({ needs: ['db'] });
   const { client } = env.values.db;
+  // The type remembers that the client came from the resource; nothing with this name exists.
+  expectTypeOf(env.values.db).not.toHaveProperty('implicitClient');
+  expectTypeOf(env.values.db).not.toHaveProperty('~implicitClient');
   expectTypeOf(env.values.db.url).toEqualTypeOf<string>();
   const user = await client.get('users', 1);
   expectTypeOf(user).toEqualTypeOf<

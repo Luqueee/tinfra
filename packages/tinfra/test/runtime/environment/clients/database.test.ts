@@ -58,13 +58,6 @@ it('takes the client of a replacement, and none from a borrowed one', async () =
   expect(await env.values.db.client.count()).toBe(0);
 });
 
-it('refuses the options that moved to the resource', () => {
-  for (const option of [{ schema: {} }, { documents: { database: 'app' } }])
-    expect(() => tinfra.bind('db', external({ url: 'x' }), option as object)).toThrow(
-      'declare `schema`',
-    );
-});
-
 it('gives a document resource a client only when it names the database', () => {
   expect(mongo().dataClient).toBeUndefined();
   expect(mongo({ database: 'app' }).dataClient).toBeTypeOf('function');

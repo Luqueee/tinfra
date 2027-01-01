@@ -152,7 +152,7 @@ Add a property such as `stock: 3` to the response in `server.ts` and it exits wi
 
 ## Optional: change where files go
 
-`Object.assign(project, { output: 'generated' })` sets an output root for the whole project. `--output` overrides it for `generate`, for checks and for clients under `tinfra test`, while sessions that you open from code use the project setting. With neither, each generator keeps its default path. `tinfra generate` also runs the generators of local resources and importers, such as [Compose](/reference/cli#compose). Database schemas are separate: [`tinfra introspect`](/reference/cli#introspect).
+`Object.assign(project, { output: 'generated' })` sets an output root for the whole project. `--output` overrides it for `generate`, for checks and for clients under `tinfra test`, while sessions that you open from code use the project setting. With neither, each generator keeps its default path. `tinfra generate` also runs the generators of local resources and importers, such as [Compose](/reference/cli#compose). Database schemas are written by [`tinfra introspect`](/reference/cli#introspect), which uses the project setting too.
 
 ## Import an OpenAPI or protobuf file
 

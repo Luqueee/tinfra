@@ -98,12 +98,14 @@ const runtime = {
   list: async () => [],
   removeAll: async () => {},
 };
-const url = await withSession({ db: postgres() }, async (session) => session.outputs.db?.url, {
+// This engine runs no server, so the data client a test would get has nothing to connect to.
+const unserved = () => ({ ...postgres(), dataClient: undefined });
+const url = await withSession({ db: unserved() }, async (session) => session.outputs.db?.url, {
   capabilities: { containers: runtime },
 });
 assert.equal(url, 'postgres://postgres:tinfra@127.0.0.1:49200/app');
 await assert.rejects(
-  withSession({ db: postgres() }, async () => {}),
+  withSession({ db: unserved() }, async () => {}),
   (error) => /capabilities\.containers/.test(String(error.cause)),
 );
 
@@ -114,7 +116,7 @@ assert.deepEqual(
 );
 const project = tinfra
   .use({ capability: 'containers', ...runtime })
-  .bind('db', postgres())
+  .bind('db', unserved())
   .bind('api', ({ db }) =>
     service({
       command: ['unused'],

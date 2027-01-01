@@ -12,3 +12,9 @@ Breaking changes:
 - Documents: `get(collection, filter)` is gone. Use `get(collection, id)`, `first` or `one`. A generated `_id` stays an `ObjectId`; a string with the same digits no longer matches it. Collections you declare are the only names the type accepts. A schema's output has to describe the stored document.
 - Drivers: `DocumentDriver` is the port with exact identity (`identity`, `ordered`, `newIdentity`, `identifies`, optional `stored`). The old `prepare` port and hex-string identities are removed. `documentClient` needs a `signal`.
 - `documentSource`, `DocumentSource` and `SchemaSource.client` are removed. A hand-written resource offers a data client with `dataClient`.
+
+Also:
+
+- `tinfra introspect` works in a clean clone: the configuration may import the schema it has not generated yet.
+- `tinfra introspect` writes under the project's `output` root, and `--check` lists what differs per table. `introspectProject` returns it in `changes`.
+- `tinfra/resources` exports `ObjectId`, so a project that emits declarations no longer fails on a MongoDB client.

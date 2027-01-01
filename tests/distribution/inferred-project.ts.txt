@@ -20,6 +20,10 @@ import { bunTest } from 'tinfra/bun-test';
 import { nodeTest } from 'tinfra/node-test';
 import { vitest } from 'tinfra/vitest';
 
+const schema = {
+  users: { columns: { id: { type: 'number', nullable: false } }, primaryKey: ['id'] },
+} as const;
+
 const account: StandardSchemaV1<unknown, { readonly id: string }> = {
   '~standard': { version: 1, vendor: 'scenario', validate: () => ({ value: { id: '1' } }) },
 };
@@ -34,6 +38,9 @@ export const databases = tinfra
   .bind('cache', redis())
   .bind('dragon', dragonfly())
   .bind('documents', mongo())
+  .bind('rows', postgres({ schema }))
+  .bind('named', mongo({ database: 'app', collections: { accounts: account } }))
+  .bind('loose', mongo({ database: 'app' }))
   .bind('outside', external({ url: 'http://localhost' }))
   .bind('migrate', ({ db }) => job({ command: ['true'], env: { DATABASE_URL: ref(db, 'url') } }))
   .bind('api', ({ db }) => service({ command: ['true'], env: { DATABASE_URL: ref(db, 'url') }, ready: { type: 'http', path: '/' }, endpoints: { url: { protocol: 'http' } } }), {

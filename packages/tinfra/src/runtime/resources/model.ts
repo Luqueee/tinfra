@@ -159,7 +159,9 @@ export interface DataResource<Client> {
  * asks the replacement for its own, so a borrowed one brings none.
  */
 export type ImplicitClient<R> =
-  R extends DataResource<infer C> ? { readonly client: C; readonly implicitClient: true } : unknown;
+  R extends DataResource<infer C>
+    ? { readonly client: C; readonly '~implicitClient'?: true }
+    : unknown;
 
 /** Something an environment needs, described: an immutable value, not a running thing. */
 export interface Resource<

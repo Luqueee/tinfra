@@ -8,7 +8,6 @@ import { drivers, conformance } from 'tinfra/adapters';
 for (const value of [
   GrpcStatusError,
   drivers.documentClient,
-  drivers.documentSource,
   job,
   logs,
   mergeContracts,

@@ -141,7 +141,7 @@ With no sources it prints `Nothing to generate: this config has no sources`. An 
 tinfra introspect <name> [--check]
 ```
 
-`introspect` reads the catalog of database binding `<name>` and writes `.tinfra/<name>/schema.ts`. The generated schema describes the database as it exists at inspection time. It doesn't apply changes to the database.
+`introspect` reads the catalog of database binding `<name>` and writes `.tinfra/<name>/schema.ts`, or `<output>/<name>/schema.ts` when the project sets an [output root](/guides/generation#optional-change-where-files-go). The configuration can import that file by a relative path before it exists. The generated schema describes the database as it exists at inspection time. It doesn't apply changes to the database.
 
 On a new disposable database, Tinfra runs `migrate` once before reading the schema. `--check` compares the result without writing the schema file. It can still run the migration on that disposable database.
 
@@ -151,7 +151,7 @@ If the data might already exist, both forms of `introspect` refuse a configured 
 [success] Wrote …/.tinfra/db/schema.ts
 ```
 
-With `--check`, a difference fails with `<path> is out of date. Run tinfra introspect <name>.`
+With `--check`, a difference fails with `<path> is out of date. Run tinfra introspect <name>.`, followed by what changed, table by table.
 
 ## compose
 

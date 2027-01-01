@@ -9,6 +9,7 @@ export type {
   RelationalResourceFactory,
 } from './define';
 export type { DataOptions } from './factory';
+export type { ObjectId } from '../drivers/mongodb';
 export type {
   DatabaseSchema,
   DocumentClient,

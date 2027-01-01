@@ -124,7 +124,7 @@ For gRPC failures, check the method descriptor, endpoint, transport credentials 
 
 ### is out of date. Run tinfra introspect
 
-The database catalog differs from `.tinfra/<name>/schema.ts`. Check which migrations ran before you regenerate, then run `tinfra introspect <name>` and review the column types.
+The database catalog differs from the generated `schema.ts`; the error lists the differences. Check which migrations ran before you regenerate, then run `tinfra introspect <name>` and review the column types.
 
 ### Refusing to overwrite
 

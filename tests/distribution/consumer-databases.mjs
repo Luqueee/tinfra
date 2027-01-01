@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { introspectProject } from 'tinfra/project';
 import {
   NestletCapabilityError,
   microsandbox,
@@ -117,3 +120,36 @@ const keyValueDriver = defineKeyValueDriver({
   await assert.rejects(client.database(2), /out of range/);
   await assert.rejects(client.keys('a:*', { limit: 0 }), /limit/);
 }
+
+// A clean project whose configuration imports the schema it has not generated yet.
+const cwd = join(process.cwd(), `introspect-${process.versions.bun ? 'bun' : 'node'}`);
+await rm(cwd, { recursive: true, force: true });
+await mkdir(cwd, { recursive: true });
+await writeFile(
+  join(cwd, 'tinfra.config.ts'),
+  `import { readFile } from 'node:fs/promises';
+import { tinfra } from 'tinfra';
+import { external } from 'tinfra/resources';
+import { schema } from './generated/db/schema';
+const catalog = new URL('file://${join(cwd, 'catalog.json')}');
+const introspect = async () => JSON.parse(await readFile(catalog, 'utf8'));
+const db = { ...external({ url: 'fake://db' }), schema: { introspect }, tables: Object.keys(schema) };
+export default Object.assign(tinfra.bind('db', db), { output: 'generated' });
+`,
+);
+const describeUsers = (type = 'number') =>
+  writeFile(
+    join(cwd, 'catalog.json'),
+    JSON.stringify({ users: { columns: { id: { type, nullable: false } }, primaryKey: ['id'] } }),
+  );
+const introspect = (check = false) => introspectProject({ cwd, name: 'db', check });
+
+await describeUsers('number');
+await assert.rejects(introspect(true), /the file does not exist/);
+const path = await introspect(false);
+assert.equal(path, join(cwd, 'generated', 'db', 'schema.ts'));
+const generated = await readFile(path, 'utf8');
+await introspect(true);
+await describeUsers('string');
+await assert.rejects(introspect(true), /users\.id: type number -> string/);
+assert.equal(await readFile(path, 'utf8'), generated);
