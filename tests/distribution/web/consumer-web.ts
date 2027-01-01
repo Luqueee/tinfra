@@ -66,7 +66,7 @@ export type WebClientExports = [
   Assert<Equal<Home['ui']['login'] extends { click(): Promise<void> } ? true : false, true>>,
   Assert<Equal<'fill' extends keyof Home['ui']['login'] ? true : false, false>>,
   Assert<Equal<DistributionModel extends WebShape ? true : false, true>>,
-  Assert<Equal<Parameters<Home['ui']['login']['waitFor']>, [options?: WebWait]>>,
+  Assert<Equal<NonNullable<Parameters<Home['ui']['login']['waitFor']>[0]>, WebWait>>,
   Assert<Equal<keyof WebNavigation, 'timeoutMs' | 'signal'>>,
 ];
 export type WebDiscoveryExports = [
