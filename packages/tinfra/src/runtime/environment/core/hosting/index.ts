@@ -1,5 +1,6 @@
 export {
   acquire,
+  failedResources,
   growSession,
   guard,
   heeding,

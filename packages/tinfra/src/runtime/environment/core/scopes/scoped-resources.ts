@@ -1,10 +1,9 @@
 import { Effect, Scope } from 'effect';
 import { external } from '../../../resources/providers';
-import { failuresAfter, listedFailures, TinfraError } from '../../../errors';
-import { ResourceError } from '../../../execution';
+import { failuresAfter, TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
 import type { ScopeKind, SessionOutputs } from '../../types';
-import { acquire, heeding } from '../hosting';
+import { acquire, failedResources, heeding } from '../hosting';
 import type { Acquired, ScopedPlan } from '../hosting';
 import { fork } from '../isolation';
 import type { ForkParts } from '../isolation';
@@ -13,15 +12,6 @@ import type { Lifetime } from '../lifetime';
 import { rank } from '../state';
 import type { State } from '../state';
 import type { Values } from './open';
-
-/** Each resource that `cause` says failed, with its failure: also what could not be released. */
-function failedResources(cause: unknown): readonly (readonly [string, unknown])[] {
-  return listedFailures(cause).flatMap((failure) =>
-    failure instanceof ResourceError
-      ? [failure, ...failure.cleanup].map((each) => [each.id, each] as const)
-      : [],
-  );
-}
 
 export function withClients(
   state: State,
