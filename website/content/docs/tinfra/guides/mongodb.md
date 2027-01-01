@@ -5,7 +5,7 @@ group: Guides
 order: 41
 ---
 
-`mongo()` starts MongoDB in a container that Tinfra owns and removes. With `documents`, the test gets a `client` for one database, so you don't need to install a MongoDB library.
+`mongo()` starts MongoDB in a container that Tinfra owns and removes. With `database`, the test gets a `client` for one database, so you don't need to install a MongoDB library.
 
 ## Before you start
 
@@ -111,7 +111,7 @@ When a schema validates an insert, such as with the MongoDB driver, it works on 
 
 The copy protects bytes, not every memory relationship. Views of the same `SharedArrayBuffer` object can share one copy, but two objects over the same memory, such as two separate `structuredClone` results, are copied separately. The copy of a growable buffer has a fixed size: the size the buffer had when copied. Do not write a schema that relies on seeing a write through another view or on the buffer growing.
 
-Omit an optional field rather than passing `undefined` if your schema rejects `null`. The MongoDB client can read an explicit `undefined` back as `null`.
+The MongoDB client does not store a field whose value is `undefined`, so it is absent when you read the document.
 
 `insert` returns the document as MongoDB stored it. If your schema accepts both `Buffer` and `Binary` unchanged, you get `Binary` from both `insert` and `get`. Before writing, the client checks the schema against what the BSON codec would give back. It cannot predict changes made by the server or a custom `toBSON` method that returns different results on successive calls.
 
