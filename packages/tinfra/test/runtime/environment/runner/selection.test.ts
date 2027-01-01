@@ -13,7 +13,8 @@ const project = tinfra
   .bind('db', resource('db'), client('db'))
   .bind('cache', resource('cache'), client('cache'));
 
-function file<B>(target: { test(runner: Runner): B }) {
+/** A runner that keeps the tests of a file, to run one by name. */
+function manual() {
   const bodies = new Map<string, () => unknown>();
   const declare = (kind: string) => (name: string, _options: object, fn: () => unknown) =>
     void bodies.set(`${kind}${name}`, fn);
@@ -23,6 +24,11 @@ function file<B>(target: { test(runner: Runner): B }) {
     connection: () => undefined,
   };
   const run = async (name: string) => bodies.get(name)?.();
+  return { runner, run };
+}
+
+function file<B>(target: { test(runner: Runner): B }) {
+  const { runner, run } = manual();
   return { test: target.test(runner), run };
 }
 
@@ -81,9 +87,9 @@ it('keeps what did not fail available after a request in which something else fa
     .value('fine', record('fine'), each)
     .value('broken', record('broken'), each)
     .value('later', () => 'later', each);
-  const { test, run } = file(t);
+  const { runner, run } = manual();
   let got: unknown;
-  test('a', { needs: [] }, async (_, { get }) => {
+  t.test(runner)('a', { needs: [] }, async (_, { get }) => {
     for (const attempt of [1, 2])
       await expect(get(['fine', 'broken', 'later']), `${attempt}`).rejects.toThrow('on purpose');
     got = await get(['fine', 'later']);

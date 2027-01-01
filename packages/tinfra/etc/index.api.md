@@ -1346,13 +1346,26 @@ export interface ClientOptions {
     readonly clientScope?: 'test';
 }
 
-export type ClientFactory<Client> = (outputs: Readonly<Record<string, string>>, context: {
-    /** The name of the binding, with the prefix of `include`. */
-    readonly binding: string;
-    readonly signal: AbortSignal;
-    readonly outputRoot: string;
-    readonly outputProject?: string;
-}) => Promise<Client>;
+export interface ClientFactory<Client, View = Client> {
+    (outputs: Readonly<Record<string, string>>, context: {
+        /** The name of the binding, with the prefix of `include`. */
+        readonly binding: string;
+        readonly signal: AbortSignal;
+        readonly outputRoot: string;
+        readonly outputProject?: string;
+    }): Promise<Client>;
+    /**
+     * Gives each consumer its own view of the client, which is made once: every test that uses the
+     * binding receives what this returns, as do a direct session and a script, once for their life.
+     * `signal` aborts when that consumer ends, fails, times out or is cancelled; calls pending
+     * through the view should then end as cancelled. A view that is `AsyncDisposable`, and is not
+     * the client itself, is disposed before the client. Factories of longer-lived values receive
+     * the client.
+     */
+    scoped?(client: Client, context: {
+        readonly signal: AbortSignal;
+    }): View | Promise<View>;
+}
 
 /** What a binding asks for with `documents`: the database, and optionally a schema per collection. */
 export interface DocumentOptions {
@@ -1605,10 +1618,13 @@ export type Suggested<R> = ClientOptions & Pick<BindingOptions, keyof BindingOpt
 
 type ClientOf<F> = F extends (...args: never[]) => infer P ? Awaited<P> : never;
 
+/** What a test receives of the client of `F`: its view, where the factory states `scoped`. */
+type ViewClient<F> = 'scoped' extends keyof F ? Awaited<ClientOf<NonNullable<F['scoped']>>> : ClientOf<F>;
+
 type PrimaryOf<O> = O extends {
     readonly client: infer F;
 } ? {
-    readonly client: ClientOf<F>;
+    readonly client: ViewClient<F>;
 } : O extends {
     readonly schema: infer S extends DatabaseSchema;
 } ? {
@@ -1621,9 +1637,34 @@ type NamedOf<O> = O extends {
     readonly clients: infer M;
 } ? [keyof M] extends [never] ? unknown : {
     readonly clients: {
-        readonly [A in keyof M]: ClientOf<M[A]>;
+        readonly [A in keyof M]: ViewClient<M[A]>;
     };
 } : unknown;
+
+type Scoped<F> = 'scoped' extends keyof F ? true : never;
+
+type Views<O> = (O extends {
+    readonly client: infer F;
+} ? Scoped<F> : never) | (O extends {
+    readonly clients: infer M;
+} ? {
+    [A in keyof M]: Scoped<M[A]>;
+}[keyof M] : never);
+
+/** The clients behind the views, which the factories of longer-lived values receive. */
+type Unscoped<O> = [Views<O>] extends [never] ? unknown : {
+    readonly unscoped: (O extends {
+        readonly client: infer F;
+    } ? {
+        readonly client: ClientOf<F>;
+    } : unknown) & (O extends {
+        readonly clients: infer M;
+    } ? {
+        readonly clients: {
+            readonly [A in keyof M]: ClientOf<M[A]>;
+        };
+    } : unknown);
+};
 
 type ScopeOf<O> = [Has<O, 'clientScope'>] extends [true] ? {
     readonly clientScope: 'test';
@@ -1652,7 +1693,7 @@ type Demands<O> = Mark<Has<O, 'isolate'>, 'isolates'> & Mark<Has<O, 'fresh'>, 'f
  */
 export type Bound<R, O> = [O] extends [unknown] ? (PrimaryOf<O> extends {
     readonly client: infer C;
-} ? ClientBinding<OutputsOf<R>, C> : BoundResource<R>) & NamedOf<O> & ScopeOf<O> & Demands<O> : never;
+} ? ClientBinding<OutputsOf<R>, C> : BoundResource<R>) & NamedOf<O> & Unscoped<O> & ScopeOf<O> & Demands<O> : never;
 
 /** The bindings a {@link Tinfra} knows, by name. */
 export type Bindings = Readonly<Record<string, ResourceBinding<Record<string, string>> | ValueBinding<unknown, ScopeKind>>>;
@@ -1722,9 +1763,14 @@ export type ValueOf<Binding, S extends ScopeKind = 'test'> = Binding extends Res
     readonly clientScope: 'test';
 } ? S extends 'test' ? ClientsOf<Binding> : unknown : ClientsOf<Binding>) : Binding extends ValueBinding<infer V, ScopeKind> ? V : never;
 
+/** A binding as a longer-lived factory sees it: its clients, not a test's views of them. */
+type Behind<B> = B extends {
+    readonly unscoped: infer U;
+} ? Omit<B, 'client' | 'clients'> & U : B;
+
 /** The values a factory of scope `S` may be given: resources, and values that live at least as long. */
 export type Values<B extends Bindings, S extends ScopeKind = 'test'> = {
-    readonly [K in keyof B as B[K] extends ValueBinding<unknown, infer T> ? T extends Visible<S> ? K : never : K]: ValueOf<B[K], S>;
+    readonly [K in keyof B as B[K] extends ValueBinding<unknown, infer T> ? T extends Visible<S> ? K : never : K]: ValueOf<S extends 'test' ? B[K] : Behind<B[K]>, S>;
 };
 
 /** What `Scope.close` accepts. */
@@ -1886,7 +1932,7 @@ export type Rechecked<B extends Bindings, V> = {
     readonly [K in keyof V]: K extends keyof B ? B[K] extends ResourceBinding<Record<string, string>> ? Recheck<B[K], Exclude<Replacement<V[K]>, undefined>> : unknown : never;
 };
 
-type OptionKey = 'clients' | 'clientScope' | 'isolates' | 'freshens' | 'requires';
+type OptionKey = 'clients' | 'unscoped' | 'clientScope' | 'isolates' | 'freshens' | 'requires';
 
 type Kept<Old> = [Extract<keyof Old, OptionKey>] extends [never] ? unknown : Pick<Old, Extract<keyof Old, OptionKey>>;
 

@@ -12,6 +12,8 @@ export interface Lifetime {
   failed?: CloseOptions;
   /** Aborts when the opening of what it owns is cancelled; absent where nothing can cancel it. */
   cancelled?: AbortSignal;
+  /** Aborts when the runner ends the test early, which the views of clients have to hear of. */
+  readonly ends?: AbortSignal;
   /** Aborts, with the death as reason, when a resource the scope started itself dies. */
   readonly lost?: AbortController;
 }

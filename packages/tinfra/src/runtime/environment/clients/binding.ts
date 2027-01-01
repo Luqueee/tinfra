@@ -9,6 +9,8 @@ export interface BoundClient {
   /** Absent for the primary `client`. */
   readonly alias?: string;
   readonly create: ResourceClientFactory;
+  /** The view of the client that one consumer gets; see `ClientFactory.scoped`. */
+  readonly scoped?: (client: unknown, context: { readonly signal: AbortSignal }) => unknown;
   /** Why `resource` cannot serve it; asked at planning, before anything is acquired. */
   readonly refuses?: (resource: Resource) => string | undefined;
 }
@@ -41,6 +43,17 @@ function requirementOf(factory: object) {
       'The endpoint of a client factory is { protocol, name? }: a protocol in lower case, such as "http", and a name that is not empty',
     );
   return { protocol, name: name ?? 'url' };
+}
+
+/** The `scoped` a factory states, called on the factory. */
+function viewOf(factory: unknown, what: string): Pick<BoundClient, 'scoped'> {
+  const scoped: unknown =
+    factory === undefined ? undefined : Reflect.get(Object(factory), 'scoped');
+  if (scoped === undefined) return {};
+  if (typeof scoped !== 'function') invalid(`The \`scoped\` of ${what} has to be a function`);
+  return {
+    scoped: (client, context): unknown => Reflect.apply(scoped, factory, [client, context]),
+  };
 }
 
 /** Why a resource lacks the endpoint the factory of a client needs. */
@@ -82,7 +95,8 @@ function primaryClient(options: ClientOptions): readonly BoundClient[] {
   const create = clientOf(options);
   if (!create) return [];
   const refuses = primaryRefusal(options);
-  return [{ create, ...(refuses ? { refuses } : {}) }];
+  const view = viewOf(options.client, '`client`');
+  return [{ create, ...view, ...(refuses ? { refuses } : {}) }];
 }
 
 function namedClients(clients: ClientOptions['clients']): readonly BoundClient[] {
@@ -97,6 +111,7 @@ function namedClients(clients: ClientOptions['clients']): readonly BoundClient[]
     return {
       alias,
       create: (outputs, _resource, context) => factory(outputs, context),
+      ...viewOf(factory, `the client "${alias}"`),
       ...(refuses ? { refuses } : {}),
     };
   });

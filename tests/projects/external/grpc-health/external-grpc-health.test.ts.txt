@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { Effect } from 'effect';
-import { http } from 'tinfra/protocols';
+import { grpc, http } from 'tinfra/protocols';
 import { service } from 'tinfra/resources';
 import { tinfra } from 'tinfra';
-import { createClient } from './.tinfra/health/client';
+import { contract } from './.tinfra/health/index.js';
+
+const health = contract['grpc.health.v1.Health'];
+const connect = () => grpc.bind(health, { security: { kind: 'insecure' } });
 
 const nodeService = `
   const http = require('node:http');
@@ -25,9 +28,10 @@ async function run(fail: boolean): Promise<void> {
   const project = tinfra
     .bind('grpc', service({
       command: ['/work/bin/external-service', '{port}'],
+      endpoints: { url: { protocol: 'grpc' } },
       ready: { type: 'tcp', timeoutMs: 5000 },
       observe,
-    }), { client: createClient({ security: { kind: 'insecure' } }) })
+    }), { client: connect() })
     .bind('http', service({
       command: ['node', '-e', nodeService],
       listen: { env: 'PORT' },
@@ -35,14 +39,14 @@ async function run(fail: boolean): Promise<void> {
       observe,
     }));
   const state: {
-    check?: Awaited<ReturnType<ReturnType<typeof createClient>>>['grpc.health.v1.Health']['check'];
+    check?: Awaited<ReturnType<ReturnType<typeof connect>>>['check'];
   } = {};
   const test = Effect.gen(function* () {
     const env = yield* Effect.acquireRelease(
       Effect.promise(() => project.start({ needs: ['grpc', 'http'] })),
       (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
     );
-    const check = env.values.grpc.client['grpc.health.v1.Health'].check;
+    const check = env.values.grpc.client.check;
     state.check = check;
     const healthy = yield* Effect.promise(() => check.result({ service: '' }, { timeoutMs: 5000 }));
     assert.equal(healthy.status.code, 0);

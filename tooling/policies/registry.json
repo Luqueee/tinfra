@@ -27,6 +27,7 @@
         "tinfra/protocols/contracts/portable",
         "tinfra/protocols/contracts/json-schema",
         "tinfra/protocols/contracts/assembly",
+        "tinfra/protocols/clients/generated",
         "tinfra/protocols/clients/rpc/client",
         "tinfra/sources/core/importer",
         "tinfra/sources/core/adapter",
@@ -185,6 +186,13 @@
     }
   ],
   "modules": [
+    {
+      "id": "tinfra/protocols/clients/generated",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/protocols/clients/generated",
+      "entryPoints": ["packages/tinfra/src/protocols/clients/generated/index.ts"],
+      "allowedModules": []
+    },
     {
       "id": "tinfra/protocols/clients/rpc/client",
       "package": "tinfra",
@@ -510,6 +518,7 @@
         "tinfra/protocols/clients/http/request",
         "tinfra/protocols/clients/http/response",
         "tinfra/protocols/clients/http/validation",
+        "tinfra/protocols/clients/generated",
         "tinfra/runtime/errors"
       ],
       "effectExecution": true
@@ -1496,7 +1505,11 @@
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/clients/rpc",
       "entryPoints": ["packages/tinfra/src/protocols/clients/rpc/index.ts"],
-      "allowedModules": ["tinfra/protocols/clients/rpc/client", "tinfra/runtime/errors"]
+      "allowedModules": [
+        "tinfra/protocols/clients/generated",
+        "tinfra/protocols/clients/rpc/client",
+        "tinfra/runtime/errors"
+      ]
     },
     {
       "id": "tinfra/protocols/clients/web",

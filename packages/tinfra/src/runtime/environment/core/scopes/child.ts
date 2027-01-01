@@ -9,7 +9,7 @@ import { closure, environment, rank } from '../state';
 import { assemble, build, closeFailed, runOpening, undoing } from './open';
 import type { Child, Open, Values } from './open';
 import type { Deadline } from '../../types';
-import { enterResources } from './scoped-resources';
+import { brokenIn, enterResources } from './scoped-resources';
 
 function checkChild(parent: Open, kind: 'suite' | 'test', names: readonly string[]) {
   if (rank[kind] <= rank[parent.kind])
@@ -128,23 +128,6 @@ function enter(own: Own, needed: ReturnType<typeof closure>, plan: ScopedPlan) {
   ).pipe(Effect.tap(() => Effect.sync(() => resources.forEach((name) => ready.add(name)))));
 }
 
-/**
- * The first of what was asked for, or of what it depends on, that failed. A dependency that is up
- * only lost its client, and what depends on it still reaches it.
- */
-function brokenIn(
-  { failed, forked, outputs, parent }: Own,
-  asked: readonly string[],
-  dependencies: readonly string[],
-) {
-  const down = (name: string) => {
-    const entry = parent.state.entries.get(name);
-    const uncopied = entry?.kind === 'resource' && entry.isolate && !forked.has(name);
-    return failed.has(name) && (uncopied || !Object.hasOwn(outputs, name));
-  };
-  return asked.find((name) => failed.has(name)) ?? dependencies.find(down);
-}
-
 /** Builds in the scope what `names` need and it does not have yet. */
 function grow(own: Own, names: readonly string[]) {
   const { parent, kind, lifetime, all, ready, failed } = own;
@@ -153,7 +136,7 @@ function grow(own: Own, names: readonly string[]) {
     const needed = closure(state, names);
     const wanted = [...needed.resources, ...needed.values];
     const plan = scopedPlan(environment(state), needed.resources);
-    const broken = brokenIn(own, wanted, Object.keys(plan.resources));
+    const broken = brokenIn({ ...own, state }, wanted, Object.keys(plan.resources));
     if (broken !== undefined)
       return yield* Effect.fail(new SessionError({ cause: failed.get(broken) }));
     const fresh = wanted.filter((name) => !ready.has(name));
@@ -222,7 +205,12 @@ export async function openChild(
   kind: 'suite' | 'test',
   names: readonly string[],
   // `deadline` is that of a cleanup already under way, which a failure here is part of.
-  options: { readonly signal?: AbortSignal | undefined; readonly deadline?: Deadline } = {},
+  options: {
+    readonly signal?: AbortSignal | undefined;
+    readonly deadline?: Deadline;
+    /** Aborts when the runner ends the test early. */
+    readonly ends?: AbortSignal | undefined;
+  } = {},
 ): Promise<Open> {
   checkChild(parent, kind, names);
   const cancel = new AbortController();
@@ -232,6 +220,7 @@ export async function openChild(
     errors: [],
     deadline: options.deadline ?? cleanupDeadline(parent.state.cleanupTimeoutMs),
     cancelled: signal,
+    ...(options.ends ? { ends: options.ends } : {}),
     lost: new AbortController(),
   };
   const hold = holding(parent, lifetime, cancel);

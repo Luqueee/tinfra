@@ -110,6 +110,9 @@ export type ValueOf<Binding, S extends ScopeKind = 'test'> =
       ? V
       : never;
 
+/** A binding as a longer-lived factory sees it: its clients, not a test's views of them. */
+type Behind<B> = B extends { readonly unscoped: infer U } ? Omit<B, 'client' | 'clients'> & U : B;
+
 /** The values a factory of scope `S` may be given: resources, and values that live at least as long. */
 export type Values<B extends Bindings, S extends ScopeKind = 'test'> = {
   readonly [
@@ -118,7 +121,7 @@ export type Values<B extends Bindings, S extends ScopeKind = 'test'> = {
         ? K
         : never
       : K
-  ]: ValueOf<B[K], S>;
+  ]: ValueOf<S extends 'test' ? B[K] : Behind<B[K]>, S>;
 };
 
 /** The outputs of acquired resources by binding name; plain strings, so they can cross a process boundary. */

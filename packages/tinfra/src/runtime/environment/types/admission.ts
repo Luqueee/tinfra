@@ -176,8 +176,13 @@ export type Suggested<R> = ClientOptions &
 
 type ClientOf<F> = F extends (...args: never[]) => infer P ? Awaited<P> : never;
 
+/** What a test receives of the client of `F`: its view, where the factory states `scoped`. */
+type ViewClient<F> = 'scoped' extends keyof F
+  ? Awaited<ClientOf<NonNullable<F['scoped']>>>
+  : ClientOf<F>;
+
 type PrimaryOf<O> = O extends { readonly client: infer F }
-  ? { readonly client: ClientOf<F> }
+  ? { readonly client: ViewClient<F> }
   : O extends { readonly schema: infer S extends DatabaseSchema }
     ? { readonly client: RelationalClient<S> }
     : O extends KeyedClient
@@ -187,8 +192,26 @@ type PrimaryOf<O> = O extends { readonly client: infer F }
 type NamedOf<O> = O extends { readonly clients: infer M }
   ? [keyof M] extends [never]
     ? unknown
-    : { readonly clients: { readonly [A in keyof M]: ClientOf<M[A]> } }
+    : { readonly clients: { readonly [A in keyof M]: ViewClient<M[A]> } }
   : unknown;
+
+type Scoped<F> = 'scoped' extends keyof F ? true : never;
+
+type Views<O> =
+  | (O extends { readonly client: infer F } ? Scoped<F> : never)
+  | (O extends { readonly clients: infer M } ? { [A in keyof M]: Scoped<M[A]> }[keyof M] : never);
+
+/** The clients behind the views, which the factories of longer-lived values receive. */
+type Unscoped<O> = [Views<O>] extends [never]
+  ? unknown
+  : {
+      readonly unscoped: (O extends { readonly client: infer F }
+        ? { readonly client: ClientOf<F> }
+        : unknown) &
+        (O extends { readonly clients: infer M }
+          ? { readonly clients: { readonly [A in keyof M]: ClientOf<M[A]> } }
+          : unknown);
+    };
 
 type ScopeOf<O> = [Has<O, 'clientScope'>] extends [true]
   ? { readonly clientScope: 'test' }
@@ -223,6 +246,7 @@ export type Bound<R, O> = [O] extends [unknown]
       ? ClientBinding<OutputsOf<R>, C>
       : BoundResource<R>) &
       NamedOf<O> &
+      Unscoped<O> &
       ScopeOf<O> &
       Demands<O>
   : never;
