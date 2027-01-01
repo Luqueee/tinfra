@@ -1,4 +1,6 @@
 import { BSON } from 'mongodb';
+import type { z } from 'zod';
+import { documentClient } from '../../../../src/runtime/databases/documents/collections';
 import type { Document, DocumentDriver } from '../../../../src/runtime/databases/documents/driver';
 import { memoryCollections } from './memory-collections';
 
@@ -30,4 +32,19 @@ export function bsonCollections() {
     },
   };
   return { ...memory, driver };
+}
+
+/** A client of the one collection `things` over BSON, and what its server keeps. */
+export async function bsonThings(things: z.ZodType, driver?: ReturnType<typeof bsonCollections>) {
+  const { driver: server, collections } = driver ?? bsonCollections();
+  const db = await documentClient(
+    server,
+    {},
+    {
+      database: 'app',
+      collections: { things },
+      signal: new AbortController().signal,
+    },
+  );
+  return { db, rows: () => collections.get('things') ?? [] };
 }

@@ -175,3 +175,30 @@ describe('table clients', () => {
     expect(late.log.connects).toBe(0);
   });
 });
+
+describe('table requests', () => {
+  it('filters a nullable column by null', async () => {
+    const { db, log } = await open();
+    await using _ = db;
+    expect(await db.count('users', { bio: null })).toBe(2);
+    expect(log.statements.at(-1)).toMatchObject({ where: { bio: null } });
+  });
+
+  it('leaves an undefined value out of an insert', async () => {
+    const { db, log } = await open();
+    await using _ = db;
+    await misuse(db, 'insert', 'users', { email: 'c@x.test', id: 3, settings: {}, bio: undefined });
+    expect(log.statements.at(-1)).toStrictEqual({
+      table: 'users',
+      values: { email: 'c@x.test', id: 3, settings: {} },
+    });
+  });
+
+  it('fails to open with the message of the driver', async () => {
+    const { driver, log } = memoryDriver(schema, data());
+    log.failWith = new Error('connection failed');
+    await expect(
+      relationalClient(driver, {}, { schema, signal: new AbortController().signal }),
+    ).rejects.toThrow('connection failed');
+  });
+});

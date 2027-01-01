@@ -370,3 +370,28 @@ describe('collection clients', () => {
     await expect.poll(() => memory.log.closes).toBe(1);
   });
 });
+
+describe('opening a collection client', () => {
+  it.each(['', 'a$b', 'system.users', 1])(
+    'refuses the collection name %o before the driver',
+    async (name) => {
+      const { db, log } = await plain();
+      await using _ = db;
+      await expect(misuse(db, 'count', name)).rejects.toThrow('A collection must be');
+      expect(log).toStrictEqual({ closes: 0, finds: 0, inserts: 0 });
+    },
+  );
+
+  it('fails to open with the message of the driver', async () => {
+    const { driver } = memoryCollections(true, true);
+    const refusing: typeof driver = {
+      ...driver,
+      connect: async () => {
+        throw new Error('connection refused');
+      },
+    };
+    await expect(
+      documentClient(refusing, {}, { database: 'app', signal: signal() }),
+    ).rejects.toThrow('connection refused');
+  });
+});
