@@ -1,5 +1,11 @@
 import type { CommandOptions } from '../../config/options';
 
+/**
+ * The test limit of a run of `tinfra test` when the project sets none: a test also pays for the
+ * containers it is the first to ask for, which the limit of a runner does not expect.
+ */
+export const defaultTestTimeoutMs = 60_000;
+
 /** What a launcher hands to the test processes once the run accepts requests. */
 export interface LaunchOptions {
   /** The connection of the host of the run; a secret. */
