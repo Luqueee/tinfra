@@ -7,13 +7,13 @@ export interface TestScope {
   readonly values: Readonly<Record<string, unknown>>;
   /** Acquires what of `names` the scope does not have yet and returns their values in order. */
   get(names: readonly string[]): Promise<unknown[]>;
+  /** Runs `work` while what the test uses stays up. */
+  guard<A>(work: () => Promise<A>): Promise<A>;
   close(options: CloseOptions): Promise<void>;
 }
 
 /** What a test file shares between its tests: the session and suite scopes. */
 export interface TestFile {
-  /** Runs `work` while what the session shares stays up. */
-  guard<A>(work: () => Promise<A>): Promise<A>;
   test(needs: readonly string[]): Promise<TestScope>;
   close(): Promise<void>;
 }

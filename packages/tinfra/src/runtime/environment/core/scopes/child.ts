@@ -85,6 +85,8 @@ interface Own {
   readonly ready: Set<string>;
   /** What failed stays failed: the next one to ask does not repeat it. */
   readonly failed: Map<string, unknown>;
+  /** The bindings whose client of this test it already has. */
+  readonly testClients: Set<string>;
 }
 
 /** Where `extend` finds the scope it belongs to. */
@@ -118,7 +120,8 @@ function enter(own: Own, needed: ReturnType<typeof closure>) {
     {
       forks: forks.filter(fresh),
       deferred: new Map([...deferred].filter(([name]) => fresh(name))),
-      clients: needed.resources.filter(fresh),
+      // Each is given once; a dependency that a test only now asks for is not `fresh`.
+      clients: needed.resources,
     },
   ).pipe(Effect.tap(() => Effect.sync(() => resources.forEach((name) => ready.add(name)))));
 }
@@ -214,6 +217,7 @@ export async function openChild(
     errors: [],
     deadline: options.deadline ?? cleanupDeadline(parent.state.cleanupTimeoutMs),
     cancelled: signal,
+    lost: new AbortController(),
   };
   const hold = holding(parent, lifetime, cancel);
   const own: Own = {
@@ -224,6 +228,7 @@ export async function openChild(
     outputs: {},
     ready: new Set(),
     failed: new Map(),
+    testClients: new Set(),
   };
   const self: Self = {};
   const extend = extending(own, { cancel, signal, self });

@@ -34,7 +34,11 @@ function release(state: State, { dependencies, concurrency, closing }: Plan) {
 }
 
 /** What runs while a session is ready; the views of its local resources stay inside Tinfra. */
-type Use<T> = (session: Session, views: State['views']) => Promise<T>;
+type Use<T> = (
+  session: Session,
+  views: State['views'],
+  live: { readonly signal: AbortSignal; death(): ResourceError | undefined },
+) => Promise<T>;
 
 /** `SessionOptions`, plus what only Tinfra's own hosts set. */
 export type HostedOptions = SessionOptions & { readonly migrationCwd?: string | undefined };
@@ -47,7 +51,9 @@ async function run<T>(state: State, use: Use<T>, plan: Plan): Promise<T> {
     yield* Effect.try({ try: () => state.signal.throwIfAborted(), catch: (error) => error });
     // A resource that dies aborts the signal, with its failure as the reason.
     const session = { id: state.id, outputs: state.outputs, kept: () => keptBy(state.prepared) };
-    return yield* race([Promise.resolve().then(() => use(session, state.views))], state.signal);
+    const live = { signal: state.signal, death: () => deathOf(state.signal.reason) };
+    const using = Promise.resolve().then(() => use(session, state.views, live));
+    return yield* race([using], state.signal);
   });
   let completed: { outcome: Result.Result<T, unknown> } | undefined;
   const program = Effect.uninterruptible(
@@ -69,6 +75,10 @@ async function run<T>(state: State, use: Use<T>, plan: Plan): Promise<T> {
 
 const resourceError = ({ id, phase, cause }: ResourceFailure) =>
   new ResourceError(id, phase, cause);
+
+/** The error of a resource death, if that is why a session was aborted. */
+const deathOf = (reason: unknown) =>
+  reason instanceof ResourceFailure ? resourceError(reason) : undefined;
 
 function sessionResult<T>(outcome: Result.Result<T, unknown>, failures: ResourceFailure[]): T {
   const cleanup = failures.map(resourceError);
@@ -179,11 +189,7 @@ export function openSession(options: SessionOptions) {
     },
     kept: () => keptBy(state.prepared),
     /** The death that ended the session, if one did. */
-    death: () =>
-      (lost ??=
-        state.signal.reason instanceof ResourceFailure
-          ? resourceError(state.signal.reason)
-          : undefined),
+    death: () => (lost ??= deathOf(state.signal.reason)),
     /** A resource that another process acquired, so that those of this session can refer to it. */
     borrow: (id: string, resource: Resource) => void (state.environment[id] = resource),
     acquire: (id: string, resource: Resource, from: Pick<Attempt, 'controller' | 'outputs'>) =>
