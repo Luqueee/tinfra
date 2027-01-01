@@ -223,7 +223,7 @@ For each project, generation SHALL publish under its effective output root one p
 
 ### Requirement: Isolate bindings in generated modules
 
-Generated runtime values and types SHALL be associated per binding and its dependencies, without a global registry. Unrelated absent or broken output SHALL NOT break loading or type-checking the project module, and generating a selection SHALL write only the selected outputs and the project view. Concurrent generations SHALL NOT lose each other's entries.
+Generated runtime values and types SHALL be associated per binding and its dependencies, without a global registry. Unrelated absent or broken output SHALL NOT break loading or type-checking the project module, and generating a selection SHALL write only its outputs and the project view; a run restricted by `only` also selects what those bindings need and every web binding. Concurrent generations SHALL NOT lose each other's entries.
 
 #### Scenario: Generate one binding beside a broken one
 

@@ -85,7 +85,12 @@ case "$*" in *fail*) exit 3;; esac
 it('runs bun test isolated over the matched files', async () => {
   await fakeBun();
   // `a.test` names no file: like `bun test`, it selects the test files whose path contains it.
-  await testProjects({ cwd, runner: 'bun:test', files: ['a.test', 'b.spec.ts'], signal });
+  await testProjects({
+    cwd,
+    runner: 'bun:test',
+    files: ['a.test', 'b.spec.ts'],
+    signal,
+  });
   const call = (await readFile(join(cwd, 'call'), 'utf8')).split('\n');
   expect(call.slice(0, 3)).toEqual(['test', '--isolate', '--preload']);
   expect(call.slice(4, 6).map((file) => basename(file))).toEqual(['a.test.ts', 'b.spec.ts']);
@@ -121,3 +126,81 @@ it('accepts --runner=bun:test and rejects other runners with usage listing all t
     '--runner=vitest|node:test|bun:test',
   );
 });
+
+/** One HTTP operation at `route`, as a source adapter reports it. */
+const pingContract = (route: string) => ({
+  version: 1,
+  protocol: 'http',
+  sources: [{ id: 'root0/api', sha256: 'a'.repeat(64) }],
+  schemas: [],
+  operations: [
+    {
+      id: 'ping',
+      method: 'GET',
+      path: route,
+      parameters: [],
+      responses: [{ status: 204 }],
+      source: 'root0/api',
+      pointer: '/ping',
+    },
+  ],
+});
+
+it('generates and checks the sources of what --only needs, and of nothing else', async () => {
+  // Under the package, so the configuration and the test resolve `tinfra` as a project does.
+  const project = await mkdtemp(resolve('packages/cli/.tinfra-only-'));
+  const contracts = (file: string) => join(project, '.tinfra/contracts', file);
+  try {
+    await writeFile(join(project, 'package.json'), '{"type":"module"}');
+    await writeFile(join(project, 'auth.json'), JSON.stringify(pingContract('/auth')));
+    await writeFile(
+      join(project, 'tinfra.config.ts'),
+      `import { readFileSync } from 'node:fs';
+import { ref, tinfra } from 'tinfra';
+import { http } from 'tinfra/protocols';
+import { external } from 'tinfra/resources';
+
+const adapters = [{ kind: 'custom', version: '1', fingerprint: async () => undefined,
+  discover: async () => ({
+    contract: JSON.parse(readFileSync(new URL('auth.json', import.meta.url), 'utf8')),
+    diagnostics: [],
+  }) }];
+const remote = external({ url: 'http://127.0.0.1:1' }, { endpoints: { url: { protocol: 'http' } } });
+const bound = { source: { kind: 'custom' }, client: http.bindGenerated() };
+const api = (auth) => ({
+  kind: 'probe', config: {}, inputs: { AUTH: ref(auth, 'url') },
+  provider: { kind: 'probe', ownership: 'owned', outputs: ['url'],
+    acquire: async () => ({ outputs: { url: 'api' }, ready: async () => {}, release: async () => {} }) },
+});
+
+export default Object.assign(
+  tinfra.bind('auth', remote, bound).bind('billing', remote, bound)
+    .bind('api', ({ auth }) => api(auth)),
+  { adapters },
+);
+`,
+    );
+    await writeFile(
+      join(project, 'probe.test.mjs'),
+      `import assert from 'node:assert/strict';
+import { nodeTest } from 'tinfra/node-test';
+import t from './tinfra.config.ts';
+
+t.test(nodeTest)('reaches the api', async ({ api }) => assert.equal(api.url, 'api'));
+`,
+    );
+    const options = {
+      cwd: project,
+      runner: 'node:test' as const,
+      files: ['probe.test.mjs'],
+      only: ['api'],
+    };
+    await testProjects({ ...options, generate: true });
+    expect(existsSync(contracts('auth.mjs'))).toBe(true);
+    expect(existsSync(contracts('billing.mjs'))).toBe(false);
+    await writeFile(join(project, 'auth.json'), JSON.stringify(pingContract('/changed')));
+    await expect(testProjects(options)).rejects.toThrow('.tinfra/contracts/auth.mjs');
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+}, 60_000);

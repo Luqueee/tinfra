@@ -24,7 +24,10 @@ import {
   planArtifactInputs,
 } from './artifact-output';
 import type { BindingPlan, GeneratorSelection, PlannedGenerator } from './artifact-output';
+import { selectedResources } from '../../runtime/environment';
 import type { Bindings, SourceBinding, Tinfra } from '../../runtime/environment';
+import type { ProjectContext } from './adapters';
+import type { CommandOptions } from '../config/options';
 import {
   assertSafeAutomaticWebWrite,
   automaticWebInputs,
@@ -217,4 +220,18 @@ async function planAutomaticWebArtifacts(options: AutomaticWebRequest, model: Re
 export async function planAutomaticWeb(options: AutomaticWebRequest) {
   if (shouldSkipWeb(options)) return undefined;
   return planAutomaticWebArtifacts(options, await resolveWebModelForRequest(options));
+}
+
+/** The source bindings a command generates or checks, by name. */
+export function selectedSources(project: ProjectContext, options: CommandOptions) {
+  // The closure the run starts: a client of a dependency is opened too.
+  const needed = options.only && selectedResources(project.tinfra, options.only);
+  return Object.entries(project.tinfra.sources())
+    .filter(([name, binding]) => {
+      if (options.project !== undefined && options.project !== name) return false;
+      if (options.type !== undefined && options.type !== binding.source.kind) return false;
+      // `only` checks no other contract; web evidence is the run's own and always read.
+      return binding.source.kind === 'web' || needed === undefined || Object.hasOwn(needed, name);
+    })
+    .toSorted(([left], [right]) => left.localeCompare(right));
 }
