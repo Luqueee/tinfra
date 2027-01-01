@@ -14,7 +14,9 @@ const text: StandardSchemaV1<unknown, string> = {
       typeof value === 'string' ? { value } : { issues: [{ message: 'Expected a string' }] },
   },
 };
-const contract = http.define({ hello: { method: 'GET', path: '/hello', response: text } });
+const contract = http.define({
+  hello: { method: 'GET', path: '/hello', responses: { 200: text } },
+});
 
 const server = createServer((_req, res) => {
   res.setHeader('content-type', 'application/json');
@@ -54,10 +56,10 @@ describe('a container bound with a contract', () => {
         endpoints: { url: { protocol: 'http', port: 3000 } },
         ready: { type: 'http', path: '/hello', timeoutMs: 1000 },
       }),
-      { contract },
+      { client: http.bind(contract) },
     );
     await using env = await t.start({ needs: ['api'] });
     expect(env.values.api.url).toBe(`http://127.0.0.1:${port}`);
-    expect(await env.values.api.client.call('hello')).toBe('from a container');
+    expect(await env.values.api.client.hello.call()).toBe('from a container');
   });
 });

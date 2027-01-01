@@ -44,7 +44,15 @@ function validateClientOperation(operation: ManifestOperation): void {
     throw new Error(`Invalid client operation ${operation.id}`);
 }
 
-function bindOperation(operation: ManifestOperation, resolve: ResolveValidator) {
+/** Every location has a validator, so a manifest client always takes its input. */
+interface BoundOperation {
+  readonly method: ManifestOperation['method'];
+  readonly path: string;
+  readonly input: Record<'path' | 'query' | 'body' | 'headers', StandardSchemaV1>;
+  readonly responses: Record<number, StandardSchemaV1 | undefined>;
+}
+
+function bindOperation(operation: ManifestOperation, resolve: ResolveValidator): BoundOperation {
   validateClientOperation(operation);
   const placeholders = [...operation.path.matchAll(/\{([^{}]+)\}/g)].map((match) => match[1]);
   const params = operation.params ?? [];
@@ -77,24 +85,24 @@ export async function bindService(
   credentials?: HttpCredentials,
 ): Promise<ManifestClient> {
   const resolve = validators(service.definitions);
-  const contract = Object.fromEntries(
+  const contract: Record<string, BoundOperation> = Object.fromEntries(
     service.operations.map((operation) => [operation.id, bindOperation(operation, resolve)]),
   );
   if (Object.keys(contract).length !== service.operations.length)
     throw new Error('Duplicate project client operation');
   // Load the HTTP adapter only when a client is bound.
-  const { createHttpClient } = await import('../../../../protocols/clients/http');
-  const client = createHttpClient({
+  const { createOperationClient } = await import('../../../../protocols/clients/http/client');
+  const client = createOperationClient({
     baseUrl,
     contract,
     ...(credentials === undefined ? {} : { credentials }),
     fetch: (url, init) => fetch(url, { ...init, redirect: 'error' }),
   });
   return Object.fromEntries(
-    service.operations.map(({ id }) => [
+    Object.entries(client).map(([id, operation]) => [
       id,
       (input?: ClientInput, signal?: AbortSignal) =>
-        client.result(id, input, signal ? { signal } : undefined),
+        operation.result(input, signal ? { signal } : undefined),
     ]),
   );
 }

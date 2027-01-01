@@ -19,9 +19,6 @@ export { webClient } from './protocols/clients/web';
 export type { WebModels } from './protocols/clients/web';
 export { generated } from './runtime/environment/clients/manifest';
 export type { Generated } from './runtime/environment/clients/manifest';
-export { createHttpClient } from './protocols/clients/http';
-export type { HttpRawResult } from './protocols/clients/http';
-export { defineHttpContract } from './protocols/contracts/http';
 export type {
   ClientBinding,
   Requested,

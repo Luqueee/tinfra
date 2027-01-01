@@ -91,9 +91,8 @@ const failure = z.object({ message: z.string() });
 const contract = http.define({
   getUser: {
     method: 'GET',
-    path: '/users/:id',
-    params: z.object({ id: z.string() }),
-    response: user,
+    path: '/users/{id}',
+    input: { path: z.object({ id: z.string() }) },
     responses: { 200: user, 404: failure },
   },
 });
@@ -103,12 +102,13 @@ export default tinfra.bind(
   service({
     command: [process.execPath, fileURLToPath(new URL('./server.ts', import.meta.url))],
     ready: { type: 'http', path: '/health', timeoutMs: 5000 },
+    endpoints: { url: { protocol: 'http' } },
   }),
-  { contract },
+  { client: http.bind(contract) },
 );
 ```
 
-A test that destructures `api` receives a typed `api.client`. Use `call` when the request should succeed: it returns the body of a successful response and throws otherwise. Use `result` when a declared failure is what you are testing, because it returns that failure as data:
+`http.bind` needs an endpoint that speaks HTTP, so the service declares `url` as one. A test that destructures `api` receives a typed `api.client` with one object per operation. Use `call` when the request should succeed: it returns the body of a successful response and throws otherwise. Use `result` when a declared failure is what you are testing, because it returns that failure as data:
 
 ```ts title="users.test.ts"
 import { expect } from 'vitest';
@@ -118,14 +118,14 @@ import t from './tinfra.config';
 const test = t.test(vitest);
 
 test('returns a user that exists', async ({ api }) => {
-  expect(await api.client.call('getUser', { id: 'ada' })).toEqual({
+  expect(await api.client.getUser.call({ path: { id: 'ada' } })).toEqual({
     id: 'ada',
     name: 'Ada Lovelace',
   });
 });
 
 test('exposes a declared failure as data', async ({ api }) => {
-  const result = await api.client.result('getUser', { id: 'nobody' });
+  const result = await api.client.getUser.result({ path: { id: 'nobody' } });
   expect(result.ok).toBe(false);
   expect(result.status).toBe(404);
 });
@@ -187,7 +187,7 @@ paths:
                   message: { type: string }
 ```
 
-In `tinfra.config.ts`, replace the hand-written schemas and `{ contract }` with the source:
+In `tinfra.config.ts`, replace the hand-written schemas and `{ client: http.bind(contract) }` with the source:
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';

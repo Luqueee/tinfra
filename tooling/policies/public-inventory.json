@@ -100,6 +100,7 @@
         "web"
       ],
       "types": [
+        "Assertable",
         "BidiStream",
         "BidiStreamMethod",
         "CallContext",
@@ -119,16 +120,19 @@
         "HttpClientOptions",
         "HttpContract",
         "HttpCredentials",
+        "HttpExchange",
         "HttpInput",
         "HttpMethod",
         "HttpOperation",
+        "HttpOperationHandle",
         "HttpOperationResult",
+        "HttpRawClient",
         "HttpRequestOptions",
         "Insert",
         "JsonValue",
         "KeyValueClient",
-        "LaunchOptions",
         "LaunchedBrowser",
+        "LaunchOptions",
         "Locator",
         "Metadata",
         "ObservedPage",
@@ -650,10 +654,7 @@
       "webClient": 10,
       "WebModels": 10,
       "Generated": 4,
-      "generated": 4,
-      "HttpRawResult": 4,
-      "createHttpClient": 4,
-      "defineHttpContract": 4
+      "generated": 4
     },
     "tinfra/vitest": {
       "sweep": 6,

@@ -31,7 +31,7 @@ export const catalog = [
   ],
   [HttpStatusError, 'http_status', () => new HttpStatusError(new Response(null, { status: 409 }))],
   [HttpValidationError, 'http_validation', () => new HttpValidationError('response', [])],
-  [HttpResponseParseError, 'http_parse', () => new HttpResponseParseError(new Response(), 'bad')],
+  [HttpResponseParseError, 'http_parse', () => new HttpResponseParseError(new Response())],
   [UnaryCallError, 'grpc_status', () => new UnaryCallError(failed)],
   [StreamCallError, 'grpc_status', () => new StreamCallError(status)],
   [GrpcStatusError, 'grpc_status', () => new GrpcStatusError(5, 'no such item')],

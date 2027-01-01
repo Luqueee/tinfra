@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { http, type HttpStatusError } from 'tinfra/protocols';
-import type { GetOperation } from '../../../../../src/protocols/contracts/http/define';
-import { contract, paramsSchema, stringSchema, userSchema } from './fixtures';
+import { contract } from './fixtures';
 
 describe('HTTP client operation and request options', () => {
   it('preserves non-success responses for explicit negative-path inspection', async () => {
@@ -15,7 +14,7 @@ describe('HTTP client operation and request options', () => {
       fetch: async () => response,
     });
 
-    await expect(client.call('getUser', { id: 'missing' })).rejects.toMatchObject({
+    await expect(client.getUser.call({ path: { id: 'missing' } })).rejects.toMatchObject({
       name: 'HttpStatusError',
       response,
     } satisfies Partial<HttpStatusError>);
@@ -23,18 +22,8 @@ describe('HTTP client operation and request options', () => {
     expect(await response.text()).toBe('not found');
   });
 
-  it('executes explicitly annotated operations with and without parameters', async () => {
-    const user: GetOperation<typeof paramsSchema, typeof userSchema> = {
-      method: 'GET',
-      path: '/users/:id',
-      params: paramsSchema,
-      response: userSchema,
-    };
-    const health: GetOperation<undefined, typeof stringSchema> = {
-      method: 'GET',
-      path: '/health',
-      response: stringSchema,
-    };
+  it('executes separately declared operations with and without parameters', async () => {
+    const { getUser: user, health } = contract;
     const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
       (url instanceof Request ? url.url : url.toString()).endsWith('/health')
         ? Response.json('ok')
@@ -45,11 +34,11 @@ describe('HTTP client operation and request options', () => {
       contract: { user, health },
       fetch,
     });
-    await expect(client.call('user', { id: 'user-42' })).resolves.toEqual({
+    await expect(client.user.call({ path: { id: 'user-42' } })).resolves.toEqual({
       id: 'user-42',
       name: 'Ada',
     });
-    await expect(client.call('health')).resolves.toBe('ok');
+    await expect(client.health.call()).resolves.toBe('ok');
   });
 
   it('exposes unvalidated raw responses and forwards cancellation', async () => {
@@ -65,17 +54,19 @@ describe('HTTP client operation and request options', () => {
     expect(await response.text()).toBe('raw');
   });
 
-  it('forwards a valid signal whose prototype is not the local AbortSignal prototype', async () => {
-    const controller = new AbortController();
-    const foreignSignal = new Proxy(controller.signal, {
-      getPrototypeOf: () => EventTarget.prototype,
+  it('forwards a signal of another AbortSignal implementation unchanged', async () => {
+    const foreignSignal = Object.assign(new EventTarget(), {
+      aborted: false,
+      reason: undefined,
+      onabort: null,
+      throwIfAborted: () => {},
     });
     const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
       expect(init?.signal).toBe(foreignSignal);
       return Response.json('ok');
     });
     const client = http.client({ baseUrl: 'http://example.test', contract, fetch });
-    await expect(client.call('health', { signal: foreignSignal })).resolves.toBe('ok');
+    expect(await client.health.call({ signal: foreignSignal })).toBe('ok');
   });
 
   it('supports operations without path parameters', async () => {
@@ -85,6 +76,6 @@ describe('HTTP client operation and request options', () => {
       fetch: async () => Response.json('ok'),
     });
 
-    expect(await client.call('health')).toBe('ok');
+    expect(await client.health.call()).toBe('ok');
   });
 });

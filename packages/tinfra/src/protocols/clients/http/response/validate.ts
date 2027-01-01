@@ -5,10 +5,9 @@ import { HttpValidationError, validate } from '../validation';
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
-export async function readResponseBody(response: Response, limited: boolean): Promise<string> {
-  const source = limited ? response : response.clone();
-  if (source.body === null) return '';
-  const reader = source.body.getReader();
+export async function readResponseBody(response: Response): Promise<string> {
+  if (response.body === null) return '';
+  const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let body = '';
   let size = 0;
@@ -18,7 +17,7 @@ export async function readResponseBody(response: Response, limited: boolean): Pr
       if (chunk.done) return body + decoder.decode();
       size += chunk.value.byteLength;
       if (size > MAX_RESPONSE_BYTES) {
-        await (limited ? reader.cancel() : Promise.all([reader.cancel(), response.body?.cancel()]));
+        await reader.cancel();
         throw new HttpValidationError('response', [
           { message: 'Response body exceeds 1048576 bytes' },
         ]);
@@ -46,9 +45,8 @@ export async function validateResponseBody(
   response: Response,
   body: string,
   schema: StandardSchemaV1 | undefined,
-  declared: boolean,
 ): Promise<unknown> {
-  if (declared && schema !== undefined) checkJsonMediaType(response);
+  if (schema !== undefined) checkJsonMediaType(response);
   if (schema === undefined) {
     if (body !== '')
       throw new HttpValidationError('response', [{ message: 'Expected an empty response body' }]);
@@ -66,7 +64,7 @@ export async function validateResponseBody(
       return item;
     });
   } catch (cause) {
-    if (cause instanceof SyntaxError) throw new HttpResponseParseError(response, cause);
+    if (cause instanceof SyntaxError) throw new HttpResponseParseError(response);
     throw cause;
   }
   return validate(schema, value, 'response');

@@ -6,9 +6,8 @@ describe('status-aware HTTP operations', () => {
   const declared = http.define({
     user: {
       method: 'GET',
-      path: '/users/:id',
-      params: paramsSchema,
-      response: userSchema,
+      path: '/users/{id}',
+      input: { path: paramsSchema },
       responses: { 200: userSchema, 404: stringSchema },
     },
   });
@@ -19,12 +18,12 @@ describe('status-aware HTTP operations', () => {
       contract: declared,
       fetch: async () => Response.json('missing', { status: 404 }),
     });
-    expect(await client.result('user', { id: 'missing' })).toMatchObject({
+    expect(await client.user.result({ path: { id: 'missing' } })).toMatchObject({
       ok: false,
       status: 404,
       data: 'missing',
     });
-    await expect(client.call('user', { id: 'missing' })).rejects.toMatchObject({
+    await expect(client.user.call({ path: { id: 'missing' } })).rejects.toMatchObject({
       name: 'HttpStatusError',
       data: 'missing',
     });
@@ -36,7 +35,7 @@ describe('status-aware HTTP operations', () => {
       contract: declared,
       fetch: async () => Response.json({ unexpected: true }, { status: 404 }),
     });
-    await expect(client.result('user', { id: 'u' })).rejects.toMatchObject({
+    await expect(client.user.result({ path: { id: 'u' } })).rejects.toMatchObject({
       name: 'HttpValidationError',
       phase: 'response',
     });
@@ -45,7 +44,7 @@ describe('status-aware HTTP operations', () => {
       contract: declared,
       fetch: async () => Response.json('unavailable', { status: 503 }),
     });
-    await expect(other.result('user', { id: 'u' })).rejects.toMatchObject({
+    await expect(other.user.result({ path: { id: 'u' } })).rejects.toMatchObject({
       name: 'HttpStatusError',
       response: { status: 503 },
     });
@@ -58,7 +57,7 @@ describe('status-aware HTTP operations', () => {
       fetch: async () =>
         new Response('bad json', { headers: { 'content-type': 'application/json' } }),
     });
-    const outcome = await client.raw('user', { id: 'u' });
+    const outcome = await client.user.exchange({ path: { id: 'u' } });
     expect(outcome.requestValidation).toBe('valid');
     expect(outcome.responseValidation).toMatchObject({
       ok: false,
@@ -73,7 +72,7 @@ describe('status-aware HTTP operations', () => {
       Response.json('missing', { status: 404 }),
     );
     const client = http.client({ baseUrl: 'http://example.test', contract: declared, fetch });
-    const outcome = await client.raw('user', { id: '' }, { validateRequest: false });
+    const outcome = await client.user.exchange({ path: { id: '' } }, { validateRequest: false });
     expect(outcome.requestValidation).toBe('skipped');
     expect(fetch.mock.calls[0]?.[0]).toEqual(new URL('http://example.test/users/'));
     expect(outcome.responseValidation).toMatchObject({ ok: true, data: 'missing' });

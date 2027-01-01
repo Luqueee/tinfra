@@ -11,14 +11,14 @@ const client = createClient({
     return Response.json({ id: 'ada', name: 'Ada' });
   },
 });
-assert.deepEqual(await client.getUser({ id: 'ada' }), { id: 'ada', name: 'Ada' });
-await assert.rejects(() => client.getUser({ id: 'INVALID' }), HttpValidationError);
+assert.deepEqual(await client.getUser.call({ path: { id: 'ada' } }), { id: 'ada', name: 'Ada' });
+await assert.rejects(() => client.getUser.call({ path: { id: 'INVALID' } }), HttpValidationError);
 assert.equal(requests, 1);
 const invalid = createClient({
   baseUrl: 'http://example.test/',
   fetch: async () => Response.json({ id: 42 }),
 });
-await assert.rejects(() => invalid.getUser({ id: 'ada' }), HttpValidationError);
+await assert.rejects(() => invalid.getUser.call({ path: { id: 'ada' } }), HttpValidationError);
 const create = createUserClient({
   baseUrl: 'http://example.test/',
   fetch: async (url, init) => {
@@ -28,4 +28,4 @@ const create = createUserClient({
     return Response.json('created', { status: 201 });
   },
 });
-assert.equal(await create.createUser({ path: { id: 'ada' }, body: { name: 'Ada' } }), 'created');
+assert.equal(await create.createUser.call({ path: { id: 'ada' }, body: { name: 'Ada' } }), 'created');

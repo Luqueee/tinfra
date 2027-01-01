@@ -433,6 +433,8 @@ For C4, `typetest/protocols/checks/runner.test-d.ts` is an external runner in pu
 
 **Block 3, connection of the host, approved 2027-01-01.** `Runner.connection()` replaces `outputs()`, `Host.connection` replaces `Host.outputs` and `StartOptions.connection` replaces `outputs`. `project.runtime.host(names, { preload })` starts only what `preload` lists, and `names` is what workers may ask for. The type `SessionOutputs` is gone. The member names of `conformance.runner` still need approval. Bun passes its original environment to child processes even after a variable is deleted, so `bun test` receives the connection in a file of a private temporary folder that the run removes.
 
+**Block 4I, HTTP client, approved 2027-01-01.** `http.define`, `client`, `merge`, `transport` and `bind` replace `createHttpClient` and `defineHttpContract`. Each operation has `call`, `result` and `exchange`. Four types join the inventory so that declarations of exported clients can be emitted: `HttpRawClient`, `HttpOperationHandle`, `HttpExchange` and `Assertable`.
+
 **Separate work in `main`:** a corrupt gzip gRPC reply ends the client process, [#290](https://github.com/tinfra-dev/tinfra/issues/290). It is not part of a wave. When it is fixed, block 5 checks that the fix still holds.
 
 ## Risks
