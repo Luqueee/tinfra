@@ -93,6 +93,16 @@ When the body of `project.test` or `project.run` fails or is interrupted, or an 
 - **WHEN** a callback asks with `get` for a resource that fails to start, and releasing one acquired earlier fails too
 - **THEN** the thrown `AggregateError` holds the start error first, as its cause as well, and the cleanup error second
 
+#### Scenario: A test asks again for what failed
+
+- **WHEN** `get` in a test fails because a fresh binding, or one it depends on, does not start or is not released, and the test asks for either again
+- **THEN** it fails the same way with no second start, and bindings that did not fail stay available
+
+#### Scenario: Only a client fails in a test
+
+- **WHEN** `get` in a test starts several fresh bindings and the client of one fails
+- **THEN** the others keep their running instance and client, and nothing starts twice
+
 #### Scenario: Only the cleanup fails
 
 - **WHEN** the body succeeds and releasing its resources fails
