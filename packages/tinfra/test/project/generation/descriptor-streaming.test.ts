@@ -202,6 +202,9 @@ async function typecheck(cwd: string, file: string) {
     resolve('node_modules/.bin/tsc'),
     [...flags.split(' '), '--typeRoots', resolve('node_modules/@types'), file],
     { cwd },
-  ).catch((error: { stdout: string }) => error);
-  expect(checked.stdout).toBe('');
+  ).then(
+    ({ stdout, stderr }) => stdout + stderr,
+    (error: Error & { stdout?: string }) => error.stdout || error.message,
+  );
+  expect(checked).toBe('');
 }
