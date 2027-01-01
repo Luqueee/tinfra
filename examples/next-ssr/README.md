@@ -1,6 +1,6 @@
 # Next.js server rendering
 
-This standalone Next.js 15.5.9 App Router example renders a fresh ID and an initial greeting on the server, then hydrates a name input and greeting button. Its reviewed `web-contract.json` declares the page and semantic locators. Tinfra starts the application's npm script and injects a test-scoped browser client; tests use `site.client`, not generated imports.
+This standalone Next.js 15.5.9 App Router example renders a fresh ID and an initial greeting on the server, then hydrates a name input and greeting button. Its reviewed `web-contract.json` declares the page and semantic locators. Tinfra starts the application's npm script and injects a test-scoped browser client; tests import `project` from the generated `.tinfra/project.mjs` and use `site.client`.
 
 ## Install and run
 
@@ -20,15 +20,15 @@ npx playwright-core install chromium
 npx tinfra generate site
 npx tinfra generate site --check
 npx tinfra test home.test.ts
-node -e "const fs = require('node:fs'); const p = 'tsconfig.json'; const c = JSON.parse(fs.readFileSync(p, 'utf8')); c.compilerOptions.moduleResolution = 'bundler'; c.include.push('.tinfra/*/registry.d.ts'); fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n')"
+node -e "const fs = require('node:fs'); const p = 'tsconfig.json'; const c = JSON.parse(fs.readFileSync(p, 'utf8')); c.compilerOptions.moduleResolution = 'bundler'; fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n')"
 npx tsc --noEmit
 ```
 
 The smoke command also runs the distribution consumer checks. Install all the Tinfra tarballs together: the CLI and their transitive workspace packages must resolve to those local artifacts rather than registry copies. Check `package-lock.json` for local `file:` resolutions for the Tinfra packages and `npm ls` for the installed dependency tree. `@tinfra/kit` is a transitive CLI dependency, not an application or configuration dependency. The Playwright peer and Chromium are explicit prerequisites; the driver does not download the browser. Playwright may require additional operating-system libraries.
 
-`tinfra generate` writes `.tinfra/site/web.ts`, the model registration and its ownership manifest; do not edit them. Generation and `--check` do not start Next.js. The test must run through `tinfra test`, not directly through Vitest, so Tinfra can acquire and release the service and test-scoped client. On its first start Next creates `.next/`, `next-env.d.ts` and a local `tsconfig.json` in the isolated consumer. The command above adds the generated registry for type checking and selects `bundler` module resolution: Next's generated `node` setting resolves to the deprecated `node10` mode, which TypeScript 6 rejects. Regenerate the model before type checking whenever the contract changes.
+`tinfra generate` writes the page model under `.tinfra/site/` and the typed `project` view in `.tinfra/project.mjs` and `.tinfra/project.d.mts`; do not edit them. Generation and `--check` do not start Next.js. The test must run through `tinfra test`, not directly through Vitest, so Tinfra can acquire and release the service and test-scoped client. On its first start Next creates `.next/`, `next-env.d.ts` and a local `tsconfig.json` in the isolated consumer. The command above selects `bundler` module resolution: Next's generated `node` setting resolves to the deprecated `node10` mode, which TypeScript 6 rejects. Regenerate the model before type checking whenever the contract changes.
 
-In the repository, `bun run lint`, `bun run typecheck`, and `bun run verify:fast` build the packages as needed and generate this example's model before the type-aware checks. The root TypeScript configuration includes the generated registry explicitly. Generation preserves unowned files and rejects ownership conflicts; it never starts Next. The standalone example declares TypeScript and the Node, React, and React DOM type packages explicitly.
+In the repository, `bun run lint`, `bun run typecheck`, and `bun run verify:fast` build the packages as needed and generate this example's model and project view before the type-aware checks. Generation preserves unowned files and rejects ownership conflicts; it never starts Next. The standalone example declares TypeScript and the Node, React, and React DOM type packages explicitly.
 
 The `dev` script fixes the server to `127.0.0.1:3100`, and the Tinfra service declares that same port. If it is already occupied, startup fails instead of intentionally reusing that server. The default CLI error is generic (`Resource site failed during acquire`); run `npx tinfra --verbose test home.test.ts` to see the underlying `EADDRINUSE` conflict. Free the port before running the test. The pre-start check cannot reserve the port: another process could bind it between the check and startup. Tinfra stops the process it started when the session ends.
 

@@ -1,6 +1,8 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { tinfra } from '../../../../../src';
+import { external } from '../../../../../src/infrastructure';
 import type { WebClient } from '../../../../../src/protocols/clients/web';
 import { web } from '../../../../../src/protocols/clients/web';
 import { fakeSite, project } from './fake-site';
@@ -84,6 +86,16 @@ it('rejects a binding without the endpoint, and a handle of another binding', as
   await expect(site.factory({}, site.files.context())).rejects.toThrow('needs the output "url"');
   const other = web.bind(fakeSite().driver);
   expect(() => other.scoped(site.handle, { signal: never() })).toThrow('Not a client');
+});
+
+const speaking = (protocol: string) => external({ url: 'x' }, { endpoints: { url: { protocol } } });
+
+it('refuses an override whose endpoint the web client cannot use', async () => {
+  const site = tinfra.bind('site', speaking('http'), { client: web.bind(fakeSite().driver) });
+  // A protocol known only as text passes the types, so planning has to refuse it.
+  await expect(site.with({ site: speaking('tcp') }).start({ needs: ['site'] })).rejects.toThrow(
+    'it needs the http endpoint "url", and the resource declares it as tcp',
+  );
 });
 
 it('closes the context when a page cannot be created or is not the one asked for', async () => {
