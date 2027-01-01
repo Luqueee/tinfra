@@ -349,7 +349,7 @@ it('typechecks observed test identifier consumers and rejects removed or changed
       writeFileSync(join(cwd, 'web.ts'), generate(facts).files['web.ts'] ?? '');
       const after = typecheck();
       expect(after.status).not.toBe(0);
-      expect(after.stdout).toContain('error TS');
+      expect(after.stdout).toContain('error TS7053');
       expect(after.stdout).toContain(id);
     }
   } finally {

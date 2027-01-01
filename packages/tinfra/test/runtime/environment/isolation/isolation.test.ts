@@ -189,7 +189,7 @@ describe('isolation', () => {
     expect(log).toEqual(['acquire']);
   });
 });
-it('uses the included project output for an isolated client', async () => {
+it('gives an isolated client of an included project the output of the including one', async () => {
   const child = Object.assign(
     tinfra.bind('db', database([]), {
       isolate: 'test',
@@ -207,7 +207,7 @@ it('uses the included project output for an isolated client', async () => {
   await using session = await parent.runtime.session(['child-db']);
   await using test = await session.test(['child-db']);
   expect(test.values['child-db'].client).toEqual({
-    outputRoot: 'child-generated',
+    outputRoot: 'parent-generated',
     outputProject: undefined,
   });
 });

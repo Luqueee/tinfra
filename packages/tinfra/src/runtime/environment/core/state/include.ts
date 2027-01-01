@@ -1,8 +1,6 @@
 import { TinfraError } from '../../../errors';
 import type { GeneratorCapability, Handle } from '../../../resources';
-import type { BoundClient } from '../../clients';
 import type { Entry, State } from './entries';
-import { configuredOutput } from './settings';
 
 /** The handles an included project's factory expects, from the ones of the including project. */
 function inner(handles: Readonly<Record<string, Handle>>, prefix: string): Record<string, Handle> {
@@ -22,25 +20,11 @@ function prefixed(generator: GeneratorCapability, prefix: string): GeneratorCapa
   };
 }
 
-/** The factory with the output folder of the including project, unless the run chose another. */
-function rooted(create: BoundClient['create'], outputRoot: string): BoundClient['create'] {
-  return (outputs, resource, context) =>
-    create(outputs, resource, {
-      ...context,
-      outputRoot: context.outputProject === undefined ? outputRoot : context.outputRoot,
-    });
-}
-
-function renamed(entry: Entry, prefix: string, outputRoot: string): Entry {
+function renamed(entry: Entry, prefix: string): Entry {
   const own = `${prefix}-`;
   if (entry.kind === 'resource') {
-    const clients = entry.clients?.map((client) => ({
-      ...client,
-      create: rooted(client.create, outputRoot),
-    }));
     return {
       ...entry,
-      ...(clients ? { clients } : {}),
       ...(entry.directResource?.generator
         ? {
             directResource: {
@@ -64,14 +48,13 @@ function renamed(entry: Entry, prefix: string, outputRoot: string): Entry {
  * Adds every binding of `project` under `prefix-`, with the references between them pointing at the
  * prefixed names. A capability the project registers is kept unless this one has it already.
  */
-export function include(state: State, prefix: string, project: State, owner: object): State {
+export function include(state: State, prefix: string, project: State): State {
   if (!/^[a-z][a-z0-9-]*$/.test(prefix))
     throw new TinfraError(
       'invalid_binding',
       `Prefix "${prefix}" must be lowercase letters, digits and hyphens, starting with a letter`,
     );
   const entries = new Map(state.entries);
-  const outputRoot = configuredOutput(owner) ?? '.tinfra';
   for (const [name, entry] of project.entries) {
     const full = `${prefix}-${name}`;
     if (entries.has(full))
@@ -79,7 +62,7 @@ export function include(state: State, prefix: string, project: State, owner: obj
         'name_taken',
         `Cannot include "${name}" of "${prefix}" as "${full}": a binding with that name already exists; use another prefix`,
       );
-    entries.set(full, renamed(entry, prefix, outputRoot));
+    entries.set(full, renamed(entry, prefix));
   }
   return {
     ...state,

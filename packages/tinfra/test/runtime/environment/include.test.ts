@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { ref } from '../../../src';
 import type { Ref, Resource } from '../../../src';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -73,23 +73,32 @@ describe('include', () => {
     expect(() => tinfra.include('Bad_Prefix', project('a'))).toThrow('Prefix "Bad_Prefix"');
   });
 
-  it('reads the generated contract of an included binding from the run output', async () => {
-    const { directory, url, calls } = await runOutput();
-    const resource = external({ url }, { endpoints: { url: { protocol: 'http' } } });
-    const shop = Object.assign(tinfra.bind('api', resource, { client: http.bindGenerated() }), {
-      output: 'child-output',
-    });
-    vi.stubEnv('TINFRA_OUTPUT_PROJECT', directory);
-    vi.stubEnv('TINFRA_OUTPUT_ROOT', join(directory, 'build'));
-    await using session = await tinfra.include('shop', shop).runtime.session(['shop-api']);
-    await using suite = await session.suite(['shop-api']);
-    await using test = await suite.test(['shop-api']);
-    const ping: unknown = Reflect.get(Object(test.values['shop-api'].client), 'ping');
-    const call: unknown = Reflect.get(Object(ping), 'call');
-    if (typeof call !== 'function') throw new Error('Missing ping');
-    await Reflect.apply(call, ping, []);
-    expect(calls).toEqual(['GET /ping']);
-  });
+  it.each(['the run', 'its configuration'])(
+    'reads the contract of an included binding from the output of the including project, set by %s',
+    async (from) => {
+      const { directory, url, calls } = await runOutput();
+      const resource = external({ url }, { endpoints: { url: { protocol: 'http' } } });
+      const shop = Object.assign(tinfra.bind('api', resource, { client: http.bindGenerated() }), {
+        output: 'child-output',
+      });
+      const build = join(directory, 'build');
+      if (from === 'the run') {
+        vi.stubEnv('TINFRA_OUTPUT_PROJECT', directory);
+        vi.stubEnv('TINFRA_OUTPUT_ROOT', build);
+      }
+      const parent = Object.assign(tinfra.bind('own', echo('x')), {
+        output: from === 'the run' ? 'unused' : relative('.', build),
+      });
+      await using session = await parent.include('shop', shop).runtime.session(['shop-api']);
+      await using suite = await session.suite(['shop-api']);
+      await using test = await suite.test(['shop-api']);
+      const ping: unknown = Reflect.get(Object(test.values['shop-api'].client), 'ping');
+      const call: unknown = Reflect.get(Object(ping), 'call');
+      if (typeof call !== 'function') throw new Error('Missing ping');
+      await Reflect.apply(call, ping, []);
+      expect(calls).toEqual(['GET /ping']);
+    },
+  );
 });
 
 /** A run output with the contract of `shop-api`, and the service it calls. */

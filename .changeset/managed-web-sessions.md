@@ -22,3 +22,5 @@ Breaking: `webClient` is replaced by `web.bind` from `tinfra/protocols`.
 - `client.open()` without a page opens the root of the site. Use `goto` to navigate a tab and `at` to wait for the application to show a page. Pages that share a route pattern need a `marker`.
 - `WebModels`, `WebClientPage` and the generated `registry.d.ts` are removed. Remove it from `include` in your `tsconfig.json`.
 - Delete the generated folder of each web binding, for example `.tinfra/site`, and run `tinfra generate` or `tinfra test --generate` again. Models of the previous format are refused.
+
+A binding added with `include(prefix, project)` now reads its generated files from the output folder of the project that includes it, which is where `generate` writes them. Before, a session outside `tinfra test` looked in the folder of the included project.
