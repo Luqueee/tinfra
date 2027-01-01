@@ -212,7 +212,7 @@ When both services belong to a project, declare the target with `ref(billing, 'u
 | `seed`                | Repeats the small changes of an earlier report                                                                           |
 | `signal`              | Stops the attempts, for example on a test timeout                                                                        |
 
-A full run makes several attempts. If the runner stops the test after five seconds, increase the test timeout to allow the entire scenario to finish.
+A full run makes several attempts. If the runner stops the test first, increase the test timeout to allow the entire scenario to finish. Running `vitest` or `bun test` yourself, the limit is 5 seconds unless you [set another](/guides/troubleshooting#the-first-test-times-out-while-a-resource-starts).
 
 ## Limits
 
