@@ -37,11 +37,13 @@ export const fastifySourceAdapter: SourceAdapter<PortableHttpContract> = defineS
   kind: 'fastify',
   version: '1',
   decode,
-  discover: (input, context) =>
-    fastifySourceImporter.load({
+  discover: async (input, context) => {
+    context.signal.throwIfAborted();
+    return fastifySourceImporter.load({
       root: resolve(context.cwd, input.root),
       entry: input.entry,
       operations: input.operations,
-    }),
+    });
+  },
   fingerprint: (input, context) => fastifyFingerprint(input, context.cwd),
 });

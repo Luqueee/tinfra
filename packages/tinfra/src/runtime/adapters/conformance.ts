@@ -11,3 +11,4 @@ export {
   runRelationalDriverConformance as relational,
 } from '../databases';
 export { runContainerConformance as container } from '../resources/containers';
+export { runSourceAdapterConformance as source } from './source-suite';
