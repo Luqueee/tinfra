@@ -404,7 +404,7 @@ A targeted fault SHALL select either an operation or a method and path template,
 
 #### Scenario: `when` cannot decide
 
-- **WHEN** `when` throws, or needs more of the body than the bounded copy kept while it is forwarded
+- **WHEN** `when` throws, or reads the body of a request over 1 MiB, the limit of the copy kept while it is forwarded
 - **THEN** nothing is injected and the check is `incomplete`; a fault that acts before forwarding holds the call only until `when` decides, within the same bound
 
 #### Scenario: Two calls carry the same data

@@ -46,11 +46,12 @@ const runUnbroken = (stage: Stage, variant: Variant) =>
     );
   });
 
-const unused = (names: readonly string[]) =>
+const unused = (names: readonly string[], refused: ReadonlySet<string>) =>
   new TinfraError(
     'scenario_failed',
     `The application made no call through this network, so there was nothing to break. ` +
-      `Give it these addresses instead of the real ones: ${names.map((name) => `url.${name}`).join(', ')}`,
+      `Give it these addresses instead of the real ones: ${names.map((name) => `url.${name}`).join(', ')}` +
+      (refused.size > 0 ? `. Refused, not carried: ${[...refused].join(', ')}` : ''),
   );
 
 const tried = (
@@ -182,7 +183,7 @@ export const survive = (wire: Wire, script: Script, services: readonly string[])
     const unbroken: Unbroken[] = [];
     for (const variant of variantsOf(script)) unbroken.push(yield* runUnbroken(stage, variant));
     if (services.length > 0 && unbroken.every(({ calls }) => calls.length === 0)) {
-      return yield* Effect.fail(unused(services));
+      return yield* Effect.fail(unused(services, wire.refused));
     }
     // Learned now, because the pauses are longer when something is broken.
     const { longestPause } = stage;
@@ -204,6 +205,7 @@ export const survive = (wire: Wire, script: Script, services: readonly string[])
       durationMs: Math.round(Number(elapsed) / 1e6),
       ...(changed.length > 0 && { seed }),
       usedUp,
+      refused: wire.refused,
     });
     return report.broken.length > 0 ? yield* Effect.fail(new Fragile(report)) : report;
   });
