@@ -38,7 +38,7 @@ export { checkEndpointMetadata, isProtocol } from './outputs/endpoint';
 export { runMigration } from '../databases';
 export type { DatabasePreparation } from '../databases';
 export { blameCaller } from './diagnostic';
-export type { CheckFinding, Diagnostic } from './diagnostic';
+export type { CheckFinding, Diagnostic } from '../errors';
 export { missingBinaries, requireBinaries } from './requirements';
 export type { MissingBinary } from './requirements';
 export {

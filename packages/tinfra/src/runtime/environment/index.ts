@@ -1,5 +1,5 @@
 export { open, tinfra } from './tinfra';
-export { selectedResources, cancelStarting, startedOutputs } from './core';
+export { selectedResources, cancelStarting, reportedBy, startedOutputs } from './core';
 export type { MissingBinary } from '../resources';
 export type {
   Bindings,

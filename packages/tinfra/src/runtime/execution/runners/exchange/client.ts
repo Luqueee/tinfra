@@ -33,7 +33,10 @@ const post = ({ route, port, token, body }: Post) =>
         path: route,
         method: 'POST',
         agent: false,
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+        },
       },
       (response) => {
         const chunks: Buffer[] = [];
@@ -62,7 +65,12 @@ function ask(connection: string, names: readonly string[] | undefined) {
     const id = randomUUID();
     const body = JSON.stringify({ version, run: host.run, request: id, names });
     const route = names ? routes.acquire : routes.watch;
-    const { status, text } = yield* post({ route, port: host.port, token: host.token, body });
+    const { status, text } = yield* post({
+      route,
+      port: host.port,
+      token: host.token,
+      body,
+    });
     const reply = Option.getOrUndefined(readReply(text));
     if (status !== 200 || reply?.run !== host.run || reply.request !== id)
       return yield* Effect.fail(
@@ -123,4 +131,28 @@ export function attachHost(connection: string, lost: (error: TinfraError) => voi
     },
     close: (reason: unknown) => ending.abort(reason),
   };
+}
+
+/** What a worker tells about one test file. */
+export type Told =
+  | { readonly kind: 'open' | 'closed'; readonly owner: string }
+  | { readonly kind: 'failed'; readonly diagnostic: object };
+
+/** Never rejects and never waits long: a report that is lost leaves the run failed as it was. */
+export async function tellHost(connection: string, event: Told): Promise<void> {
+  const host = Option.getOrUndefined(readConnection(connection));
+  if (!host) return;
+  const body = JSON.stringify({
+    version,
+    run: host.run,
+    request: randomUUID(),
+    event,
+  });
+  const { port, token } = host;
+  await Effect.runPromise(
+    post({ route: routes.report, port, token, body }).pipe(
+      Effect.timeoutOption(2000),
+      Effect.ignore,
+    ),
+  );
 }

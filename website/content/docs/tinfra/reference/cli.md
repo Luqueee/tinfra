@@ -28,18 +28,31 @@ tinfra [--verbose] <command> [options]
 
 | Global option  | Meaning                                                       |
 | -------------- | ------------------------------------------------------------- |
-| `--verbose`    | Debug logging and, for errors, stack traces                   |
+| `--verbose`    | Debug logging and the stack frames of Tinfra's own errors     |
 | `--help`, `-h` | Prints the usage line and starts nothing, wherever it appears |
 
 Run commands from the directory containing `tinfra.config.ts`, except when using `create demo` or `add` to set up a project. Loading the configuration executes its code. Only load projects you trust.
 
-| Exit status | Meaning                                               |
-| ----------- | ----------------------------------------------------- |
-| 0           | Success                                               |
-| 1           | Failure: a test, a check, a resource or the arguments |
-| 130         | Interrupted by `SIGINT` or `SIGTERM`                  |
+`tinfra test` exits with one of these. When several apply, the first of 130, 3, 2 and 1 wins:
 
-An error prints its message and one `caused by:` line per cause.
+| Exit status | Meaning                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| 0           | Every test passed                                                                           |
+| 1           | A test failed, a check ended `incomplete`, or a resource that had to be used was not        |
+| 2           | The configuration or the arguments are wrong, such as a `tinfra.config.ts` that cannot load |
+| 3           | A resource, its release or Tinfra failed, or a worker never confirmed its result            |
+| 130         | You cancelled it, with `SIGINT` or `SIGTERM`                                                |
+
+A test file that does not compile counts as a failed test, so it exits with 1. Every other command exits with 0, with 1 when it fails, or with 130 when it is interrupted.
+
+An error prints its message and one `caused by:` line per cause. Of an error that Tinfra did not create, only its name, code and position are printed, because its message can hold a secret:
+
+```text title="Output"
+[error] Cannot load /app/tinfra.config.ts: it failed while it was evaluated
+  caused by: ReferenceError at tinfra.config.ts:3:16
+```
+
+The position is left out when it is not certain; Bun gives none for an error thrown by a configuration file. Code that calls Tinfra gets the original error, whole, in `cause`.
 
 ## create demo
 

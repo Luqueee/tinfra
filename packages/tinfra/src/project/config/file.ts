@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfigFromFile, runnerImport, transformWithOxc } from 'vite';
+import { placed } from './position';
 import type { Plugin } from 'vite';
 
 export interface LoadOptions {
@@ -59,6 +60,9 @@ function explained(error: unknown): unknown {
   );
 }
 
+const isMissingSchema = (error: unknown) =>
+  error instanceof Error && error.cause instanceof Error && MISSING.test(error.cause.message);
+
 async function bundled(file: string, cwd: string): Promise<unknown> {
   const env = { command: 'serve', mode: 'test' } as const;
   const loaded = await loadConfigFromFile(env, file, cwd, 'silent').catch((error: unknown) => {
@@ -86,7 +90,13 @@ export async function loadDefaultExport(
   cwd: string,
   { emptySchemas: empty = false }: LoadOptions = {},
 ): Promise<unknown> {
-  const loaded = bundled(file, cwd);
-  // Only what the normal loader cannot load needs its schemas replaced.
-  return empty ? loaded.catch(() => withoutSchemas(file, cwd)) : loaded;
+  const loaded = placed(() => bundled(file, cwd));
+  if (!empty) return loaded;
+  // Only what the normal loader cannot load needs its schemas replaced. If that fails too, the first
+  // failure says more, unless all it said is that a schema is missing.
+  return loaded.catch((first: unknown) =>
+    withoutSchemas(file, cwd).catch((second: unknown) => {
+      throw isMissingSchema(first) ? second : first;
+    }),
+  );
 }

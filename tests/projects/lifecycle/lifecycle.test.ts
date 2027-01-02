@@ -38,7 +38,7 @@ it('closes both owned services if Express never becomes ready', () => {
   expect(existsSync(join(context.root, 'broken-orders.pid'))).toBe(false);
   expect(existsSync(join(context.root, 'broken-billing.pid'))).toBe(false);
   const execution = run(context, 'test');
-  expect(execution.status, execution.stdout + execution.stderr).toBe(1);
+  expect(execution.status, execution.stdout + execution.stderr).toBe(3);
   expect(execution.stderr).toContain('Resource orders failed during ready');
   assertReleased(context, 'broken');
 }, 40_000);

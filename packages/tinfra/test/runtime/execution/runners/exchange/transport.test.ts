@@ -131,3 +131,30 @@ it.each([
   expect(String(error)).toContain('not a connection');
   expect(String(error)).not.toContain('do-not-print');
 });
+
+it('keeps a valid report of a worker, and refuses what it cannot trust', async () => {
+  await using host = await serveRun(source());
+  const { run } = parts(host.connection);
+  const report = (event: object, version = 1) =>
+    send(host.connection, {
+      path: '/v1/report',
+      body: JSON.stringify({ version, run, request: 'r', event }),
+    });
+  const diagnostic = { version: 1, kind: 'tinfra', code: 'resource_failed' };
+  const full = { ...diagnostic, causes: [], cleanup: [], secret: 'hunter2' };
+  expect(host.reports()).toEqual({ failures: [], unclosed: false });
+  expect((await report({ kind: 'open', owner: 'a' })).status).toBe(204);
+  expect(host.reports().unclosed).toBe(true);
+  expect((await report({ kind: 'failed', diagnostic: full })).status).toBe(204);
+  for (const corrupt of [
+    { ...full, version: 2 },
+    { ...full, kind: 'other' },
+    { ...full, code: 'a secret' },
+    diagnostic,
+  ])
+    expect((await report({ kind: 'failed', diagnostic: corrupt })).status).toBe(400);
+  expect((await report({ kind: 'closed', owner: 'a' }, 2)).status).toBe(400);
+  expect(host.reports().unclosed).toBe(true);
+  expect(JSON.stringify(host.reports().failures)).not.toContain('hunter2');
+  expect(host.reports().failures).toHaveLength(1);
+});

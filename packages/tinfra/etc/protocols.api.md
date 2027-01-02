@@ -1937,6 +1937,44 @@ type Comparable = 'string' | 'number' | 'boolean' | 'date';
 /** The primary key of a table: the value of a single-column key, or an object of its columns. */
 export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer K] ? K extends keyof Row<T> ? Row<T>[K] : never : Pick<Row<T>, T['primaryKey'][number] & keyof Row<T>>;
 
+type Json = null | boolean | number | string | readonly Json[] | {
+    readonly [key: string]: Json;
+};
+
+/** Why a check did not pass. */
+export type CheckFinding = {
+    readonly verdict: 'incomplete';
+    readonly reason: string;
+} | {
+    readonly verdict: 'failed';
+    readonly violations: readonly Readonly<Record<string, Json>>[];
+};
+
+/**
+ * What may leave the process about one error: the data `TinfraError.diagnose` returns. There is no
+ * message, cause or stack in it, of Tinfra or of anyone else.
+ */
+export type Diagnostic = {
+    readonly version: 1;
+    readonly context: Readonly<Record<string, string>>;
+    readonly causes: readonly Diagnostic[];
+    readonly cleanup: readonly Diagnostic[];
+    readonly truncated: boolean;
+    /** The names of what was known and left out. */
+    readonly omitted: readonly string[];
+} & ({
+    readonly kind: 'tinfra';
+    readonly code: string;
+} | {
+    readonly kind: 'check';
+    readonly code: string;
+    readonly report: CheckFinding;
+} | {
+    readonly kind: 'unknown';
+    readonly name?: string;
+    readonly code?: string;
+});
+
 /**
  * The base of every error that Tinfra exports, with a stable machine-readable code and an optional
  * original cause. Recognize one with `TinfraError.is`, or with `is` of its class.
@@ -1961,6 +1999,12 @@ export declare class TinfraError extends Error {
     static is<T extends TinfraError>(this: {
         readonly prototype: T;
     }, value: unknown): value is T;
+    /**
+     * What may leave the process about a thrown value: versioned, bounded data with codes and no
+     * message, cause or stack. Runs no code of the value and never throws.
+     * @param value - Anything, usually a caught value.
+     */
+    static diagnose(value: unknown): Diagnostic;
     /**
      * Creates an error with its code, message and standard error options.
      * @param code - Stable snake_case identifier.

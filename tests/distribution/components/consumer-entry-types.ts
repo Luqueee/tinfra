@@ -8,6 +8,7 @@ import type {
   SourceBinding,
   ValueBinding,
   Dependency,
+  Diagnostic,
   Input,
 } from 'tinfra';
 import type {
@@ -103,6 +104,7 @@ export type {
   SourceBinding,
   ValueBinding,
   Dependency,
+  Diagnostic,
   Input,
   SocketReady,
   StartedReady,

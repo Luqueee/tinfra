@@ -4,6 +4,7 @@ export type { StartOptions, TestContext, ScopeKind, ValueOptions } from './runti
 // Not for annotating by hand: a `declaration: true` project must name them to export its config.
 export type { NoBindings, ResourceBinding } from './runtime/environment';
 export { TinfraError } from './runtime/errors';
+export type { Diagnostic } from './runtime/errors';
 export { ref, template } from './runtime/resources';
 export type { IsolationScope, Ref, Resource, Template } from './runtime/resources';
 export { ResourceError } from './runtime/execution';

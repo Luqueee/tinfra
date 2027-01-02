@@ -1,5 +1,12 @@
 import { Effect, Exit, Result } from 'effect';
-import { closeFailed, limitSignal, managedConnection, needsRequired, throwNews } from '../core';
+import {
+  closeFailed,
+  fileReporter,
+  limitSignal,
+  managedConnection,
+  needsRequired,
+  throwNews,
+} from '../core';
 import type { Attachable, State, TestFile, TestScope } from '../core';
 import type {
   Bindings,
@@ -77,9 +84,8 @@ function neededBy(
   throw needsRequired(name);
 }
 
-/** Closes the file if it opened; a failure to open was already reported by the tests. */
-async function closeOpened(pending: Promise<TestFile> | undefined): Promise<void> {
-  if (!pending) return;
+/** Closes the file; a failure to open was already reported by the tests. */
+async function closeOpened(pending: Promise<TestFile>): Promise<void> {
   const program = Effect.gen(function* () {
     const result = yield* Effect.result(
       Effect.tryPromise({ try: () => pending, catch: (error) => error }),
@@ -104,8 +110,18 @@ export function createTest<B extends Bindings, O extends object>(
 ): TinfraTest<B, O> {
   let opened: Promise<TestFile> | undefined;
   // Opened by the first test that runs, never while the file is still declaring its tests.
-  const open = async () => (opened ??= t.openFile(managedConnection(runner.connection())));
-  runner.afterAll(() => closeOpened(opened), hookTimeoutMs);
+  const reporter = fileReporter(() => runner.connection());
+  const open = async () =>
+    (opened ??= reporter.opened().then(() => t.openFile(managedConnection(runner.connection()))));
+  const close = async () => {
+    if (!opened) return;
+    try {
+      await closeOpened(opened);
+    } finally {
+      await reporter.closed();
+    }
+  };
+  runner.afterAll(() => reporter.told(close), hookTimeoutMs);
   const run = async (name: string, needs: readonly string[], fn: Body, ends?: AbortSignal) => {
     const file = await open();
     const signal = ends ?? new AbortController().signal;
@@ -128,7 +144,7 @@ export function createTest<B extends Bindings, O extends object>(
       const fn = typeof second === 'function' ? second : third;
       if (!fn) throw new TypeError('Expected a Tinfra test callback');
       const body = async (context?: { readonly signal?: AbortSignal }) =>
-        run(name, neededBy(name, options.needs, fn), fn, context?.signal);
+        reporter.told(() => run(name, neededBy(name, options.needs, fn), fn, context?.signal));
       Reflect.apply(declare, undefined, [name, options, body]);
     };
   };

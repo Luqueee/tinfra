@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
 import { withCleanup } from '../cleanup';
+import { classified } from '../exit';
 import { discover, writePreload } from './files';
 import type { LaunchOptions, Launcher } from './model';
 
@@ -78,13 +79,13 @@ function spawnRunner(
     child.once('error', (cause) => {
       error = cause;
     });
-    child.once('close', (code) =>
-      error
-        ? fail(error)
-        : code === 0
-          ? done()
-          : fail(new Error(`${spec.label} failed with exit code ${code}`)),
-    );
+    child.once('close', (code) => {
+      if (error) return fail(classified(error, 3));
+      if (code === 0) return done();
+      // Both runners exit with 1 for failed tests; anything else, a signal too, is not a verdict.
+      const failure = new Error(`${spec.label} failed with exit code ${code}`);
+      return fail(classified(failure, code === 1 ? 1 : 3));
+    });
   });
 }
 
@@ -117,7 +118,7 @@ export function processLauncher(spec: ProcessSpec): Launcher {
     run: async (cwd, filters, options) => {
       const files = await discover(cwd, filters, spec.patterns, spec.substringFilters);
       // Without files the runner would search on its own, by other rules.
-      if (files.length === 0) throw new Error('No test files found');
+      if (files.length === 0) throw classified(new Error('No test files found'), 2);
       await runChild(spec, { cwd, files }, options);
     },
   };

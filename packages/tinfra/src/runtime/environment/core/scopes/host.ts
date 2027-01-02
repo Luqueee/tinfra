@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { TinfraError } from '../../../errors';
-import { serveRun } from '../../../execution/runners/exchange';
+import { serveRun, tellHost } from '../../../execution/runners/exchange';
+import type { Reports, Told } from '../../../execution/runners/exchange';
 import { acquire, missingIn, scopedPlan } from '../hosting';
 import { closure, environment } from '../state';
 import type { State } from '../state';
@@ -138,6 +140,39 @@ export function startedOutputs(host: Host): SessionOutputs {
   return read();
 }
 
+const reported = Symbol.for('tinfra.reported');
+
+const isReports = (value: unknown): value is () => Reports => typeof value === 'function';
+
+/** What the workers of `host` told about their test files. */
+export function reportedBy(host: Host): Reports {
+  const read: unknown = Reflect.get(host, reported);
+  if (!isReports(read)) throw new TypeError('Not a Tinfra host');
+  return read();
+}
+
+/** What one test file tells the host of its run; nothing when it runs on its own. */
+export function fileReporter(connection: () => string | undefined) {
+  const owner = randomUUID();
+  const tell = async (event: Told) => {
+    const host = connection();
+    if (host) await tellHost(host, event);
+  };
+  return {
+    opened: () => tell({ kind: 'open', owner }),
+    closed: () => tell({ kind: 'closed', owner }),
+    /** Runs `work`, tells what it failed with, and fails with that same value. */
+    told: async (work: () => Promise<void>) => {
+      try {
+        await work();
+      } catch (error) {
+        await tell({ kind: 'failed', diagnostic: TinfraError.diagnose(error) });
+        throw error;
+      }
+    },
+  };
+}
+
 /** Serves `names` (all bindings by default) to the workers of a run; see `Tinfra.runtime.host`. */
 export async function serveHost(
   state: State,
@@ -159,6 +194,7 @@ export async function serveHost(
     [Symbol.asyncDispose]: () => run.close(),
     [started]: source.outputs,
     [cancelling]: source.cancel,
+    [reported]: () => run.reports(),
   };
   return host;
 }

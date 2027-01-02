@@ -71,7 +71,7 @@ it('doctor takes no names and no test options', () => {
 
 it('the test that asks for a service with a missing executable fails before it starts', () => {
   const result = run('test', '--runner=node:test', 'bad.test.mjs');
-  expect(result.status).toBe(1);
+  expect(result.status).toBe(2);
   expect(result.stdout + result.stderr).toContain(
     'bad needs `no-such-binary-xyz` in PATH → install it',
   );

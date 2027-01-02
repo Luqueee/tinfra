@@ -4,7 +4,7 @@
 
 ### Requirement: Errors show the message, not the stack
 
-A failed command SHALL print its message and one `caused by:` line per cause; `--verbose`, on any command, adds the stack frames of Tinfra's errors. `tinfra test` SHALL exit as "Exit with one predictable code" says, others as before. An error that Tinfra did not create SHALL show only its name and safe code, verbose or not, and stay whole in `cause`. Printing SHALL mask URL credentials and bearer tokens, run no code of an error and never replace the failure. Library messages do not change.
+A failed command SHALL print its message and one `caused by:` line per cause; `--verbose`, on any command, adds the stack frames of Tinfra's errors. `tinfra test` SHALL exit as "Exit with one predictable code" says, others as before. An error that Tinfra did not create SHALL show only its name, safe code and certain position, in verbose mode too, and stay whole in `cause`. Printing SHALL mask URL credentials and bearer tokens, run no code of an error and never replace the failure.
 
 #### Scenario: A failing command
 
@@ -40,12 +40,12 @@ A failed command SHALL print its message and one `caused by:` line per cause; `-
 #### Scenario: Verbose
 
 - **WHEN** the same command runs with `--verbose`
-- **THEN** the stack frames of Tinfra's errors are added, and a cause that Tinfra did not create still shows only its name and code
+- **THEN** the stack frames of Tinfra's errors are added, and a cause that Tinfra did not create still shows only its name, code and position
 
 #### Scenario: The user's own code fails
 
 - **WHEN** `tinfra.config.ts` throws an error of its own
-- **THEN** the message of Tinfra names the file and the stage, and the `caused by:` line shows only the name and code of that error
+- **THEN** the message of Tinfra names the file and the stage, and the `caused by:` line shows only the name, code and, when it is certain, the file and line of that error
 - **AND** a caller of the SDK finds the original error, with its message and stack, in `cause`
 
 #### Scenario: A hostile cause
@@ -57,7 +57,7 @@ A failed command SHALL print its message and one `caused by:` line per cause; `-
 
 ### Requirement: Exit with one predictable code
 
-`tinfra test` SHALL exit with 0 only for a confirmed pass, 1 for a failed test or an `incomplete` check, 2 for a configuration, usage or compile error, 3 for an infrastructure or internal failure and 130 when the user cancels. With several failures, the first that applies of 130, 3, 2 and 1 SHALL win. The report SHALL still show the test failure first.
+`tinfra test` SHALL exit with 0 only for a confirmed pass, 1 for a failed test or an `incomplete` check, 2 for a configuration or usage error, 3 for an infrastructure or internal failure and 130 when the user cancels. With several failures, the first that applies of 130, 3, 2 and 1 SHALL win. The report SHALL still show the test failure first.
 
 #### Scenario: A test and a release fail
 
@@ -68,6 +68,11 @@ A failed command SHALL print its message and one `caused by:` line per cause; `-
 
 - **WHEN** the only problem is a check that ends `incomplete`
 - **THEN** the command exits with 1 and the report says `incomplete`, not that a violation was found
+
+#### Scenario: A test file does not compile
+
+- **WHEN** the runner reports a test file that it cannot load
+- **THEN** it counts as a failed test and the command exits with 1
 
 #### Scenario: The runner never confirms its result
 

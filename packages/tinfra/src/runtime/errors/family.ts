@@ -1,5 +1,17 @@
+import { fileURLToPath } from 'node:url';
+import { diagnose } from './diagnose';
+import type { Diagnostic } from './diagnostic';
+import { TAG } from './read';
+
+// Where the code of each installed copy lives: `tinfra` prints the message only of errors made there.
+const sources = Symbol.for('tinfra.sources');
+const registered: unknown = Reflect.get(globalThis, sources);
+const copies = registered instanceof Set ? registered : new Set<string>();
+Reflect.set(globalThis, sources, copies);
+const own = new URL('../../', import.meta.url);
+copies.add(own.pathname).add(fileURLToPath(own));
+
 // The family is recognized by data every installed copy of Tinfra agrees on, never by `instanceof`.
-const TAG = Symbol.for('tinfra.error');
 
 /**
  * Names an exported class for `is`. The name sits on its prototype, so every error of the class and
@@ -53,6 +65,15 @@ export class TinfraError extends Error {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * What may leave the process about a thrown value: versioned, bounded data with codes and no
+   * message, cause or stack. Runs no code of the value and never throws.
+   * @param value - Anything, usually a caught value.
+   */
+  static diagnose(value: unknown): Diagnostic {
+    return diagnose(value);
   }
 
   /**
