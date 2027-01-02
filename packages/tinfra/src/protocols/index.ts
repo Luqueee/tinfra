@@ -32,12 +32,14 @@ export type {
 } from './clients/http';
 export { web } from './clients/web';
 export type {
+  BrowserMetadata,
   LaunchOptions,
   Locator,
   RequestLog,
   WebClient,
   WebEvent,
   WebNavigation,
+  WebResult,
   WebShape,
   WebView,
   WebWait,

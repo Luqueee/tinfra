@@ -65,6 +65,11 @@ describe('runWebDriverConformance', () => {
     'keeps the events of one context out of another': { shareEvents: true },
     // The plain fixture has no elements, so it cannot follow the page.
     'navigates, resolves semantic locators and observes correlated requests': {},
+    // Real capture is broken in the engine tests, where there is a page to click.
+    'reports each captured exchange once, with its provenance': { deafCapture: true },
+    'captures the bodies it declares and no other': { deafCapture: true },
+    'refuses a captured body over the limit': { deafCapture: true },
+    'delivers nothing after its capture is disposed': { deafCapture: true },
   };
 
   it('has a broken driver for every check', () => {

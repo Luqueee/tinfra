@@ -553,6 +553,19 @@ export interface LaunchOptions {
     readonly headless?: boolean;
 }
 
+/** What `capture: 'metadata'` reports: no body is read and no data is exposed. */
+export type BrowserMetadata = {
+    readonly status: number;
+} & (ObservedSource<number> | {
+    readonly source: 'unknown';
+    readonly networkStatus: undefined;
+});
+
+/** One validated exchange the browser made, narrowed by `expectStatus`. */
+export type WebResult<O extends WebOperation, B = undefined> = Assertable<{
+    [K in keyof O['responses']]: WebBranch<K, O['responses'][K], B>;
+}[keyof O['responses']]>;
+
 /** What the log exposes: redacted, stamped, and with bodies only if the log was asked to keep them. */
 export type WebEvent = RequestEvent | ResponseEvent | FailedEvent | PageErrorEvent;
 
@@ -617,7 +630,7 @@ export interface LaunchedBrowser<Native = unknown> extends AsyncDisposable {
 export declare function launch<Native>(driver: WebDriver<Native>, settings?: LaunchSettings): Promise<LaunchedBrowser<Native>>;
 
 /** A page in a context of its own, with the log of what its browser sent. */
-export interface ObservedPage<Native = unknown> extends AsyncDisposable {
+export interface ObservedPage<Native = unknown> extends AsyncDisposable, BrowserObserver {
     readonly bodyCapabilities: WebBrowser['bodyCapabilities'];
     /** The driver's own page object. */
     readonly native: Native;
@@ -654,7 +667,7 @@ export type WebShape = Readonly<Record<string, {
 }>>;
 
 /** One modeled page in one tab. It refuses to act once the tab has moved on. */
-export interface WebView<Native, Model extends WebShape, P extends keyof Model & string> extends AsyncDisposable {
+export interface WebView<Native, Model extends WebShape, P extends keyof Model & string> extends AsyncDisposable, BrowserObserver {
     /** The driver's own page object. */
     readonly native: Native;
     readonly requests: RequestLog;
@@ -1269,6 +1282,8 @@ export interface WebPage<Native = unknown> {
         readonly signal?: AbortSignal;
     }): Promise<WebPageFacts>;
     url(): string;
+    /** Passive capture of this page's exchanges. Absent: this driver cannot observe them. */
+    readonly exchanges?: ExchangeCapture;
 }
 
 /** Whether the driver can collect each body direction within a strict bound. */
@@ -1316,6 +1331,137 @@ export interface WebDriver<Native = unknown> {
     launch(options: LaunchOptions, context: {
         readonly signal: AbortSignal;
     }): Promise<WebBrowser<Native>>;
+}
+
+export type ObservedSource<S extends number> = {
+    readonly source: 'network';
+    readonly networkStatus: S;
+} | {
+    readonly source: 'cache' | 'service-worker';
+    readonly networkStatus: undefined;
+} | (200 extends S ? {
+    readonly source: 'revalidated';
+    readonly networkStatus: 304;
+} : never);
+
+/** An executable HTTP operation, such as `orders.createOrder`. */
+export interface WebOperation {
+    readonly method: string;
+    readonly path: string;
+    readonly responses: Readonly<Record<number, StandardSchemaV1 | undefined>>;
+}
+
+type ObservationRequest<B> = [B] extends [StandardSchemaV1] ? {
+    readonly body: StandardSchemaV1.InferOutput<B>;
+} : {};
+
+type StatusCode<K> = K extends number ? K : K extends `${infer S extends number}` ? S : never;
+
+type WebBranch<K, V, B> = {
+    readonly status: StatusCode<K>;
+    readonly ok: `${StatusCode<K>}` extends `2${string}` ? true : false;
+    readonly data: V extends StandardSchemaV1 ? StandardSchemaV1.InferOutput<V> : undefined;
+    readonly request: ObservationRequest<B>;
+} & ObservedSource<StatusCode<K>>;
+
+/** What makes the browser send the requests; it is called once. */
+export type BrowserAction = () => void | Promise<void>;
+
+export type ObserveOptions = HttpRequestOptions & {
+    /** What tells the request to observe apart. */
+    readonly match?: {
+        /** An http(s) origin such as `http://localhost:8000`; by default, the page's own. */
+        readonly origin?: string;
+        /** Header values the request must have. */
+        readonly headers?: Readonly<Record<string, string>>;
+    };
+};
+
+export interface BrowserObserver {
+    /**
+     * Observes, without sending anything, the exchange one action makes the page perform.
+     *
+     * @throws Without running the action, when the driver cannot observe what was asked, another
+     * observation could claim the same request, or the worker has no room for its bodies.
+     * @throws When the action fails, a deadline or `signal` wins, a second request qualifies, or
+     * the exchange cannot be proved; nothing is sent again.
+     */
+    readonly observe: {
+        <const G extends Readonly<Record<string, WebOperation>>>(operations: keyof G extends never ? never : G, action: BrowserAction, options?: HttpRequestOptions): Promise<{
+            readonly [K in keyof G]: WebResult<G[K]>;
+        }>;
+        <O extends WebOperation, B extends StandardSchemaV1>(operation: O, action: BrowserAction, options: ObserveOptions & {
+            readonly request: {
+                readonly body: B;
+            };
+            readonly capture?: never;
+        }): Promise<WebResult<O, B>>;
+        <O extends WebOperation>(operation: O, action: BrowserAction, options?: ObserveOptions & {
+            readonly request?: never;
+            readonly capture?: never;
+        }): Promise<WebResult<O>>;
+        (operation: WebOperation, action: BrowserAction, options: ObserveOptions & {
+            readonly capture: 'metadata';
+        }): Promise<BrowserMetadata>;
+    };
+}
+
+/** How a response reached the page. `unknown` means the browser did not prove any of the rest. */
+export type ExchangeSource = 'network' | 'cache' | 'revalidated' | 'service-worker' | 'unknown';
+
+/** A request, at the moment the browser starts it. A redirect starts one per hop. */
+export interface ExchangeRequest {
+    readonly method: string;
+    readonly url: string;
+    readonly headers: Headers;
+}
+
+/** A finished exchange. A body is present exactly when its slot asked for it. */
+export interface ExchangeEnd {
+    readonly status: number;
+    readonly source: ExchangeSource;
+    readonly requestContentType?: string;
+    readonly responseContentType?: string;
+    /** Complete and decompressed, within the armed limit. */
+    readonly requestBody?: Uint8Array;
+    readonly responseBody?: Uint8Array;
+}
+
+/** The claim of one request: which bodies to collect, and where its outcome goes. */
+export interface ExchangeSlot {
+    readonly request: boolean;
+    readonly response: boolean;
+    complete(end: ExchangeEnd): void;
+    /** The exchange failed, or what was asked of it cannot be proved. */
+    fail(error: Error): void;
+}
+
+export interface ExchangeListener {
+    /** Called at native request start; `undefined` leaves the request alone. */
+    started(request: ExchangeRequest): ExchangeSlot | undefined;
+    /** Capture can no longer be trusted: the page closed or crashed. */
+    lost(error: Error): void;
+}
+
+export interface ExchangeLimits {
+    /** Decompressed bytes of one body, enforced while it is collected. */
+    readonly maxBodyBytes: number;
+    /** Requests the observation expects. */
+    readonly slots: number;
+    /** Events kept for requests not yet known. */
+    readonly maxPendingEvents: number;
+    /** Bytes the browser may buffer for one slot. */
+    readonly bufferBytes: number;
+}
+
+export interface ExchangeCapture {
+    /** Directions this engine and transport can bound during collection. */
+    readonly bodies: {
+        readonly request: boolean;
+        readonly response: boolean;
+    };
+    /** Starts capturing. Disposal stops it and releases what it holds. */
+    arm(listener: ExchangeListener, limits: ExchangeLimits): Promise<AsyncDisposable>;
 }
 
 /** Header names and values as the browser reported them. */

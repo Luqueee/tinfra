@@ -9,6 +9,7 @@ import { waitForObserved } from './support/observed';
 const html = `<!doctype html><title>Fixture</title>
 <p>Ready</p><label>Name <input></label>
 <button onclick="send()">Send request</button>
+<button onclick="fetch('/api/conformance', { method: 'POST', body: 'tinfra' })">Send body</button>
 <button onclick="fail()">Fail request</button>
 <button onclick="broken()">Throw error</button>
 <button onclick="document.cookie='private=one; path=/'">Set cookie</button>

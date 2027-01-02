@@ -1,4 +1,5 @@
 import type { Locator, WebElement } from '../driver';
+import type { BrowserObserver } from '../exchange';
 import type { RequestLog } from '../observation';
 import type { ObservedPage } from './page';
 
@@ -58,11 +59,8 @@ export type WebNavigate<Native, Model extends WebShape> = <P extends keyof Model
 ) => Promise<WebView<Native, Model, P>>;
 
 /** One modeled page in one tab. It refuses to act once the tab has moved on. */
-export interface WebView<
-  Native,
-  Model extends WebShape,
-  P extends keyof Model & string,
-> extends AsyncDisposable {
+export interface WebView<Native, Model extends WebShape, P extends keyof Model & string>
+  extends AsyncDisposable, BrowserObserver {
   /** The driver's own page object. */
   readonly native: Native;
   readonly requests: RequestLog;

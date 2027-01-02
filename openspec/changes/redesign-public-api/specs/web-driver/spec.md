@@ -173,7 +173,7 @@ Portable locators SHALL resolve at use time, retain semantic preference and stri
 
 ### Requirement: Observe one action as one or more HTTP operations
 
-`page.observe(operation, action, options?)` SHALL arm before calling the action once. A nonempty named map SHALL use the same single window and invocation, preserving independent result types by key. Only requests starting within the window may qualify. Full observation requires successful action completion, one attributable terminal exchange per slot and valid contract evidence. Metadata-only mode SHALL be explicit and never expose validated data.
+`page.observe(operation, action, options?)` SHALL arm before calling the action once. A nonempty named map SHALL use the same window and invocation, keep result types by key and take no `capture`. Only requests starting within the window may qualify. Full observation requires successful action completion, one attributable terminal exchange per slot and valid contract evidence. Metadata-only mode SHALL be explicit and never expose validated data.
 
 #### Scenario: Three operations complete out of order
 
@@ -200,8 +200,28 @@ Portable locators SHALL resolve at use time, retain semantic preference and stri
 
 #### Scenario: Cancel a live window
 
-- **WHEN** a pre-aborted signal is provided or the explicit, test or check signal aborts after dispatch
-- **THEN** a pre-abort runs no callback; otherwise preserve the reason, detach listeners and timers, release capture reservations and ignore late completions without claiming the application's in-flight write was undone
+- **WHEN** `options.signal` is already aborted, or it aborts or the page closes after dispatch
+- **THEN** a pre-abort runs no callback; otherwise fail with the signal's reason or the closed page, with no ambient test or check signal involved, detach listeners and timers, release capture reservations and ignore late completions without claiming the application's in-flight write was undone
+
+### Requirement: Select the origin of an observed operation
+
+A request SHALL qualify only on the page's own origin unless `match.origin` names another http(s) origin. A value with a path, query, fragment or credentials SHALL reject before the action. A map takes no `match`. Selector overlap SHALL consider the origin. A CORS preflight SHALL NOT qualify, and a response that CORS blocks is not a result.
+
+#### Scenario: An API on another origin
+
+- **WHEN** a page posts to another origin, plain or with credentials after a preflight, and `match.origin` names that origin
+- **THEN** the actual exchange is observed and its preflight is not counted
+
+#### Scenario: The request went elsewhere
+
+- **WHEN** the deadline expires and a request with the wanted method and path went to another origin
+- **THEN** the error names that origin and `match.origin`, never the request's path or query
+
+#### Scenario: Two origins in one action
+
+- **WHEN** an observation's action runs a second observation of the same page, with another `match.origin`, around the click
+- **THEN** both succeed from one click, and the outer deadline covers the inner one
+- **AND** two observations that one request could satisfy reject before the second action runs
 
 ### Requirement: Prove the page, exchange and hop without modifying traffic
 
@@ -215,7 +235,7 @@ An observer SHALL scope identity to the browser context, page or target, relevan
 #### Scenario: Redirect and preflight
 
 - **WHEN** an OPTIONS preflight precedes a POST, or a redirect reuses a protocol request ID for a different URL
-- **THEN** preserve separate exchanges and the redirect relationship; neither OPTIONS nor the destination's 200 satisfies the initiating operation, and a missing hop is not reconstructed as a complete body
+- **THEN** neither OPTIONS nor the destination's 200 satisfies the initiating operation; `capture: 'metadata'` reports the first hop's 3xx without exposing its link to the next hop, and a full observation of a redirect fails
 
 #### Scenario: Supplement an already managed route
 
@@ -230,7 +250,7 @@ An observer SHALL scope identity to the browser context, page or target, relevan
 
 ### Requirement: Negotiate capture inside the adapter
 
-The preferred Chromium strategy SHALL be passive CDP inside a supporting adapter, not a public dependency or a requirement on non-Chromium drivers. Validate engine, version, transport and direction separately. Enabling one capability SHALL NOT imply support for discovery, another body direction, tracing or another engine. Known incompatibility SHALL reject before the action; loss of evidence at runtime SHALL reject without fallback or replay.
+The preferred Chromium strategy SHALL be passive CDP inside a supporting adapter, not a public dependency or a requirement on non-Chromium drivers. A driver SHALL declare support per body direction; no browser version is checked. Enabling one capability SHALL NOT imply support for discovery, another body direction, tracing or another engine. Known incompatibility SHALL reject before the action; loss of evidence at runtime SHALL reject without fallback or replay.
 
 #### Scenario: Capability negotiation is not a version promise
 
@@ -245,16 +265,22 @@ The preferred Chromium strategy SHALL be passive CDP inside a supporting adapter
 
 ### Requirement: Enforce capture bounds throughout the lifetime of evidence
 
-In addition to the canonical capture contract, the adapter SHALL separately bound per-direction body size, aggregate evidence retained by a worker and transient capture memory including queues and decoding. Limit active captures, events and elapsed time. Reject on overflow or unproven completeness. A post-allocation cutoff, encoded length, RSS sample or experiment alone SHALL NOT establish a strict capture guarantee.
+In addition to the canonical capture contract, the adapter SHALL bound each body per direction and a worker SHALL bound the body bytes its observations reserve, which also bounds how many read bodies at once. Metadata-only reads no body and reserves none. The reservation counts body bytes, not process memory. Limit tracked events and elapsed time. Reject on overflow or unproven completeness. A post-allocation cutoff, encoded length or RSS sample SHALL NOT establish a capture bound.
 
 #### Scenario: A small compressed body expands beyond the limit
 
 - **WHEN** a 556-byte gzip expands to 524298 bytes under a 65536-byte decoded limit, or the SDK can only materialize the entire response before applying a cap
-- **THEN** the over-limit result is not validated; a driver unable to enforce the bound during collection must not advertise that capability, including for a single large chunk or queued transient copy
+- **THEN** the over-limit result is not validated; a driver unable to enforce the bound during collection must not advertise that capability, including for a single large chunk
+
+#### Scenario: Default limits
+
+- **WHEN** an observation sets no limit of its own
+- **THEN** each request or response body is at most 1 MiB decoded, the observations of one worker reserve at most 8 MiB before their actions, and each ends after 30 seconds
+- **AND** `timeoutMs` changes the deadline and `signal` cancels the observation
 
 #### Scenario: Several small bodies exceed the worker budget
 
-- **WHEN** tabs, tests and maps overlap on one worker, each body fits but the next reservation would breach the aggregate, active-capture or event allowance
+- **WHEN** tabs, tests and maps overlap on one worker, each body fits but the next reservation would breach the aggregate byte allowance
 - **THEN** the affected observation fails explicitly without accepting a partial map, discarding unreported evidence or blocking unrelated application traffic; release reservations on success, failure and cancellation
 - **AND** sharing one worker budget is tested before considering cross-worker coordination; no distributed allocator is a prerequisite
 

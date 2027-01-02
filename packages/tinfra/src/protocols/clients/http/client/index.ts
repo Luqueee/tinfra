@@ -17,3 +17,4 @@ export type {
 export { HttpStatusError } from './errors';
 export { http } from './http';
 export { createOperationClient, operationTransport, scopeOperationClient } from './operation';
+export { assertable } from './execute';

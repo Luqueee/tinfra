@@ -2,8 +2,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveWebDiscovery } from 'tinfra/codegen';
 import { chromium } from 'playwright-core';
-import { wrapPage as wrapPlaywrightPage } from '../../../../src/protocols/clients/web-engines/playwright/page';
-import { observeWebAdapter, playwright, puppeteer } from '../../../../src/protocols/clients/web';
+import { wrapPage as wrapPlaywrightPage } from '../../../../../src/protocols/clients/web-engines/playwright/page';
+import { observeWebAdapter, playwright, puppeteer } from '../../../../../src/protocols/clients/web';
 
 let appUrl = '';
 let externalUrl = '';

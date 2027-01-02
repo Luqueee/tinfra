@@ -1,5 +1,5 @@
 {
-  "finishedPhases": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  "finishedPhases": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   "entries": {
     "tinfra": {
       "values": ["CycleError", "open", "ref", "ResourceError", "template", "tinfra", "TinfraError"],
@@ -105,6 +105,7 @@
         "Assertable",
         "BidiStream",
         "BidiStreamMethod",
+        "BrowserMetadata",
         "CallContext",
         "ClientStream",
         "CollectionById",
@@ -171,6 +172,7 @@
         "WebContract",
         "WebEvent",
         "WebNavigation",
+        "WebResult",
         "WebShape",
         "WebView",
         "WebWait",
@@ -435,6 +437,10 @@
         "DocumentConnection",
         "DocumentDriver",
         "DocumentResourceFactory",
+        "ExchangeCapture",
+        "ExchangeLimits",
+        "ExchangeListener",
+        "ExchangeSlot",
         "FrontendAdapter",
         "GeneratorCapability",
         "GeneratorContext",

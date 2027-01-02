@@ -1,6 +1,8 @@
 import { Effect } from 'effect';
 import { attempt, run } from '../driver';
 import type { Locator, WebBrowser, WebContext, WebElement } from '../driver';
+import { observer } from '../exchange';
+import type { BrowserObserver } from '../exchange';
 import { createRequestLog } from '../observation';
 import type { ObserveOptions, RawWebEvent, RequestLog } from '../observation';
 
@@ -13,7 +15,7 @@ export interface PageOptions {
 }
 
 /** A page in a context of its own, with the log of what its browser sent. */
-export interface ObservedPage<Native = unknown> extends AsyncDisposable {
+export interface ObservedPage<Native = unknown> extends AsyncDisposable, BrowserObserver {
   readonly bodyCapabilities: WebBrowser['bodyCapabilities'];
   /** The driver's own page object. */
   readonly native: Native;
@@ -86,6 +88,7 @@ export function openPage<Native>(
         bodyCapabilities: browser.bodyCapabilities,
         native: page.native,
         requests: log,
+        observe: observer({ capture: page.exchanges, origin: base.origin }).observe,
         goto: (path, gotoOptions) => page.goto(new URL(path, base).href, gotoOptions),
         locate: (locator) => page.locate(locator),
         url: () => page.url(),

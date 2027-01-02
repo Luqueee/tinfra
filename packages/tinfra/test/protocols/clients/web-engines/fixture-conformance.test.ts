@@ -2,6 +2,12 @@ import { createServer } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runWebDriverConformance } from '../../../../src/protocols/clients/web/driver/conformance';
 import { playwright, puppeteer } from '../../../../src/protocols/clients/web-engines';
+import type {
+  ExchangeCapture,
+  ExchangeSlot,
+  WebContext,
+  WebDriver,
+} from '../../../../src/protocols/clients/web/driver';
 
 let url = '';
 const server = createServer((request, response) => {
@@ -14,6 +20,7 @@ const server = createServer((request, response) => {
   const update = request.url === '/?delayed=1';
   response.end(`<!doctype html><p>Ready</p><label>Name <input></label>
     <p data-testid="result">Waiting</p><button onclick="send()">Send request</button>
+    <button onclick="fetch('/api/conformance', { method: 'POST', body: 'tinfra' })">Send body</button>
     <script>async function send() {
       await fetch('/api/conformance');
       ${update ? "setTimeout(() => { document.querySelector('[data-testid=result]').textContent = document.querySelector('input').value; }, 100);" : ''}
@@ -64,4 +71,101 @@ describe.each([
       throw new Error('expected a conformance failure with its underlying cause');
     expect(failure.cause.message).toBe('locator action did not update the page');
   }, 30_000);
+});
+
+const exchangeRules = [
+  'reports each captured exchange once, with its provenance',
+  'captures the bodies it declares and no other',
+  'refuses a captured body over the limit',
+  'delivers nothing after its capture is disposed',
+] as const;
+
+function exchangeCheck(driver: WebDriver, name: (typeof exchangeRules)[number]) {
+  const checks = runWebDriverConformance(driver, { fixture: { url }, timeoutMs: 5000 });
+  const found = checks.find((item) => item.name === name);
+  if (!found) throw new Error(`fixture check ${name} missing`);
+  return found.run();
+}
+
+describe.each([
+  ['Playwright', playwright()],
+  ['Puppeteer', puppeteer()],
+  ['Playwright Firefox', launching(playwright(), 'firefox')],
+] as const)('%s exchange conformance', (_name, driver) => {
+  it.each(exchangeRules)('%s', (name) => exchangeCheck(driver, name), 60_000);
+});
+
+function launching(driver: WebDriver, browser: 'firefox'): WebDriver {
+  return {
+    ...driver,
+    launch: (options, control) => driver.launch({ ...options, browser }, control),
+  };
+}
+
+/** The same driver with its pages' capture replaced, to break one rule of it. */
+function capturing(
+  driver: WebDriver,
+  change: (capture: ExchangeCapture) => ExchangeCapture,
+): WebDriver {
+  const changed = (context: WebContext): WebContext => ({
+    ...context,
+    newPage: async () => {
+      const page = await context.newPage();
+      return page.exchanges ? { ...page, exchanges: change(page.exchanges) } : page;
+    },
+  });
+  return {
+    ...driver,
+    launch: async (options, control) => {
+      const browser = await driver.launch(options, control);
+      return { ...browser, newContext: async (made) => changed(await browser.newContext(made)) };
+    },
+  };
+}
+
+/** Keeps listening after it was disposed. */
+const neverDisposed = (capture: ExchangeCapture): ExchangeCapture => ({
+  bodies: capture.bodies,
+  arm: async (listener, limits) => {
+    await capture.arm(listener, limits);
+    return { [Symbol.asyncDispose]: () => Promise.resolve() };
+  },
+});
+
+/** Gives a body over the limit cut to it, as if it were complete. */
+const truncating = (capture: ExchangeCapture): ExchangeCapture => ({
+  bodies: capture.bodies,
+  arm: (listener, limits) => {
+    const cut = (body: Uint8Array) => body.subarray(0, limits.maxBodyBytes);
+    const wrap = (slot: ExchangeSlot): ExchangeSlot => ({
+      ...slot,
+      complete: ({ requestBody, responseBody, ...end }) =>
+        slot.complete({
+          ...end,
+          ...(requestBody ? { requestBody: cut(requestBody) } : {}),
+          ...(responseBody ? { responseBody: cut(responseBody) } : {}),
+        }),
+    });
+    const started: typeof listener.started = (request) => {
+      const slot = listener.started(request);
+      return slot && wrap(slot);
+    };
+    return capture.arm(
+      { started, lost: (error) => listener.lost(error) },
+      { ...limits, maxBodyBytes: 1 << 20 },
+    );
+  },
+});
+
+describe('a broken exchange capture', () => {
+  it.each([
+    ['delivers after dispose', neverDisposed, exchangeRules[3], 'must deliver nothing'],
+    ['cuts a body', truncating, exchangeRules[2], 'over the limit, not cut it'],
+  ] as const)(
+    'is rejected when it %s',
+    async (_case, broken, name, message) => {
+      await expect(exchangeCheck(capturing(playwright(), broken), name)).rejects.toThrow(message);
+    },
+    60_000,
+  );
 });

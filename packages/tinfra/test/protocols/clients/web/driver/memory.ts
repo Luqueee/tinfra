@@ -1,4 +1,5 @@
 import type {
+  ExchangeCapture,
   RawWebEvent,
   WebBrowser,
   WebContext,
@@ -20,6 +21,8 @@ export interface Faults {
   readonly leakOnAbort?: true;
   /** Every event goes to every context. */
   readonly shareEvents?: true;
+  /** Pages declare exchange capture, which never reports. */
+  readonly deafCapture?: true;
   /** `newPage` rejects. */
   readonly newPageFails?: true;
 }
@@ -75,6 +78,11 @@ interface State {
 
 const unavailable = () => Promise.reject(new Error('the fixture has no elements'));
 
+const deafCapture: ExchangeCapture = {
+  bodies: { request: true, response: true },
+  arm: () => Promise.resolve({ [Symbol.asyncDispose]: () => Promise.resolve() }),
+};
+
 function page(push: (event: RawWebEvent) => void, faults: Faults): Promise<WebPage<Native>> {
   if (faults.newPageFails) return Promise.reject(new Error('newPage failed'));
   const native: Native = { visited: [] };
@@ -99,6 +107,7 @@ function page(push: (event: RawWebEvent) => void, faults: Faults): Promise<WebPa
       linksTruncated: false,
     }),
     url: () => native.visited.at(-1) ?? 'about:blank',
+    ...(faults.deafCapture ? { exchanges: deafCapture } : {}),
   });
 }
 

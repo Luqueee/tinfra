@@ -122,6 +122,67 @@ For this plain Node server, **keep `--generate` on subsequent runs**. It has no 
 
 When two pages of a contract share a route pattern, give them a `marker`: the ID of an element that only that page has. A hydrated page does not show what the server sent, so to test server rendering, also `fetch(site.url)` and assert on the HTML.
 
+## Check what the page calls
+
+`page.observe` runs one action and returns the HTTP exchange it made the page perform, validated against your contract. Tinfra only watches: it sends, replays and modifies nothing. Pages from `web.launch` and views from `client.open` both have it.
+
+```ts title="checkout.ts"
+import { playwright } from 'tinfra/engines';
+import { web } from 'tinfra/protocols';
+import type { HttpContract } from 'tinfra/protocols';
+import { z } from 'zod';
+
+const shop = {
+  createOrder: {
+    method: 'POST',
+    path: '/orders',
+    responses: { 201: z.object({ id: z.string() }), 409: z.object({ reason: z.string() }) },
+  },
+  clearCart: { method: 'DELETE', path: '/cart', responses: { 204: undefined } },
+} satisfies HttpContract;
+
+await using browser = await web.launch(playwright());
+await using page = await browser.page({ baseUrl: 'http://localhost:3000' });
+await page.goto('/checkout');
+const pay = () => page.locate({ by: 'role', role: 'button', name: 'Pay' }).click();
+
+const order = await page.observe(shop.createOrder, pay);
+console.log(order.expectStatus(201).data.id);
+```
+
+Pass a map to wait for several calls from one click. Each result keeps its own type:
+
+```ts
+const { createOrder, clearCart } = await page.observe(shop, pay);
+```
+
+To see what the page is told when a service behind your API fails, run the observation while [`http.faults`](/guides/network-failures) breaks that call: `lost.during(() => page.observe(shop.createOrder, pay))`. The page's exchange is your API's answer, never the call your server made.
+
+The action runs once. The observation fails if a call is missing or if a second request matches the same operation. Tell two similar requests apart with `match: { headers }`.
+
+Only requests to the page's own origin count. For an API on another one, name it with `match.origin`. A map takes no `match`, so nest two calls to watch two origins during one click:
+
+```ts
+const auditLog = { method: 'POST', path: '/events', responses: { 202: undefined } } as const;
+
+await page.observe(shop.createOrder, async () => {
+  await page.observe(auditLog, pay, { match: { origin: 'http://localhost:4000' } });
+});
+```
+
+Chromium, with Playwright or Puppeteer, reads request and response bodies. Add `request: { body: schema }` to validate and return what the page sent. Firefox and WebKit cannot bound bodies, so a full observation fails before the click. Ask for status only, one operation at a time:
+
+```ts
+const seen = await page.observe(shop.createOrder, pay, { capture: 'metadata' });
+console.log(seen.status, seen.source);
+```
+
+`source` says where the response came from: `network`, `cache`, `revalidated` or `service-worker`. Firefox and WebKit may report `unknown`.
+
+Each body may be up to 1 MiB, and the observations running in one worker reserve at most 8 MiB, so one map holds at most eight operations. An observation waits 30 seconds by default; change it with `timeoutMs`, or cancel it with `signal`.
+
+It does not see requests made by cross-origin iframes or workers. It also cannot read the bodies of a redirect, so observe one with `capture: 'metadata'`.
+
 ## When you need a non-interactive test
 
 Observation asks for consent, so it cannot run in CI without an interactive terminal. There, declare a web contract instead. The [Next.js example](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/examples/next-ssr) pairs a [contract file](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/examples/next-ssr/web-contract.json) with `source: { kind: 'web', path: 'web-contract.json' }`. In that project, `npx tinfra generate site` builds the model offline from the contract, and `npx tinfra generate site --check` detects drift between the two. Use the IDs from that contract, not the observed IDs above. A declared input gets `fill()` only when its element says `"control": "textInput"`.

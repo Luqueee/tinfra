@@ -3,9 +3,9 @@ import { Effect } from 'effect';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveWebDiscovery } from 'tinfra/codegen';
 import { chromium } from 'playwright-core';
-import { semanticSession } from '../../../../src/protocols/clients/web-engines/shared/chromium-semantic';
-import { semanticFacts } from '../../../../src/protocols/clients/web/driver';
-import { observeWebAdapter, playwright, puppeteer } from '../../../../src/protocols/clients/web';
+import { semanticSession } from '../../../../../src/protocols/clients/web-engines/shared/chromium-semantic';
+import { semanticFacts } from '../../../../../src/protocols/clients/web/driver';
+import { observeWebAdapter, playwright, puppeteer } from '../../../../../src/protocols/clients/web';
 
 const engines = [
   ['Playwright', playwright],

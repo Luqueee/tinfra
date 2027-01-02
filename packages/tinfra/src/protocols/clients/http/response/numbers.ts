@@ -13,14 +13,14 @@ function isSupportedNumber(token: string): boolean {
   );
 }
 
-export function checkJsonNumbers(body: string): void {
+export function checkJsonNumbers(body: string, phase: 'request' | 'response'): void {
   const tokens = /"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
   for (const match of body.matchAll(tokens)) {
     const token = match[0];
     if (token.startsWith('"')) continue;
     // Decimal and exponent forms remain limited to 15 coefficient digits.
     if (!isSupportedNumber(token))
-      throw new HttpValidationError('response', [
+      throw new HttpValidationError(phase, [
         { message: 'JSON number exceeds supported precision' },
       ]);
   }

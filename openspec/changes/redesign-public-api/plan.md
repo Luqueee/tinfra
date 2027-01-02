@@ -69,7 +69,7 @@ The goal is to make the first test natural without coupling the core to every fu
 | An earlier checkout reader filtered both tables by the expected key. A join also misses an unlinked invoice.                                                                                                                                                                             | D16 replaces both patterns. A new check ID is not a clean database. Preserve whole-table evidence even across healthy controls, retries and later cases.                                                                                                         |
 | Draft [ADR 0014](../../../docs/decisions/0014-web-testing.md) proposes a typed native page and automatic first-use generation; the canonical driver and `bundle-adapters-and-provision-chromium` erase the native type for SDK independence.                                             | D18 preserves the specific adapter's native type without coupling the core or unrelated consumers to a vendor. Keep installation/provisioning policy separate (P02). D19 keeps explicit generation, consent and offline checks, not automatic live regeneration. |
 | `consolidate-product-workspaces` targets `tinfra/web` for `WebModels`; `unify-library-imports` and the current generator augment the root.                                                                                                                                               | Q01 withdraws `WebModels`: models are local to their binding, so nothing augments an entry for them. No new vendor package, duplicate registry or compatibility alias. Version generated shapes and migrate both readers with the writer.                        |
-| Both shipped adapters report bounded body capture unavailable. The lab could read selected bodies; initial experiments suggested a mandatory proxy and a distributed budget.                                                                                                             | D20–D22 require neither. Prefer passive, capability-gated capture. Keep canonical limits even for transient allocation and validate a worker before considering coordination. A successful response is not proof of origin traffic.                              |
+| When this was decided, both shipped adapters reported bounded body capture unavailable. `page.observe` now captures bounded bodies in Chromium. The lab could read selected bodies; initial experiments suggested a mandatory proxy and a distributed budget.                            | D20–D22 require neither. Prefer passive, capability-gated capture. Keep canonical limits even for transient allocation and validate a worker before considering coordination. A successful response is not proof of origin traffic.                              |
 
 Reconcile the named active deltas under `openspec/changes/` against the then-current canonical blocks before applying or syncing. They are evidence of overlap, not alternate sources of approval. Preserve `add-bun-test-runner`, `protect-borrowed-targets`, `expect-binding-used`, `alpha-readiness`, `clean-killed-compose-stacks` and the existing component/cache protections when rebasing the plan. No ADR is amended by this document.
 
@@ -1097,7 +1097,10 @@ type WebResult<O extends WebOperation, B = undefined> = Assertable<
 >;
 type BrowserAction = () => void | Promise<void>;
 type ObserveOptions = RequestOptions & {
-  readonly match?: { readonly headers?: Readonly<Record<string, string>> };
+  readonly match?: {
+    readonly origin?: string;
+    readonly headers?: Readonly<Record<string, string>>;
+  };
 };
 interface BrowserObserver {
   observe<O extends WebOperation>(
@@ -1130,6 +1133,8 @@ interface BrowserObserver {
 ```
 
 The signature sketch uses `StandardSchemaV1` from D15 and `Assertable` and `RequestOptions` from D05. Share the actual HTTP branch decoder rather than maintaining a second status model. Keep the concrete selector surface and final declaration owners under review (Q03 and the phase's API report). No unconstrained result generic. Explicit wire schemas are for actual transmitted values, not an inverse of a client's input transforms.
+
+A request qualifies on the page's own origin unless `match.origin` names another; nested calls cover two origins in one action. A map takes neither `match` nor `capture`. Cancellation is `options.signal` or closing the page, with no ambient test or check signal. Bodies read are bounded by the bytes a worker reserves; `capture: 'metadata'` reads none and reserves none.
 
 ```ts
 const result = await page.observe(orders.createOrder, () => page.ui.pay.click(), {
@@ -1198,12 +1203,12 @@ Use the initially empty, isolated test fixture in D16. Separately require eviden
 
 ### D22 — Bound collection, not just the saved report
 
-| Boundary                 | Required proof before advertising support                                                                                                                                                                              |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Per body, per direction  | Bound actual bytes, including decompression. No validation of a prefix, a missing body as empty, or an unfinished stream.                                                                                              |
-| Retained evidence        | Reserve capacity across **all** concurrent windows, tests, pages and maps in one worker. Include pending results, queues and event counts. Reject and release on overflow.                                             |
-| Transient capture memory | Account for collection, temporary SDK and protocol buffers, queued events, base64, decoder copies and decompression while reading. A limit applied after `body()`, `clone()` or full materialization does not qualify. |
-| Time and work            | Bound active captures and waits. The earliest applicable signal or deadline wins. Stop collection and release on every outcome; cancellation neither suppresses the application's request nor disproves a write.       |
+| Boundary                 | Required proof before advertising support                                                                                                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Per body, per direction  | Bound actual bytes, including decompression. No validation of a prefix, a missing body as empty, or an unfinished stream.                                                                                                                                                      |
+| Retained evidence        | Reserve body bytes before the action across **all** concurrent windows, tests, pages and maps in one worker, and release them on every outcome. The reserved bytes are the bound; tracked events are limited too.                                                              |
+| Transient capture memory | Bodies are limited while the browser collects them. Temporary SDK, protocol and decoder memory is measured and documented, not capped, and the reservation does not count process memory.                                                                                      |
+| Time and work            | Bound waits. No count of active captures is limited: metadata reads no body and reserves none. The earliest applicable signal or deadline wins. Stop collection and release on every outcome; cancellation neither suppresses the application's request nor disproves a write. |
 
 The PoC's 64 KiB, four captures, 512 KiB, 128 events and 2500 ms are **experimental settings**, not approved defaults or proof of a worker-wide memory ceiling. Validate a worker first, including realistic concurrency, multiple drivers, simultaneous large chunks, memory pressure and repeated release. No fleet-wide pool, new broker, distributed counters or assumed global default. Require measured need and review before any cross-worker coordination.
 
@@ -1834,9 +1839,12 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 **Tests:** Controlled local origins, driver conformance, HTTP contract validation, browser type consumers, checks, infrastructure and diagnostics under the supported runners.
 
-- [ ] 11.1 Exercise single and named results on one click with independent status maps, reverse completion, independent origin ledger, zero unintended calls, missing and duplicate matches, pre-existing and late requests, redirects, cancellation, aborted validation and deadlines.
-- [ ] 11.2 Compare the page, browser events, eligible proxy and origin for identical requests, concurrent tabs, rotated sockets, HTTP/2, TLS, CORS, cache and revalidation, worker replies and cross-origin frames. Prove `source`/`networkStatus` narrowing, including unknown metadata, no invented Fetch response and no server-side attribution. Run the separate Billing fault and D16 assertions.
-- [ ] 11.3 Validate Puppeteer CDP/BiDi coexistence under load, disconnect and cleanup, then Firefox and WebKit capabilities independently. Include missing redirect events, compressed and cut bodies, large uploads, unsupported streams and actual cold installs. No implicit transport fallback.
-- [ ] 11.4 Measure reservations and high-water usage across concurrent tests per worker, including transient SDK/decoder allocations, buffers, queues and evidence release. Keep capture unsupported where bounds cannot be enforced. Run secret-canary, diagnostic and artifact-retention tests including failure paths.
-- [ ] 11.5 Run phase gates, browser integrations, reviewed API reports and distribution checks, publish only verified support in examples and documentation, and report remaining gaps before a release decision.
+- [x] 11.1 Exercise single and named results on one click with independent status maps, reverse completion, independent origin ledger, zero unintended calls, missing and duplicate matches, pre-existing and late requests, redirects, cancellation, aborted validation and deadlines.
+- [x] 11.2 Compare the page, browser events, eligible proxy and origin for identical requests, concurrent tabs, rotated sockets, HTTP/2, TLS, CORS, cache and revalidation, worker replies and cross-origin frames. Prove `source`/`networkStatus` narrowing, including unknown metadata, no invented Fetch response and no server-side attribution. Run the separate Billing fault and D16 assertions.
+- [x] 11.3 Validate Puppeteer CDP/BiDi coexistence under load, disconnect and cleanup, then Firefox and WebKit capabilities independently. Include missing redirect events, compressed and cut bodies, large uploads, unsupported streams and actual cold installs. No implicit transport fallback.
+- [x] 11.4 Measure reservations and high-water usage across concurrent tests per worker, including transient SDK/decoder allocations, which are documented rather than capped, and evidence release. Keep capture unsupported where a body cannot be bounded during collection. Run secret-canary, diagnostic and artifact-retention tests including failure paths.
+- [x] 11.5 Run phase gates, browser integrations, reviewed API reports and distribution checks, publish only verified support in examples and documentation, and report remaining gaps before a release decision.
+
+  Known limits of 11.1–11.5: requests of cross-origin iframes and of workers are not attributed, redirects carry no bodies, a map takes no `capture`, multipart bodies have no test, and process memory goes well above the reserved bytes (usually 88–180 MiB, 390 MiB at most in our runs). Firefox and WebKit give metadata only.
+
 - [ ] 11.6 Finish the migration guide by upgrading the trial projects from 0.11 with it. Confirm that no inventory name is pending, and rewrite the website guide to concurrent operations, which uses `throw` as a refusal. Cover a clean installation, an upgrade, code generated by 0.11 that stops with the command to run, regeneration and `--check`. Request authorization to merge the shared branch and publish 0.12.

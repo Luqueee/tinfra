@@ -118,6 +118,7 @@
         "tinfra/protocols/clients/web/observation",
         "tinfra/protocols/clients/web/driver",
         "tinfra/protocols/clients/web/session",
+        "tinfra/protocols/clients/web/exchange",
         "tinfra/protocols/clients/web/discovery",
         "tinfra/protocols/clients/web-engines",
         "tinfra/protocols/clients",
@@ -1445,7 +1446,21 @@
       "entryPoints": ["packages/tinfra/src/protocols/clients/web/session/index.ts"],
       "allowedModules": [
         "tinfra/protocols/clients/web/driver",
-        "tinfra/protocols/clients/web/observation"
+        "tinfra/protocols/clients/web/observation",
+        "tinfra/protocols/clients/web/exchange"
+      ],
+      "effectExecution": true
+    },
+    {
+      "id": "tinfra/protocols/clients/web/exchange",
+      "package": "tinfra",
+      "path": "packages/tinfra/src/protocols/clients/web/exchange",
+      "entryPoints": ["packages/tinfra/src/protocols/clients/web/exchange/index.ts"],
+      "allowedModules": [
+        "tinfra/protocols/clients/web/driver",
+        "tinfra/protocols/clients/http",
+        "tinfra/protocols/clients/http/response",
+        "tinfra/protocols/clients/http/validation"
       ],
       "effectExecution": true
     },
@@ -1515,7 +1530,8 @@
         "tinfra/protocols/clients/web/driver",
         "tinfra/protocols/clients/web-engines",
         "tinfra/protocols/clients/web/observation",
-        "tinfra/protocols/clients/web/session"
+        "tinfra/protocols/clients/web/session",
+        "tinfra/protocols/clients/web/exchange"
       ]
     },
     {

@@ -9,6 +9,18 @@ export interface WebConformanceCheck {
   run(): Promise<void>;
 }
 
+/**
+ * URL of a page containing a "Name" labelled input, a "Send request" button,
+ * a `result` test id and "Ready" text. Clicking the button sends a GET to
+ * `/api/conformance` and changes the result text to the input's value.
+ *
+ * A driver whose pages declare `exchanges` also needs that GET answered 200 with a non-empty body
+ * and, if it declares request bodies, a "Send body" button that POSTs a non-empty body there.
+ */
+export interface WebConformanceFixture {
+  readonly url: string;
+}
+
 const launchTimeoutMs = 30_000;
 
 /** Wraps what a driver threw in a message that says which rule it broke. */
