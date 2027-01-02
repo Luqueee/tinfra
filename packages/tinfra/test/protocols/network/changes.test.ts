@@ -1,3 +1,4 @@
+import { connect } from 'node:net';
 import { expect, it } from 'vitest';
 import { CheckError, resilience } from '../../../src/protocols/checks';
 import type { CheckReport } from '../../../src/protocols/checks';
@@ -156,6 +157,63 @@ it('breaks the calls that only a change makes, once', async () => {
   );
   const faulted = found.scenarios.filter(({ name }) => /change .*: fault /.test(name));
   expect(faulted.map(({ result }) => result)).toEqual(['failed', 'passed', 'failed']);
+});
+
+it('applies a chosen fault to an accepted change too', async () => {
+  const found = await report(
+    resilience({
+      faults: noFault,
+      input: 1,
+      vary: { count: 1, seed: 1 },
+      run: () => 1,
+      read: ({ data }) => data,
+      // Defect: the changed input alone breaks, and only under the fault.
+      verify: ({ state, fault }) => !fault || state === 1,
+    }),
+  );
+  expect(changes(found)).toEqual([
+    { name: 'input: change 1 (input: 0)', result: 'passed' },
+    { name: 'input: change 1 (input: 0): faulted', result: 'failed' },
+  ]);
+});
+
+it('does not doubt a change only because it makes no call to break', async () => {
+  await using shop = await openShop();
+  const found = await resilience({
+    ...shop.scenario,
+    faults: shop.faults.loseReply({}).once(),
+    vary: { count: 1, seed: 1 },
+    run: ({ id, data }) => (data === 0 ? new Response() : shop.buy(id, data)),
+    verify: () => true,
+  });
+  expect(changes(found)).toEqual([{ name: 'input: change 1 (input: 0)', result: 'passed' }]);
+});
+
+it('reports what the network could not carry for a changed input only', async () => {
+  await using shop = await openShop();
+  const upgrade = async () => {
+    const socket = connect(Number(new URL(shop.net.url.bank).port), '127.0.0.1');
+    socket.end('GET / HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    socket.resume();
+    await new Promise((resolve) => socket.once('close', resolve));
+  };
+  const found = await report(
+    resilience({
+      ...shop.scenario,
+      faults: shop.faults.loseReply({}).once(),
+      vary: { count: 1, seed: 1 },
+      run: async ({ id, data }) => {
+        if (data === 0) await upgrade();
+        return shop.buy(id, data);
+      },
+      verify: () => true,
+    }),
+  );
+  expect(found.verdict).toBe('incomplete');
+  expect(changes(found)).toEqual([
+    { name: 'input: change 1 (input: 0)', result: 'unproven' },
+    { name: 'input: change 1 (input: 0): faulted', result: 'unproven' },
+  ]);
 });
 
 it('is incomplete when the changes used something up', async () => {

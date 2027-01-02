@@ -63,5 +63,9 @@ export interface Checks {
   readonly sweep: (body: (step: Step) => unknown) => Promise<CheckReport>;
 }
 
-/** The behaviour checks. Each one rejects with `CheckError` unless everything it planned passed. */
+/**
+ * The behaviour checks. Those that return a report reject with `CheckError` unless everything they
+ * planned passed. `eventually` returns none: it rejects with a `TinfraError` coded
+ * `expectation_failed` when its assertion does not hold in time.
+ */
 export const check: Checks = { idempotency, resilience, eventually, sweep };

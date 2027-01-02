@@ -11,7 +11,7 @@ import type { AnyScenario } from './model';
 
 type LedgerSettings = Pick<AnyScenario, 'budget' | 'limits' | 'signal' | 'cleanupTimeoutMs'> & {
   readonly faults?: Fault | undefined;
-  readonly vary?: unknown;
+  readonly vary?: { readonly count: number } | undefined;
 };
 
 /** The limits of the project of the test whose signal this is. */
@@ -20,11 +20,13 @@ function carriedBy(signal: AbortSignal | undefined): readonly Limit[] {
   return project ? [{ source: 'limits of the project', budget: project }] : [];
 }
 
+const generates = ({ vary }: LedgerSettings) => (vary?.count ?? 0) > 0;
+
 /** What the check may spend, once the declarations behind its faults allow it at all. */
 function granted(settings: LedgerSettings): Allowance {
-  const { budget, limits = [], signal, faults, vary } = settings;
+  const { budget, limits = [], signal, faults } = settings;
   const declared = faults?.declared;
-  const generated = declared?.borrowed && vary !== undefined;
+  const generated = declared?.borrowed && generates(settings);
   const refusal = generated
     ? '`vary` sends generated input, which nothing allows on a borrowed target.'
     : declared?.refusal;

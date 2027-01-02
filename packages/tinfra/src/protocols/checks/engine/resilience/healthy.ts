@@ -51,18 +51,31 @@ const holds = (
     return yield* verified(scene, () => scenario.verify({ attempts: history, result, state }));
   });
 
+interface Faulting {
+  readonly input: unknown;
+  readonly label: string;
+  readonly needs?: Entry;
+}
+
+/** The same input again, under the fault that the author chose. */
+const chosen = (plays: Plays, { input, label, needs }: Faulting): Entry => ({
+  name: `${label}: faulted`,
+  ...(needs && { needs }),
+  body: (scene) => faulted(plays, plays.scenario.faults, { input, scene }),
+});
+
 /** The faulted scenarios of one input, which run only after its healthy one passed. */
 function breaking(
   plays: Plays,
   faults: NonNullable<FaultReport['found']>,
-  { input, label, needs }: { readonly input: unknown; readonly label: string; needs: Entry },
+  { input, label, needs }: Faulting,
 ): Entry[] {
   return faults.map((fault, at): Entry => {
     if (fault.target) plays.tried.add(fault.target);
     return {
       // A catalog says what each of its faults breaks; a number alone says nothing.
       name: `${label}: fault ${at + 1}${fault.target ? ` (${fault.target})` : ''}`,
-      needs,
+      ...(needs && { needs }),
       body: (scene) => faulted(plays, fault, { input, scene }),
     };
   });
@@ -73,7 +86,7 @@ function breaking(
  * one for the fault that was given.
  */
 export function controlOf(plays: Plays, name: string, input: unknown): Entry {
-  const { scenario, ledger } = plays;
+  const { ledger } = plays;
   const entry: Entry = {
     name: `${name}: control`,
     body: (scene) =>
@@ -90,12 +103,7 @@ export function controlOf(plays: Plays, name: string, input: unknown): Entry {
         if (report.found) {
           return breaking(plays, report.found, { input, label: name, needs: entry });
         }
-        const chosen: Entry = {
-          name: `${name}: faulted`,
-          needs: entry,
-          body: (next) => faulted(plays, scenario.faults, { input, scene: next }),
-        };
-        return [chosen];
+        return [chosen(plays, { input, label: name, needs: entry })];
       }),
   };
   return entry;
@@ -108,30 +116,54 @@ interface Change {
   readonly original?: boolean;
 }
 
+/** What the fault could not cover of a change, which may just make fewer calls than its case. */
+function gapOf(name: string, report: FaultReport) {
+  const unmatched = Reflect.get(report, '~unmatched') === true;
+  const gap = !unmatched && report.uncovered ? `${name}: ${report.uncovered}` : undefined;
+  return { unmatched, gap };
+}
+
+/** What breaks an accepted change, once it passed healthy. */
+function followUps(plays: Plays, { found }: FaultReport, change: Change, unmatched: boolean) {
+  const { name, input, original } = change;
+  // Without `needs`: a gap leaves the healthy scenario unproven and these still run.
+  const after = { input, label: name };
+  if (found) {
+    const fresh = found.filter(({ target }) => target && !plays.tried.has(target));
+    return breaking(plays, fresh, after);
+  }
+  // The case as it is written was broken already, and where no call matched none can be.
+  return original || unmatched ? [] : [chosen(plays, after)];
+}
+
 /**
  * The healthy run of an input that the author did not write. The application may refuse it. With a
- * catalog, a call that only this input makes is broken too.
+ * catalog, a call that only this input makes is broken too; a chosen fault is applied to every
+ * accepted change.
  */
-export function changed(plays: Plays, { name, input, original }: Change): Entry {
-  const { ledger, tried } = plays;
-  const entry: Entry = {
+export function changed(plays: Plays, change: Change): Entry {
+  const { name, input, original } = change;
+  const { ledger } = plays;
+  return {
     name,
     body: (scene) =>
       Effect.gen(function* () {
         const cut = (calls: readonly Call<unknown>[]) => (seen: FaultReport) =>
           ruleCut(scene, calls, seen, () => false);
         const { context, call, report } = yield* unbroken(plays, { input, scene }, cut, ledger);
+        const { gap, unmatched } = gapOf(name, report);
         if (call.outcome.kind === 'refused') {
+          // The result stays `refused`, which asks for the case to be run again.
+          if (gap) ledger.reasons.add(gap);
           if (!original) scene.refuse();
           else scene.doubt(`${name}: refused now, so something ran out: create it in \`given\``);
           return [];
         }
+        if (gap) scene.doubt(gap);
         rule(scene, [call], report, false);
         if (call.outcome.kind !== 'accepted') return [];
         if (!(yield* holds(plays, context, { call, scene }))) return [];
-        const fresh = report.found?.filter(({ target }) => target && !tried.has(target)) ?? [];
-        return breaking(plays, fresh, { input, label: name, needs: entry });
+        return followUps(plays, report, change, unmatched);
       }),
   };
-  return entry;
 }

@@ -14,7 +14,7 @@ export const OPERATIONS = Symbol.for('tinfra.operations');
 const DECLARED = Symbol.for('tinfra.declared');
 /** On the signal of a project test: the limits of that project. */
 const LIMITS = Symbol.for('tinfra.limits');
-/** On a view: what was declared about it and about what its inputs refer to. */
+/** On `globalThis`: what was declared about each view and about what its inputs refer to. */
 const TARGETS = Symbol.for('tinfra.targets');
 
 export interface Route {
@@ -97,14 +97,19 @@ export function standingFor<T extends object>(standIn: T, resource: Resource): T
   return withDeclared(standIn, { ...declaredOf(resource), borrowed: isBorrowed(resource) });
 }
 
+/** Beside the views, not on them: a provider may freeze what it returns. */
+function viewTargets(): WeakMap<object, Targets> {
+  // Only this function writes the symbol.
+  const shared: typeof globalThis & { [TARGETS]?: WeakMap<object, Targets> } = globalThis;
+  return (shared[TARGETS] ??= new WeakMap());
+}
+
 export function setTargets(view: object, targets: Targets): void {
-  Object.defineProperty(view, TARGETS, { value: targets, configurable: true });
+  viewTargets().set(view, targets);
 }
 
 export function targetsOf(view: object): Targets | undefined {
-  // Only `setTargets` writes the symbol.
-  const carrying: { readonly [TARGETS]?: Targets } = view;
-  return carrying[TARGETS];
+  return viewTargets().get(view);
 }
 
 export function limitSignal(signal: AbortSignal, limits: CheckLimits | undefined): void {

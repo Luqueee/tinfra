@@ -408,7 +408,7 @@ A check SHALL end `passed` only after its smallest plan ran: for concurrency, bo
 #### Scenario: A step returns false
 
 - **WHEN** a step returns or resolves to `false`
-- **THEN** that step fails, and one that returns a number fails naming the invalid value
+- **THEN** that step fails, and one that returns a number fails saying that it returned a number
 
 #### Scenario: Nobody ends the sweep
 

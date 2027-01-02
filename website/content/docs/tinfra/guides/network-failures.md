@@ -79,6 +79,7 @@ test('without a key, a lost reply writes two invoices', async () => {
   await assert.rejects(scenario(false), (error) => {
     assert.ok(CheckError.is(error));
     assert.equal(error.report.verdict, 'failed');
+    assert.match(error.message, /loseReply billing POST \/invoices/);
     console.log(error.message);
     return true;
   });
@@ -96,7 +97,7 @@ Both tests pass, the second because it expects the rejection. Its message is:
 
 ```text title="Output"
 check.resilience failed:
-  scenario: fault 2: `verify` returned false
+  scenario: fault 2 (loseReply billing POST /invoices): `verify` returned false
 ```
 
 `http.faults(net)` derives the faults from the calls that the healthy run made, and tries each call in three ways, one scenario each:
@@ -115,7 +116,7 @@ Here the healthy run made one call, so `fault 1` to `fault 3` are these three, i
 
 The healthy run must be accepted before any fault is tried. Under a fault, these rules apply:
 
-- With `retryOnce`, the client must end with an accepted answer. Otherwise the check fails with `not_recovered`, also when a fault explains the last failure.
+- With `retryOnce`, the client must end with an accepted answer. Otherwise the check fails with `not_recovered`, also when a fault explains the last failure. A last answer of 500 that no fault explains is reported as a crash instead.
 - `retryOnce` is a conditional resend: `attempts.length` in `verify` says whether it happened.
 - Without `retryOnce`, a failure that the fault explains is not a violation. It is listed in `excused` on the report.
 - A result whose status Tinfra cannot read, such as a plain value or another client's response object, is judged only by `verify`.
@@ -249,8 +250,8 @@ export const project = tinfra
 
 ## Limits
 
-One check runs at most 500 scenarios and 5,000 injections in 120,000 ms; `budget` can set these. The `limits` of a project apply to each check that uses its faults or gets the `signal` of its test. The lowest limit wins, and a `budget` that asks for more is refused. Reaching a limit ends the check as `incomplete`, which is not a pass. A full run makes several attempts. If the runner stops the test first, increase the test timeout. Running `vitest` or `bun test` yourself, the limit is 5 seconds unless you [set another](/guides/troubleshooting#the-first-test-times-out-while-a-resource-starts).
+By default one check runs at most 500 scenarios and 5,000 injections in 120,000 ms; `budget` can lower or raise these. The `limits` of a project apply to each check that uses its faults or gets the `signal` of its test. The lowest limit wins, and a `budget` that asks for more is refused. Reaching a limit ends the check as `incomplete`, which is not a pass. A full run makes several attempts. If the runner stops the test first, increase the test timeout. Running `vitest` or `bun test` yourself, the limit is 5 seconds unless you [set another](/guides/troubleshooting#the-first-test-times-out-while-a-resource-starts).
 
-A call that no fault selects passes as it arrives, so server-sent events and large files work. WebSocket and other upgrades get status 501, an HTTP/2 connection is closed, and database connections cannot go through. A check that meets one ends `incomplete` and names it. Attempts leave their data behind, so `read` should look only at what belongs to the scenario.
+A call that no fault selects passes as it arrives, so server-sent events and large files work. WebSocket and other upgrades get status 501, an HTTP/2 connection is closed, and database connections cannot go through. If everything else holds, a check that meets one ends `incomplete` and names it. Attempts leave their data behind, so `read` should look only at what belongs to the scenario.
 
 The [Go checkout example](/recipes/retry-after-lost-response) runs `check.resilience` between two real services and PostgreSQL. For signatures, see the [network source](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/packages/tinfra/src/protocols/network).

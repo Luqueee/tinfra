@@ -84,7 +84,7 @@ it('is incomplete when no step ran', async () => {
   expect(error.message).toContain('no step ran, so nothing was checked');
 });
 
-it('says to return a refusal that was thrown, through the public check', async () => {
+it('asks for a healthy run, not for `.result`, when the reference is refused', async () => {
   const client = http.client({
     baseUrl: 'http://shop.test',
     contract: http.define({
@@ -93,7 +93,7 @@ it('says to return a refusal that was thrown, through the public check', async (
     fetch: async () => new Response(null, { status: 409 }),
   });
   const done = check.idempotency({ run: () => client.buy.call(), verify: () => true });
-  await expect(done).rejects.toThrow('return it, for example with `.result`');
+  await expect(done).rejects.toThrow('got 409. The healthy run must succeed.');
 });
 
 describe('a step that answers instead of throwing', () => {

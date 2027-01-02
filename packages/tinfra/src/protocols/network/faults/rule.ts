@@ -42,6 +42,9 @@ export const generalize = (path: string, id: string) =>
     )
     .join('/');
 
+/** `pay` is sent as `/pay`, so both are one path. */
+export const rooted = (path: string) => (path.startsWith('/') ? path : `/${path}`);
+
 const segment = /^(?::.+|\{.+\})$/;
 
 export function fits(template: string, path: string): boolean {
@@ -99,3 +102,35 @@ export function described({ service, method, path, status, kind }: Rule): string
 }
 
 export type View = () => FaultRequest;
+
+/**
+ * Runs `when`. Anything but a boolean answer selects nothing; a text says why it could not be
+ * answered: it threw, or read a body that it cannot have.
+ */
+export function asked(when: AnyWhen['test'], view: View, context: CheckContext): boolean | string {
+  let unreadable = false;
+  const request = view();
+  const guarded: FaultRequest = {
+    method: request.method,
+    path: request.path,
+    query: request.query,
+    headers: request.headers,
+    get body() {
+      try {
+        return request.body;
+      } catch (error) {
+        unreadable = true;
+        throw error;
+      }
+    },
+  };
+  let answer: unknown;
+  try {
+    answer = when(guarded, context);
+  } catch {
+    return '`when` threw, so nothing was broken on that call';
+  }
+  return unreadable
+    ? '`when` read a body that is compressed or larger than 1 MiB'
+    : answer === true;
+}

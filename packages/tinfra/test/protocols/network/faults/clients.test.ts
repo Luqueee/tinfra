@@ -192,8 +192,8 @@ describe.each([
       // The control, the lost call and the resend.
       reply(response, seen.length < 3 ? 201 : resend, '{"ok":true}');
     });
-    const net = await open(network({ services: { api: server.url } }));
     try {
+      await using net = await open(network({ services: { api: server.url } }));
       const client = await clientOf(net.url.api);
       return await check.resilience({
         faults: httpFaults(net)
@@ -208,7 +208,6 @@ describe.each([
         verify: () => true,
       });
     } finally {
-      await net[Symbol.asyncDispose]();
       await server.close();
     }
   }

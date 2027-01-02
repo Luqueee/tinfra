@@ -3,6 +3,7 @@ import { ref } from '../../../src';
 import type { Ref, Resource } from '../../../src';
 import { tinfra } from '../../../src/runtime/environment';
 import { withSession } from '../../../src/runtime/execution';
+import { targetsOf } from '../../../src/runtime/resources';
 
 /** A local resource whose leases carry what `view` returns. */
 function local<V>(events: string[], view: () => V) {
@@ -107,6 +108,19 @@ describe('the view of a local resource', () => {
     );
     await using running = await project.start({ needs: ['net'] });
     expect(await running.get('net')).toBe(view);
+  });
+
+  it('may be frozen, and still carries what was declared about it', async () => {
+    const view = Object.freeze({});
+    const limits = { maxInjections: 1 };
+    const project = tinfra.bind(
+      'net',
+      local([], () => view),
+      { limits },
+    );
+    await using running = await project.start({ needs: ['net'] });
+    expect(await running.get('net')).toBe(view);
+    expect(targetsOf(view)?.own.limits).toEqual(limits);
   });
 
   let called = 0;

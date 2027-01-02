@@ -11,8 +11,9 @@ import { checked, variations } from './vary';
 
 const opened = (declared: AnyResilience, cleanup: unknown[]) => {
   known(declared, ['input', 'faults', 'retryOnce', 'vary', 'verify']);
-  const ledger = openLedger('check.resilience', declared, cleanup);
+  // First, as what a borrowed target allows depends on the count.
   const vary = declared.vary && checked(declared.vary);
+  const ledger = openLedger('check.resilience', declared, cleanup);
   return { plays: { scenario: staged(declared), ledger, tried: new Set<string>() }, vary };
 };
 

@@ -111,11 +111,8 @@ function rejection(scene: Scene, { settled, outcome }: Call<unknown>): TinfraErr
   }
   const thrown = raised(settled);
   const said = thrown ? `: ${brief(thrown.cause)}` : '';
-  // Returned, the refusal would reach `verify`: say so, as the other scenarios do.
-  const hint =
-    settled.threw && outcome.kind === 'refused'
-      ? ' It was thrown, so `verify` has no result: return it, for example with `.result`.'
-      : '';
+  // Returning the refusal would not help here: the reference has to be accepted.
+  const hint = outcome.kind === 'refused' ? ' The healthy run must succeed.' : '';
   const message = `${scene.name}: the reference run was not accepted: ${outcome.label}${said}.${hint}`;
   return new TinfraError('scenario_failed', message, thrown);
 }

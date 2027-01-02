@@ -25,11 +25,15 @@ interface Declared {
 const borrowed = (url: string) => external({ url }, { endpoints: { url: { protocol: 'http' } } });
 
 /** A billing service that Tinfra borrows, behind a network, as a project declares it. */
-async function billing(declared: Declared, project: Budget = {}) {
+async function billing(
+  declared: Declared,
+  project: Budget = {},
+  operations: Parameters<typeof http.bind>[0] = contract,
+) {
   const { url } = await upstream((_, response) => response.writeHead(201).end('true'));
   return tinfra
     .configure({ limits: project })
-    .bind('billing', borrowed(url), { client: http.bind(contract), ...declared })
+    .bind('billing', borrowed(url), { client: http.bind(operations), ...declared })
     .bind('net', ({ billing: target }) => network({ services: { billing: ref(target, 'url') } }));
 }
 
@@ -37,9 +41,9 @@ const granted = { allow: { faults: ['createInvoice'] } };
 const when = (request: { readonly headers: object }, { id }: { readonly id: string }) =>
   Reflect.get(request.headers, 'x-id') === id;
 
-/** One call of the operation that may be broken, and one of the other. */
+/** One call of the operation that may be broken, and one of the other, maybe as someone else. */
 const app =
-  (url: string, other = false) =>
+  (url: string, other: boolean | string = false) =>
   async ({ id }: { readonly id: string }) => {
     const headers = { 'x-id': id };
     // An application answers 503 when it cannot reach the service.
@@ -47,7 +51,8 @@ const app =
       (made) => made.status,
       () => 503,
     );
-    if (other) await (await fetch(`${url}/invoices/7`, { headers })).arrayBuffer();
+    const as = typeof other === 'string' ? { 'x-id': other } : headers;
+    if (other) await (await fetch(`${url}/invoices/7`, { headers: as })).arrayBuffer();
     return new Response(null, { status });
   };
 
@@ -58,9 +63,14 @@ const refusing = (net: Parameters<typeof httpFaults<'billing'>>[0]) =>
 async function checked(
   declared: Declared,
   choose: (faults: HttpFaults<'billing'>) => Parameters<typeof check.resilience>[0]['faults'],
-  options: { readonly budget?: Budget; readonly project?: Budget; readonly other?: boolean } = {},
+  options: {
+    readonly budget?: Budget;
+    readonly project?: Budget;
+    readonly other?: boolean | string;
+    readonly operations?: Parameters<typeof http.bind>[0];
+  } = {},
 ) {
-  const project = await billing(declared, options.project);
+  const project = await billing(declared, options.project, options.operations);
   return project.run({ needs: ['net'] }, async ({ net }) => {
     const work: string[] = [];
     const run = app(net.url.billing, options.other);
@@ -154,6 +164,16 @@ describe('faults on a borrowed target', () => {
         }),
       ).catch(String);
       expect(error).toContain('`vary` sends generated input');
+      // A count of zero generates nothing.
+      await expect(
+        check.resilience({
+          faults: refusing(net).once(),
+          vary: { count: 0, seed: 1 },
+          input: { total: 1 },
+          run: app(net.url.billing),
+          verify: () => true,
+        }),
+      ).resolves.toMatchObject({ verdict: 'passed' });
     });
   });
 
@@ -167,6 +187,27 @@ describe('faults on a borrowed target', () => {
           .during(() => {}),
       ).rejects.toThrow('allows no fault');
     });
+  });
+});
+
+describe('what a grant is read against', () => {
+  it('leave a call that `when` excludes out of what the check covers', async () => {
+    const got = await checked(granted, (faults) => faults, { other: 'another scenario' });
+    expect(got.report).toMatchObject({ verdict: 'passed' });
+  });
+
+  it.each([
+    ['its operation', { operation: { method: 'POST', path: 'invoices' } }],
+    ['the method and path of it', route],
+  ])('read a declared path without a slash, selected by %s', async (_, selected) => {
+    const createInvoice = { method: 'POST', path: 'invoices', responses: { 201: ok } } as const;
+    const operations = http.define({ createInvoice });
+    const got = await checked(
+      granted,
+      (faults) => faults.respond({ ...selected, status: 503 }).once(),
+      { operations },
+    );
+    expect(got.report).toMatchObject({ verdict: 'passed', injections: 1 });
   });
 });
 
