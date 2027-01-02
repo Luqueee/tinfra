@@ -303,3 +303,34 @@ it('removes the log directory of a session with its last log, and not before', (
   removeLog(second);
   expect(existsSync(dirname(second))).toBe(false);
 });
+
+it('ignores what a descendant outside the group writes after the release', async () => {
+  const late =
+    "setInterval(() => console.error('late'), 20); setTimeout(() => process.exit(), 3000)";
+  const parent = `
+      require('node:child_process')
+        .spawn(process.execPath, ['-e', ${JSON.stringify(late)}], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] })
+        .unref();
+      setInterval(() => {}, 1000);
+    `;
+  const heard: string[] = [];
+  const uncaught: unknown[] = [];
+  const note = (error: unknown) => void uncaught.push(error);
+  process.on('uncaughtException', note);
+  try {
+    const api = service({
+      command: ['node', '-e', parent],
+      ready: { type: 'started' },
+      observe: { output: (line) => void heard.push(line) },
+    });
+    await withSession({ api }, async ({ outputs }) => {
+      await logs({ log: outputs.api?.log ?? '' }).waitFor('late');
+    });
+    const after = heard.length;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(heard).toHaveLength(after);
+    expect(uncaught).toEqual([]);
+  } finally {
+    process.off('uncaughtException', note);
+  }
+});
