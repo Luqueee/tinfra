@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ObservedPage } from '../../../../src/protocols/clients/web';
+import type { WebOperation } from '../../../../src/protocols/clients/web/exchange';
 
 const order = {
   method: 'POST',
@@ -46,4 +47,22 @@ export async function observed(page: ObservedPage) {
   // @ts-expect-error an empty map observes nothing
   await page.observe({}, click);
   return { total, id, wire, revalidated, absent, data, accept, nothing };
+}
+
+export async function either(page: ObservedPage, flag: boolean, widened: WebOperation) {
+  const result = await page.observe(flag ? payment : cart, click);
+  const status: 200 | 204 = result.status;
+  const accept: boolean = result.expectStatus(200).data.accepted;
+  const nothing: undefined = result.expectStatus(204).data;
+  // @ts-expect-error neither operation declares 201
+  result.expectStatus(201);
+  const named = await page.observe({ either: flag ? payment : cart }, click);
+  const keyed: 200 | 204 = named.either.status;
+  // Statuses nobody declared give only the metadata, which reads nothing by status.
+  const seen = await page.observe(widened, click, { capture: 'metadata' });
+  // @ts-expect-error a widened operation cannot be validated by status
+  await page.observe(widened, click);
+  // @ts-expect-error nor in a map
+  await page.observe({ widened }, click);
+  return { status, accept, nothing, keyed, seen };
 }

@@ -27,7 +27,7 @@
     "typecheck": "bun run build && bun run typecheck:built",
     "typecheck:built": "bun run generate:example:next && bun run generate:example:react-router && bun run generate:example:observed && bun run generate:example:grpc && bun run typecheck:generated",
     "typecheck:generated": "bun check && bun check -p tooling/architecture && bun check -p tooling/distribution && bun check -p tooling/external && bun check -p tooling/scaffold && npm --prefix examples/react-router-ssr run typecheck",
-    "test:unit": "CI=false bun test --parallel=$(bun -e 'console.log(Math.max(1, navigator.hardwareConcurrency >> 1))') --timeout=30000 --path-ignore-patterns 'examples/**' --path-ignore-patterns 'build/tmp/**' --path-ignore-patterns 'packages/tinfra/test/protocols/clients/web-engines/**' --path-ignore-patterns 'packages/cli/test/commands/engines/**'",
+    "test:unit": "CI=false bun test --parallel=$(bun -e 'console.log(Math.max(1, navigator.hardwareConcurrency >> 1))') --timeout=30000 --path-ignore-patterns 'examples/**' --path-ignore-patterns 'tests/http/browser/**' --path-ignore-patterns 'build/tmp/**' --path-ignore-patterns 'packages/tinfra/test/protocols/clients/web-engines/**' --path-ignore-patterns 'packages/cli/test/commands/engines/**'",
     "test:external": "bun tooling/external/src/runner/cli.ts",
     "check:architecture": "bun tooling/architecture/src/validation/check.ts",
     "check:specs": "openspec schema validate tinfra && openspec validate --all --strict",

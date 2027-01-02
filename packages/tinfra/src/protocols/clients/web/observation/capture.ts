@@ -158,7 +158,12 @@ export async function captureNetwork(
       maxPostDataSize: limits.maxBodyBytes,
     });
   } catch (error) {
-    await dispose().catch(() => undefined);
+    await dispose().catch((release: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new AggregateError([error, release], `${message}; releasing the session failed too`, {
+        cause: error,
+      });
+    });
     throw error;
   }
   return { [Symbol.asyncDispose]: dispose };

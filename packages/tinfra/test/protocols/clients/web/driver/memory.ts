@@ -94,8 +94,9 @@ function page(push: (event: RawWebEvent) => void, faults: Faults): Promise<WebPa
       push({ kind: 'request', id, method: 'GET', url, resource: 'document', headers: {} });
       return Promise.resolve();
     },
+    // A deaf capture is only reached by a page whose button can be clicked.
     locate: () => ({
-      click: unavailable,
+      click: faults.deafCapture ? () => Promise.resolve() : unavailable,
       fill: unavailable,
       text: unavailable,
       waitFor: unavailable,

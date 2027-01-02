@@ -42,6 +42,8 @@ export class ObservationWindow implements ExchangeListener {
   private error: Error | undefined;
   private sealed = false;
   private collected = false;
+  /** Why releasing the capture failed. */
+  readonly unreleased: unknown[] = [];
 
   /** Origins other than the wanted one that got a fitting method and path. Origins only. */
   private readonly strays = new Map<Expected, string>();
@@ -134,7 +136,10 @@ export class ObservationWindow implements ExchangeListener {
     );
     return Effect.acquireRelease(
       attempt(() => capture.arm(this, limits)),
-      (armed) => Effect.ignore(attempt(async () => await armed[Symbol.asyncDispose]())),
+      (armed) =>
+        attempt(async () => await armed[Symbol.asyncDispose]()).pipe(
+          Effect.catch((error) => Effect.sync(() => this.unreleased.push(error))),
+        ),
     ).pipe(
       Effect.andThen(
         Effect.raceFirst(

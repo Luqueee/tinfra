@@ -1,6 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { drivers, html, json, opened, order, post, script, send, startOrigin } from './origin';
+import {
+  closeAll,
+  drivers,
+  html,
+  json,
+  opened,
+  order,
+  post,
+  script,
+  send,
+  startOrigin,
+} from './origin';
 
 const text = z.string();
 const get = (path: string) => ({ method: 'GET', path, responses: { 200: text } }) as const;
@@ -28,7 +39,11 @@ const routes: Parameters<typeof startOrigin>[0] = {
     send(response, 200, worker, { 'content-type': 'text/javascript' }),
   '/made': json(200, 'origin'),
   '/through': json(200, 'origin'),
-  '/orders': json(201, { orderId: 7 }),
+  // Each tab's own reply, to tell whose was read.
+  '/orders': (incoming, response) => {
+    const tab = new URL(incoming.url ?? '/', 'http://origin').searchParams.get('tab') ?? '7';
+    send(response, 201, `{"orderId":${tab}}`);
+  },
   '/submitted': json(201, { orderId: 9 }),
 };
 
@@ -54,8 +69,7 @@ describe.each(drivers)('%s provenance', (_name, driver) => {
     browser = await opened(driver(), origin.url);
   }, 120_000);
   afterAll(async () => {
-    await browser?.close();
-    await Promise.all([origin?.close(), other?.close()]);
+    await closeAll(browser?.close(), origin?.close(), other?.close());
   });
 
   it.each([
@@ -99,9 +113,9 @@ describe.each(drivers)('%s provenance', (_name, driver) => {
     const tabs = await Promise.all([browser.page(), browser.page(), browser.page()]);
     origin.ledger.length = 0;
     const results = await Promise.all(
-      tabs.map((page) => page.observe(order, script(page, post('/orders', '{}')))),
+      tabs.map((page, at) => page.observe(order, script(page, post(`/orders?tab=${at}`, '{}')))),
     );
-    expect(results.map((result) => result.status)).toEqual([201, 201, 201]);
+    expect(results.map((result) => result.expectStatus(201).data.orderId)).toEqual([0, 1, 2]);
     expect(origin.ledger).toEqual(['POST /orders', 'POST /orders', 'POST /orders']);
     await Promise.all(tabs.map((page) => page.close()));
   }, 60_000);

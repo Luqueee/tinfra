@@ -105,7 +105,20 @@ async function observed(target: ObservedTarget, { slots, action, options }: Call
     }),
     Effect.ensuring(Effect.sync(release)),
   );
-  return run(signal ? cancellable(program, signal) : program);
+  return reported(window, run(signal ? cancellable(program, signal) : program));
+}
+
+/** A capture that could not be released fails the observation, after what had failed already. */
+async function reported<A>(window: ObservationWindow, observing: Promise<A>): Promise<A> {
+  const message = 'observe: the capture could not be released';
+  const result = await observing.catch((error: unknown) => {
+    if (!window.unreleased.length) throw error;
+    throw new AggregateError([error, ...window.unreleased], `${message}, after a failure`, {
+      cause: error,
+    });
+  });
+  if (window.unreleased.length) throw new Error(message, { cause: window.unreleased[0] });
+  return result;
 }
 
 /** `observe` for one page; observations of the same page exclude each other's requests. */
@@ -118,12 +131,14 @@ export function observer(target: ObservedTarget) {
         const [result] = await observed(target, { slots, action, options });
         return result;
       }
-      const slots = Object.entries(operations).map(([key, operation]) =>
+      // Read once: the action may change the map.
+      const named = Object.entries(operations);
+      const slots = named.map(([key, operation]) =>
         slot(target, [`"${key}" `, operation], options),
       );
       if (!slots.length) throw new TypeError('observe: the map of operations is empty');
       const results = await observed(target, { slots, action, options });
-      return Object.fromEntries(Object.keys(operations).map((key, at) => [key, results[at]]));
+      return Object.fromEntries(named.map(([key], at) => [key, results[at]]));
     },
   };
 }

@@ -2,7 +2,7 @@ import { inspect } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { captureLimits, reservedBytes } from '../../../../../src/protocols/clients/web/exchange';
-import { drivers, gzipped, json, opened, script, send, startOrigin } from './origin';
+import { closeAll, drivers, gzipped, json, opened, script, send, startOrigin } from './origin';
 
 const limit = captureLimits.maxBodyBytes;
 const document = (bytes: number) => JSON.stringify('a'.repeat(bytes - 2));
@@ -41,8 +41,7 @@ describe.each(drivers)('%s capture bounds', (_name, driver) => {
     browser = await opened(driver(), origin.url);
   }, 120_000);
   afterAll(async () => {
-    await browser?.close();
-    await origin?.close();
+    await closeAll(browser?.close(), origin?.close());
   });
 
   it.each(['/exact', '/wide'])(

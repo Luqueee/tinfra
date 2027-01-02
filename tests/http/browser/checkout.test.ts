@@ -77,6 +77,23 @@ const observe = (page: ObservedPage, intent: string) =>
     request: { body: sent },
     match: { headers: { 'idempotency-key': intent } },
   });
+type Rows = Awaited<ReturnType<typeof persisted>>;
+
+/** The rows that appeared. A changed or deleted old row is a violation too. */
+function additions<Row>(before: Row[], after: Row[], id: (row: Row) => number) {
+  const prior = new Map(before.map((row) => [id(row), row]));
+  const added: Row[] = [];
+  for (const row of after) {
+    const old = prior.get(id(row));
+    if (old === undefined) added.push(row);
+    else {
+      assert.deepEqual(row, old);
+      prior.delete(id(row));
+    }
+  }
+  assert.equal(prior.size, 0);
+  return added;
+}
 const test = t.test(bunTest);
 
 test(
@@ -107,13 +124,15 @@ test(
           when: (request, { id }) => request.headers['idempotency-key'] === id,
         })
         .once(),
+      given: (): Promise<Rows> => persisted(sql),
       run: async ({ id }) => observe(await open(id), id),
-      read: async ({ id }) => {
-        const rows = await persisted(sql);
-        return {
-          invoices: rows.invoices.filter((row) => row.key === id),
-          orders: rows.orders.filter((row) => row.key === id),
-        };
+      // Whole tables: anything written under another key, or over an old row, is found.
+      read: async ({ id, data }) => {
+        const now = await persisted(sql);
+        const invoices = additions(data.invoices, now.invoices, (row) => row.invoiceId);
+        const orders = additions(data.orders, now.orders, (row) => row.orderId);
+        for (const row of [...invoices, ...orders]) assert.equal(row.key, id);
+        return { invoices, orders };
       },
       retryOnce: (attempt) => attempt.kind === 'response' && attempt.result.status === 502,
       verify({ attempts, result, state, fault }) {

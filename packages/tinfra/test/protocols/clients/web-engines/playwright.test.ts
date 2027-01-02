@@ -1,15 +1,16 @@
 import { createServer } from 'node:http';
-import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runWebDriverConformance } from '../../../../src/protocols/clients/web/driver/conformance';
 import { playwright, puppeteer } from '../../../../src/protocols/clients/web-engines';
 import { launch } from '../../../../src/protocols/clients/web/session';
 import { waitForObserved } from './support/observed';
+import { heldReplies } from './support/held';
+import { openProcesses } from './support/processes';
 
 const html = `<!doctype html><title>Fixture</title>
 <p>Ready</p><label>Name <input></label>
 <button onclick="send()">Send request</button>
-<button onclick="fetch('/api/conformance', { method: 'POST', body: 'tinfra' })">Send body</button>
+<button onclick="fetch('/api/conformance', { method: 'POST', body: 'tinfra request' })">Send body</button>
 <button onclick="fail()">Fail request</button>
 <button onclick="broken()">Throw error</button>
 <button onclick="document.cookie='private=one; path=/'">Set cookie</button>
@@ -29,6 +30,7 @@ function broken() { window.addEventListener('error', () => done('error', 'error'
 </script>`;
 
 let url = '';
+const { hold, answer } = heldReplies();
 let navigationStarted: (() => void) | undefined;
 const server = createServer((request, response) => {
   if (request.url === '/slow') {
@@ -62,11 +64,14 @@ const server = createServer((request, response) => {
     return;
   }
   if (request.url === '/api/conformance') {
-    response.writeHead(200, {
-      'set-cookie': 'server-secret=secret; Path=/',
-      'content-type': 'text/plain',
-    });
-    response.end('response body');
+    const reply = () =>
+      void response
+        .writeHead(200, {
+          'set-cookie': 'server-secret=secret; Path=/',
+          'content-type': 'text/plain',
+        })
+        .end('tinfra response');
+    answer(request.method, reply);
     return;
   }
   response.writeHead(200, { 'content-type': 'text/html' });
@@ -85,51 +90,12 @@ afterAll(async () => {
   );
 });
 
-function processParent(entry: string): number | undefined {
-  try {
-    const status = readFileSync(`/proc/${entry}/status`, 'utf8');
-    const parent = /^PPid:\s+(\d+)/m.exec(status);
-    return parent ? Number(parent[1]) : undefined;
-  } catch (error) {
-    if (
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      (error.code === 'ENOENT' || error.code === 'ESRCH')
-    )
-      return undefined;
-    throw error;
-  }
-}
-
-// Linux CI counts actual descendants rather than driver wrappers; a reparented process is not counted.
-function openProcesses(): number {
-  if (process.platform !== 'linux') throw new Error('Process leak checks require Linux /proc');
-  const parents = new Map<number, number>();
-  for (const entry of readdirSync('/proc')) {
-    if (!/^\d+$/.test(entry)) continue;
-    const parent = processParent(entry);
-    if (parent !== undefined) parents.set(Number(entry), parent);
-  }
-  const descendants = new Set([process.pid]);
-  let added = true;
-  while (added) {
-    added = false;
-    for (const [pid, parent] of parents) {
-      if (descendants.has(parent) && !descendants.has(pid)) {
-        descendants.add(pid);
-        added = true;
-      }
-    }
-  }
-  return descendants.size - 1;
-}
-
 const drivers = [
   ['Playwright', playwright],
   ['Puppeteer', puppeteer],
 ] as const;
 const fixture = {
+  hold,
   get url() {
     return url;
   },

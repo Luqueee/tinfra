@@ -198,6 +198,16 @@ Portable locators SHALL resolve at use time, retain semantic preference and stri
 - **WHEN** the action rejects after a response or a required slot never completes
 - **THEN** preserve the action error or identify the missing slot at the deadline, reject the group without a partial success, release every observer and never resubmit a purchase
 
+#### Scenario: The capture cannot be released
+
+- **WHEN** releasing a capture fails, after a success or after another failure
+- **THEN** the observation rejects and says so, and an earlier failure stays first and in `cause`
+
+#### Scenario: A multipart request body
+
+- **WHEN** an observation asks for the request body and the page sends multipart data
+- **THEN** it fails, because the browser leaves the files out of what it reports
+
 #### Scenario: Cancel a live window
 
 - **WHEN** `options.signal` is already aborted, or it aborts or the page closes after dispatch
@@ -205,12 +215,22 @@ Portable locators SHALL resolve at use time, retain semantic preference and stri
 
 ### Requirement: Select the origin of an observed operation
 
-A request SHALL qualify only on the page's own origin unless `match.origin` names another http(s) origin. A value with a path, query, fragment or credentials SHALL reject before the action. A map takes no `match`. Selector overlap SHALL consider the origin. A CORS preflight SHALL NOT qualify, and a response that CORS blocks is not a result.
+A request SHALL qualify only on the origin the page is on when the observation starts unless `match.origin` names another http(s) origin. A value with a path, query, fragment or credentials SHALL reject before the action. A map takes no `match`. Selector overlap SHALL consider the origin. A CORS preflight SHALL NOT qualify, and a response that CORS blocks is not a result.
 
 #### Scenario: An API on another origin
 
 - **WHEN** a page posts to another origin, plain or with credentials after a preflight, and `match.origin` names that origin
 - **THEN** the actual exchange is observed and its preflight is not counted
+
+#### Scenario: The page moved to another origin
+
+- **WHEN** the page navigated away from the origin of its base URL before the observation
+- **THEN** a request to the origin it is on now qualifies, for one operation and for a map
+
+#### Scenario: A header the browser does not report
+
+- **WHEN** `match.headers` names a header that the network stack adds later, such as `cookie` or `origin`
+- **THEN** the observation rejects before the action, in every engine
 
 #### Scenario: The request went elsewhere
 

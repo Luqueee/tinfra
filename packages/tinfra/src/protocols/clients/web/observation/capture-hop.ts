@@ -103,6 +103,10 @@ async function bodies(hop: Hop, response: NetworkResponse, reading: Reading) {
 export async function finished(hop: Hop, wire: number | undefined, reading: Reading) {
   const { response, slot } = hop;
   if (!response) return slot.fail(new Error('the request ended without a response'));
+  if (slot.request && /^multipart\//i.test(hop.requestContentType ?? ''))
+    return slot.fail(
+      new Error('a multipart request body cannot be read whole: the browser leaves out its files'),
+    );
   try {
     const read: Partial<ExchangeEnd> = await bodies(hop, response, reading);
     slot.complete({ ...end(hop, response, wire), ...read });

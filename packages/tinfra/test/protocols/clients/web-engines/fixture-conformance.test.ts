@@ -8,19 +8,21 @@ import type {
   WebContext,
   WebDriver,
 } from '../../../../src/protocols/clients/web/driver';
+import { heldReplies } from './support/held';
 
 let url = '';
+const { hold, answer } = heldReplies();
 const server = createServer((request, response) => {
   if (request.url === '/api/conformance') {
-    response.writeHead(200);
-    response.end('ok');
+    const reply = () => void response.writeHead(200).end('tinfra response');
+    answer(request.method, reply);
     return;
   }
   response.writeHead(200, { 'content-type': 'text/html' });
   const update = request.url === '/?delayed=1';
   response.end(`<!doctype html><p>Ready</p><label>Name <input></label>
     <p data-testid="result">Waiting</p><button onclick="send()">Send request</button>
-    <button onclick="fetch('/api/conformance', { method: 'POST', body: 'tinfra' })">Send body</button>
+    <button onclick="fetch('/api/conformance', { method: 'POST', body: 'tinfra request' })">Send body</button>
     <script>async function send() {
       await fetch('/api/conformance');
       ${update ? "setTimeout(() => { document.querySelector('[data-testid=result]').textContent = document.querySelector('input').value; }, 100);" : ''}
@@ -81,7 +83,7 @@ const exchangeRules = [
 ] as const;
 
 function exchangeCheck(driver: WebDriver, name: (typeof exchangeRules)[number]) {
-  const checks = runWebDriverConformance(driver, { fixture: { url }, timeoutMs: 5000 });
+  const checks = runWebDriverConformance(driver, { fixture: { url, hold }, timeoutMs: 5000 });
   const found = checks.find((item) => item.name === name);
   if (!found) throw new Error(`fixture check ${name} missing`);
   return found.run();
@@ -132,35 +134,60 @@ const neverDisposed = (capture: ExchangeCapture): ExchangeCapture => ({
   },
 });
 
-/** Gives a body over the limit cut to it, as if it were complete. */
-const truncating = (capture: ExchangeCapture): ExchangeCapture => ({
+/** Reports every body cut to `length`, as if it were complete. */
+const cutting =
+  (length: (limit: number) => number) =>
+  (capture: ExchangeCapture): ExchangeCapture => ({
+    bodies: capture.bodies,
+    arm: (listener, limits) => {
+      const cut = (body: Uint8Array) => body.subarray(0, length(limits.maxBodyBytes));
+      const wrap = (slot: ExchangeSlot): ExchangeSlot => ({
+        ...slot,
+        complete: ({ requestBody, responseBody, ...end }) =>
+          slot.complete({
+            ...end,
+            ...(requestBody ? { requestBody: cut(requestBody) } : {}),
+            ...(responseBody ? { responseBody: cut(responseBody) } : {}),
+          }),
+      });
+      const started: typeof listener.started = (request) => {
+        const slot = listener.started(request);
+        return slot && wrap(slot);
+      };
+      return capture.arm(
+        { started, lost: (error) => listener.lost(error) },
+        { ...limits, maxBodyBytes: 1 << 20 },
+      );
+    },
+  });
+
+/** Claims nothing new once disposed, but still ends what was pending. */
+const endsPending = (capture: ExchangeCapture): ExchangeCapture => ({
   bodies: capture.bodies,
-  arm: (listener, limits) => {
-    const cut = (body: Uint8Array) => body.subarray(0, limits.maxBodyBytes);
-    const wrap = (slot: ExchangeSlot): ExchangeSlot => ({
-      ...slot,
-      complete: ({ requestBody, responseBody, ...end }) =>
-        slot.complete({
-          ...end,
-          ...(requestBody ? { requestBody: cut(requestBody) } : {}),
-          ...(responseBody ? { responseBody: cut(responseBody) } : {}),
-        }),
-    });
-    const started: typeof listener.started = (request) => {
-      const slot = listener.started(request);
-      return slot && wrap(slot);
-    };
-    return capture.arm(
-      { started, lost: (error) => listener.lost(error) },
-      { ...limits, maxBodyBytes: 1 << 20 },
+  arm: async (listener, limits) => {
+    let disposed = false;
+    await capture.arm(
+      {
+        started: (request) => (disposed ? undefined : listener.started(request)),
+        lost: (error) => listener.lost(error),
+      },
+      limits,
     );
+    return { [Symbol.asyncDispose]: () => Promise.resolve(void (disposed = true)) };
   },
 });
 
 describe('a broken exchange capture', () => {
   it.each([
     ['delivers after dispose', neverDisposed, exchangeRules[3], 'must deliver nothing'],
-    ['cuts a body', truncating, exchangeRules[2], 'over the limit, not cut it'],
+    [
+      'ends a pending exchange after dispose',
+      endsPending,
+      exchangeRules[3],
+      'must deliver nothing',
+    ],
+    ['cuts a body over the limit', cutting((limit) => limit), exchangeRules[2], 'not cut it'],
+    ['reports a prefix of a body', cutting(() => 2), exchangeRules[1], 'must give it whole'],
   ] as const)(
     'is rejected when it %s',
     async (_case, broken, name, message) => {

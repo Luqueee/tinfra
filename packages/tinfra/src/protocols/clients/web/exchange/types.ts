@@ -31,11 +31,20 @@ type WebBranch<K, V, B> = {
 } & ObservedSource<StatusCode<K>>;
 
 /** One validated exchange the browser made, narrowed by `expectStatus`. */
-export type WebResult<O extends WebOperation, B = undefined> = Assertable<
-  {
-    [K in keyof O['responses']]: WebBranch<K, O['responses'][K], B>;
-  }[keyof O['responses']]
->;
+export type WebResult<O extends WebOperation, B = undefined> = Assertable<WebBranches<O, B>>;
+
+// Distributed, so that a union of operations gives the union of their results.
+type WebBranches<O extends WebOperation, B> = O extends WebOperation
+  ? { [K in keyof O['responses']]: WebBranch<K, O['responses'][K], B> }[keyof O['responses']]
+  : never;
+
+// Statuses typed as any number tell neither `ok` nor what `expectStatus` narrows to.
+type Widened<O extends WebOperation> = O extends WebOperation
+  ? number extends keyof O['responses']
+    ? O
+    : never
+  : never;
+type Declared<O extends WebOperation> = [Widened<O>] extends [never] ? unknown : never;
 
 /** What makes the browser send the requests; it is called once. */
 export type BrowserAction = () => void | Promise<void>;
@@ -61,12 +70,12 @@ export interface BrowserObserver {
    */
   readonly observe: {
     <const G extends Readonly<Record<string, WebOperation>>>(
-      operations: keyof G extends never ? never : G,
+      operations: keyof G extends never ? never : G & Declared<G[keyof G]>,
       action: BrowserAction,
       options?: HttpRequestOptions,
     ): Promise<{ readonly [K in keyof G]: WebResult<G[K]> }>;
     <O extends WebOperation, B extends StandardSchemaV1>(
-      operation: O,
+      operation: O & Declared<O>,
       action: BrowserAction,
       options: ObserveOptions & {
         readonly request: { readonly body: B };
@@ -74,7 +83,7 @@ export interface BrowserObserver {
       },
     ): Promise<WebResult<O, B>>;
     <O extends WebOperation>(
-      operation: O,
+      operation: O & Declared<O>,
       action: BrowserAction,
       options?: ObserveOptions & { readonly request?: never; readonly capture?: never },
     ): Promise<WebResult<O>>;

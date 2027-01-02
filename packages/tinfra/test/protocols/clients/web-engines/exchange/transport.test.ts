@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { playwright, puppeteer, web } from '../../../../../src/protocols/clients/web';
 import type { ObservedPage } from '../../../../../src/protocols/clients/web';
 import { reservedBytes } from '../../../../../src/protocols/clients/web/exchange';
-import { cart, drivers, opened, order, post, script, send, startOrigin } from './origin';
+import { closeAll, cart, drivers, opened, order, post, script, send, startOrigin } from './origin';
 import type { Handler } from './origin';
 
 const versions: string[] = [];
@@ -93,8 +93,8 @@ describe('exchanges over TLS and HTTP/2', () => {
 
 describe.each(drivers)('%s disconnect', (_name, driver) => {
   it('rejects at once when the browser goes away, and releases', async () => {
-    const origin = await startOrigin({});
-    const browser = await opened(driver(), origin.url);
+    await using origin = await startOrigin({});
+    await using browser = await opened(driver(), origin.url);
     const page = await browser.page();
     const started = Date.now();
     const closing = async () => {
@@ -103,7 +103,6 @@ describe.each(drivers)('%s disconnect', (_name, driver) => {
     await expect(page.observe(order, closing)).rejects.toThrow('page closed');
     expect(Date.now() - started).toBeLessThan(10_000);
     expect(reservedBytes()).toBe(0);
-    await origin.close();
   }, 60_000);
 });
 
@@ -132,8 +131,7 @@ describe.each(drivers)('%s match.origin', (_name, driver) => {
     browser = await opened(driver(), origin.url);
   }, 120_000);
   afterAll(async () => {
-    await browser?.close();
-    await Promise.all([origin?.close(), api?.close()]);
+    await closeAll(browser?.close(), origin?.close(), api?.close());
   });
 
   it('observes a plain and a credentialed cross-origin call, not its preflight', async () => {

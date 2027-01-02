@@ -12,6 +12,8 @@ import type { WebConformanceCheck, WebConformanceFixture } from './lifecycle-che
 import type { WebDriver, WebPage } from './model';
 
 const largest = 1 << 20;
+// The bodies the fixture contract names.
+const expected = { responseBody: 'tinfra response', requestBody: 'tinfra request' } as const;
 
 interface Wanted {
   readonly method: 'GET' | 'POST';
@@ -25,6 +27,7 @@ interface Stage {
   /** Clicks the button that makes the page send `method` to `/api/conformance`. */
   readonly send: (method: Wanted['method']) => Promise<void>;
   readonly timeoutMs: number;
+  readonly hold: WebConformanceFixture['hold'];
 }
 
 interface Probe {
@@ -131,14 +134,12 @@ const directions = [
   { direction: 'request', wanted: { method: 'POST', request: true }, field: 'requestBody' },
 ] as const;
 
-/** The whole body of one declared direction, which the fixture must not leave empty. */
+/** The declared direction gives exactly the fixture's bytes, and nothing of the other. */
 async function wholeBody(stage: Stage, { wanted, field }: (typeof directions)[number]) {
-  const rule = `a capture that declares ${field} must give it, and only it`;
+  const rule = `a capture that declares ${field} must give it whole, and only it`;
   const end = expectOne(await observe(stage, wanted), rule);
-  const body = end[field];
   const other = field === 'requestBody' ? end.responseBody : end.requestBody;
-  if (!body?.byteLength || other) throw new Error(rule);
-  return body.byteLength;
+  if (new TextDecoder().decode(end[field]) !== expected[field] || other) throw new Error(rule);
 }
 
 async function collectsDeclared(stage: Stage): Promise<void> {
@@ -149,36 +150,54 @@ async function collectsDeclared(stage: Stage): Promise<void> {
 async function refusesOversize(stage: Stage): Promise<void> {
   for (const one of directions) {
     if (!stage.capture.bodies[one.direction]) continue;
-    const size = await wholeBody(stage, one);
+    const size = new TextEncoder().encode(expected[one.field]).byteLength;
     const found = await observe(stage, one.wanted, size - 1);
     if (found.ends.length || !found.errors.length)
       throw new Error(`a capture must fail a ${one.direction} body over the limit, not cut it`);
   }
 }
 
-async function silentAfterDispose(stage: Stage): Promise<void> {
-  const rule = 'a disposed capture must deliver nothing';
-  const done = probe({ method: 'GET' });
+const disposed = 'a disposed capture must deliver nothing';
+
+/** Disposes while the reply is still held back, then lets it arrive. */
+async function disposeInFlight(stage: Stage): Promise<Probe> {
+  if (!stage.hold) throw new Error('the fixture of a driver with exchanges must offer hold()');
   const cut = probe({ method: 'GET', response: stage.capture.bodies.response });
+  const release = stage.hold();
+  try {
+    await whileArmed(stage, cut.listener, largest, async () => {
+      await stage.send('GET');
+      await until(() => cut.seen.started > 0, stage.timeoutMs, disposed);
+    });
+  } finally {
+    release();
+  }
+  return cut;
+}
+
+async function silentAfterDispose(stage: Stage): Promise<void> {
+  const done = probe({ method: 'GET' });
   await whileArmed(stage, done.listener, largest, async () => {
     await stage.send('GET');
-    await until(() => done.ends.length > 0, stage.timeoutMs, rule);
+    await until(() => done.ends.length > 0, stage.timeoutMs, disposed);
   });
-  // Disposed with the exchange still in flight.
-  await whileArmed(stage, cut.listener, largest, async () => {
-    await stage.send('GET');
-    await until(() => cut.seen.started > 0, stage.timeoutMs, rule);
-  });
-  const heard = [done.heard(), cut.heard()];
+  const ended = done.heard();
+  const cut = await disposeInFlight(stage);
   await observe(stage, { method: 'GET' });
-  if (done.heard() !== heard[0] || cut.heard() !== heard[1]) throw new Error(rule);
+  // The held request had only started when its capture was disposed: that stays all it heard.
+  if (done.heard() !== ended || cut.heard() !== 1) throw new Error(disposed);
 }
 
 const buttons = { GET: 'Send request', POST: 'Send body' } as const;
 
-const stageOf = (page: WebPage, capture: ExchangeCapture, timeoutMs: number): Stage => ({
+const stageOf = (
+  page: WebPage,
+  capture: ExchangeCapture,
+  { hold, timeoutMs }: Pick<Stage, 'hold' | 'timeoutMs'>,
+): Stage => ({
   capture,
   timeoutMs,
+  hold,
   send: (method) =>
     page.locate({ by: 'role', role: 'button', name: buttons[method], exact: true }).click({
       timeoutMs,
@@ -213,7 +232,7 @@ export function exchangeChecks(
               const page = await context.newPage();
               if (!page.exchanges) return;
               await page.goto(fixture.url);
-              await keep(stageOf(page, page.exchanges, timeoutMs));
+              await keep(stageOf(page, page.exchanges, { hold: fixture.hold, timeoutMs }));
             }),
           ),
         ),

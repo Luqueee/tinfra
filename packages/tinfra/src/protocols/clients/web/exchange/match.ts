@@ -16,12 +16,19 @@ type Segment = string | RegExp;
 
 const parameter = /:[A-Za-z0-9_]+|\{[^{}]+\}/;
 
+// As a URL spells it: what is already escaped stays. The prefix keeps `.` from being a dot segment.
+const spelled = (literal: string) => new URL(`http://path/_${literal}`).pathname.slice(2);
+
 function segment(text: string): Segment {
-  if (!parameter.test(text)) return encodeURI(text);
+  if (!parameter.test(text)) return spelled(text);
   const literals = text.split(new RegExp(parameter, 'g'));
-  const escaped = literals.map((part) => encodeURI(part).replace(/[.*+?^$()|[\]\\]/g, '\\$&'));
+  const escaped = literals.map((part) => spelled(part).replace(/[.*+?^$()|[\]\\]/g, '\\$&'));
   return new RegExp(`^${escaped.join('[^/]+')}$`);
 }
+
+// Added by the network stack: Chromium reports a request without them.
+const unreported =
+  /^(?:cookie2?|host|connection|content-length|origin|accept-encoding|sec-fetch-.*)$/i;
 
 // The value may carry credentials or a token, so the error does not repeat it.
 function originOf(value: string): string {
@@ -39,6 +46,11 @@ export function selector(
   page: string,
   { origin, headers = {} }: NonNullable<ObserveOptions['match']> = {},
 ): Selector {
+  const hidden = Object.keys(headers).find((name) => unreported.test(name));
+  if (hidden !== undefined)
+    throw new TypeError(
+      `observe: match.headers cannot tell requests apart by "${hidden}", which the browser adds after it reports them`,
+    );
   return {
     origin: origin === undefined ? page : originOf(origin),
     method: operation.method.toUpperCase(),
@@ -81,7 +93,7 @@ function overlaps(a: Selector, b: Selector): boolean {
   if (a.segments.length !== b.segments.length) return false;
   if (!a.segments.every((part, at) => shares(part, b.segments[at] ?? ''))) return false;
   return Object.entries(a.headers).every(
-    ([name, value]) => b.headers[name] === undefined || b.headers[name] === value,
+    ([name, value]) => !Object.hasOwn(b.headers, name) || b.headers[name] === value,
   );
 }
 

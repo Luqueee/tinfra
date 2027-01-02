@@ -29,7 +29,17 @@ export async function startOrigin(routes: Readonly<Record<string, Handler>>) {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   };
-  return { url: `http://127.0.0.1:${address.port}`, port: address.port, ledger, close };
+  const url = `http://127.0.0.1:${address.port}`;
+  return { url, port: address.port, ledger, close, [Symbol.asyncDispose]: close };
+}
+
+/** Waits for every close, then reports those that failed. */
+export async function closeAll(...closing: readonly (PromiseLike<unknown> | undefined)[]) {
+  const settled = await Promise.allSettled(closing.map((one) => Promise.resolve(one)));
+  const failed = settled.flatMap((one): unknown[] =>
+    one.status === 'rejected' ? [one.reason] : [],
+  );
+  if (failed.length) throw new AggregateError(failed, 'test cleanup failed');
 }
 
 export function send(
@@ -96,5 +106,6 @@ export async function opened(
     await made.goto('/');
     return made;
   };
-  return { page, close: () => browser[Symbol.asyncDispose]() };
+  const close = () => browser[Symbol.asyncDispose]();
+  return { page, close, [Symbol.asyncDispose]: close };
 }

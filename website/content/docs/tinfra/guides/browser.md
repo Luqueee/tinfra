@@ -158,9 +158,9 @@ const { createOrder, clearCart } = await page.observe(shop, pay);
 
 To see what the page is told when a service behind your API fails, run the observation while [`http.faults`](/guides/network-failures) breaks that call: `lost.during(() => page.observe(shop.createOrder, pay))`. The page's exchange is your API's answer, never the call your server made.
 
-The action runs once. The observation fails if a call is missing or if a second request matches the same operation. Tell two similar requests apart with `match: { headers }`.
+The action runs once. The observation fails if a call is missing or if a second request matches the same operation. Tell two similar requests apart with `match: { headers }`, using headers that your page sets. Those that the browser adds, such as `cookie` or `origin`, are rejected.
 
-Only requests to the page's own origin count. For an API on another one, name it with `match.origin`. A map takes no `match`, so nest two calls to watch two origins during one click:
+Only requests to the origin the page is on count. For an API on another one, name it with `match.origin`. A map takes no `match`, so nest two calls to watch two origins during one click:
 
 ```ts
 const auditLog = { method: 'POST', path: '/events', responses: { 202: undefined } } as const;
@@ -170,7 +170,7 @@ await page.observe(shop.createOrder, async () => {
 });
 ```
 
-Chromium, with Playwright or Puppeteer, reads request and response bodies. Add `request: { body: schema }` to validate and return what the page sent. Firefox and WebKit cannot bound bodies, so a full observation fails before the click. Ask for status only, one operation at a time:
+Chromium, with Playwright or Puppeteer, reads request and response bodies. Add `request: { body: schema }` to validate and return what the page sent; a multipart body fails, because the browser leaves its files out. Firefox and WebKit cannot bound bodies, so a full observation fails before the click. Ask for status only, one operation at a time:
 
 ```ts
 const seen = await page.observe(shop.createOrder, pay, { capture: 'metadata' });

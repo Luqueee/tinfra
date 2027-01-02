@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { playwright } from '../../../../../src/protocols/clients/web';
 import { reservedBytes } from '../../../../../src/protocols/clients/web/exchange';
-import { json, opened, order, payment, post, script, startOrigin } from './origin';
+import { closeAll, json, opened, order, payment, post, script, startOrigin } from './origin';
 
 // Firefox and WebKit: provenance and status only, read from the driver's own events.
 describe.each(['firefox', 'webkit'] as const)('%s exchanges', (engine) => {
@@ -16,8 +16,7 @@ describe.each(['firefox', 'webkit'] as const)('%s exchanges', (engine) => {
     browser = await opened(playwright(), origin.url, { browser: engine });
   }, 120_000);
   afterAll(async () => {
-    await browser?.close();
-    await origin?.close();
+    await closeAll(browser?.close(), origin?.close());
   });
 
   it('refuses full observation before the action, without downgrading', async () => {
@@ -37,11 +36,12 @@ describe.each(['firefox', 'webkit'] as const)('%s exchanges', (engine) => {
     });
     expect(single).toEqual({ status: 201, source: 'unknown', networkStatus: undefined });
     const moved = { ...order, path: '/moved' };
-    const hop = await page.observe(moved, script(page, post('/moved', '{}')), {
+    const go = `window.sent = fetch('/moved', { method: 'POST', body: '{}' }); void 0`;
+    const hop = await page.observe(moved, script(page, go), {
       capture: 'metadata',
     });
     expect(hop.status).toBe(307);
-    await script(page, 'new Promise((done) => setTimeout(done, 300))')();
+    await script(page, 'window.sent.then((reply) => reply.text())')();
     await expect(
       page.observe(payment, script(page, both), { capture: 'metadata' }),
     ).resolves.toMatchObject({ status: 200 });
@@ -50,7 +50,7 @@ describe.each(['firefox', 'webkit'] as const)('%s exchanges', (engine) => {
 
   it('reads a cross-origin call that match.origin names, and says where it went without', async () => {
     await using page = await browser.page();
-    const other = await startOrigin({
+    await using other = await startOrigin({
       '/orders': (_request, response) =>
         void response.writeHead(201, { 'access-control-allow-origin': '*' }).end(),
     });
@@ -59,7 +59,6 @@ describe.each(['firefox', 'webkit'] as const)('%s exchanges', (engine) => {
     const seen = await page.observe(order, sent, { ...options, match: { origin: other.url } });
     expect(seen.status).toBe(201);
     await expect(page.observe(order, sent, options)).rejects.toThrow(`went to ${other.url}`);
-    await other.close();
   }, 60_000);
 
   it('still rejects ambiguity, a missing exchange and a closed page', async () => {

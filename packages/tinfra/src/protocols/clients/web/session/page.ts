@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { attempt, run } from '../driver';
-import type { Locator, WebBrowser, WebContext, WebElement } from '../driver';
+import type { Locator, WebBrowser, WebContext, WebElement, WebPage as DriverPage } from '../driver';
 import { observer } from '../exchange';
 import type { BrowserObserver } from '../exchange';
 import { createRequestLog } from '../observation';
@@ -26,6 +26,19 @@ export interface ObservedPage<Native = unknown> extends AsyncDisposable, Browser
   url(): string;
   /** Closes the page's context. Idempotent. */
   close(): Promise<void>;
+}
+
+/** Observes the page against the origin it is on; before it has one, against the base URL's. */
+function observed(page: DriverPage, base: URL) {
+  return observer({
+    capture: page.exchanges,
+    // Read for each observation: the page may have moved.
+    get origin() {
+      const now = page.url();
+      const origin = URL.canParse(now) ? new URL(now).origin : 'null';
+      return origin === 'null' ? base.origin : origin;
+    },
+  }).observe;
 }
 
 /** Feeds the log from the context's events; the returned function waits for them to end. */
@@ -88,7 +101,7 @@ export function openPage<Native>(
         bodyCapabilities: browser.bodyCapabilities,
         native: page.native,
         requests: log,
-        observe: observer({ capture: page.exchanges, origin: base.origin }).observe,
+        observe: observed(page, base),
         goto: (path, gotoOptions) => page.goto(new URL(path, base).href, gotoOptions),
         locate: (locator) => page.locate(locator),
         url: () => page.url(),

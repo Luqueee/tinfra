@@ -135,7 +135,10 @@ function networkSession(page: Page, session: CDPSession): NetworkSession {
   };
 }
 
-/** This driver speaks the DevTools protocol only; a transport without it rejects at `arm`. */
+/**
+ * Chrome, launched over BiDi, also opens a DevTools session for a page; capture goes through it.
+ * A transport without one rejects at `arm`.
+ */
 export function pageExchanges(page: Page): ExchangeCapture {
   return {
     bodies: { request: true, response: true },
