@@ -234,7 +234,7 @@ export function ruleCut(
 }
 
 /** Runs the assertion of the author and returns whether it held. */
-export const verified = (scene: Scene, verify: () => unknown) =>
+export const verified = (scene: Scene, verify: () => unknown, where?: string) =>
   Effect.gen(function* () {
     yield* scene.inTime;
     const seen = yield* assess('`verify`', verify);
@@ -244,7 +244,7 @@ export const verified = (scene: Scene, verify: () => unknown) =>
     if (seen.kind === 'held') return true;
     scene.fail({
       stage: 'verify',
-      text: seen.said,
+      text: where ? `${where}: ${seen.said}` : seen.said,
       ...('cause' in seen && { cause: seen.cause }),
     });
     return false;

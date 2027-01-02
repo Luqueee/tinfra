@@ -1,6 +1,6 @@
 import { invalid } from '../proxy/invalid';
 import type { HttpFaultSeen, HttpFaultsOptions } from './model';
-import { rooted } from './rule';
+import { declaredPath } from './rule';
 import type { AnyWhen, Rule } from './rule';
 
 /** A selector once its types have been checked. */
@@ -47,7 +47,7 @@ export function ruleOf(
   validate(kind, selector);
   const { operation } = selector;
   const method = operation?.method ?? selector.method;
-  const path = operation ? rooted(operation.path) : selector.path;
+  const path = operation ? declaredPath(operation.path) : selector.path;
   if (path !== undefined && !path.startsWith('/')) throw invalid('"path" must start with "/"');
   const { status, delayMs, when = options.when } = selector;
   const service = serviceOf(selector, services);

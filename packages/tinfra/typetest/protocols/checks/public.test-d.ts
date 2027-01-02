@@ -78,7 +78,6 @@ void check.idempotency({ run: () => 1, verify, vary: { count: 1, seed: 1 } });
 void check.idempotency({ run: () => 1, verify, limits: [] });
 // @ts-expect-error -- a seed is required.
 void check.resilience({ faults, run: () => 1, verify, vary: { count: 1 } });
-expectTypeOf(check).not.toHaveProperty('concurrency');
 
 await check.sweep(async (step) => {
   await step('one', async () => {});

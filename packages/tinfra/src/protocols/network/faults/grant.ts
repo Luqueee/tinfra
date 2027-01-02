@@ -1,15 +1,16 @@
 import type { Fault } from '../../checks';
 import { targetsOf } from '../../../runtime/resources';
 import type { Target, Targets } from '../../../runtime/resources';
-import { fits, pathOf, rooted } from './rule';
+import { declaredPath, fits, hasParameter, pathOf } from './rule';
 import type { Incoming, Rule } from './rule';
 
-const params = (path: string) => path.split('/').filter((part) => /^(?::.+|\{.+\})$/.test(part));
+const params = (path: string) => declaredPath(path).split('/').filter(hasParameter);
 
 /** The operations that fit the most closely are all allowed: `/orders/new` is not `/orders/{id}`. */
 function proven({ operations = [], faults = [] }: Target, method: string, path: string): boolean {
   const fitting = operations.filter(
-    (operation) => operation.method.toUpperCase() === method && fits(rooted(operation.path), path),
+    (operation) =>
+      operation.method.toUpperCase() === method && fits(declaredPath(operation.path), path),
   );
   const fewest = Math.min(...fitting.map((operation) => params(operation.path).length));
   const closest = fitting.filter((operation) => params(operation.path).length === fewest);

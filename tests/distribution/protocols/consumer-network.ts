@@ -37,5 +37,18 @@ export async function buys(): Promise<readonly CheckReport[]> {
     budget,
     verify: ({ result }) => result.status < 500,
   });
-  return [once, broken];
+  const raced = await checks.concurrency({
+    cases: { one: { total: 3 } },
+    given: order.given,
+    run: {
+      ana: async ({ data }) => data,
+      leo: async () => 'done' as const,
+    },
+    read: ({ data, results }) => [data, results.ana.toFixed(), results.leo],
+    verify: ({ results, state }) => state.length > 0 && results.leo === 'done',
+    faults,
+    attempts: 2,
+    budget,
+  });
+  return [once, broken, raced];
 }

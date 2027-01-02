@@ -65,7 +65,7 @@
       "detail": "`check.idempotency` sends it once, twice in a row and twice at once. Every answer has to be the same order, with one invoice.",
       "state": ["one invoice per purchase", "one order per purchase"],
       "file": "retry.test.ts",
-      "lines": "41-51"
+      "lines": "41-52"
     },
     {
       "title": "Choose the reply to lose",
@@ -73,7 +73,7 @@
       "detail": "The fault loses Billing's `201` once, and only for this scenario's own key.",
       "state": ["invoices: 0", "orders: 0"],
       "file": "retry.test.ts",
-      "lines": "53-63"
+      "lines": "54-64"
     },
     {
       "title": "Save the first invoice",
@@ -97,7 +97,7 @@
       "detail": "The client saw 502, so it sends the same key again. Billing finds the original invoice and Checkout creates the order (201).",
       "state": ["invoices: 1", "orders: 1", "retry: 201"],
       "file": "retry.test.ts",
-      "lines": "68"
+      "lines": "69"
     },
     {
       "title": "Check what was saved",
@@ -105,7 +105,7 @@
       "detail": "One invoice and one order, linked to the order in the reply. After the first attempt there was an invoice and no order.",
       "state": ["invoices: 1", "orders: 1", "test: passed"],
       "file": "retry.test.ts",
-      "lines": "69-83"
+      "lines": "70-85"
     }
   ],
   "output": [

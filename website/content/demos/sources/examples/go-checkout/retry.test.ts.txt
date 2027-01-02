@@ -44,9 +44,10 @@ test('recovers a checkout whose billing reply is lost', async ({ checkout, net, 
       const order = results[0].expectStatus(201).data;
       for (const result of results) assert.deepEqual(result.expectStatus(201).data, order);
       assert.equal(state.invoices.length, 1);
-      assert.deepEqual(state.orders, [
-        { ...state.invoices[0], orderId: order.orderId, invoiceId: order.invoiceId },
-      ]);
+      const [invoice] = state.invoices;
+      // One invoice ID in the invoice row, the order row and the response.
+      assert.equal(invoice?.invoiceId, order.invoiceId);
+      assert.deepEqual(state.orders, [{ ...invoice, orderId: order.orderId }]);
     },
   });
 
@@ -70,6 +71,7 @@ test('recovers a checkout whose billing reply is lost', async ({ checkout, net, 
       const order = result.expectStatus(201).data;
       assert.equal(state.invoices.length, 1);
       const [invoice] = state.invoices;
+      assert.equal(invoice?.invoiceId, order.invoiceId);
       assert.deepEqual(state.orders, [{ ...invoice, orderId: order.orderId }]);
       if (!fault) return; // The healthy run of each case.
       assert.equal(fault.upstreamStatus, 201);

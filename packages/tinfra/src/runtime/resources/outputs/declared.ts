@@ -10,6 +10,8 @@ import type { Resource } from '../model';
  * `http.bindGenerated` write it.
  */
 export const OPERATIONS = Symbol.for('tinfra.operations');
+/** On a provider that only passes calls on: names the input behind each of its outputs. */
+export const FORWARDS = Symbol.for('tinfra.forwards');
 /** On a resource: what was declared about it. */
 const DECLARED = Symbol.for('tinfra.declared');
 /** On the signal of a project test: the limits of that project. */
@@ -21,6 +23,10 @@ export interface Route {
   readonly name: string;
   readonly method: string;
   readonly path: string;
+}
+
+export interface Forwarding {
+  readonly [FORWARDS]?: (output: string) => string;
 }
 
 export interface CheckLimits {

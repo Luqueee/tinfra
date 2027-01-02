@@ -70,6 +70,8 @@ A group is one named value. Reading it loads no implementation; calling a member
 
 Block 6I, approved on 2027-01-02, adds `tinfra/checks` with 12 types: `Attempt`, `Budget`, `CheckContext`, `CheckEvidence`, `CheckFinding`, `CheckReport`, `Checks`, `Excuse`, `ScenarioResult`, `Step`, `Trace` and `WithData`. Without them a project cannot emit declarations for a scenario or its report. It removes `Fragile`, `SurvivalReport`, `SurvivalScenario` and `SurvivalTry` from `tinfra` and `sweep` with its types from `tinfra/vitest`, and adds `limits` and `allow` to the options of a binding and `limits` to `configure`.
 
+Block 7I adds `check.concurrency` to `Checks` and removes `atOnce` and `AtOnceScenario`, the last pending names.
+
 Block 4I adds `Assertable`, `HttpExchange`, `HttpOperationHandle` and `HttpRawClient` to `tinfra/protocols`, approved on 2027-01-01: without them a project cannot emit declarations for an exported client or result. It removes `createHttpClient`, `defineHttpContract` and `HttpRawResult`.
 
 Block 6F adds `HttpFaults`, `HttpFault`, `HttpFaultSeen` and `FaultRequest` for `http.faults`, approved on 2027-01-01. `ArmedFault`, `Fault`, `FaultArming`, `FaultReport` and `Injection` are there only so that a project can emit declarations of a fault it exports.

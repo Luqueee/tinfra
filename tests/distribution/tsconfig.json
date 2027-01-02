@@ -24,7 +24,6 @@
     "project/consumer-pipe.ts",
     "project/consumer-sweep.ts",
     "project/consumer-sandbox.ts",
-    "protocols/consumer-network.ts",
-    "protocols/consumer-at-once.ts"
+    "protocols/consumer-network.ts"
   ]
 }

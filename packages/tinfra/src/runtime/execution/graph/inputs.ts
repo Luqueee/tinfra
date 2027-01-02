@@ -1,6 +1,6 @@
 import { TinfraError } from '../../errors';
-import { declaredOf, isBorrowed, mapRefs, refsOf, refTarget } from '../../resources';
-import type { Environment, Resource, Target, Targets } from '../../resources';
+import { declaredOf, FORWARDS, isBorrowed, mapRefs, refsOf, refTarget } from '../../resources';
+import type { Environment, Forwarding, Input, Resource, Target, Targets } from '../../resources';
 
 type Outputs = Readonly<Record<string, string>>;
 
@@ -56,26 +56,37 @@ export function resolvedInputs(
 }
 
 /**
+ * What one input refers to, also behind resources that only pass calls on: a caller of those
+ * reaches it, so what was declared about it counts as for a direct reference.
+ */
+function behindOf(sources: Sources, input: Input): Target[] {
+  return refsOf(input).flatMap((reference): Target[] => {
+    const binding = refTarget(reference, sources.ids, sources.environment);
+    const target = binding === undefined ? undefined : sources.environment[binding];
+    if (binding === undefined || !target) return [];
+    const own = { ...declaredOf(target), binding, borrowed: isBorrowed(target) };
+    const provider: Resource['provider'] & Forwarding = target.provider;
+    const key = provider[FORWARDS]?.(reference.output);
+    const further = key === undefined ? undefined : target.inputs[key];
+    return further === undefined ? [own] : [own, ...behindOf(sources, further)];
+  });
+}
+
+const says = ({ borrowed, limits, inherited, faults }: Target) =>
+  borrowed || [limits, inherited, faults].some(Boolean);
+
+/**
  * What was declared about `resource` and about what its inputs refer to, if that says anything:
  * a declaration, or a borrowed target.
  */
-export function inputTargets(
-  { ids, environment }: Sources,
-  resource: Resource,
-): Targets | undefined {
+export function inputTargets(sources: Sources, resource: Resource): Targets | undefined {
   const own = declaredOf(resource);
-  let telling = Object.values(own).some((value) => value !== undefined);
   const inputs: Record<string, readonly Target[]> = {};
   for (const [key, value] of Object.entries(resource.inputs))
-    inputs[key] = refsOf(value).flatMap((reference): Target[] => {
-      const binding = refTarget(reference, ids, environment);
-      const target = binding === undefined ? undefined : environment[binding];
-      if (binding === undefined || !target) return [];
-      const borrowed = isBorrowed(target);
-      const declared = declaredOf(target);
-      telling ||= borrowed || [declared.limits, declared.inherited, declared.faults].some(Boolean);
-      return [{ ...declared, binding, borrowed }];
-    });
+    inputs[key] = behindOf(sources, value);
+  const telling =
+    Object.values(own).some((value) => value !== undefined) ||
+    Object.values(inputs).some((behind) => behind.some(says));
   return telling ? { own, inputs } : undefined;
 }
 

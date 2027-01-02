@@ -45,16 +45,27 @@ export const generalize = (path: string, id: string) =>
 /** `pay` is sent as `/pay`, so both are one path. */
 export const rooted = (path: string) => (path.startsWith('/') ? path : `/${path}`);
 
-const segment = /^(?::.+|\{.+\})$/;
+/** As `interpolatePath` of the HTTP client reads a path: `:id` and `{id}`, also inside a segment. */
+const placeholder = /:[A-Za-z0-9_]+|\{[^{}]+\}/;
+const placeholders = new RegExp(placeholder, 'g');
+
+export const hasParameter = (segment: string) => placeholder.test(segment);
+
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const matches = (wanted: string, got: string) =>
+  hasParameter(wanted)
+    ? new RegExp(`^${wanted.split(placeholders).map(literal).join('.+')}$`, 's').test(got)
+    : wanted === got;
 
 export function fits(template: string, path: string): boolean {
   const wanted = template.split('/');
   const got = path.split('/');
-  return (
-    wanted.length === got.length &&
-    wanted.every((part, at) => (segment.test(part) ? got[at] !== '' : part === got[at]))
-  );
+  return wanted.length === got.length && wanted.every((part, at) => matches(part, got[at] ?? ''));
 }
+
+/** A declared path as it is matched: rooted, and without the query that is fixed in it. */
+export const declaredPath = (path: string) => pathOf(rooted(path));
 
 export interface Incoming {
   readonly service: string;

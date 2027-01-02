@@ -15,6 +15,7 @@ export { defaultStopTimeoutMs, maxTimerMs } from './containers';
 export { combineFailures } from '../errors';
 export {
   declaredOf,
+  FORWARDS,
   isBorrowed,
   standingFor,
   limitSignal,
@@ -28,6 +29,7 @@ export type {
   Cap,
   CheckLimits,
   Declared,
+  Forwarding,
   Operations,
   OperationsContext,
   Route,

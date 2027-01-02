@@ -191,6 +191,36 @@ describe('faults on a borrowed target', () => {
 });
 
 describe('what a grant is read against', () => {
+  it.each([
+    ['a fixed query', '/invoices?dryRun=true', '/invoices'],
+    ['a parameter inside a segment', '/v{version}/invoices', '/v1/invoices'],
+    ['a parameter before an extension', '/{name}.json', '/invoices.json'],
+  ])('match a declared path with %s', async (_, declared, path) => {
+    const operations = http.define({
+      createInvoice: { method: 'POST', path: declared, responses: { 201: ok } },
+    });
+    const got = await checked(
+      granted,
+      (faults) => faults.respond({ method: 'POST', path, status: 503 }).once(),
+      { operations },
+    );
+    // `app` calls `/invoices`: what another path allows is granted, and then acts on nothing.
+    expect(got.message).not.toContain('not proven');
+  });
+
+  it('refuse a path that an operation with an extension also fits', async () => {
+    const operations = http.define({
+      createInvoice: { method: 'POST', path: '/invoices/{id}', responses: { 201: ok } },
+      voidInvoice: { method: 'POST', path: '/invoices/{id}.json', responses: { 201: ok } },
+    });
+    const got = await checked(
+      granted,
+      (faults) => faults.respond({ method: 'POST', path: '/invoices/7.json', status: 503 }).once(),
+      { operations },
+    );
+    expect(got.message).toContain('not proven to act only on what binding "billing" allows');
+  });
+
   it('leave a call that `when` excludes out of what the check covers', async () => {
     const got = await checked(granted, (faults) => faults, { other: 'another scenario' });
     expect(got.report).toMatchObject({ verdict: 'passed' });

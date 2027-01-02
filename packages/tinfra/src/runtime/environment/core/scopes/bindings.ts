@@ -96,7 +96,7 @@ function lease(bound: Bound, node: Node, name: string, plan: ScopedPlan) {
     const outputs = plan.deferred.has(name) ? bound.outputs : session.outputs;
     node.repeatable = false;
     yield* session
-      .acquire(name, resource, { controller, outputs })
+      .acquire(name, resource, { controller, outputs, declarations: plan.resources })
       .pipe(
         Effect.tapError((error) =>
           Effect.sync(() => void (node.repeatable = retryable(resource, error))),

@@ -103,7 +103,7 @@ await check.sweep(async (step) => {
 
 ## Stop work when a test times out
 
-A runner that stops a slow test does not stop what the test started. Each test gets a `signal` in its second argument, separate from the bindings. Pass it to what can be cancelled, such as `fetch`, [`atOnce`](/guides/concurrent-operations) or a [check](/guides/network-failures), which take it as `signal`:
+A runner that stops a slow test does not stop what the test started. Each test gets a `signal` in its second argument, separate from the bindings. Pass it to what can be cancelled, such as `fetch`, a [concurrency check](/guides/concurrent-operations) or another [check](/guides/network-failures), which take it as `signal`:
 
 ```ts
 test('downloads the report', { needs: ['api'], timeout: 2_000 }, async ({ api }, { signal }) => {

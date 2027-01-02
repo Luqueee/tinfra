@@ -16,7 +16,10 @@ export function known(scenario: object, options: readonly string[]): void {
 }
 
 /** Without `cases` there is one scenario, named after what it was given. */
-function casesOf({ input, cases }: AnyScenario): Readonly<Record<string, unknown>> {
+export function casesOf({
+  input,
+  cases,
+}: Pick<AnyScenario, 'input' | 'cases'>): Readonly<Record<string, unknown>> {
   if (cases === undefined) return { [input === undefined ? 'scenario' : 'input']: input };
   if (input === undefined) return cases;
   throw new TinfraError('scenario_failed', 'Give `input` or `cases`, not both.');

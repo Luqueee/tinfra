@@ -1,3 +1,4 @@
+import { Effect } from 'effect';
 import { TinfraError } from '../../../../runtime/errors';
 import { exhausted } from '../../budget';
 import type { Entry } from '../campaign';
@@ -42,6 +43,20 @@ function onlyTheRerunFits({ ledger }: Plays): boolean {
 const enough = (plays: Plays, made: number, { count, refused }: Progress) =>
   made === count || (refused && onlyTheRerunFits(plays));
 
+/** `entry`, keeping what it discovers to run after it, each of which `skip` may leave out. */
+function followed(entry: Entry, skip: () => boolean) {
+  const after: Entry[] = [];
+  const watched: Entry = {
+    ...entry,
+    body: (scene) =>
+      Effect.map(entry.body(scene), (found) => {
+        after.push(...found.map((one) => ({ ...one, skip })));
+        return after;
+      }),
+  };
+  return { watched, after };
+}
+
 /** One change at a time. Every entry has run when the next one is asked for. */
 function* changesOf(plays: Plays, { count, seed }: Vary, { name, input, control }: Varied) {
   if (control.result !== 'passed' || count === 0) return;
@@ -52,10 +67,12 @@ function* changesOf(plays: Plays, { count, seed }: Vary, { name, input, control 
     if (enough(plays, made, { count, refused })) break;
     made += 1;
     const label = `${name}: change ${made} (${field || 'input'}: ${shown(to)})`;
-    const entry = changed(plays, { name: label, input: data });
-    yield entry;
-    if (entry.result === 'failed') broken.add(field);
-    refused ||= entry.result === 'refused';
+    const change = changed(plays, { name: label, input: data });
+    // What follows a change leaves the slot of the rerun too, once a rerun is due.
+    const { watched, after } = followed(change, () => refused && onlyTheRerunFits(plays));
+    yield watched;
+    if ([watched, ...after].some(({ result }) => result === 'failed')) broken.add(field);
+    refused ||= watched.result === 'refused';
   }
   if (made === 0) plays.ledger.reasons.add(`${name}: there is nothing to vary in its input`);
   if (refused) yield changed(plays, { name: `${name}: original again`, input, original: true });

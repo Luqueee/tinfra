@@ -44,6 +44,7 @@ export interface AcquireOptions {
   readonly signal?: AbortSignal;
   readonly onProgress?: SessionOptions['onProgress'];
   readonly migrationCwd?: HostedOptions['migrationCwd'];
+  readonly declarations?: HostedOptions['declarations'];
 }
 
 /** Holds a session open until `release`, so a scope can outlive a callback. */
@@ -66,9 +67,11 @@ export function missingIn(environment: Environment, roots: readonly string[]) {
 
 function sessionOptions(options: AcquireOptions): HostedOptions {
   const { capabilities, cleanupTimeoutMs, signal, onProgress, migrationCwd } = options;
+  const { declarations } = options;
   return {
     capabilities,
     migrationCwd,
+    declarations,
     ...(cleanupTimeoutMs === undefined ? {} : { cleanupTimeoutMs }),
     ...(signal ? { signal } : {}),
     ...(onProgress ? { onProgress } : {}),

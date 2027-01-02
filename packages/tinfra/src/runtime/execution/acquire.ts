@@ -30,6 +30,11 @@ export interface State {
   /** By name; a session that grows adds each resource as it is asked for. */
   readonly environment: Record<string, Resource>;
   readonly ids: Map<object, string>;
+  /**
+   * What is declared, also about what this session does not start itself: a shorter scope and a
+   * worker only reach what others started, and what was declared about that still counts.
+   */
+  readonly declarations: Record<string, Resource>;
   readonly outputs: Record<string, Outputs>;
   /** The views of local resources, published and removed with their outputs. Never leaves this process. */
   readonly views: Map<string, object>;
@@ -214,7 +219,7 @@ function start(id: string, state: State, running: Running, stage: { current: Sta
     yield* inTime;
     if (resource.provider.local) {
       const targets = yield* Effect.tryPromise({
-        try: () => declaredTargets(state, resource),
+        try: () => declaredTargets({ ids: state.ids, environment: state.declarations }, resource),
         catch: (error) => startFailure(id, 'ready', error, running),
       });
       yield* Effect.try({
