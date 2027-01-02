@@ -160,6 +160,7 @@ jobs:
           --path-ignore-patterns 'tests/http/go-consumer/**'
           --path-ignore-patterns 'tests/generation/fiber/**'
           --path-ignore-patterns 'tests/projects/**'
+          --path-ignore-patterns 'tests/http/browser/**'
           --path-ignore-patterns 'examples/**'
           --path-ignore-patterns 'packages/tinfra/test/protocols/clients/web-engines/**'
           --path-ignore-patterns 'packages/cli/test/commands/engines/**'
@@ -225,7 +226,7 @@ jobs:
       # CI=false: @effect/vitest reads `it.only` eagerly, which `bun test` rejects when CI is set.
       - run: >-
           bun test packages/tinfra/test/protocols/clients/web-engines
-          tests/projects/checkout/browser.test.ts
+          tests/http/browser
         env:
           CI: 'false'
       - run: bun test packages/cli/test/commands/engines
@@ -280,7 +281,6 @@ jobs:
           bun test
           tests/http/go-consumer tests/generation/fiber tests/projects
           packages/tinfra/test/sources/ts
-          --path-ignore-patterns tests/projects/checkout/browser.test.ts
         env:
           CI: 'false'
       - name: Upload external diagnostics
