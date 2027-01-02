@@ -217,8 +217,15 @@ jobs:
       - name: Test saved observed SSR model
         working-directory: examples/observed-ssr
         run: node ../../packages/cli/dist/commands/bin.js test --runner=vitest home.test.ts
+      # The checkout services that the browser case drives.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: '**/go.sum'
       # CI=false: @effect/vitest reads `it.only` eagerly, which `bun test` rejects when CI is set.
-      - run: bun test packages/tinfra/test/protocols/clients/web-engines
+      - run: >-
+          bun test packages/tinfra/test/protocols/clients/web-engines
+          tests/projects/checkout/browser.test.ts
         env:
           CI: 'false'
       - run: bun test packages/cli/test/commands/engines
@@ -248,8 +255,6 @@ jobs:
           cache-dependency-path: '**/go.sum'
       - run: bun install --frozen-lockfile
       - run: bun run build
-      # One checkout case drives a page.
-      - run: bunx playwright-core install --with-deps chromium
       - name: Download analyzer modules for external case
         working-directory: packages/tinfra/analyzer
         env:
@@ -275,6 +280,7 @@ jobs:
           bun test
           tests/http/go-consumer tests/generation/fiber tests/projects
           packages/tinfra/test/sources/ts
+          --path-ignore-patterns tests/projects/checkout/browser.test.ts
         env:
           CI: 'false'
       - name: Upload external diagnostics
