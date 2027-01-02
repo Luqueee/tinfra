@@ -26,7 +26,9 @@ await check.concurrency({
 | `tries`                              | `attempts`                                                              |
 | throwing to say that it was refused  | return the response; a thrown error that is not a response is a failure |
 | `allowCrashes`                       | gone: a crash always fails                                              |
-| a refused operation was sent again   | nothing is sent again                                                   |
+| a refused operation was sent again   | nothing is sent again; to test your retries, put them inside `run.name` |
 | `neither_order`, `operation_crashed` | `CheckError`, with the reason in `report.violations`                    |
+
+`AtOnceScenario` is gone and no type replaces it. Write the scenario inside the call, where its types are inferred.
 
 To send the same operation twice, use `check.idempotency`.

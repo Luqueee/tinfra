@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { concurrency } from '../../../../src/protocols/checks';
 import { bindGenerated } from '../../../../src/protocols/clients/http/client/members';
 import type { HttpClient } from '../../../../src/protocols/clients/http/client/types';
@@ -76,6 +76,7 @@ async function bank(kind: Bank) {
     const size = kind === 'large' ? 2 * 1024 * 1024 : 0;
     reply(response, 201, `{"receipt":"${'x'.repeat(size)}"}`);
   });
+  onTestFinished(() => server.close());
   return { server, requests, paid: (id: string) => paid.has(id) };
 }
 
@@ -88,19 +89,15 @@ async function paying(kind: Bank) {
     read: ({ id }) => made.paid(id),
     attempts: 3,
   });
-  return { check, requests: made.requests, close: made.server.close };
+  return { check, requests: made.requests };
 }
 
 describe('check.concurrency with a generated HTTP client', () => {
   it('takes a refusal, and sends nothing again', async () => {
     const made = await paying('refuses');
-    try {
-      await expect(made.check).resolves.toMatchObject({ verdict: 'passed' });
-      // Four orders and three pairs, two requests each.
-      expect(made.requests).toHaveLength(14);
-    } finally {
-      await made.close();
-    }
+    await expect(made.check).resolves.toMatchObject({ verdict: 'passed' });
+    // Four orders and three pairs, two requests each.
+    expect(made.requests).toHaveLength(14);
   });
 
   it.each([
@@ -108,13 +105,9 @@ describe('check.concurrency with a generated HTTP client', () => {
     ['large', 'HTTP 201'],
   ] as const)('fails when the bank %s', async (kind, label) => {
     const made = await paying(kind);
-    try {
-      const error = await rejection(made.check);
-      expect(error.report.verdict).toBe('failed');
-      expect(error.message).toMatch(new RegExp(`\`(ana|leo)\` ${label}`));
-    } finally {
-      await made.close();
-    }
+    const error = await rejection(made.check);
+    expect(error.report.verdict).toBe('failed');
+    expect(error.message).toMatch(new RegExp(`\`(ana|leo)\` ${label}`));
   });
 });
 
@@ -124,7 +117,9 @@ type Command = (seat: Seat) => string;
 /** Two gRPC calls of a real server, whose command says what the server answers. */
 async function booking(command: Command) {
   const server = await serve();
+  onTestFinished(() => server.close());
   const client = grpc.client({ baseUrl: server.address, security: { kind: 'insecure' } });
+  onTestFinished(() => client[Symbol.asyncDispose]());
   const book = async ({ data }: { readonly data: Seat }) => {
     const sent = command(data);
     data.taken = true;
@@ -143,22 +138,14 @@ async function booking(command: Command) {
     read: ({ data }) => data.taken,
     attempts: 3,
   });
-  const close = async () => {
-    await client[Symbol.asyncDispose]();
-    await server.close();
-  };
-  return { check, work: server.work, close };
+  return { check, work: server.work };
 }
 
 describe('check.concurrency with a gRPC client', () => {
   it('takes a refusal, and sends nothing again', async () => {
     const made = await booking((seat) => (seat.taken ? 'quota' : 'book'));
-    try {
-      await expect(made.check).resolves.toMatchObject({ verdict: 'passed' });
-      expect(made.work).toHaveLength(14);
-    } finally {
-      await made.close();
-    }
+    await expect(made.check).resolves.toMatchObject({ verdict: 'passed' });
+    expect(made.work).toHaveLength(14);
   });
 
   it.each<[string, Command, string, string]>([
@@ -177,12 +164,8 @@ describe('check.concurrency with a gRPC client', () => {
     ],
   ])('fails when %s', async (_, command, evidence, label) => {
     const made = await booking(command);
-    try {
-      const error = await rejection(made.check);
-      const violations = error.report.verdict === 'failed' ? error.report.violations : [];
-      expect(violations[0]).toMatchObject({ evidence, answer: label });
-    } finally {
-      await made.close();
-    }
+    const error = await rejection(made.check);
+    const violations = error.report.verdict === 'failed' ? error.report.violations : [];
+    expect(violations[0]).toMatchObject({ evidence, answer: label });
   });
 });

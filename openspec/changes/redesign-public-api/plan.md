@@ -1791,7 +1791,7 @@ For each future phase, run the focused behavior and type cases listed there, `bu
 
 **Contracts:** D07–D08 and approved P09, subject to remaining Q03–Q05 validation. No automatic whole-check nesting or deterministic scheduler.
 
-**Tests:** `packages/tinfra/test/protocols/at-once`, pair type cases, real Go conflict and local two-member controls.
+**Tests:** `packages/tinfra/test/protocols/checks/pairs`, pair type cases, real Go conflict and local two-member controls.
 
 - [x] 7.1 Migrate pair comparisons to named outcomes and explicit reads; reject invalid pairs, opaque responses and unstable references with `scenario_failed`, and distinguish invalid controls from violations and insufficient evidence. An empty observed collection can be the counterexample, not a setup error.
 - [x] 7.2 Sample both orders twice under the same plan as the pairs. Test known bad and protected implementations, 500 versus 409 with identical acceptance and state, interrupted error bodies, serial crashes, a bug that throws only under concurrency, gRPC refusals and crashes, a forced shutdown with the same verdict on Node and Bun, a 502 caused by a lost reply, a write whose gRPC reply exceeds the client's limit, no hidden replay, unstable latency and ambiguous one-shot targets, deadlines and cancellation on each runner. Document only measured guarantees.

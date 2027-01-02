@@ -1,7 +1,7 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
-import { concurrency } from '../../../../src/protocols/checks';
-import { answer } from '../fakes';
+import { concurrency, idempotency, resilience } from '../../../../src/protocols/checks';
+import { answer, fake } from '../fakes';
 import { rejection } from './team';
 
 /** Turns of a queue. `stuck` gives 2 to everyone, `early` reads the counter before it waits. */
@@ -118,4 +118,37 @@ const placed = (app: ReturnType<typeof orders>) =>
 it('asks that the amount stored is the one of the operation that got 201', async () => {
   expect((await stages(placed(orders('careless')))).stages).toContain('verify');
   await expect(placed(orders('guarded'))).resolves.toMatchObject({ verdict: 'passed' });
+});
+
+/** `verify` is on the prototype, as a method of a class is. It refuses every run. */
+class Refusing {
+  verify() {
+    return false;
+  }
+}
+
+class Once extends Refusing {
+  readonly run = () => answer(201);
+}
+
+class Faulted extends Once {
+  readonly faults = fake({ on: () => ({ effect: 'failed' }) }).fault;
+}
+
+class Pair extends Refusing {
+  readonly run = { ana: () => answer(201), leo: () => answer(201) };
+  readonly read = () => 0;
+  readonly attempts = 1;
+}
+
+describe('a scenario that is a class instance', () => {
+  it.each([
+    ['idempotency', () => idempotency(new Once())],
+    ['resilience', () => resilience(new Faulted())],
+    ['concurrency', () => concurrency(new Pair())],
+  ] as const)('keeps its `verify` in check.%s', async (_, checked) => {
+    const { error, stages: found } = await stages(checked());
+    expect(found).toContain('verify');
+    expect(error.message).toContain('`verify` returned false');
+  });
 });

@@ -1,7 +1,7 @@
 // Real time on purpose: the engine waits between two runs of an order.
 import { createServer } from 'node:net';
 import { setTimeout as pause } from 'node:timers/promises';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { concurrency } from '../../../../src/protocols/checks';
 import { answer } from '../fakes';
 import { rejection } from './team';
@@ -120,11 +120,11 @@ describe('check.concurrency, when something breaks', () => {
   it('fails when the server closes the connection of a plain `fetch`', async () => {
     const server = createServer((socket) => socket.once('data', () => socket.destroy()));
     await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+    onTestFinished(() => new Promise<void>((closed) => server.close(() => closed())));
     const address = server.address();
     if (typeof address !== 'object' || address === null) throw new Error('the server has no port');
     const send = () => fetch(`http://127.0.0.1:${address.port}/`, { method: 'POST' });
     const error = await rejection(concurrency({ run: { a: send, b: ok }, read: () => 1 }));
-    server.close();
     expect(error.report).toMatchObject({
       violations: [{ evidence: 'unclassified', operation: 'a' }],
     });

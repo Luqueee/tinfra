@@ -2,7 +2,7 @@ import { Effect } from 'effect';
 import { TinfraError } from '../../../runtime/errors';
 import { openLedger } from '../engine/campaign';
 import type { Prepare, Settings } from '../engine/model';
-import { casesOf, known } from '../engine/stage';
+import { casesOf, known, members } from '../engine/stage';
 import { explore } from '../engine/verdict';
 import type { Entry, Ledger, Scene } from '../engine/campaign';
 import { atEdge } from '../errors';
@@ -89,7 +89,7 @@ function entriesOf<Input, Data, State>(
 function ready(script: AnyPairs): ReadyScript<unknown, unknown, unknown> {
   const given = (context: Prepare<unknown>) =>
     script.given ? script.given(context) : context.input;
-  return { ...script, read: script.read.bind(script), given };
+  return members(script, { given });
 }
 
 type AnyPairs = PairScript<unknown, unknown, unknown>;

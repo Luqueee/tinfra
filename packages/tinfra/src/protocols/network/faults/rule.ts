@@ -47,16 +47,26 @@ export const rooted = (path: string) => (path.startsWith('/') ? path : `/${path}
 
 /** As `interpolatePath` of the HTTP client reads a path: `:id` and `{id}`, also inside a segment. */
 const placeholder = /:[A-Za-z0-9_]+|\{[^{}]+\}/;
-const placeholders = new RegExp(placeholder, 'g');
 
 export const hasParameter = (segment: string) => placeholder.test(segment);
 
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-const matches = (wanted: string, got: string) =>
-  hasParameter(wanted)
-    ? new RegExp(`^${wanted.split(placeholders).map(literal).join('.+')}$`, 's').test(got)
-    : wanted === got;
+/**
+ * Each parameter takes one character or more. The text between two of them is taken where it first
+ * occurs, which leaves the most for what follows: no regex, which would try every other place too.
+ */
+function matches(wanted: string, got: string): boolean {
+  if (!hasParameter(wanted)) return wanted === got;
+  const [head = '', ...between] = wanted.split(placeholder);
+  const tail = between.pop() ?? '';
+  if (!got.startsWith(head)) return false;
+  let end = head.length;
+  for (const text of between) {
+    const found = got.indexOf(text, end + 1);
+    if (found === -1) return false;
+    end = found + text.length;
+  }
+  return got.length - tail.length > end && got.endsWith(tail);
+}
 
 export function fits(template: string, path: string): boolean {
   const wanted = template.split('/');

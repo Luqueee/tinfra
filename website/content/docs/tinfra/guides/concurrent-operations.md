@@ -63,7 +63,12 @@ test('the stored amount is the accepted one', { timeout: 60_000 }, async ({ sign
 
 test('a shared draft stores the other amount', { timeout: 60_000 }, async ({ signal }) => {
   await assert.rejects(race(true, signal), (error) => {
-    assert.ok(CheckError.is(error));
+    assert.ok(CheckError.is(error) && error.report.verdict === 'failed');
+    // Only a pair is compared with the orders, so the failure is in the operations sent at once.
+    assert.deepEqual(
+      error.report.violations.map(({ stage }) => stage),
+      ['verify', 'compare'],
+    );
     console.log(error.message);
     return true;
   });
@@ -109,13 +114,13 @@ The message goes on with the scenarios that did not run. The check stops at the 
 | `budget`          | The most `maxScenarios`, `maxInjections` and `timeoutMs`: 500, 5,000 and 120 seconds by default         |
 | `signal`          | Stops the check, for example on a test timeout                                                          |
 
-Each run gets fresh data and a new `id`. The check runs `a` then `b` and `b` then `a`, runs both orders again at least one second later, and then tries both at once. Each run counts as one scenario of the budget. A run that does not fit in `maxScenarios` or in the time leaves the result `incomplete`, which is not a pass.
+Each run gets a new `id`. Its data is fresh only if `given` creates it. Without `given`, all runs share `input`, so one run sees what another changed. The check runs `a` then `b` and `b` then `a`, runs both orders again at least one second later, and then tries both at once. Each run counts as one scenario of the budget. A run that does not fit in `maxScenarios` or in the time leaves the result `incomplete`, which is not a pass.
 
 Point it at an application whose data you can throw away. Nothing removes what `given` creates, and the operations run more than 100 times.
 
 ## Return what each operation answered
 
-The check reads the answer of each operation to decide whether it was accepted. A `Response` or a typed client result that is not `ok` is a refusal, and any other value is accepted. Write `return`, or use an arrow function without braces:
+The check reads the answer of each operation to decide whether it was accepted. A `Response` or a typed client result that is not `ok`, with a status below 500, is a refusal. A status of 500 or more is a [crash](#crashes-and-refusals). Any other value is accepted. Write `return`, or use an arrow function without braces:
 
 ```ts
 run: {
@@ -131,7 +136,7 @@ The same applies to `verify`. It fails on `false`, on a thrown error and on a re
 
 ## Choose what `read` returns
 
-Return what a user can see of that data: the members of a team, the balance of an account, the status of an order. Leave out dates and identifiers that the application creates, and put lists in a fixed order. Otherwise two runs of the same order differ, and the check rejects and names the place. The run's `id` may stay.
+Return what a user can see of that data: the members of a team, the balance of an account, the status of an order. Leave out dates and identifiers that the application creates, and put lists in a fixed order. Otherwise two runs of the same order differ, and the check rejects and names the place. The run's `id` may stay in strings, arrays and plain objects. The check does not replace it inside other values, such as a `Map`, a `Set` or a class instance: remove it there.
 
 For an HTTP application, return the body, not the `Response`, which cannot be compared:
 
@@ -174,7 +179,7 @@ A failure in one of the orders ends the case before any pair.
 
 ## Run it under a network fault
 
-With `faults`, the four orders run under the same fault as the pairs, each with a fresh injection. A slow dependency or a lost reply is then part of what the pairs are compared with, not a difference that the check reports as a race. If the fault did not reach a pair in the way it reached the orders, the result is `incomplete`.
+With `faults`, the four orders run under the same fault as the pairs, each with a fresh injection. A slow dependency or a lost reply is then part of what the pairs are compared with, not a difference that the check reports as a race. The operation must recover from a lost reply, for example by asking what happened. If it returns 502 or throws instead, the first order fails as a crash and no pair runs. If the fault did not reach a pair in the way it reached the orders, the result is `incomplete`.
 
 ## When to use another check
 

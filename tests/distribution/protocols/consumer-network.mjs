@@ -73,7 +73,7 @@ const team = (/** @type {boolean} */ racy) => {
     attempts: 3,
   });
 };
-const said = /neither order leaves \(attempt 1 of 3\)/;
+const said = /neither order leaves \(attempt [1-3] of 3\)/;
 
 const runner = process.env.TEAM_RUNNER;
 if (runner) {

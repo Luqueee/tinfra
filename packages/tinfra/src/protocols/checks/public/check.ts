@@ -45,9 +45,10 @@ export interface Checks {
     scenario: ResilienceScenario<Input, Data, Result, State, Seen>,
   ) => Promise<CheckReport>;
   /**
-   * Two operations: one after the other in both orders, twice each, and then at once, each time on
-   * fresh data. It fails when a pair leaves what neither order leaves, when `verify` does not hold
-   * or when an operation crashes.
+   * Two operations: one after the other in both orders, twice each, and then at once. Every run has
+   * a new `id`. `given` creates the data of a run: make it fresh there, because without `given` the
+   * runs share `input`. It fails when a pair leaves what neither order leaves, when `verify` does
+   * not hold or when an operation crashes.
    *
    * @example
    * await check.concurrency({

@@ -1,3 +1,4 @@
+import { fits } from '../../../src/protocols/network/faults/rule';
 import { describe, expect, it } from 'vitest';
 import { external } from '../../../src/infrastructure';
 import { http } from '../../../src/protocols';
@@ -284,4 +285,15 @@ describe('limits', () => {
       ).resolves.toMatchObject({ verdict: 'passed' });
     });
   });
+});
+
+it('matches several parameters in one segment without trying every split', () => {
+  const declared = '/{year}-{month}-{day}-{slug}.json';
+  const long = `/${'x-'.repeat(600)}x`;
+  const started = performance.now();
+  expect(fits(declared, `${long}.txt`)).toBe(false);
+  expect(performance.now() - started).toBeLessThan(1000);
+  expect(fits(declared, `${long}.json`)).toBe(true);
+  expect(fits(declared, '/2026-01-02-a.json')).toBe(true);
+  expect(fits(declared, '/2026-01-a.json')).toBe(false);
 });

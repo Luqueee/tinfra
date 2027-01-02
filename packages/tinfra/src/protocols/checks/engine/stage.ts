@@ -25,9 +25,29 @@ export function casesOf({
   throw new TinfraError('scenario_failed', 'Give `input` or `cases`, not both.');
 }
 
-export const staged = <Scenario extends AnyScenario>(scenario: Scenario): Scenario & Staged => ({
-  ...scenario,
-  cases: casesOf(scenario),
-  given: (context: Prepare<unknown>) => (scenario.given ? scenario.given(context) : context.input),
-  read: (context: WithData<unknown>) => scenario.read?.(context),
-});
+/**
+ * `scenario` with `filled` in place of what it may leave out. Every other member is read from the
+ * scenario and called on it: a spread would drop what a class keeps on its prototype, and a check
+ * that lost its `verify` passes.
+ */
+export function members<Scenario extends object, Filled extends object>(
+  scenario: Scenario,
+  filled: Filled,
+): Scenario & Filled;
+export function members(scenario: object, filled: object): object {
+  return new Proxy(filled, {
+    get: (_, key) => {
+      if (Reflect.has(filled, key)) return Reflect.get(filled, key) as unknown;
+      const member: unknown = Reflect.get(scenario, key);
+      return typeof member === 'function' ? (member.bind(scenario) as unknown) : member;
+    },
+  });
+}
+
+export const staged = <Scenario extends AnyScenario>(scenario: Scenario): Scenario & Staged =>
+  members(scenario, {
+    cases: casesOf(scenario),
+    given: (context: Prepare<unknown>) =>
+      scenario.given ? scenario.given(context) : context.input,
+    read: (context: WithData<unknown>) => scenario.read?.(context),
+  });
