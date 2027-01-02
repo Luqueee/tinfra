@@ -1,0 +1,14 @@
+// The migration command of the database.
+const sql = new Bun.SQL(process.env.DATABASE_URL);
+await sql`CREATE TABLE invoices (
+  id serial PRIMARY KEY,
+  idempotency_key text NOT NULL UNIQUE,
+  total_cents integer NOT NULL
+)`;
+await sql`CREATE TABLE orders (
+  id serial PRIMARY KEY,
+  invoice_id integer NOT NULL REFERENCES invoices (id),
+  idempotency_key text NOT NULL UNIQUE,
+  total_cents integer NOT NULL
+)`;
+await sql.close();

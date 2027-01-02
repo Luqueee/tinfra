@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ResourceError, withSession } from '../../../../src/runtime/execution';
 import { external } from '../../../../src/runtime/resources/providers';
 import { job, logs, service, serviceWith } from '../../../../src/runtime/resources/processes';
+import { logPath, removeLog } from '../../../../src/runtime/resources/processes/logs';
 import { handle, ref } from '../../../../src/runtime/resources';
 
 const server = `
@@ -291,4 +293,13 @@ describe('a job', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+it('removes the log directory of a session with its last log, and not before', () => {
+  const session = randomUUID();
+  const [first, second] = [logPath(session, 'first'), logPath(session, 'second')];
+  removeLog(first);
+  expect(existsSync(second)).toBe(true);
+  removeLog(second);
+  expect(existsSync(dirname(second))).toBe(false);
 });
