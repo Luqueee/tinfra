@@ -102,7 +102,7 @@ See [Diagnose a failed run](/guides/troubleshooting) to narrow down the cause. W
 | Options that do not exist                     | Check the [API reports](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/packages/tinfra/etc) |
 | Assuming no Docker is needed                  | Container, database, cache and Compose resources need it                                                  |
 | Different `tinfra` and `@tinfra/cli` versions | Install the same version                                                                                  |
-| Treating `network()` or `atOnce()` as stable  | They are previews whose API can change in a minor version                                                 |
+| Treating `network()` as stable                | It is a preview whose API can change in a minor version                                                   |
 
 ## Limits
 

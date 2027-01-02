@@ -3,7 +3,7 @@ import { TinfraError } from '../../../runtime/errors';
 import type { Scene } from '../engine/campaign';
 import { brief } from '../errors';
 import type { Results } from './answers';
-import { attempt, look } from './attempt';
+import { attempt, invariant, look } from './attempt';
 import type { Play } from './attempt';
 import { differences, exposureOf, observedOf, sameExposure, withoutId } from './compare';
 import type { Hit, Serial } from './compare';
@@ -78,6 +78,11 @@ export const reference = <Input, Data, State>(
     if (seen.threw) {
       const message = `\`read\` threw while learning ${orderName(order)}: ${brief(seen.error)}`;
       yield* Effect.fail(unjudged(message, seen.error));
+      return;
+    }
+    const without = `The invariant fails without sending both at once, in ${orderName(order)}`;
+    if (!(yield* invariant(play, results, seen.value, without))) {
+      scene.halt();
       return;
     }
     const outcome = observedOf(results, withoutId(seen.value, context.id));

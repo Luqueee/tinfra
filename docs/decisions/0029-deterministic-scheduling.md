@@ -49,7 +49,7 @@ The kernel therefore stays internal and unused. Extend it only for a bug that ca
 
 ## Outcome
 
-`atOnce()` shipped after this decision. It repeats two operations at the same time and compares what they leave with both orders, without a proxy or `step`. The one need left for the kernel was to check a fix against every order. A second trial, on 2026-12-29, put both tools on five known concurrency bugs of the same Go service. The rule was fixed before running it: keep the kernel only if it accepts every correct fix, locks included, and also rejects a wrong fix that `atOnce` lets through in at least 4 of 5 runs.
+`atOnce()`, which `check.concurrency` has since replaced, shipped after this decision. It repeats two operations at the same time and compares what they leave with both orders, without a proxy or `step`. The one need left for the kernel was to check a fix against every order. A second trial, on 2026-12-29, put both tools on five known concurrency bugs of the same Go service. The rule was fixed before running it: keep the kernel only if it accepts every correct fix, locks included, and also rejects a wrong fix that `atOnce` lets through in at least 4 of 5 runs.
 
 | Versions        | Kernel                                 | `atOnce`, 5 runs each |
 | --------------- | -------------------------------------- | --------------------- |

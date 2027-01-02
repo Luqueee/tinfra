@@ -41,7 +41,11 @@ type Use<T> = (
 ) => Promise<T>;
 
 /** `SessionOptions`, plus what only Tinfra's own hosts set. */
-export type HostedOptions = SessionOptions & { readonly migrationCwd?: string | undefined };
+export type HostedOptions = SessionOptions & {
+  readonly migrationCwd?: string | undefined;
+  /** See `State.declarations`; by default what the session starts. */
+  readonly declarations?: Environment | undefined;
+};
 
 async function run<T>(state: State, use: Use<T>, plan: Plan): Promise<T> {
   const body = Effect.gen(function* () {
@@ -111,8 +115,10 @@ function createState(environment: Environment, options: HostedOptions) {
   checkTimerMs(cleanupTimeoutMs, 'cleanupTimeoutMs');
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, ...(options.signal ? [options.signal] : [])]);
+  const known = { ...environment };
   const state: State = {
-    environment: { ...environment },
+    environment: known,
+    declarations: options.declarations ? { ...options.declarations } : known,
     ids: new Map<object, string>(
       Object.entries(environment).map(([id, resource]) => [resource, id]),
     ),
@@ -164,13 +170,15 @@ function releaseOne(state: State, id: string, attempt: Attempt, deadline: Deadli
   });
 }
 
+type From = Pick<Attempt, 'controller' | 'outputs'> & { readonly declarations: Environment };
+
 /**
  * One session that grows a resource at a time, which is what acquiring on demand is built on. The
  * caller asks for a resource once, after the ones it depends on, and releases dependents first.
  * Resources refer to each other by name, so `State.ids` stays empty.
  */
 export function openSession(options: SessionOptions) {
-  const { state, concurrency } = createState({}, options);
+  const { state, concurrency } = createState({}, { ...options, declarations: {} });
   const slots = Semaphore.makeUnsafe(concurrency);
   const sweep = Effect.runSync(Effect.cached(sweepOrphans(state.capabilities)));
   /** The attempt behind each resource that is not released yet. */
@@ -190,11 +198,13 @@ export function openSession(options: SessionOptions) {
     kept: () => keptBy(state.prepared),
     /** The death that ended the session, if one did. */
     death: () => (lost ??= deathOf(state.signal.reason)),
-    acquire: (id: string, resource: Resource, from: Pick<Attempt, 'controller' | 'outputs'>) =>
+    acquire: (id: string, resource: Resource, from: From) =>
       Effect.suspend(() => {
         state.environment[id] = resource;
+        Object.assign(state.declarations, from.declarations);
         const { prepared } = state;
-        const attempt: Attempt = { ...from, releases: [], cleanup: [], prepared };
+        const { controller, outputs } = from;
+        const attempt: Attempt = { controller, outputs, releases: [], cleanup: [], prepared };
         attempts.set(id, attempt);
         return Effect.andThen(sweep, slots.withPermit(acquire(id, state, attempt)));
       }).pipe(

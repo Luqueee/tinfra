@@ -35,7 +35,7 @@ function granted(settings: LedgerSettings): Allowance {
 }
 
 export interface Failure {
-  readonly stage: 'run' | 'read' | 'verify';
+  readonly stage: 'run' | 'read' | 'verify' | 'compare';
   /** For the message only: it may quote an error of the author. */
   readonly text: string;
   /** Names and codes only: what may leave the process. */
@@ -70,6 +70,8 @@ export interface Entry {
   readonly name: string;
   /** The control that must pass before this one runs. */
   readonly needs?: Entry;
+  /** Leaves the entry out, for a reason that it records itself. */
+  readonly skip?: () => boolean;
   /** Runs the scenario and returns what it discovered to run after it. */
   readonly body: (scene: Scene) => Effect.Effect<readonly Entry[], TinfraError, Scope.Scope>;
   result?: ScenarioResult;
@@ -213,6 +215,7 @@ export const playAll = (ledger: Ledger) =>
     for (const entry of queue(ledger)) {
       if (entry.needs && entry.needs.result !== 'passed') continue;
       if (halted(ledger)) return;
+      if (entry.skip?.()) continue;
       yield* inTime(ledger);
       ledger.started += 1;
       yield* play(ledger, entry);

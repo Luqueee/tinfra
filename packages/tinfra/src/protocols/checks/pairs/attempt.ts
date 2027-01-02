@@ -1,18 +1,18 @@
 import { Effect } from 'effect';
 import { TinfraError } from '../../../runtime/errors';
 import { underFault } from '../engine/arm';
-import { cover, prepare, send, settle } from '../engine/calls';
+import { cover, prepare, send, settle, verified } from '../engine/calls';
 import type { Call } from '../engine/calls';
 import type { Ledger, Scene } from '../engine/campaign';
 import type { WithData } from '../engine/model';
 import type { FaultReport } from '../fault';
 import { judgeAnswers } from './answers';
 import type { Results } from './answers';
-import type { Operation, PairScript } from './model';
+import type { Operation, ReadyScript } from './model';
 
 /** One scenario of one case. */
 export interface Play<Input, Data, State> {
-  readonly script: PairScript<Input, Data, State>;
+  readonly script: ReadyScript<Input, Data, State>;
   readonly ledger: Ledger;
   readonly scene: Scene;
   readonly input: Input;
@@ -47,6 +47,19 @@ export const attempt = <Input, Data, State, E>(
     const durations = calls.map(({ durationMs }) => durationMs);
     return { ...judged, context, injections, durations };
   });
+
+/** Whether what the author says must always hold does hold. */
+export const invariant = <Input, Data, State>(
+  { script, scene }: Play<Input, Data, State>,
+  results: Results,
+  state: State,
+  where?: string,
+) => {
+  const named = Object.fromEntries(results.map(({ name, value }) => [name, value]));
+  return script.verify
+    ? verified(scene, () => script.verify?.({ results: named, state }), where)
+    : Effect.succeed(true);
+};
 
 /** What `read` returned or threw, given the results by name. */
 export const look = <Input, Data, State>(

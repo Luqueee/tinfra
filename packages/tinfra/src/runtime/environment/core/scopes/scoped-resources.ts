@@ -125,6 +125,7 @@ function startScoped(parts: ForkParts, roots: readonly string[]) {
           capabilities: parts.state.capabilities,
           cleanupTimeoutMs: parts.state.cleanupTimeoutMs,
           signal,
+          declarations: parts.resources,
         }),
       ),
       (started, deadline) => started.release(undefined, deadline),

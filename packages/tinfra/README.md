@@ -293,30 +293,29 @@ When one expensive scenario serves many independent checks, `check.sweep` from `
 
 ### Run two operations at once
 
-`atOnce()` (preview: its API may change in a minor version) sends two different operations at the same time and fails when the result is not what one after the other would leave, whichever goes first. It needs no rule to check, no `network()` and no Tinfra project.
+`check.concurrency` from `tinfra/checks` runs two different operations one after the other, in both orders, and then at the same time. It fails when the result at once is not what one of the orders leaves, when your `verify` does not hold, or when an operation crashes. It needs no `network()` and no Tinfra project.
 
 ```ts
-import { atOnce } from 'tinfra';
+import { check } from 'tinfra/checks';
 
 test('a team keeps one member', async ({ signal }) => {
-  await atOnce({
-    given: (id) => createTeam(id, ['ana', 'leo']),
+  await check.concurrency({
+    given: ({ id }) => createTeam(id, ['ana', 'leo']),
     run: {
-      'ana leaves': (id, team) => leave(team, 'ana'),
-      'leo leaves': (id, team) => leave(team, 'leo'),
+      ana: ({ data }) => leave(data, 'ana'),
+      leo: ({ data }) => leave(data, 'leo'),
     },
-    read: async (id, team) => (await membersOf(team)).map(({ name }) => name),
+    read: async ({ data }) => (await membersOf(data)).map(({ name }) => name),
+    verify: ({ state }) => state.length > 0,
     signal,
   });
 });
 ```
 
-- `given` creates the data of each attempt. An operation is any function; it is refused when it throws or returns a `Response`, or the answer of a typed client, that is not `ok`.
-- `read` returns what a user can see afterwards. It is called as soon as both operations have answered: **if your application finishes work later, `read` must wait for it**, or what that work breaks is not seen. Leave out dates and new identifiers, and return lists in a fixed order. The `id` of the attempt may stay.
-- Each order is tried twice, then both at once up to `tries` (100) times. A refused operation is sent once more, so a conflict that works on a second try passes.
-- A 409 is a refusal. A status of 500 or more is a crash, even if the operation throws the `Response`. A client reporting no response and a `TypeError` from `fetch` also count as crashes. **A crash fails the test**, even if the result is right. The attempts go on after a crash, so the message can say how often it happened. If your application is expected to crash, set `allowCrashes: true`.
-- A client with its own kind of response, such as axios, must return a `Response` with the status that it got. Otherwise the status is not seen.
-- Passing does not prove that there are no defects: it says that those attempts, with these two operations and this data, matched an order on this machine. It is the wrong tool when your application is not meant to behave as if one had happened after the other. Attempts leave their data behind.
+- `given` creates the data of each run. An operation returns its answer: a `Response` or a typed client result that is not `ok` is a refusal. A `run` that forgets `return` counts as accepted.
+- `read` returns what a user can see afterwards. It is called as soon as both operations have answered: **if your application finishes work later, `read` must wait for it**. Leave out dates and new identifiers, and return lists in a fixed order.
+- A status of 500 or more, no response and an unknown thrown error fail the check. Nothing is sent again.
+- Passing does not prove that there are no defects: it says that those runs, with these two operations and this data, matched an order on this machine. See the [guide](https://tinfra.dev/guides/concurrent-operations/).
 
 </details>
 

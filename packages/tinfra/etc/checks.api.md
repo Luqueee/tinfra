@@ -104,6 +104,21 @@ export interface Checks {
      */
     readonly resilience: <Input = undefined, Data = Input, Result = unknown, State = never, Seen = never>(scenario: ResilienceScenario<Input, Data, Result, State, Seen>) => Promise<CheckReport>;
     /**
+     * Two operations: one after the other in both orders, twice each, and then at once. Every run has
+     * a new `id`. `given` creates the data of a run: make it fresh there, because without `given` the
+     * runs share `input`. It fails when a pair leaves what neither order leaves, when `verify` does
+     * not hold or when an operation crashes.
+     *
+     * @example
+     * await check.concurrency({
+     *   given: () => createTeam(['ana', 'bo']),
+     *   run: { ana: ({ data }) => leave(data, 'ana'), bo: ({ data }) => leave(data, 'bo') },
+     *   read: ({ data }) => members(data),
+     *   verify: ({ state }) => state.length > 0,
+     * });
+     */
+    readonly concurrency: <Input = undefined, Data = Input, Returns = Record<string, unknown>, State = unknown>(scenario: ConcurrencyScenario<Input, Data, Returns, State>) => Promise<CheckReport>;
+    /**
      * Repeats `assertion` until it holds or the deadline passes. It fails by throwing or by returning
      * `false`.
      *
@@ -123,8 +138,9 @@ export interface Checks {
 
 /**
  * The behaviour checks. Those that return a report reject with `CheckError` unless everything they
- * planned passed. `eventually` returns none: it rejects with a `TinfraError` coded
- * `expectation_failed` when its assertion does not hold in time.
+ * planned passed; one whose scenarios cannot be judged, as when its settings or its healthy run are
+ * invalid, rejects with a `TinfraError` coded `scenario_failed`. `eventually` returns no report: it
+ * rejects with a `TinfraError` coded `expectation_failed` when its assertion does not hold in time.
  */
 export declare const check: Checks;
 
@@ -354,6 +370,39 @@ export type TransportError = Error & Classified & {
     /** What the adapter observed, not a claim about whether a write took effect. */
     readonly phase?: 'dns' | 'connect' | 'before_response';
 };
+
+/** The two operations by name, each with the type of what it returns. */
+export type PairRun<Data, Returns> = {
+    readonly [Name in keyof Returns]: (context: WithData<Data>) => Returns[Name] | Promise<Returns[Name]>;
+};
+
+export type PairContext<Data, Returns> = WithData<Data> & {
+    readonly results: Readonly<Returns>;
+};
+
+/** What `verify` of a concurrency check judges. */
+export interface Judged<Returns, State> {
+    readonly results: Readonly<Returns>;
+    /** What `read` returned. */
+    readonly state: State;
+}
+
+export interface ConcurrencyScenario<Input, Data, Returns, State> extends Pick<Scenario<Input, Data, never, never>, 'input' | 'cases' | 'given' | 'budget' | 'signal'> {
+    /** The two operations, by name. */
+    readonly run: PairRun<NoInfer<Data>, Returns>;
+    /** Observes what the two operations left, and what of their answers must be as in an order. */
+    readonly read: (context: PairContext<NoInfer<Data>, NoInfer<Returns>>) => State | Promise<State>;
+    /**
+     * What must hold after each order and after each pair, whatever the orders leave: `true` or
+     * nothing passes and `false` fails, also through a promise. A block without `return` passes, so
+     * enable the lint rule `no-unused-expressions` as an error.
+     */
+    readonly verify?: (context: Judged<NoInfer<Returns>, NoInfer<State>>) => AssertionResult;
+    /** Injected the same way into the orders and into the pairs. */
+    readonly faults?: Fault;
+    /** How many times each case tries both at once. Default: 100. */
+    readonly attempts?: number;
+}
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {
     readonly [key: string]: JsonValue;

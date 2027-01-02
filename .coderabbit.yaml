@@ -72,7 +72,7 @@ reviews:
         the new part. Protocols keep their own meaning: do not hide streaming, transactions or delivery
         guarantees behind a common shape. Wire values and runtime values stay distinct.
 
-    - path: 'packages/tinfra/src/protocols/{at-once,network}/**'
+    - path: 'packages/tinfra/src/protocols/{checks,network}/**'
       instructions: |
         These tools decide whether an application has a bug. A wrong verdict is the worst failure:
         - A result is called a bug only when no correct order of events explains it.
@@ -290,7 +290,7 @@ knowledge_base:
       - files: 'openspec/specs/test-sweeps/spec.md'
         applyTo: 'packages/tinfra/src/runtime/execution/runners/**'
       - files: 'openspec/specs/concurrent-operations/spec.md'
-        applyTo: 'packages/tinfra/src/protocols/at-once/**'
+        applyTo: 'packages/tinfra/src/protocols/checks/pairs/**'
       - files: 'openspec/specs/network-survival/spec.md'
         applyTo: 'packages/tinfra/src/protocols/network/**'
       - files: 'openspec/specs/http-client/spec.md'

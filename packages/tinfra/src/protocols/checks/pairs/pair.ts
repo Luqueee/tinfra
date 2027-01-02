@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 import { brief } from '../errors';
 import type { Results } from './answers';
-import { attempt, look } from './attempt';
+import { attempt, invariant, look } from './attempt';
 import type { Play } from './attempt';
 import { comparable, exposureOf, matches, observedOf, withoutId } from './compare';
 import type { Observed } from './compare';
@@ -74,6 +74,7 @@ export const pair = <Input, Data, State>(
       scene.halt();
       return;
     }
+    if (!(yield* invariant(play, results, seen.value))) scene.halt();
     const got = observedOf(results, withoutId(seen.value, context.id));
     const orders = comparable(exposureOf(injections), [ab, ba]);
     if (matches(orders, got)) return;
@@ -84,6 +85,6 @@ export const pair = <Input, Data, State>(
       return;
     }
     const text = neitherOrder([ab, ba], { ...trial, id: context.id, results, got });
-    scene.fail({ stage: 'verify', text, detail });
+    scene.fail({ stage: 'compare', text, detail });
     scene.halt();
   });

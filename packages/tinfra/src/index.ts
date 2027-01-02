@@ -10,8 +10,6 @@ export { ResourceError } from './runtime/execution';
 export { CycleError } from './runtime/execution/graph';
 
 // Pending: each of these keeps its place here until a later phase brings its replacement.
-export { atOnce } from './protocols/at-once';
-export type { AtOnceScenario } from './protocols/at-once';
 export type {
   ClientBinding,
   Requested,

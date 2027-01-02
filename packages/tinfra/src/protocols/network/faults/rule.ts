@@ -45,16 +45,37 @@ export const generalize = (path: string, id: string) =>
 /** `pay` is sent as `/pay`, so both are one path. */
 export const rooted = (path: string) => (path.startsWith('/') ? path : `/${path}`);
 
-const segment = /^(?::.+|\{.+\})$/;
+/** As `interpolatePath` of the HTTP client reads a path: `:id` and `{id}`, also inside a segment. */
+const placeholder = /:[A-Za-z0-9_]+|\{[^{}]+\}/;
+
+export const hasParameter = (segment: string) => placeholder.test(segment);
+
+/**
+ * Each parameter takes one character or more. The text between two of them is taken where it first
+ * occurs, which leaves the most for what follows: no regex, which would try every other place too.
+ */
+function matches(wanted: string, got: string): boolean {
+  if (!hasParameter(wanted)) return wanted === got;
+  const [head = '', ...between] = wanted.split(placeholder);
+  const tail = between.pop() ?? '';
+  if (!got.startsWith(head)) return false;
+  let end = head.length;
+  for (const text of between) {
+    const found = got.indexOf(text, end + 1);
+    if (found === -1) return false;
+    end = found + text.length;
+  }
+  return got.length - tail.length > end && got.endsWith(tail);
+}
 
 export function fits(template: string, path: string): boolean {
   const wanted = template.split('/');
   const got = path.split('/');
-  return (
-    wanted.length === got.length &&
-    wanted.every((part, at) => (segment.test(part) ? got[at] !== '' : part === got[at]))
-  );
+  return wanted.length === got.length && wanted.every((part, at) => matches(part, got[at] ?? ''));
 }
+
+/** A declared path as it is matched: rooted, and without the query that is fixed in it. */
+export const declaredPath = (path: string) => pathOf(rooted(path));
 
 export interface Incoming {
   readonly service: string;

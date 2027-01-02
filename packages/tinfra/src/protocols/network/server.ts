@@ -1,6 +1,7 @@
 import { Cause, Effect, Exit, Scope } from 'effect';
 import { TinfraError } from '../../runtime/errors';
-import type { Input, Provider, Resource } from '../../runtime/resources';
+import { FORWARDS } from '../../runtime/resources';
+import type { Forwarding, Input, Provider, Resource } from '../../runtime/resources';
 import { Activation } from './faults/activation';
 import { HOST } from './faults/host';
 import type { FaultHost } from './faults/host';
@@ -122,12 +123,13 @@ export function network(
 ): Resource<Record<string, string>, NetworkOptions, Network> {
   const { services: declared = {} } = options;
   const services = Object.entries(declared);
-  const provider: Provider<NetworkOptions, Record<string, string>, Network> & {
-    readonly local: true;
-  } = {
+  const provider: Provider<NetworkOptions, Record<string, string>, Network> &
+    Forwarding & { readonly local: true } = {
     kind: 'network',
     ownership: 'owned',
     local: true,
+    // Whatever a service is, a caller of its output reaches it: see what was declared about it.
+    [FORWARDS]: inputKey,
     outputs: services.map(([name]) => name),
     async acquire(config, inputs, { signal }) {
       const targets = services.map(([name, service]): Target => {

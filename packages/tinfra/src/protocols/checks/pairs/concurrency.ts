@@ -1,13 +1,14 @@
 import { Effect } from 'effect';
 import { TinfraError } from '../../../runtime/errors';
 import { openLedger } from '../engine/campaign';
-import { known } from '../engine/stage';
+import type { Prepare, Settings } from '../engine/model';
+import { casesOf, known, members } from '../engine/stage';
 import { explore } from '../engine/verdict';
 import type { Entry, Ledger, Scene } from '../engine/campaign';
 import { atEdge } from '../errors';
 import type { CheckReport } from '../errors';
 import type { Play } from './attempt';
-import type { ConcurrencyScenario, Operation, PairScript } from './model';
+import type { ConcurrencyScenario, Operation, PairScript, ReadyScript } from './model';
 import { pair } from './pair';
 import { reference } from './references';
 import type { Reference } from './references';
@@ -34,7 +35,7 @@ function operationsOf<Input, Data, State>(script: PairScript<Input, Data, State>
 }
 
 interface Plan<Input, Data, State> {
-  readonly script: PairScript<Input, Data, State>;
+  readonly script: ReadyScript<Input, Data, State>;
   readonly ledger: Ledger;
   readonly operations: Operations<Data>;
   readonly attempts: number;
@@ -84,18 +85,24 @@ function entriesOf<Input, Data, State>(
   return [...learning, ...pairs];
 }
 
-export const concurrencyEffect = <Input, Data, State>(
-  script: PairScript<Input, Data, State>,
-  cleanup: unknown[],
-) =>
+/** Without `given` the input is the data. */
+function ready(script: AnyPairs): ReadyScript<unknown, unknown, unknown> {
+  const given = (context: Prepare<unknown>) =>
+    script.given ? script.given(context) : context.input;
+  return members(script, { given });
+}
+
+type AnyPairs = PairScript<unknown, unknown, unknown>;
+
+export const concurrencyEffect = (script: AnyPairs, cleanup: unknown[]) =>
   Effect.gen(function* () {
     yield* Effect.sync(() => {
-      known(script, ['faults', 'attempts']);
+      known(script, ['input', 'faults', 'verify', 'attempts']);
     });
     const checked = yield* operationsOf(script);
     const ledger = yield* Effect.sync(() => openLedger('check.concurrency', script, cleanup));
-    const plan = { script, ledger, ...checked };
-    const cases = Object.entries(script.cases);
+    const plan = { script: ready(script), ledger, ...checked };
+    const cases = Object.entries(casesOf(script));
     if (cases.length === 0) ledger.reasons.add('there are no cases, so nothing was checked');
     for (const one of cases) ledger.entries.push(...entriesOf(plan, one));
     return yield* explore(ledger);
@@ -103,12 +110,19 @@ export const concurrencyEffect = <Input, Data, State>(
 
 /**
  * Two operations: one after the other in both orders, twice each, and then at once. It fails when
- * a pair leaves what neither order leaves, or when an operation crashes. Nothing is sent again.
+ * a pair leaves what neither order leaves, when `verify` does not hold or when an operation
+ * crashes. Nothing is sent again.
  */
-export function concurrency<Input, Data, Returns, State>(
-  scenario: ConcurrencyScenario<Input, Data, Returns, State>,
-): Promise<CheckReport> {
+export function concurrency<
+  Input = undefined,
+  Data = Input,
+  Returns = Record<string, unknown>,
+  State = unknown,
+>(scenario: ConcurrencyScenario<Input, Data, Returns, State> & Settings): Promise<CheckReport>;
+export function concurrency(scenario: PairScript<unknown, unknown, unknown>): Promise<CheckReport> {
   const cleanup: unknown[] = [];
-  const effect = concurrencyEffect<Input, Data, State>(scenario, cleanup);
-  return atEdge(concurrency, scenario.signal, effect, cleanup);
+  const effect = concurrencyEffect(scenario, cleanup);
+  // Not returned at once: a tail call would drop this frame, and with it the line of the caller in Bun.
+  const verdict = atEdge(concurrency, scenario.signal, effect, cleanup);
+  return verdict;
 }

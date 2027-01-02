@@ -6,53 +6,6 @@
 
 ````text
 /**
- * Two operations to send at the same time, and how to see what they left.
- *
- * @remarks Preview: its API may change in a minor version.
- * @typeParam Given - What `given` returns; `undefined` without it.
- */
-export interface AtOnceScenario<Given = undefined> {
-    /** Creates the data that both operations touch. It is called with a new `id` for each attempt. */
-    readonly given?: (id: string) => Given | Promise<Given>;
-    /** Exactly two operations, by name. One is refused when it throws or returns a `Response`, or the answer of a typed client, that is not `ok`. */
-    readonly run: Readonly<Record<string, (id: string, data: NoInfer<Given>) => unknown>>;
-    /**
-     * What a user can see of that data afterwards. It is called as soon as both operations have
-     * answered: if the application finishes its work later, wait for that work here.
-     */
-    readonly read: (id: string, data: NoInfer<Given>) => unknown;
-    /** How many times to try both at once. Default: 100. */
-    readonly tries?: number;
-    /**
-     * An operation crashes when it gets a status of 500 or more, or when `fetch` gets no answer and
-     * throws a `TypeError`. A crash fails the test, even if the result is right. Set `true` if your
-     * application is expected to crash, for example on a conflict. A crash is then a refusal like
-     * any other. Default: `false`.
-     */
-    readonly allowCrashes?: boolean;
-    /** Stops the attempts, for example when the test times out. */
-    readonly signal?: AbortSignal;
-}
-
-/**
- * Runs two different operations at the same time, and fails when the result is not what one after
- * the other would leave, whichever goes first. It also fails when an operation crashes, unless the
- * scenario has `allowCrashes`.
- *
- * @remarks Preview: its API may change in a minor version.
- * @example
- * await atOnce({
- *   given: (id) => createTeam(id, ['ana', 'leo']),
- *   run: {
- *     'ana leaves': (id, team) => leave(team, 'ana'),
- *     'leo leaves': (id, team) => leave(team, 'leo'),
- *   },
- *   read: (id, team) => membersOf(team),
- * });
- */
-export declare function atOnce<Given = undefined>(scenario: AtOnceScenario<Given>): Promise<void>;
-
-/**
  * The immutable root of a Tinfra project. Start from it, add capabilities with `use`, resources with
  * `bind`, values with `value`, and run them with `start` or `run`.
  *

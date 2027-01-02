@@ -216,6 +216,50 @@ it('reports what the network could not carry for a changed input only', async ()
   ]);
 });
 
+/** The changed input 0 fails only under the fault; `gift` can be changed again and again. */
+const failsFaulted = (budget?: { readonly maxScenarios: number }) =>
+  report(
+    resilience({
+      faults: noFault,
+      input: { total: 1 },
+      vary: { count: 6, seed: 1 },
+      run: ({ data }) => (data.total < 0 ? refuse() : new Response()),
+      read: ({ data }) => data.total,
+      verify: ({ state, fault }) => !fault || state !== 0,
+      ...(budget && { budget }),
+    }),
+  );
+
+it('leaves a field whose change fails only under the fault', async () => {
+  const names = changes(await failsFaulted()).map(({ name }) => name);
+  expect(names).toEqual(['input: change 1 (total: 0)', 'input: change 1 (total: 0): faulted']);
+});
+
+it('keeps the last scenario for the rerun after queued follow-ups', async () => {
+  let calls = 0;
+  // Refuses the first change; every later one is accepted and has a follow-up.
+  const found = await report(
+    resilience({
+      faults: noFault,
+      input: 'abc',
+      vary: { count: 3, seed: 1 },
+      run: () => (++calls === 3 ? refuse() : new Response()),
+      verify: () => true,
+      budget: { maxScenarios: 5 },
+    }),
+  );
+  expect(found.scenarios.map(({ result }) => result)).toEqual([
+    'passed',
+    'passed',
+    'refused',
+    'passed',
+    'not_started',
+    'passed',
+  ]);
+  expect(found.scenarios.at(-1)?.name).toBe('input: original again');
+  expect(found.verdict).toBe('incomplete');
+});
+
 it('is incomplete when the changes used something up', async () => {
   await using shop = await openShop();
   let stock = 9;

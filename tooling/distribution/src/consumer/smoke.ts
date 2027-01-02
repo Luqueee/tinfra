@@ -30,7 +30,6 @@ const consumerTypes = [
   'project/consumer-sweep.ts',
   'project/consumer-sandbox.ts',
   'protocols/consumer-network.ts',
-  'protocols/consumer-at-once.ts',
 ];
 const consumerScripts = [
   'consumer.mjs',
@@ -47,7 +46,6 @@ const consumerScripts = [
   'project/consumer-sweep.mjs',
   'project/consumer-sandbox.mjs',
   'protocols/consumer-network.mjs',
-  'protocols/consumer-at-once.mjs',
 ];
 // `bun:test` does not load under Node, so these run only with Bun.
 const bunConsumerScripts = ['project/consumer-bun.mjs'];
