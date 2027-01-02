@@ -19,6 +19,8 @@ export interface Rule {
   readonly delayMs?: number | undefined;
   readonly once: boolean;
   readonly when?: AnyWhen['test'] | undefined;
+  /** Refuses a call on a borrowed target that no grant covers. */
+  readonly permits?: (call: Incoming) => boolean;
 }
 
 const NAMES: Record<HttpFaultSeen['fault'], string> = {
@@ -40,9 +42,12 @@ export const generalize = (path: string, id: string) =>
     )
     .join('/');
 
+/** `pay` is sent as `/pay`, so both are one path. */
+export const rooted = (path: string) => (path.startsWith('/') ? path : `/${path}`);
+
 const segment = /^(?::.+|\{.+\})$/;
 
-function fits(template: string, path: string): boolean {
+export function fits(template: string, path: string): boolean {
   const wanted = template.split('/');
   const got = path.split('/');
   return (
@@ -79,6 +84,17 @@ export function labelOf(
   return `${what}: ${call.service} ${call.method} ${path}`;
 }
 
+/** Only a lost reply may ask for the status that the service answered with. */
+export const answers = ({ kind, status }: Rule, upstreamStatus: number | undefined) =>
+  kind !== 'loseReply' || status === undefined || status === upstreamStatus;
+
+/** Why this call of a borrowed target may not be broken, if so. */
+export function withheld(rule: Rule, call: Incoming, id: string): string | undefined {
+  if (!rule.permits || rule.permits(call)) return undefined;
+  const path = generalize(pathOf(call.url), id);
+  return `not broken, as \`allow.faults\` of the borrowed target does not cover it: ${call.service} ${call.method} ${path}`;
+}
+
 /** What was asked for, for the message when no call qualified. */
 export function described({ service, method, path, status, kind }: Rule): string {
   const answered = kind === 'loseReply' && status !== undefined ? ` answering ${status}` : '';
@@ -86,3 +102,35 @@ export function described({ service, method, path, status, kind }: Rule): string
 }
 
 export type View = () => FaultRequest;
+
+/**
+ * Runs `when`. Anything but a boolean answer selects nothing; a text says why it could not be
+ * answered: it threw, or read a body that it cannot have.
+ */
+export function asked(when: AnyWhen['test'], view: View, context: CheckContext): boolean | string {
+  let unreadable = false;
+  const request = view();
+  const guarded: FaultRequest = {
+    method: request.method,
+    path: request.path,
+    query: request.query,
+    headers: request.headers,
+    get body() {
+      try {
+        return request.body;
+      } catch (error) {
+        unreadable = true;
+        throw error;
+      }
+    },
+  };
+  let answer: unknown;
+  try {
+    answer = when(guarded, context);
+  } catch {
+    return '`when` threw, so nothing was broken on that call';
+  }
+  return unreadable
+    ? '`when` read a body that is compressed or larger than 1 MiB'
+    : answer === true;
+}

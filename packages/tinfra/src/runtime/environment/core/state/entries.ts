@@ -1,5 +1,7 @@
 import type {
   Capabilities,
+  Cap,
+  CheckLimits,
   GeneratorCapability,
   Handle,
   IsolationScope,
@@ -27,6 +29,12 @@ export interface ResourceEntry {
   readonly source?: ServiceSource;
   readonly openapi?: string;
   readonly transform?: ContractTransform;
+  /** Caps each check whose faults name the binding. */
+  readonly limits?: CheckLimits;
+  /** The limits of the included projects that the binding came with. */
+  readonly inherited?: readonly Cap[];
+  /** Granted to this declaration only: a redefinition does not inherit it. */
+  readonly allow?: { readonly faults?: readonly string[] };
 }
 
 export interface ValueEntry {
@@ -47,6 +55,8 @@ export interface State {
   readonly outputProject?: string;
   /** The one deadline of a cleanup; see `Tinfra.configure`. */
   readonly cleanupTimeoutMs?: number;
+  /** Caps each check of the project; see `Tinfra.configure`. */
+  readonly limits?: CheckLimits;
 }
 
 export const rank = { session: 0, suite: 1, test: 2 } as const satisfies Readonly<

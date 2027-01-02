@@ -17,7 +17,7 @@ export function invoke(fn: unknown, argument: unknown): unknown {
 
 export function fromDefinition(
   definition: unknown,
-  options?: ClientOptions & Settings,
+  options?: ClientOptions & Settings & Pick<ResourceEntry, 'allow'>,
 ): ResourceEntry {
   checkRenamed(options);
   checkSource(options);
@@ -32,6 +32,7 @@ export function fromDefinition(
     ...(isResource(definition) ? { directResource: definition } : {}),
     ...(clients.length ? { clients } : {}),
     ...(options?.clientScope ? { clientScope: options.clientScope } : {}),
+    ...(options?.allow ? { allow: options.allow } : {}),
     ...settings(options),
   };
 }

@@ -1,5 +1,5 @@
 {
-  "finishedPhases": [1, 2, 3, 4, 5, 8, 9, 10],
+  "finishedPhases": [1, 2, 3, 4, 5, 6, 8, 9, 10],
   "entries": {
     "tinfra": {
       "values": ["CycleError", "open", "ref", "ResourceError", "template", "tinfra", "TinfraError"],
@@ -184,7 +184,20 @@
     },
     "tinfra/checks": {
       "values": ["check", "CheckError"],
-      "types": [],
+      "types": [
+        "Attempt",
+        "Budget",
+        "CheckContext",
+        "CheckEvidence",
+        "CheckFinding",
+        "CheckReport",
+        "Checks",
+        "Excuse",
+        "ScenarioResult",
+        "Step",
+        "Trace",
+        "WithData"
+      ],
       "groups": {
         "check": {
           "sweep": "sweep"
@@ -674,17 +687,7 @@
   "pending": {
     "tinfra": {
       "atOnce": 7,
-      "AtOnceScenario": 7,
-      "Fragile": 7,
-      "SurvivalReport": 7,
-      "SurvivalScenario": 7,
-      "SurvivalTry": 7
-    },
-    "tinfra/vitest": {
-      "sweep": 6,
-      "Sweep": 6,
-      "SweepOptions": 6,
-      "SweepStep": 6
+      "AtOnceScenario": 7
     }
   },
   "renamed": {

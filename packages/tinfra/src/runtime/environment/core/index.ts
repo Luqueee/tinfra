@@ -28,6 +28,7 @@ export {
   fromDefinition,
   include,
   configure,
+  limitSignal,
   hookTimeoutMs,
   inheritOutput,
   invoke,

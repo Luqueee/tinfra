@@ -1,10 +1,19 @@
 import { TinfraError } from '../../../errors';
 import { checkTimerMs, defaultCleanupTimeoutMs, maxTimerMs } from '../../../resources';
+import type { Declared } from '../../../resources';
 import type { Entry, ResourceEntry, State } from './entries';
 
 export type Settings = Pick<
   ResourceEntry,
-  'startupTimeoutMs' | 'isolate' | 'fresh' | 'keep' | 'expect' | 'source' | 'openapi' | 'transform'
+  | 'startupTimeoutMs'
+  | 'isolate'
+  | 'fresh'
+  | 'keep'
+  | 'expect'
+  | 'source'
+  | 'openapi'
+  | 'transform'
+  | 'limits'
 >;
 
 /** Refuses the former name of `startupTimeoutMs`, which plain JavaScript can still write. */
@@ -68,13 +77,15 @@ export function settings(options?: Settings): Settings {
     ...(options?.source === undefined ? {} : { source: options.source }),
     ...(options?.openapi === undefined ? {} : { openapi: options.openapi }),
     ...(options?.transform === undefined ? {} : { transform: options.transform }),
+    ...(options?.limits === undefined ? {} : { limits: options.limits }),
   };
 }
 
 export function keepClient(
   entry: ResourceEntry,
-): Pick<ResourceEntry, 'clients' | 'clientScope'> & Settings {
+): Pick<ResourceEntry, 'clients' | 'clientScope' | 'inherited'> & Settings {
   return {
+    ...(entry.inherited ? { inherited: entry.inherited } : {}),
     ...(entry.clients ? { clients: entry.clients } : {}),
     ...(entry.clientScope ? { clientScope: entry.clientScope } : {}),
     ...settings(entry),
@@ -125,13 +136,55 @@ export function sessionState(state: State, project: object): State {
 const runnerMarginMs = 5_000;
 
 /** `state` with the settings of `Tinfra.configure`, checked before anything is acquired. */
-export function configure(state: State, changes: { readonly cleanupTimeoutMs?: number }): State {
-  const { cleanupTimeoutMs } = changes;
-  if (cleanupTimeoutMs === undefined) return state;
+export function configure(
+  state: State,
+  changes: Pick<State, 'cleanupTimeoutMs' | 'limits'>,
+): State {
+  const { cleanupTimeoutMs, limits } = changes;
+  const limited = limits === undefined ? state : { ...state, limits };
+  if (cleanupTimeoutMs === undefined) return limited;
   checkTimerMs(cleanupTimeoutMs, 'cleanupTimeoutMs', maxTimerMs - runnerMarginMs);
-  return { ...state, cleanupTimeoutMs };
+  return { ...limited, cleanupTimeoutMs };
 }
 
 /** The timeout of the runner's `afterAll`, so that the failure of Tinfra arrives before it. */
 export const hookTimeoutMs = (state: State): number =>
   (state.cleanupTimeoutMs ?? defaultCleanupTimeoutMs) + runnerMarginMs;
+
+/** The operations that the clients of a binding know, and how to read those of generated code. */
+function operationsOf(
+  { outputRoot = '.tinfra', outputProject }: State,
+  binding: string,
+  entry: ResourceEntry,
+): Pick<Declared, 'operations' | 'generated'> {
+  const context = {
+    binding,
+    outputRoot,
+    ...(outputProject === undefined ? {} : { outputProject }),
+  };
+  const stated = (entry.clients ?? []).map(({ operations }) => operations);
+  return {
+    operations: stated.flatMap((one) => (typeof one === 'object' ? one : [])),
+    generated: stated.flatMap((one) => (typeof one === 'function' ? [() => one(context)] : [])),
+  };
+}
+
+/** What the project and the declaration say about automated effects, if they say anything. */
+export function declarationOf(
+  state: State,
+  binding: string,
+  entry: ResourceEntry,
+): Declared | undefined {
+  const { limits: project } = state;
+  const { limits, inherited } = entry;
+  const faults = entry.allow?.faults;
+  if (!project && !limits && !inherited && !faults) return undefined;
+  // Without a grant nothing reads the operations, so no generated code is loaded for them.
+  return {
+    project,
+    limits,
+    inherited,
+    faults,
+    ...(faults ? operationsOf(state, binding, entry) : {}),
+  };
+}

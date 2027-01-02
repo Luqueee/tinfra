@@ -81,9 +81,29 @@ bun test v1.5.0 (9749a871a)
 …
 ```
 
+## Wait for a state, or run every step
+
+`tinfra/checks` works the same under every runner. `check.eventually` repeats an assertion, one attempt at a time, until it holds or the time runs out. It repeats only the assertion, so put no action in it. With `stableForMs` the assertion must keep holding that long.
+
+`check.sweep` runs every step of one expensive scenario, also after a step failed, and rejects once at the end naming each failed step. A step fails when it throws or returns anything but `true` or nothing.
+
+```ts
+import { check } from 'tinfra/checks';
+
+let stored = 0;
+setTimeout(() => (stored = 1), 100);
+
+await check.eventually(() => stored === 1, { timeoutMs: 5000 });
+
+await check.sweep(async (step) => {
+  await step('stored once', () => stored === 1);
+  await step('nothing else', () => stored < 2);
+});
+```
+
 ## Stop work when a test times out
 
-A runner that stops a slow test does not stop what the test started. Each test gets a `signal` in its second argument, separate from the bindings. Pass it to what can be cancelled, such as `fetch`, [`atOnce`](/guides/concurrent-operations) or [`survives`](/guides/network-failures):
+A runner that stops a slow test does not stop what the test started. Each test gets a `signal` in its second argument, separate from the bindings. Pass it to what can be cancelled, such as `fetch`, [`atOnce`](/guides/concurrent-operations) or a [check](/guides/network-failures), which take it as `signal`:
 
 ```ts
 test('downloads the report', { needs: ['api'], timeout: 2_000 }, async ({ api }, { signal }) => {

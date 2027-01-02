@@ -1,7 +1,9 @@
-import type { SurvivalTry } from './model';
-
 /** The example with one value changed. */
-export interface Change extends NonNullable<SurvivalTry['change']> {
+export interface Change {
+  /** The path of the value that changed, as `items.0.total`. */
+  readonly field: string;
+  readonly from: unknown;
+  readonly to: unknown;
   readonly data: unknown;
 }
 

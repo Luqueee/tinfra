@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { Fragile, open, TinfraError } from 'tinfra';
+import { open } from 'tinfra';
+import { check, CheckError } from 'tinfra/checks';
+import { http } from 'tinfra/protocols';
 import { network } from 'tinfra/resources';
 
 // The bank charges once per key; the application only sends one when it is correct.
@@ -15,53 +17,34 @@ const bank = async (request) => {
 };
 
 const net = await open(network({ services: { bank } }));
+// The application answers 502 when it gets nothing from the bank.
+/**
+ * @param {string} id
+ * @param {Record<string, string>} headers
+ */
 const buy = (id, headers = {}) =>
-  fetch(`${net.url.bank}/charges`, { method: 'POST', body: `${id}`, headers });
-const check = (id) => assert.equal(charges.filter((charge) => charge === id).length, 1);
-
-const report = await net.survives({
-  run: (id) => buy(id, { 'idempotency-key': id }),
-  check,
-  patience: 100,
-});
-assert.deepEqual(
-  report.tries.map(({ fault, result }) => [fault, result]),
-  [
-    ['twice at once', 'passed'],
-    ['unreachable', 'passed'],
-    ['reply lost', 'passed'],
-    ['error 503', 'passed'],
-  ],
-);
-
-await assert.rejects(net.survives({ run: (id) => buy(id), check, patience: 100 }), (error) => {
-  assert.ok(error instanceof Fragile && error instanceof TinfraError);
-  assert.deepEqual(
-    error.report.broken.map(({ fault }) => fault),
-    ['twice at once', 'reply lost'],
+  fetch(`${net.url.bank}/charges`, { method: 'POST', body: id, headers }).catch(
+    () => new Response(null, { status: 502 }),
   );
-  assert.match(error.message, /bank did POST \/charges, but its reply was lost/);
+const scenario = {
+  faults: http.faults(net, { when: (request, { id }) => request.body === id }),
+  retryOnce: (attempt) => attempt.result.status >= 500,
+  read: ({ id }) => charges.filter((charge) => charge === id).length,
+  verify: ({ state }) => assert.ok(state <= 1, `charged ${state} times`),
+};
+
+const passed = await check.resilience({
+  ...scenario,
+  run: ({ id }) => buy(id, { 'idempotency-key': id }),
+});
+assert.equal(passed.verdict, 'passed');
+assert.equal(passed.injections, 3);
+
+await assert.rejects(check.resilience({ ...scenario, run: ({ id }) => buy(id) }), (error) => {
+  assert.ok(error instanceof CheckError && CheckError.is(error));
+  assert.equal(error.report.verdict, 'failed');
+  assert.match(error.message, /charged 2 times/);
   return true;
 });
-
-await assert.rejects(
-  net.survives({
-    example: { total: 4200 },
-    changes: 3,
-    seed: 1,
-    run: (id, { total }) => (total === 0 ? undefined : buy(id, { 'idempotency-key': id })),
-    check,
-    patience: 100,
-  }),
-  (error) => {
-    assert.ok(error instanceof Fragile);
-    assert.equal(error.report.seed, 1);
-    assert.deepEqual(
-      error.report.broken.map(({ variant }) => variant),
-      ['total: 0'],
-    );
-    return true;
-  },
-);
 await net.close();
 await assert.rejects(fetch(net.url.bank));

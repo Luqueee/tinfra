@@ -1,4 +1,5 @@
 import { CheckError } from '../../../src/protocols/checks';
+import type { Prepare } from '../../../src/protocols/checks/engine/model';
 import type {
   Fault,
   FaultArming,
@@ -100,7 +101,7 @@ export async function failure(check: Promise<unknown>): Promise<CheckError> {
 /** The parts that a scenario always needs, for a test that is about something else. */
 export const plain = {
   cases: { example: 1 },
-  given: ({ input }: { readonly input: number }) => input,
+  given: ({ input }: Prepare<number>) => input,
   read: () => 'state',
   verify: () => true,
 };

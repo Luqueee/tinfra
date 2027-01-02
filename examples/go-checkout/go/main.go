@@ -10,10 +10,8 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"os"
-	"sync/atomic"
 	"time"
 
 	_ "github.com/lib/pq"
@@ -129,20 +127,6 @@ func checkout(db *sql.DB, billingURL string) http.HandlerFunc {
 	}
 }
 
-func dropReply(target *url.URL) http.Handler {
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.Transport = &http.Transport{ResponseHeaderTimeout: 5 * time.Second}
-	var dropped atomic.Bool
-	proxy.ModifyResponse = func(response *http.Response) error {
-		if response.Request.Method == http.MethodPost && response.Request.URL.Path == "/invoices" && response.StatusCode == http.StatusCreated && dropped.CompareAndSwap(false, true) {
-			response.Body.Close()
-			panic(http.ErrAbortHandler)
-		}
-		return nil
-	}
-	return proxy
-}
-
 func initializeDatabase(ctx context.Context, db *sql.DB) error {
 	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS invoices (
 			id SERIAL PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE, total_cents INTEGER NOT NULL
@@ -155,10 +139,10 @@ func initializeDatabase(ctx context.Context, db *sql.DB) error {
 
 func main() {
 	if len(os.Args) != 2 {
-		log.Fatal("usage: go run . billing|checkout|drop-reply|migrate")
+		log.Fatal("usage: go run . billing|checkout|migrate")
 	}
 	mode := os.Args[1]
-	if mode != "billing" && mode != "checkout" && mode != "drop-reply" && mode != "migrate" {
+	if mode != "billing" && mode != "checkout" && mode != "migrate" {
 		log.Fatal("unknown mode")
 	}
 	port := os.Getenv("PORT")
@@ -168,25 +152,23 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	var db *sql.DB
-	if mode != "drop-reply" {
-		if os.Getenv("DATABASE_URL") == "" {
-			log.Fatal("DATABASE_URL is required")
-		}
-		var err error
-		db, err = sql.Open("postgres", os.Getenv("DATABASE_URL"))
-		if err != nil {
-			log.Fatal(err)
-		}
-		defer db.Close()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		err = initializeDatabase(ctx, db)
-		if err != nil {
-			log.Fatalf("initialize database: %v", err)
-		}
-		if mode == "migrate" {
-			return
-		}
+	if os.Getenv("DATABASE_URL") == "" {
+		log.Fatal("DATABASE_URL is required")
+	}
+	var err error
+	db, err = sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err = initializeDatabase(ctx, db)
+	if err != nil {
+		log.Fatalf("initialize database: %v", err)
+	}
+	if mode == "migrate" {
+		return
 	}
 	if mode == "billing" {
 		mux.HandleFunc("POST /invoices", billing(db))
@@ -195,11 +177,7 @@ func main() {
 		if err != nil || target == nil || (target.Scheme != "http" && target.Scheme != "https") || target.Host == "" {
 			log.Fatal("valid BILLING_URL is required")
 		}
-		if mode == "checkout" {
-			mux.HandleFunc("POST /orders", checkout(db, target.String()))
-		} else {
-			mux.Handle("/", dropReply(target))
-		}
+		mux.HandleFunc("POST /orders", checkout(db, target.String()))
 	}
 	server := &http.Server{Addr: "127.0.0.1:" + port, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
 	log.Printf("%s listening on %s", mode, server.Addr)

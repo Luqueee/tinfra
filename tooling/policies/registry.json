@@ -11,6 +11,7 @@
         "packages/tinfra/src/infrastructure/index.ts",
         "packages/tinfra/src/infrastructure/engines/index.ts",
         "packages/tinfra/src/protocols/index.ts",
+        "packages/tinfra/src/protocols/checks/public/index.ts",
         "packages/tinfra/src/artifacts/codegen/index.ts",
         "packages/tinfra/src/runtime/index.ts",
         "packages/tinfra/src/project/index.ts",
@@ -148,7 +149,8 @@
         "project/index": "./project",
         "runtime/execution/runners/vitest/index": "./vitest",
         "runtime/execution/runners/node/index": "./node-test",
-        "runtime/execution/runners/bun/index": "./bun-test"
+        "runtime/execution/runners/bun/index": "./bun-test",
+        "protocols/checks/public/index": "./checks"
       }
     },
     {
@@ -682,7 +684,10 @@
       "id": "tinfra/protocols/checks",
       "package": "tinfra",
       "path": "packages/tinfra/src/protocols/checks",
-      "entryPoints": ["packages/tinfra/src/protocols/checks/index.ts"],
+      "entryPoints": [
+        "packages/tinfra/src/protocols/checks/index.ts",
+        "packages/tinfra/src/protocols/checks/public/index.ts"
+      ],
       "allowedModules": ["tinfra/runtime/resources", "tinfra/runtime/errors"],
       "effectExecution": true
     },

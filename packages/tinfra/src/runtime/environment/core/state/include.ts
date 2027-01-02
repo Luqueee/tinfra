@@ -20,11 +20,20 @@ function prefixed(generator: GeneratorCapability, prefix: string): GeneratorCapa
   };
 }
 
-function renamed(entry: Entry, prefix: string): Entry {
+/** The limits of an included project stay with its bindings; the lowest of all wins. */
+function renamed(entry: Entry, prefix: string, limits: State['limits']): Entry {
   const own = `${prefix}-`;
   if (entry.kind === 'resource') {
     return {
       ...entry,
+      ...(limits
+        ? {
+            inherited: [
+              ...(entry.inherited ?? []),
+              { source: `limits of the project included as "${prefix}"`, budget: limits },
+            ],
+          }
+        : {}),
       ...(entry.directResource?.generator
         ? {
             directResource: {
@@ -62,7 +71,7 @@ export function include(state: State, prefix: string, project: State): State {
         'name_taken',
         `Cannot include "${name}" of "${prefix}" as "${full}": a binding with that name already exists; use another prefix`,
       );
-    entries.set(full, renamed(entry, prefix));
+    entries.set(full, renamed(entry, prefix, project.limits));
   }
   return {
     ...state,

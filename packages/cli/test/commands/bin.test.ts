@@ -52,6 +52,29 @@ it('prints the cause chain without the stack, and --verbose keeps its own format
   }
 }, 30_000);
 
+it.each([
+  ['a `toString` that throws', "{ toString() { throw new Error('no text'); } }"],
+  ['a null prototype', 'Object.create(null)'],
+])(
+  'keeps the failure and its exit code when a cause has %s, also with --verbose',
+  (_, cause) => {
+    writeFileSync(
+      join(dir, 'tinfra.config.ts'),
+      `throw new Error('Check failed', { cause: ${cause} });\n`,
+    );
+    try {
+      for (const flags of [[], ['--verbose']]) {
+        const result = run('introspect', 'db', ...flags);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('Check failed');
+      }
+    } finally {
+      rmSync(join(dir, 'tinfra.config.ts'), { force: true });
+    }
+  },
+  30_000,
+);
+
 it('adds the stack with --verbose, in any position', () => {
   // The usage error is created by this CLI's own code, so its frames are always present. A
   // bundler error from `introspect` can arrive with an empty stack under Bun.

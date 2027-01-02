@@ -43,7 +43,7 @@ describe.concurrent('an arm that is pending when the check stops', () => {
       idempotency({
         ...plain,
         faults: pending.slow.fault,
-        budget: { timeoutMs: 20 },
+        budget: { timeoutMs: 250 },
         run: () => {
           runs += 1;
           return answer(200);
@@ -62,7 +62,7 @@ describe.concurrent('an arm that is pending when the check stops', () => {
         ...plain,
         faults: pending.slow.fault,
         run,
-        budget: { timeoutMs: 10 },
+        budget: { timeoutMs: 250 },
         cleanupTimeoutMs: 10,
       }),
     );
@@ -126,7 +126,7 @@ describe('work after the check may not go on', () => {
       const calls: string[] = [];
       const mark = (name: string) => {
         calls.push(name);
-        if (name === stage) block(40);
+        if (name === stage) block(400);
       };
       const error = await failure(
         idempotency({
@@ -135,7 +135,7 @@ describe('work after the check may not go on', () => {
           run: () => answer(mark('run') ?? 200),
           read: () => mark('read'),
           verify: () => mark('verify'),
-          budget: { timeoutMs: 20 },
+          budget: { timeoutMs: 250 },
         }),
       );
       expect(error.report.verdict).toBe('incomplete');

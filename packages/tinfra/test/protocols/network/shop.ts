@@ -1,6 +1,6 @@
 import { open } from '../../../src/runtime/environment';
-import { Fragile, network } from '../../../src/protocols/network';
-import type { SurvivalReport } from '../../../src/protocols/network';
+import { httpFaults, network } from '../../../src/protocols/network';
+import type { FaultRequest } from '../../../src/protocols/network';
 
 export interface Charge {
   readonly order: string;
@@ -49,37 +49,36 @@ export function createShop(url: string, { forgetsKey, hidesErrors }: ShopOptions
   };
 }
 
-export const patience = 60;
+/** The shop names the order first in what it sends to the bank. */
+const mine = (request: FaultRequest, { id }: { readonly id: string }) =>
+  typeof request.body === 'string' && request.body.startsWith(`${id} `);
 
-/** A bank, a shop that charges through the network, and a scenario without small changes. */
+interface Bought {
+  readonly charged: readonly number[];
+  readonly total: number;
+}
+
+/** A bank, a shop that charges through the network, and one purchase under every discovered fault. */
 export async function openShop(options?: ShopOptions) {
   const bank = createBank();
   const net = await open(network({ services: { bank: bank.answer } }));
   const buy = createShop(net.url.bank, options);
+  const faults = httpFaults(net, { when: mine });
   const scenario = {
-    example: 4200,
-    changes: 0,
-    run: buy,
-    check: (id: string, total: number) => {
-      const charged = bank.of(id);
-      if (charged.join() !== String(total)) throw new Error(`charged [${charged.join()}]`);
+    input: 4200,
+    faults,
+    run: ({ id, data }: { readonly id: string; readonly data: number }) => buy(id, data),
+    read: ({ id, data }: { readonly id: string; readonly data: number }): Bought => ({
+      charged: bank.of(id),
+      total: data,
+    }),
+    verify: ({ result, state }: { readonly result: Response; readonly state: Bought }) => {
+      const wanted = result.status === 201 ? String(state.total) : undefined;
+      const charged = state.charged.join();
+      if (wanted === undefined ? state.charged.length > 1 : charged !== wanted) {
+        throw new Error(`charged [${charged}]`);
+      }
     },
-    patience,
   };
-  return { bank, net, buy, scenario, [Symbol.asyncDispose]: () => net.close() };
+  return { bank, net, buy, faults, scenario, [Symbol.asyncDispose]: () => net.close() };
 }
-
-/** The report of a scenario that must break. */
-export async function fragile(survives: Promise<SurvivalReport>): Promise<SurvivalReport> {
-  try {
-    await survives;
-  } catch (error) {
-    if (error instanceof Fragile) return error.report;
-    throw error;
-  }
-  throw new Error('Nothing broke');
-}
-
-/** `POST /charges reply lost`, or `twice at once`. */
-export const summary = ({ broken }: SurvivalReport) =>
-  broken.map(({ call, fault }) => (call ? `${call.operation} ${fault}` : fault));

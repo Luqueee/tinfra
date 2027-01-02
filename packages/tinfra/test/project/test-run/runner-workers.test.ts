@@ -1,7 +1,10 @@
+import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { testProjects } from '../../../src/project';
 
 // Inside the repository, so that the files resolve `tinfra` as a project that installed it does.
@@ -174,6 +177,48 @@ t.test(vitest)('breaks its own calls only', async ({ api, net }) => {
     );
   await testProjects({ cwd, runner: 'vitest', files: names });
   expect(await lines('starts')).toEqual(['clean']);
+}, 60_000);
+
+it('asks for `allow` in each worker for what the project declares with `external()`', async () => {
+  const billing = createServer((_, response) => response.end('paid'));
+  onTestFinished(() => void billing.close());
+  await once(billing.listen(0, '127.0.0.1'), 'listening');
+  const address = billing.address();
+  assert(typeof address === 'object' && address);
+  await writeFile(
+    join(cwd, 'tinfra.config.ts'),
+    `import { ref, tinfra } from 'tinfra';
+import { http } from 'tinfra/protocols';
+import { external, network } from 'tinfra/resources';
+const contract = http.define({ pay: { method: 'GET', path: '/pay', responses: {} } });
+const borrowed = () =>
+  external({ url: 'http://127.0.0.1:${address.port}' }, { endpoints: { url: { protocol: 'http' } } });
+export default tinfra
+  .bind('allowed', borrowed(), { client: http.bind(contract), allow: { faults: ['pay'] } })
+  .bind('plain', borrowed())
+  .bind('net', ({ allowed, plain }) =>
+    network({ services: { allowed: ref(allowed, 'url'), plain: ref(plain, 'url') } }));
+`,
+  );
+  const names = ['a.test.mjs', 'b.test.mjs'];
+  for (const name of names)
+    await writeFile(
+      join(cwd, name),
+      `import assert from 'node:assert/strict';
+import { http } from 'tinfra/protocols';
+import { vitest } from 'tinfra/vitest';
+import t from './tinfra.config.ts';
+t.test(vitest)('breaks only what is allowed', async ({ net }) => {
+  const call = { method: 'GET', path: '/pay', status: 503 };
+  const refused = http.faults(net).respond({ ...call, service: 'plain' }).once();
+  await assert.rejects(refused.during(() => {}), /"plain" is borrowed and allows no fault/);
+  await http.faults(net).respond({ ...call, service: 'allowed' }).once().during(async () => {
+    assert.equal((await fetch(net.url.allowed + '/pay')).status, 503);
+  });
+});
+`,
+    );
+  await testProjects({ cwd, runner: 'vitest', files: names });
 }, 60_000);
 
 it('keeps the failure of the runner when what it was handed cannot be removed', async () => {

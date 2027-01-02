@@ -162,7 +162,7 @@ class Root<B extends Bindings> implements Tinfra<B> {
     return fn(this);
   }
 
-  configure(settings: { readonly cleanupTimeoutMs?: number }): Root<B> {
+  configure(settings: Parameters<typeof configure>[1]): Root<B> {
     return inheritOutput(this, new Root<B>(configure(this.#state, settings)));
   }
 
@@ -189,7 +189,10 @@ class Root<B extends Bindings> implements Tinfra<B> {
 
   test<O extends object>(runner: Runner<O>): TinfraTest<B, O> {
     const files = testFiles(() => sessionState(this.#state, this));
-    return createTest(files, runner, hookTimeoutMs(this.#state));
+    return createTest(files, runner, {
+      hookTimeoutMs: hookTimeoutMs(this.#state),
+      limits: this.#state.limits,
+    });
   }
 
   clean(options: Pick<StartOptions, 'signal'> = {}): Promise<readonly string[]> {

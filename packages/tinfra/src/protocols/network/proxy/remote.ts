@@ -1,9 +1,6 @@
 import { Agent as HttpAgent, request as requestHttp } from 'node:http';
 import type { ClientRequest, IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import { Agent as HttpsAgent, request as requestHttps } from 'node:https';
-import { buffer } from 'node:stream/consumers';
-import { Effect } from 'effect';
-import type { Message, Reply } from '../wire';
 import { relay } from './relay';
 import { endToEnd, hasBody } from './service';
 import type { Service } from './service';
@@ -32,26 +29,6 @@ function connector(address: string): Open {
   };
 }
 
-const collect = (open: Open, { method, path, headers, body }: Message) =>
-  Effect.callback<Reply, unknown>((resume) => {
-    const failed = (error: unknown) => resume(Effect.fail(error));
-    const length = body.length > 0 && { 'content-length': String(body.length) };
-    const outgoing = open(method, path, { ...headers, ...length });
-    outgoing.once('response', (response) => {
-      buffer(response).then((content) => {
-        const reply = {
-          status: response.statusCode ?? 502,
-          headers: endToEnd(response.headers),
-          trailers: response.trailers,
-        };
-        resume(Effect.succeed({ ...reply, body: content }));
-      }, failed);
-    });
-    outgoing.once('error', failed);
-    outgoing.end(body);
-    return Effect.sync(() => outgoing.destroy());
-  });
-
 /** The headers of a call whose body is still to come: its framing and `expect` stay. */
 function onward(open: Open, incoming: IncomingMessage): ClientRequest {
   const { method = 'GET', url = '/', headers } = incoming;
@@ -70,7 +47,6 @@ function onward(open: Open, incoming: IncomingMessage): ClientRequest {
 export function remote(address: string): Service {
   const open = connector(address);
   return {
-    forward: (message) => collect(open, message),
     stream: (incoming, outgoing, tap) =>
       relay(() => onward(open, incoming), [incoming, outgoing], tap),
   };

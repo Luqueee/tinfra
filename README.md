@@ -155,7 +155,7 @@ For an existing project, see [PostgreSQL isolation with Vitest](https://tinfra.d
 ## Examples
 
 - **REST APIs.** [Call an existing service](https://tinfra.dev/recipes/existing-rest-api/) or [validate responses against an HTTP contract](examples/http/).
-- **HTTP retries.** In [Go checkout](examples/go-checkout/), a proxy drops the reply after Billing saves an invoice. The test retries the request and checks that PostgreSQL contains exactly one invoice and one order. To inject faults without a custom proxy, try the [preview `network()` API](https://tinfra.dev/guides/network-failures/).
+- **HTTP retries.** In [Go checkout](examples/go-checkout/), `network()` drops the reply after Billing saves an invoice. `check.resilience` sends the request again and checks that PostgreSQL contains exactly one invoice and one order. To inject faults without a custom proxy, try the [preview `network()` API](https://tinfra.dev/guides/network-failures/).
 - **Microservices.** [Start a Go pricing service and a Node.js shop](https://tinfra.dev/recipes/polyglot-services/) and check the total returned by the shop.
 - **Containers.** [Give each test a private Redis server](examples/cache/) or [start a Docker Compose stack](examples/compose/) for the run.
 

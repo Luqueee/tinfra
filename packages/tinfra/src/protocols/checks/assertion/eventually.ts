@@ -1,7 +1,7 @@
 import { Clock, Effect, Option } from 'effect';
-import { TinfraError } from '../../runtime/errors';
-import { isDuration, maxTimerMs } from '../../runtime/resources';
-import { atEdge, brief } from './errors';
+import { TinfraError } from '../../../runtime/errors';
+import { isDuration, maxTimerMs } from '../../../runtime/resources';
+import { atEdge, brief } from '../errors';
 
 export type AssertionResult = boolean | void | Promise<boolean | void>;
 
@@ -21,18 +21,20 @@ export type Assessment =
 const POLL_MS = 25;
 
 /** Awaits one assertion. Only `true` or nothing holds, and only `false` or a throw breaks it. */
+export async function judgeAssertion(name: string, assertion: () => unknown): Promise<Assessment> {
+  try {
+    const got = await assertion();
+    if (got === true || got === undefined) return { kind: 'held' };
+    if (got === false) return { kind: 'broke', said: `${name} returned false` };
+    const said = `${name} must return a boolean or nothing, and returned a ${typeof got}`;
+    return { kind: 'invalid', said };
+  } catch (error) {
+    return { kind: 'broke', said: `${name} threw: ${brief(error, 8)}`, cause: error };
+  }
+}
+
 export const assess = (name: string, assertion: () => unknown) =>
-  Effect.promise(async (): Promise<Assessment> => {
-    try {
-      const got = await assertion();
-      if (got === true || got === undefined) return { kind: 'held' };
-      if (got === false) return { kind: 'broke', said: `${name} returned false` };
-      const said = `${name} must return a boolean or nothing, and returned a ${typeof got}`;
-      return { kind: 'invalid', said };
-    } catch (error) {
-      return { kind: 'broke', said: `${name} threw: ${brief(error, 8)}`, cause: error };
-    }
-  });
+  Effect.promise(() => judgeAssertion(name, assertion));
 
 const millis = Effect.map(Clock.monotonicTimeNanos, (nanos) => Number(nanos) / 1e6);
 

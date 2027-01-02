@@ -69,6 +69,20 @@ export type BindingOptions = SourceOptions &
     readonly isolate?: IsolationScope;
     readonly fresh?: IsolationScope;
     readonly keep?: 'on-failure';
+    /**
+     * Caps each check whose faults name this binding; the lowest limit wins and a check that asks
+     * for more is refused. It grants nothing.
+     */
+    readonly limits?: {
+      readonly maxScenarios?: number;
+      readonly maxInjections?: number;
+      readonly timeoutMs?: number;
+    };
+    /**
+     * What Tinfra may do on its own to this borrowed resource: `faults` names the operations of its
+     * `client` that may get a fault. A redefinition does not inherit it.
+     */
+    readonly allow?: { readonly faults?: readonly string[] };
   };
 export type WebBindingMetadata = {
   readonly command: readonly string[];

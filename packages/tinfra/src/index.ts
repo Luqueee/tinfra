@@ -12,8 +12,6 @@ export { CycleError } from './runtime/execution/graph';
 // Pending: each of these keeps its place here until a later phase brings its replacement.
 export { atOnce } from './protocols/at-once';
 export type { AtOnceScenario } from './protocols/at-once';
-export { Fragile } from './protocols/network';
-export type { SurvivalReport, SurvivalScenario, SurvivalTry } from './protocols/network';
 export type {
   ClientBinding,
   Requested,

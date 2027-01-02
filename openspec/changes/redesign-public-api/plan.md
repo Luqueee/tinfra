@@ -422,12 +422,12 @@ Managed requests, raw transport, RPCs and streams use a lightweight per-attempt 
 
 `import { check } from 'tinfra/checks'`. Use ordinary objects, not a scenario builder. `given({ id, input, signal })` prepares local data; its awaited result is `data` (otherwise the input). `run` performs an action and returns evidence; `read` selects comparable observations; `verify` states the invariant with ordinary assertions. These checks do not infer business correctness from an HTTP status. Repetitions within a case share the same intent; different cases get different IDs. Only the test can ensure the application's data is appropriately isolated or filtered.
 
-| Operation                                                                     | Input and verification contract                                                                                                                                                                                 |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check.idempotency({ run, read?, verify, faults?, ... })`                     | Healthy control, sequential duplicate, concurrent duplicate. `verify` receives `mode`, nonempty readonly `results` in submission order, optional `state` and observed `fault`. No automatic equality of bodies. |
-| `check.resilience({ faults, run, read?, retryOnce?, verify, ... })`           | Healthy control then discovery or targeted injection. Read before any replay. `verify` sees fault, history and final response/state. Terminal transport failure rejects with history instead.                   |
-| `check.concurrency({ given?, run: { a, b }, read, attempts?, faults?, ... })` | Exactly two named operations. Compare accepted identities and the projection, including any selected response fields, against both stable orders. No automatic repair.                                          |
-| `check.eventually(assertion, { timeoutMs, stableForMs?, signal? })`           | Repeat only the supplied assertion/observation. Stability is sampled for the requested interval, not guaranteed between polls.                                                                                  |
+| Operation                                                                              | Input and verification contract                                                                                                                                                                                                                  |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `check.idempotency({ run, read?, verify, faults?, ... })`                              | Healthy control, sequential duplicate, concurrent duplicate. `verify` receives `mode`, nonempty readonly `results` in submission order, optional `state` and observed `fault`. No automatic equality of bodies.                                  |
+| `check.resilience({ faults, run, read?, retryOnce?, verify, ... })`                    | Healthy control then discovery or targeted injection. Read before any replay. `verify` sees fault, history and final response/state. With `retryOnce` the last answer must be accepted. Terminal transport failure rejects with history instead. |
+| `check.concurrency({ given?, run: { a, b }, read, verify?, attempts?, faults?, ... })` | Exactly two named operations. Compare accepted identities and the projection, including any selected response fields, against both stable orders. `verify` also checks an invariant in each order and pair. No automatic repair.                 |
+| `check.eventually(assertion, { timeoutMs, stableForMs?, signal? })`                    | Repeat only the supplied assertion/observation. Stability is sampled for the requested interval, not guaranteed between polls.                                                                                                                   |
 
 ```ts
 type AssertionResult = boolean | void | Promise<boolean | void>;
@@ -460,7 +460,13 @@ type RunPair<D, Returns extends Record<string, unknown>> = {
 interface PairScenario<D, Returns extends Record<string, unknown>, Observation> {
   given: (ctx: CheckContext) => D | Promise<D>;
   run: RunPair<NoInfer<D>, Returns>;
-  read: (ctx: WithData<D> & { readonly results: Replies<RunPair<D, Returns>> }) => Observation;
+  read: (
+    ctx: WithData<D> & { readonly results: Replies<RunPair<D, Returns>> },
+  ) => Observation | Promise<Observation>;
+  verify?: Verify<{
+    readonly results: Replies<RunPair<D, Returns>>;
+    readonly state: NoInfer<Observation>;
+  }>;
 }
 ```
 
@@ -590,18 +596,21 @@ await check.concurrency({
   run: { small: (ctx) => submit(ctx, 4200), large: (ctx) => submit(ctx, 4201) },
   faults: slow,
   read: async (ctx) => {
-    const { key, invoices, orders } = await read(ctx);
+    const { invoices, orders } = await read(ctx);
     const { small, large } = ctx.results;
-    const [invoice] = invoices;
-    const [order] = orders;
-    assert.ok(invoice && order);
-    assert.equal(invoices.length, 1);
-    assert.equal(orders.length, 1);
-    assert.equal(invoice.idempotency_key, key);
-    assert.equal(order.idempotency_key, key);
-    assert.equal(order.invoice_id, invoice.id);
-    assert.equal(order.total_cents, invoice.total_cents);
-    return { codes: [small.status, large.status], totals: [order.total_cents] };
+    return {
+      codes: [small.status, large.status],
+      invoices: invoices.map(({ total_cents }) => total_cents),
+      orders: orders.map(({ total_cents }) => total_cents),
+      linked: orders.every(({ invoice_id }) => invoices.some(({ id }) => id === invoice_id)),
+    };
+  },
+  verify: ({ results, state }) => {
+    assert.deepEqual(state.codes.toSorted(), [201, 409]);
+    const paid = results.small.status === 201 ? 4200 : 4201;
+    assert.deepEqual(state.invoices, [paid]);
+    assert.deepEqual(state.orders, [paid]);
+    assert.ok(state.linked);
   },
   attempts: 20,
   budget: { maxScenarios: 24, timeoutMs: 10_000 },
@@ -609,7 +618,7 @@ await check.concurrency({
 });
 ```
 
-For this fixture a stable small-first order yields `[201, 409]` and `[4200]`, the reverse `[409, 201]` and `[4201]`. Both answering 201 is unexplained even if only one order exists. A pass covers observed trials, not every interleaving, real server overlap or linearizability. [ADR 0029](../../../docs/decisions/0029-deterministic-scheduling.md) retired the deterministic kernel because its comparison on known Go fixes added no verdicts. No scheduler revival or exact replay promise is part of this proposal.
+`verify` ties the stored total to the operation that got the 201, in each order and in each pair. For this fixture a stable small-first order yields `[201, 409]` and `[4200]`, the reverse `[409, 201]` and `[4201]`. Both answering 201 is unexplained even if only one order exists. A pass covers observed trials, not every interleaving, real server overlap or linearizability. [ADR 0029](../../../docs/decisions/0029-deterministic-scheduling.md) retired the deterministic kernel because its comparison on known Go fixes added no verdicts. No scheduler revival or exact replay promise is part of this proposal.
 
 **Crash detection is independent of `read`.** With a projection of totals alone, `[201, 500]` can have the same accepted operation and `[4200]` as `[201, 409]`. Preserve the `atOnce` crash guard: an unexpected 5xx still fails with `operation_crashed` evidence, even if its schema is declared, its body never arrives or subsequent pairs match. Preserve independent mismatch evidence too. During learning, stop before concurrent trials and identify the broken control. Injecting a fault or declaring an error schema does not authorize crashes, not even a 502 caused by that fault. A deliberately suppressed Billing reply in a recovery scenario is a different expectation, and belongs to `check.resilience`.
 
@@ -1419,18 +1428,19 @@ Authorization belongs to the effective target and action, not repeated check opt
 
 The maintainer approved these rules after the follow-up labs. They are design decisions, not implemented behavior. Option names such as `limits`, `maxInjections` and `when` are proposed spellings until the API report of their phase; Q01 approved the exported names, not every option.
 
-| ID  | Rule                                                                                                                                                                                                                          | Known limit                                                                                                                                  |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1  | `project.test(runner)` takes no owner option. No trace of `tinfra test` means each file owns what it opens. Any trace means use that host or fail before acquiring anything.                                                  | If the launch mark and the connection are both lost, the run looks direct. The host can notice only afterwards, by missing admissions.       |
-| R2  | Optional `limits` on the project and the binding, applied per check. The lowest value wins; asking for more is refused; exhaustion is `incomplete`. `maxInjections` is separate from `maxScenarios`.                          | Not a quota for a whole run: independent files have no shared counter. Calls the author writes are not limited.                              |
-| R3  | `await using` suffices. `close()` is optional, idempotent and delivers its failure once. `project.test` and `project.run` show the body's failure first. A release that hangs fails the test.                                 | A handwritten `await using` throws `SuppressedError`; Vitest and Bun print neither message. `process.exit` and `SIGKILL` skip disposal.      |
-| R4  | A type is public only if a caller must write its name. The root keeps its approved values and few types; the rest live in their domain.                                                                                       | Existing type imports can break. The [public inventory](public-inventory.md) applies the rule and lists the 54 withdrawals.                  |
-| R5  | The proxy streams both ways. A fault needs `when` or a route no other scenario uses; otherwise nothing is injected and the check is `incomplete`. WebSocket, other upgrades and HTTP/2 are refused with a clear error in 1.0. | Two calls with the same data cannot be told apart. An abandoned upload can reach the service in part. Process memory is lower, not constant. |
+| ID  | Rule                                                                                                                                                                                                                                                                                         | Known limit                                                                                                                                  |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | `project.test(runner)` takes no owner option. No trace of `tinfra test` means each file owns what it opens. Any trace means use that host or fail before acquiring anything.                                                                                                                 | If the launch mark and the connection are both lost, the run looks direct. The host can notice only afterwards, by missing admissions.       |
+| R2  | Optional `limits` on the project and the binding, applied per check. A check belongs to a project when it gets the test's `signal` or that project's faults. The lowest value wins; asking for more is refused; exhaustion is `incomplete`. `maxInjections` is separate from `maxScenarios`. | Not a quota for a whole run: independent files have no shared counter. Calls the author writes are not limited.                              |
+| R3  | `await using` suffices. `close()` is optional, idempotent and delivers its failure once. `project.test` and `project.run` show the body's failure first. A release that hangs fails the test.                                                                                                | A handwritten `await using` throws `SuppressedError`; Vitest and Bun print neither message. `process.exit` and `SIGKILL` skip disposal.      |
+| R4  | A type is public only if a caller must write its name. The root keeps its approved values and few types; the rest live in their domain.                                                                                                                                                      | Existing type imports can break. The [public inventory](public-inventory.md) applies the rule and lists the 54 withdrawals.                  |
+| R5  | The proxy streams both ways. A fault needs `when` or a route no other scenario uses; otherwise nothing is injected and the check is `incomplete`. WebSocket, other upgrades and HTTP/2 are refused with a clear error in 1.0.                                                                | Two calls with the same data cannot be told apart. An abandoned upload can reach the service in part. Process memory is lower, not constant. |
 
 ```ts
 export const project = tinfra
   .configure({ limits: { maxScenarios: 50, timeoutMs: 60_000 } })
   .bind('billing', external({ url }), {
+    client: http.bind(billingContract), // `allow.faults` uses the names of its operations.
     allow: { faults: ['createInvoice'] },
     limits: { maxInjections: 5 },
   });

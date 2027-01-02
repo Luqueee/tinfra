@@ -1,6 +1,6 @@
 import { TinfraError } from '../../errors';
-import { mapRefs, refTarget } from '../../resources';
-import type { Environment, Resource } from '../../resources';
+import { declaredOf, isBorrowed, mapRefs, refsOf, refTarget } from '../../resources';
+import type { Environment, Resource, Target, Targets } from '../../resources';
 
 type Outputs = Readonly<Record<string, string>>;
 
@@ -53,4 +53,51 @@ export function resolvedInputs(
     });
   }
   return inputs;
+}
+
+/**
+ * What was declared about `resource` and about what its inputs refer to, if that says anything:
+ * a declaration, or a borrowed target.
+ */
+export function inputTargets(
+  { ids, environment }: Sources,
+  resource: Resource,
+): Targets | undefined {
+  const own = declaredOf(resource);
+  let telling = Object.values(own).some((value) => value !== undefined);
+  const inputs: Record<string, readonly Target[]> = {};
+  for (const [key, value] of Object.entries(resource.inputs))
+    inputs[key] = refsOf(value).flatMap((reference): Target[] => {
+      const binding = refTarget(reference, ids, environment);
+      const target = binding === undefined ? undefined : environment[binding];
+      if (binding === undefined || !target) return [];
+      const borrowed = isBorrowed(target);
+      const declared = declaredOf(target);
+      telling ||= borrowed || [declared.limits, declared.inherited, declared.faults].some(Boolean);
+      return [{ ...declared, binding, borrowed }];
+    });
+  return telling ? { own, inputs } : undefined;
+}
+
+/** `targets` with the operations that generated code knows, where a grant needs them. */
+async function withOperations(target: Target): Promise<Target> {
+  const { borrowed, generated = [], operations = [] } = target;
+  if (!borrowed || generated.length === 0) return target;
+  const read = await Promise.all(generated.map((load) => load()));
+  return { ...target, operations: [...operations, ...read.flat()] };
+}
+
+/** What `inputTargets` says, ready to be asked. It fails as a missing or stale contract does. */
+export async function declaredTargets(
+  sources: Sources,
+  resource: Resource,
+): Promise<Targets | undefined> {
+  const targets = inputTargets(sources, resource);
+  if (!targets) return undefined;
+  const inputs = await Promise.all(
+    Object.entries(targets.inputs).map(
+      async ([key, behind]) => [key, await Promise.all(behind.map(withOperations))] as const,
+    ),
+  );
+  return { own: targets.own, inputs: Object.fromEntries(inputs) };
 }

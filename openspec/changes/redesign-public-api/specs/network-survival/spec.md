@@ -226,6 +226,35 @@ Automatic exploration SHALL identify calls by service, method, generalized path 
 - **WHEN** a cached lookup never traverses the proxy during its requested fault case
 - **THEN** it is reported as missed with its selector and cannot satisfy required coverage
 
+### Requirement: Demand recovery when a retry is declared
+
+Declaring `retryOnce` SHALL demand an accepted answer from the last attempt of each faulted scenario. Otherwise the check SHALL fail with `not_recovered` and that answer, even if the predicate never allowed the replay, a fault excuses the answer or `verify` holds. A result of unknown status is left to `verify`. Without `retryOnce` a pass means that the application failed safely, not that it recovered. `attempts` in `verify` SHALL tell whether the replay happened.
+
+#### Scenario: The replay is refused
+
+- **WHEN** a purchase loses its reply and answers 502, the replay answers 409, and one invoice exists
+- **THEN** the check fails as not recovered although `verify` holds
+
+#### Scenario: The replay crashes
+
+- **WHEN** the replay answers 500 and one invoice exists
+- **THEN** the check fails once for that crash, without a second violation for the same answer
+
+#### Scenario: The predicate never matches
+
+- **WHEN** the application answers 503 and `retryOnce` only accepts 502
+- **THEN** nothing is sent again, and the check fails as not recovered
+
+#### Scenario: The fault never stops
+
+- **WHEN** an `always()` fault makes both attempts answer 502
+- **THEN** the fault explains both answers, and the check still fails as not recovered
+
+#### Scenario: No retry is declared
+
+- **WHEN** a fault explains the only answer, 502, and `verify` holds
+- **THEN** the check passes, which proves a safe failure and no recovery
+
 ### Requirement: Give the application time to recover
 
 The proposed recovery check SHALL distinguish bounded transport coordination from retrying a user assertion. It SHALL NOT silently poll every `verify` or infer success from a quiet proxy. The user MAY explicitly wait through `check.eventually` in an observation or verification. A losing response SHALL NOT trigger a hidden client retry or an unbounded wait for background work.
@@ -261,7 +290,7 @@ Resilience SHALL treat `input` as one supplied input and `cases` as named inputs
 
 ### Requirement: Follow what a small change reveals
 
-For an explicitly varied case the check SHALL stop exploring a field after its first broken change. With faults found by discovery, a call first seen in an accepted change SHALL also be broken once per applicable fault with that change's data, within the limits; one that did not run SHALL be listed and make the check `incomplete`. With a fault the author chose, the new call is only listed. It SHALL NOT multiply the fault catalog by every input.
+For an explicitly varied case the check SHALL stop exploring a field after its first broken change. With faults found by discovery, a call first seen in an accepted change SHALL also be broken once per applicable fault with that change's data, within the limits; one that did not run SHALL be listed and make the check `incomplete`. With a fault the author chose, only that fault SHALL be applied to each accepted change. It SHALL NOT multiply the fault catalog by every input.
 
 #### Scenario: A field that is already broken
 

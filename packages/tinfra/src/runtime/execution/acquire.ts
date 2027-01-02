@@ -1,8 +1,23 @@
 import { Effect } from 'effect';
-import { bounded, releaseLate, startupTimeout, unbounded, unlessExpired } from '../resources';
-import type { AcquireContext, Capabilities, Fork, Lease, Resource, Startup } from '../resources';
+import {
+  bounded,
+  releaseLate,
+  setTargets,
+  startupTimeout,
+  unbounded,
+  unlessExpired,
+} from '../resources';
+import type {
+  AcquireContext,
+  Capabilities,
+  Fork,
+  Lease,
+  Resource,
+  Startup,
+  Targets,
+} from '../resources';
 import { reapOrphans, reapStateDirectories } from '../resources/containers';
-import { resolvedInputs } from './graph';
+import { declaredTargets, resolvedInputs } from './graph';
 import { asFailure, ResourceError, ResourceFailure, startFailure } from './errors';
 import { prepareTarget } from './isolation';
 import type { SessionOptions } from './model';
@@ -149,12 +164,17 @@ function waitReady(
 }
 
 /** Keeps the view of a local resource, read once. A promise would call a thenable's `then`. */
-function publishView(id: string, item: Lease<Outputs>, views: State['views']) {
+function publishView(
+  id: string,
+  item: Lease<Outputs>,
+  { state, targets }: { readonly state: State; readonly targets: Targets | undefined },
+) {
   const { view } = item;
   const held = typeof view === 'function' || (typeof view === 'object' && view !== null);
   if (!held || typeof Reflect.get(view, 'then') === 'function')
     throw new Error(`Local resource "${id}" needs a view that is an object and not a thenable`);
-  views.set(id, view);
+  if (targets) setTargets(view, targets);
+  state.views.set(id, view);
 }
 
 type Stage = 'acquire' | 'readiness' | 'preparation';
@@ -192,11 +212,16 @@ function start(id: string, state: State, running: Running, stage: { current: Sta
     // Cancelled or dead while it was starting: what arrives late is released, never published.
     yield* checked;
     yield* inTime;
-    if (resource.provider.local)
-      yield* Effect.try({
-        try: () => publishView(id, item, state.views),
+    if (resource.provider.local) {
+      const targets = yield* Effect.tryPromise({
+        try: () => declaredTargets(state, resource),
         catch: (error) => startFailure(id, 'ready', error, running),
       });
+      yield* Effect.try({
+        try: () => publishView(id, item, { state, targets }),
+        catch: (error) => startFailure(id, 'ready', error, running),
+      });
+    }
     state.outputs[id] = outputs;
   });
 }

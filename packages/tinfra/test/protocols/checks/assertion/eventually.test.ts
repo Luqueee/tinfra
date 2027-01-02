@@ -2,9 +2,9 @@ import { setImmediate as turn, setTimeout as after } from 'node:timers/promises'
 import { Effect, Exit, Fiber } from 'effect';
 import { TestClock } from 'effect/testing';
 import { describe, expect, it } from 'vitest';
-import { eventually } from '../../../src/protocols/checks';
-import type { EventuallyOptions } from '../../../src/protocols/checks';
-import { eventuallyEffect } from '../../../src/protocols/checks/eventually';
+import { eventually } from '../../../../src/protocols/checks';
+import type { EventuallyOptions } from '../../../../src/protocols/checks';
+import { eventuallyEffect } from '../../../../src/protocols/checks/assertion/eventually';
 
 const POLL = 25;
 
@@ -12,8 +12,8 @@ const POLL = 25;
 const simulated = (assertion: () => unknown, options: EventuallyOptions) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const check = Effect.exit(eventuallyEffect(assertion, options));
-      const fiber = yield* Effect.forkChild(check);
+      const exit = Effect.exit(eventuallyEffect(assertion, options));
+      const fiber = yield* Effect.forkChild(exit);
       for (let at = 0; at <= options.timeoutMs; at += POLL) {
         yield* Effect.promise(() => turn());
         yield* TestClock.adjust(POLL);
@@ -22,8 +22,8 @@ const simulated = (assertion: () => unknown, options: EventuallyOptions) =>
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
-const thrownBy = (check: Promise<unknown>) =>
-  check.then(
+const thrownBy = (checked: Promise<unknown>) =>
+  checked.then(
     () => undefined,
     (error: unknown) => error,
   );

@@ -1,5 +1,6 @@
 import { Effect, Scope } from 'effect';
 import { external } from '../../../resources/providers';
+import { standingFor } from '../../../resources';
 import { failuresAfter, TinfraError } from '../../../errors';
 import type { Environment } from '../../../resources';
 import type { ScopeKind, SessionOutputs } from '../../types';
@@ -43,11 +44,14 @@ export function withClients(
     return all;
   });
 }
+/** `resources`, where those that are up are reached, not started again. */
 function borrow(resources: Environment, outputs: SessionOutputs): Environment {
-  return {
-    ...resources,
-    ...Object.fromEntries(Object.entries(outputs).map(([name, value]) => [name, external(value)])),
-  };
+  const up = Object.entries(outputs).map(([name, value]): [string, Environment[string]] => {
+    const resource = resources[name];
+    const reached = external(value);
+    return [name, resource ? standingFor(reached, resource) : reached];
+  });
+  return { ...resources, ...Object.fromEntries(up) };
 }
 
 /** What a scope knows of its own resources. */

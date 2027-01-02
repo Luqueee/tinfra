@@ -1,6 +1,5 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import { buffer } from 'node:stream/consumers';
 import type { Duplex } from 'node:stream';
 import { Effect, FiberSet } from 'effect';
 import type { TinfraError } from '../../../runtime/errors';
@@ -10,7 +9,6 @@ import { faulted } from './faulted';
 import { invalid } from './invalid';
 import { played } from './played';
 import { remote } from './remote';
-import { endToEnd } from './service';
 import type { Service } from './service';
 
 /** A service once its address is known. */
@@ -18,24 +16,9 @@ export type Target = readonly [name: string, service: Extract<NetworkService, Fu
 
 type Exchange = readonly [IncomingMessage, ServerResponse];
 
-/** A fault needs the whole call and the whole reply before it can say what happened. */
-const collected = (name: string, service: Service, wire: Wire, [incoming, outgoing]: Exchange) =>
-  Effect.gen(function* () {
-    const { method = 'GET', url: path = '/' } = incoming;
-    if (incoming.headers.expect !== undefined) outgoing.writeContinue();
-    const body = yield* Effect.tryPromise(() => buffer(incoming));
-    const message = { method, path, headers: endToEnd(incoming.headers), body };
-    const reply = yield* wire.pass(name, message, service.forward(message));
-    if (!reply) return incoming.socket.destroy();
-    outgoing.writeHead(reply.status, reply.headers);
-    outgoing.addTrailers(reply.trailers ?? {});
-    return outgoing.end(reply.body);
-  });
-
 /** Answers one call. A service that cannot be reached looks the same as a broken one. */
 const serve = (name: string, service: Service, wire: Wire, exchange: Exchange) =>
   Effect.suspend(() => {
-    if (wire.armed) return collected(name, service, wire, exchange);
     const { fault } = wire;
     return fault ? faulted(name, service, fault, exchange) : service.stream(...exchange);
   }).pipe(Effect.catchCause(() => Effect.sync(() => exchange[0].socket.destroy())));

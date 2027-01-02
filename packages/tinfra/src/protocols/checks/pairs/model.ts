@@ -1,7 +1,7 @@
-import type { Scenario, WithData } from '../engine/model';
+import type { Scenario, Settings, WithData } from '../engine/model';
 import type { Fault } from '../fault';
 
-type Settings = Omit<Scenario<never, never, never, never>, 'cases' | 'given' | 'run' | 'read'>;
+type Shared = Settings & Pick<Scenario<never, never, never, never>, 'budget' | 'signal'>;
 
 /** The two operations by name, each with the type of what it returns. */
 export type PairRun<Data, Returns> = {
@@ -13,7 +13,7 @@ export type PairRun<Data, Returns> = {
 export type PairContext<Data, Returns> = WithData<Data> & { readonly results: Readonly<Returns> };
 
 export interface ConcurrencyScenario<Input, Data, Returns, State>
-  extends Settings, Pick<Scenario<Input, Data, never, never>, 'cases' | 'given'> {
+  extends Shared, Required<Pick<Scenario<Input, Data, never, never>, 'cases' | 'given'>> {
   readonly run: PairRun<NoInfer<Data>, Returns>;
   /** Observes what the two operations left, and what of their answers must be as in an order. */
   readonly read: (context: PairContext<NoInfer<Data>, NoInfer<Returns>>) => State | Promise<State>;
@@ -28,7 +28,7 @@ export interface ConcurrencyScenario<Input, Data, Returns, State>
  * be one.
  */
 export interface PairScript<Input, Data, State>
-  extends Settings, Pick<Scenario<Input, Data, never, never>, 'cases' | 'given'> {
+  extends Shared, Required<Pick<Scenario<Input, Data, never, never>, 'cases' | 'given'>> {
   readonly run: object;
   read(context: PairContext<Data, Record<string, unknown>>): State | Promise<State>;
   readonly faults?: Fault;

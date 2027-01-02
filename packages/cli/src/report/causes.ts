@@ -8,6 +8,15 @@ function links(error: unknown): unknown[] {
   return error.cause === undefined ? members : [error.cause, ...members];
 }
 
+/** A cause that is no error can have a `toString` that throws, or none at all. */
+function messageOf(link: unknown): string {
+  try {
+    return link instanceof Error ? link.message : String(link);
+  } catch {
+    return 'a value that cannot be shown';
+  }
+}
+
 /**
  * An error as the CLI prints it without `--verbose`: its message, then one `caused by:` line per
  * link of the cause chain, with no stacks. A message equal to the line before it, an empty one
@@ -21,7 +30,7 @@ export function describeError(error: Error): string {
     for (const link of links(parent)) {
       if (seen.has(link)) continue;
       seen.add(link);
-      const message = link instanceof Error ? link.message : String(link);
+      const message = messageOf(link);
       const shown =
         message !== '' &&
         message !==

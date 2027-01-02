@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 import { atEdge } from '../errors';
 import type { CheckReport } from '../errors';
-import type { AssertionResult } from '../eventually';
+import type { AssertionResult } from '../assertion/eventually';
 import type { ArmedFault, Fault, FaultReport } from '../fault';
 import { underFault } from './arm';
 import {
@@ -18,15 +18,17 @@ import {
   verified,
 } from './calls';
 import type { Call } from './calls';
-import { explore, openLedger } from './campaign';
+import { openLedger } from './campaign';
+import { explore } from './verdict';
 import type { Entry, Ledger, Scene } from './campaign';
-import type { Repetitions, Scenario } from './model';
+import type { AnyScenario, Observed, Repetitions, Scenario, Settings } from './model';
+import { known, staged } from './stage';
 
-export type IdempotencyVerify<Result, State, Seen> = Repetitions<Result> & {
-  readonly state: State;
-  /** What the first injection saw. */
-  readonly fault?: Seen;
-};
+export type IdempotencyVerify<Result, State = never, Seen = never> = Repetitions<Result> &
+  Observed<State> & {
+    /** What the first injection saw. */
+    readonly fault?: Seen;
+  };
 
 export interface IdempotencyScenario<Input, Data, Result, State, Seen> extends Scenario<
   Input,
@@ -35,23 +37,32 @@ export interface IdempotencyScenario<Input, Data, Result, State, Seen> extends S
   State
 > {
   readonly faults?: Fault<Seen>;
+  /**
+   * What must hold: `true` or nothing passes and `false` fails, also through a promise. A block
+   * without `return` passes, so enable the lint rule `no-unused-expressions` as an error.
+   */
   readonly verify: (
     context: IdempotencyVerify<NoInfer<Result>, NoInfer<State>, NoInfer<Seen>>,
   ) => AssertionResult;
 }
 
+interface AnyIdempotency extends AnyScenario {
+  readonly faults?: Fault;
+  verify(context: IdempotencyVerify<unknown, unknown, unknown>): AssertionResult;
+}
+
 const DUPLICATES = ['sequential', 'concurrent'] as const;
 
-interface Play<Input> {
+interface Play {
   readonly mode: Repetitions<unknown>['mode'];
-  readonly input: Input;
+  readonly input: unknown;
   readonly scene: Scene;
   readonly ledger: Ledger;
 }
 
 /** One submission, or two of the same intent, in launch order. */
 const submit = <Result>(
-  { mode, ledger }: Play<unknown>,
+  { mode, ledger }: Play,
   one: (submission: number) => Effect.Effect<Call<Result>>,
 ) =>
   Effect.gen(function* () {
@@ -77,10 +88,9 @@ function repetitions<Result>(
   return second && { mode, results: [first.value, second.value] };
 }
 
-const play = <Input, Data, Result, State, Seen>(
-  scenario: IdempotencyScenario<Input, Data, Result, State, Seen>,
-  playing: Play<Input>,
-) =>
+type Playing = AnyIdempotency & ReturnType<typeof staged>;
+
+const play = (scenario: Playing, playing: Play) =>
   Effect.gen(function* () {
     const { mode, input, scene, ledger } = playing;
     const { context, stop } = yield* prepare(scenario, input, scene);
@@ -88,7 +98,7 @@ const play = <Input, Data, Result, State, Seen>(
     const { id, signal } = context;
     // The reference observes what a fault can act on and injects nothing.
     const arming = { id, signal, admit: control ? () => false : scene.admit };
-    const calls: Call<Result>[] = [];
+    const calls: Call<unknown>[] = [];
     const run = (armed: ArmedFault | undefined) =>
       submit(playing, (n) => send(scene, () => scenario.run(context), { armed, calls }, n));
     const cut = control
@@ -106,7 +116,7 @@ const play = <Input, Data, Result, State, Seen>(
     const sent = repetitions(mode, made);
     if (!sent) return;
     const read = () => scenario.read(context);
-    let state: State;
+    let state: unknown;
     if (control) state = yield* required(scene, `${scene.name}: \`read\``, read);
     else {
       const seen = yield* settle(scene, read);
@@ -123,10 +133,10 @@ const play = <Input, Data, Result, State, Seen>(
   });
 
 /** The three modes of one case, the duplicates only after a reference that passed. */
-function entriesOf<Input, Data, Result, State, Seen>(
-  scenario: IdempotencyScenario<Input, Data, Result, State, Seen>,
+function entriesOf(
+  scenario: Playing,
   ledger: Ledger,
-  [name, input]: readonly [string, Input],
+  [name, input]: readonly [string, unknown],
 ): Entry[] {
   const entry = (mode: Repetitions<unknown>['mode'], needs?: Entry): Entry => ({
     name: `${name}: ${mode}`,
@@ -137,12 +147,13 @@ function entriesOf<Input, Data, Result, State, Seen>(
   return [single, ...DUPLICATES.map((mode) => entry(mode, single))];
 }
 
-export const idempotencyEffect = <Input, Data, Result, State, Seen>(
-  scenario: IdempotencyScenario<Input, Data, Result, State, Seen>,
-  cleanup: unknown[],
-) =>
+export const idempotencyEffect = (declared: AnyIdempotency, cleanup: unknown[]) =>
   Effect.gen(function* () {
-    const ledger = yield* Effect.sync(() => openLedger('check.idempotency', scenario, cleanup));
+    const { scenario, ledger } = yield* Effect.sync(() => {
+      known(declared, ['input', 'faults', 'verify']);
+      const opened = openLedger('check.idempotency', declared, cleanup);
+      return { scenario: staged(declared), ledger: opened };
+    });
     const cases = Object.entries(scenario.cases);
     if (cases.length === 0) ledger.reasons.add('there are no cases, so nothing was checked');
     ledger.entries.push(...cases.flatMap((one) => entriesOf(scenario, ledger, one)));
@@ -153,9 +164,14 @@ export const idempotencyEffect = <Input, Data, Result, State, Seen>(
  * One submission, two in a row and two at once, each on a fresh case. It does not ask for equal
  * answers: `verify` says what must hold.
  */
-export function idempotency<Input, Data, Result, State, Seen = never>(
-  scenario: IdempotencyScenario<Input, Data, Result, State, Seen>,
-): Promise<CheckReport> {
+export function idempotency<
+  Input = undefined,
+  Data = Input,
+  Result = unknown,
+  State = never,
+  Seen = never,
+>(scenario: IdempotencyScenario<Input, Data, Result, State, Seen> & Settings): Promise<CheckReport>;
+export function idempotency(scenario: AnyIdempotency): Promise<CheckReport> {
   const cleanup: unknown[] = [];
   const effect = idempotencyEffect(scenario, cleanup);
   return atEdge(idempotency, scenario.signal, effect, cleanup);

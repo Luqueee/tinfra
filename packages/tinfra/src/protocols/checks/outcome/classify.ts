@@ -1,4 +1,4 @@
-import type { Outcome, TransportCode, TransportError } from './outcome';
+import type { Outcome, TransportCode, TransportError } from './model';
 
 const CODES: readonly TransportCode[] = ['timeout', 'connection_refused', 'connection_lost', 'dns'];
 const PLAIN = ['accepted', 'refused', 'cancelled', 'unclassified'] as const;
@@ -7,6 +7,24 @@ const PHASES: readonly NonNullable<TransportError['phase']>[] = [
   'connect',
   'before_response',
 ];
+
+// What owners and callers aborted a call with. Those are their own values, which no one writes to.
+// One set for every installed copy: the client of one may be checked by another.
+const STOPPED = Symbol.for('tinfra.stopped');
+const shared: unknown = Reflect.get(globalThis, STOPPED);
+const stopped = shared instanceof WeakSet ? shared : new WeakSet<object>();
+Reflect.set(globalThis, STOPPED, stopped);
+
+/** Notes that the owner or caller of a call stopped it with `reason`: the call says nothing. */
+export function noteStopped(reason: unknown): void {
+  if (typeof reason === 'object' && reason !== null) stopped.add(reason);
+}
+
+function stoppedMark(value: unknown): Outcome | undefined {
+  return typeof value === 'object' && value !== null && stopped.has(value)
+    ? { kind: 'cancelled', label: 'cancelled' }
+    : undefined;
+}
 
 function field(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null && key in value
@@ -51,8 +69,14 @@ export function responseOf(value: unknown): Response | undefined {
   }
 }
 
+/**
+ * A returned value with neither a mark nor a `Response` says nothing about how the call ended: it
+ * counts as an answer, so that `verify` decides, but nothing checked that it was accepted.
+ */
 const unmarked = (threw: boolean): Outcome =>
-  threw ? { kind: 'unclassified', label: 'threw' } : { kind: 'accepted', label: 'got ok' };
+  threw
+    ? { kind: 'unclassified', label: 'threw' }
+    : { kind: 'accepted', label: 'returned a value' };
 
 function byStatus(response: Response | undefined, threw: boolean): Outcome {
   // With an `ok` status, what went wrong is in the error: a body that is not valid, for example.
@@ -75,7 +99,7 @@ export function outcomeOf(value: unknown, threw: boolean): Outcome {
 /** `response` is asked for only when no mark answers first. */
 function judged(value: unknown, threw: boolean, response: () => Response | undefined): Outcome {
   try {
-    return markOf(value) ?? byStatus(response(), threw);
+    return stoppedMark(value) ?? markOf(value) ?? byStatus(response(), threw);
   } catch {
     return {
       kind: 'unclassified',

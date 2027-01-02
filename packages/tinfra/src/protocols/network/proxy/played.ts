@@ -4,7 +4,6 @@ import { buffer } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
 import { Effect } from 'effect';
 import type { NetworkService } from '../model';
-import type { Message } from '../wire';
 import { endToEnd, hasBody } from './service';
 import type { Service, Tap } from './service';
 
@@ -169,25 +168,8 @@ const streamed = async (
   upload.done();
 };
 
-const whole = async (
-  service: Handler,
-  url: string,
-  { method, headers, body }: Message,
-  signal: AbortSignal,
-) => {
-  const bytes = body.length > 0 ? new Uint8Array(body) : null;
-  const call = { method, url, headers, body: bytes, signal };
-  const { response, ...reply } = await ask(service, call);
-  return { ...reply, body: new Uint8Array(await response.arrayBuffer()) };
-};
-
 /** A service that is a function. `address` is where the proxy listens for it. */
 export const played = (service: Handler, address: () => string): Service => ({
-  forward: (message) =>
-    Effect.tryPromise({
-      try: (signal) => whole(service, address() + message.path, message, signal),
-      catch: (error) => error,
-    }),
   stream: (incoming, outgoing, tap) =>
     Effect.tryPromise({
       try: (signal) => {

@@ -21,6 +21,30 @@
 - **WHEN** `run.small` returns a typed order result and `run.large` returns another type
 - **THEN** `results.small` and `results.large` retain their respective types and an unknown name cannot be read in TypeScript
 
+### Requirement: Check an invariant beside the comparison
+
+`check.concurrency` SHALL accept an optional `verify({ results, state })`, where `state` is what `read` returned, under the rules of `Await the verdict of an assertion`. It SHALL run after each sequential reference and each pair. A failure in a reference SHALL end the check as `failed`, say that the invariant fails without concurrency, and start no pair. Violations SHALL tell `stage: 'verify'` from `stage: 'compare'` and keep both when a pair fails both.
+
+#### Scenario: Both orders are already broken
+
+- **WHEN** two people ask for a turn and the application always answers turn 2, in both orders and at once
+- **THEN** the comparison alone finds no difference, and a `verify` that requires distinct turns fails the first order, without trying a pair
+
+#### Scenario: Only the pair breaks the invariant
+
+- **WHEN** both orders give distinct turns, a pair gives the same turn twice and `read` returns only the counter
+- **THEN** the check fails in `verify`, although the counter matches both orders
+
+#### Scenario: A pair fails both
+
+- **WHEN** a pair leaves a state that neither order leaves and that `verify` also rejects
+- **THEN** the report keeps one violation of `verify` and one of `compare`
+
+#### Scenario: The invariant holds and the comparison does not
+
+- **WHEN** `verify` passes for a pair whose projection differs from both orders
+- **THEN** the check fails in `compare`, and without `verify` it compares in the same way
+
 ### Requirement: Learn both orders before trying them at once
 
 The check SHALL sample A then B and B then A twice each on fresh data before concurrent trials. Repetitions of an order SHALL start at least one second apart. Each run SHALL have the same requested fault conditions as the pairs, freshly armed, and record actual exposure, acceptance and `read`. All references count toward the budget; a separate healthy smoke test cannot replace an adverse reference.

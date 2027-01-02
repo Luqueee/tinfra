@@ -6,6 +6,7 @@ import { createTransport, prepareRequest, structuredValues } from './connection'
 import {
   brokenResponse,
   callFailure,
+  cancelled,
   classified,
   fetchFailure,
   HttpStatusError,
@@ -98,7 +99,7 @@ function exchange(target: Target, args: readonly unknown[], mode: Mode) {
   const { input, options, skip, requestValidation } = attemptArguments(operation, args, mode);
   const attempt = attemptSignal(connection.lifetime, options?.signal, options?.timeoutMs);
   const { signal } = attempt;
-  signal?.throwIfAborted();
+  if (signal?.aborted) throw cancelled(signal.reason);
   const reached: Reached = { sent: false };
   const sent = Effect.gen(function* () {
     const values = yield* structuredValues(operation.input ?? {}, input, skip);
@@ -180,7 +181,7 @@ function rawClient(connection: Connection): HttpRawClient {
   const request = async (path: string, init: RawRequestInit = {}): Promise<Response> => {
     const { signal, timeoutMs, ...rest } = init;
     const attempt = attemptSignal(connection.lifetime, signal, timeoutMs);
-    attempt.signal?.throwIfAborted();
+    if (attempt.signal?.aborted) throw cancelled(attempt.signal.reason);
     const sent = { path, init: { ...rest, signal: attempt.signal ?? null } };
     const subject = 'HTTP request';
     const reached: Reached = { sent: false };

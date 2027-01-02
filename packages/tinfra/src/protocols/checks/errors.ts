@@ -3,9 +3,16 @@ import { Cause, Effect, Exit } from 'effect';
 import { tagError, TinfraError } from '../../runtime/errors';
 import { blameCaller } from '../../runtime/resources';
 import type { CheckFinding } from '../../runtime/resources';
-import type { Outcome } from './outcome';
+import type { Outcome } from './outcome/model';
 
-export type ScenarioResult = 'passed' | 'failed' | 'unproven' | 'interrupted' | 'not_started';
+export type ScenarioResult =
+  | 'passed'
+  | 'failed'
+  /** A small change of the input that the application refused. */
+  | 'refused'
+  | 'unproven'
+  | 'interrupted'
+  | 'not_started';
 
 export interface Excuse {
   readonly scenario: string;
@@ -20,6 +27,8 @@ export interface CheckEvidence {
   readonly injections: number;
   readonly excused: readonly Excuse[];
   readonly elapsedMs: number;
+  /** Of the small changes: the same seed and input give the same ones. */
+  readonly seed?: number;
 }
 
 export type CheckReport = CheckEvidence & ({ readonly verdict: 'passed' } | CheckFinding);

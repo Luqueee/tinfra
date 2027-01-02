@@ -66,6 +66,16 @@ Each scenario SHALL start with a fresh `id`, `input` and cancellation signal. Op
 - **WHEN** a callback returns `true`, completes without returning a value, or resolves to either
 - **THEN** it succeeds; returning a string or resolving to an object instead is invalid, and `read: () => false` remains an ordinary comparable observation
 
+#### Scenario: A forgotten return
+
+- **WHEN** a block compares two values and returns nothing, as in `({ state }) => { state.orders === 1; }`
+- **THEN** it passes like any completed assertion, because Tinfra does not inspect callbacks; the documentation states this limit and recommends the lint rule `no-unused-expressions` as an error
+
+#### Scenario: An option that does not exist
+
+- **WHEN** a scenario has an option that the check does not know, such as `fault` instead of `faults`
+- **THEN** the check rejects with `scenario_failed` naming it, before `given` or `run`
+
 ### Requirement: Check the effect of submitting the same intent again
 
 `check.idempotency` SHALL cover one submission, two consecutive submissions and two concurrent submissions on separate fresh cases. `verify` SHALL receive `mode`, the nonempty readonly `results` tuple in launch order, and `state` when `read` was provided. The single mode has one result and the sequential and concurrent modes have two. Protocol results SHALL retain their evidence and status-specific data. The check SHALL NOT infer a requirement for byte-identical responses from idempotency alone.
@@ -151,12 +161,17 @@ Exploration SHALL share one `budget` (`maxScenarios`, `maxInjections`, `timeoutM
 
 ### Requirement: Cap checks from the project or the target
 
-A project and a binding MAY declare `limits` with `maxScenarios`, `maxInjections` and `timeoutMs`. Project limits SHALL apply to each check, and binding limits to each check whose faults name that binding, never to a whole run. The lowest applicable value SHALL win. Asking for more SHALL be refused before any work. A limit SHALL NOT grant permission or restrict calls the author writes.
+A project and a binding MAY declare `limits` with `maxScenarios`, `maxInjections` and `timeoutMs`. Project limits SHALL apply to each check that gets the test's `signal` or faults of that project, and binding limits to each check whose faults name that binding, never to a whole run. The lowest applicable value SHALL win. Asking for more SHALL be refused before any work. A limit SHALL NOT grant permission or restrict calls the author writes.
 
 #### Scenario: The lowest limit wins
 
 - **WHEN** the project allows 50 scenarios and the `billing` binding allows 5 injections
 - **THEN** a check with a fault on `billing` gets at most 50 scenarios and 5 injections, and a second check gets its own allowance
+
+#### Scenario: A check without faults
+
+- **WHEN** a project allows 50 scenarios and `check.idempotency` runs without `faults` and with the test's `signal`
+- **THEN** the project limit applies; without that `signal`, or with one derived from it, only the limits of the check and the defaults apply
 
 #### Scenario: A check asks for more
 
@@ -220,6 +235,11 @@ Every check SHALL read outcomes one way. A non-ok `Response`, returned, thrown o
 
 - **WHEN** a gRPC call ends OK and its message cannot be decoded
 - **THEN** it is neither a refusal nor a crash, and the check reports the decoding failure
+
+#### Scenario: A result whose status is unknown
+
+- **WHEN** `run` returns an object that is no `Response`, holds none and carries no outcome of an adapter
+- **THEN** the check goes on and `verify` decides, and its messages say that it returned a value, not that it was accepted
 
 #### Scenario: A foreign error object
 
@@ -378,12 +398,17 @@ A check SHALL end `passed` only after its smallest plan ran: for concurrency, bo
 
 ### Requirement: Run every step of a sweep
 
-`check.sweep(body)` SHALL pass `body` a `step(name, run)` function, run each step even if an earlier one failed, and need no final call. When `body` ends, it SHALL wait for steps still running and reject if any failed, naming each failed step and keeping its cause. An error thrown outside a step SHALL also reject, without hiding failed steps. It SHALL work with any runner.
+`check.sweep(body)` SHALL pass `body` a `step(name, run)` function, run each step even if an earlier one failed, and need no final call. A step SHALL be judged as `verify` is. When `body` ends, it SHALL wait for steps still running and reject if any failed, naming each failed step and keeping its cause. An error thrown outside a step SHALL also reject, without hiding failed steps. It SHALL work with any runner.
 
 #### Scenario: Two steps fail
 
 - **WHEN** the first and third of three steps throw
 - **THEN** all three run, and the sweep rejects naming both failed steps with their errors
+
+#### Scenario: A step returns false
+
+- **WHEN** a step returns or resolves to `false`
+- **THEN** that step fails, and one that returns a number fails saying that it returned a number
 
 #### Scenario: Nobody ends the sweep
 
@@ -438,6 +463,16 @@ Calls a test author writes SHALL remain the author's decision. Effects Tinfra ge
 
 - **WHEN** an override or alias points a granted binding at another destination
 - **THEN** the grant is not inherited
+
+#### Scenario: The author writes a local address in the network
+
+- **WHEN** a test declares `network({ services: { bank: 'http://localhost:4001' } })` and breaks its calls
+- **THEN** no grant is asked for, because only loopback addresses are accepted there and the author chose both the address and the fault
+
+#### Scenario: The contract does not know the operation
+
+- **WHEN** a borrowed binding allows a fault on an operation that its HTTP client does not declare, or has no HTTP client
+- **THEN** the fault is refused before any work, naming what is missing
 
 ### Requirement: Bound time and coverage without inventing evidence
 

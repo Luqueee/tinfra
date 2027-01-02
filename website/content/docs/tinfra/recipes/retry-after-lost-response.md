@@ -8,16 +8,16 @@ seoTitle: 'Testing HTTP retries and idempotency with TypeScript | Tinfra'
 
 Billing can save an invoice even if Checkout never receives the response. A timeout leaves the outcome uncertain: repeating the request could create a second invoice for the same purchase.
 
-In this example, the client sends an idempotency key with each write, and Billing enforces its uniqueness in PostgreSQL. The test uses a proxy to interrupt the first reply after the transaction commits. No real payment provider is involved.
+In this example, the client sends an idempotency key with each write, and Billing enforces its uniqueness in PostgreSQL. The test puts Tinfra's [`network()`](/guides/network-failures) in front of Billing and loses the first reply after the transaction commits. No real payment provider is involved.
 
 ## The flow
 
 ```text title="Flow"
-test  ->  Checkout  ->  drop-reply proxy  ->  Billing  ->  PostgreSQL
-  1. Checkout posts the order's invoice through the proxy.
+test  ->  Checkout  ->  network()  ->  Billing  ->  PostgreSQL
+  1. Checkout posts the order's invoice through the network.
   2. Billing commits the invoice and replies 201.
-  3. The proxy drops that reply once. Checkout answers 502.
-  4. The test retries with the same key.
+  3. The fault drops that reply once. Checkout answers 502.
+  4. `retryOnce` sends the purchase again with the same key.
   5. Billing returns the same invoice; Checkout stores the order.
 ```
 
@@ -34,7 +34,7 @@ bun install --frozen-lockfile
 bun run example:go-checkout
 ```
 
-The script runs the normal checkout, typed fixtures, the lost-response scenario in [`retry.test.ts`](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/examples/go-checkout/retry.test.ts) and a Go test. In the lost-response scenario, Tinfra starts the example's Go proxy and configures Checkout to call Billing through it.
+The script runs the normal checkout, typed fixtures, the lost-response scenario in [`retry.test.ts`](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/examples/go-checkout/retry.test.ts) and a Go test. The project declares `network({ services: { billing: ref(billing, 'url') } })` and gives Checkout `ref(net, 'billing')` as Billing's address.
 
 [tinfra-demo:lost-retry]
 
@@ -59,12 +59,32 @@ If the client reuses the key with a different total, the `WHERE` condition preve
 
 ## What the test asserts
 
-The test compares the invoice ID in the retry's `201` response with the ID stored before the retry. Repeating the request returns the same order, while changing the total returns `409`. A final query checks that exactly one invoice and one order exist. Checking the response alone would miss an extra write.
+The test checks two cases, 2,500 and 4,200 cents. `read` compares the invoices and orders before and after each scenario: old rows must not change, and new rows must carry this scenario's key and total.
 
-To test the failure path, remove the `ON CONFLICT` clause in `go/main.go` but keep `RETURNING id`. The unique constraint still prevents a duplicate, so the second insert fails instead of returning the existing invoice. Rerun the example and check that the assertion expecting `201` fails, then restore the query.
+`check.idempotency` submits a purchase once, twice in a row and twice at once. Every reply must be `201` with the same order, and the order row must link to the invoice and order IDs in that reply. Counting rows alone would not show that the saved order is the one the client was told about.
+
+`check.resilience` then loses Billing's `201` once:
+
+```ts
+const lost = http
+  .faults(net)
+  .loseReply({
+    service: 'billing',
+    method: 'POST',
+    path: '/invoices',
+    status: 201,
+    // Only this scenario's own request: a late call from an earlier one carries another key.
+    when: (request, { id }) => request.headers['idempotency-key'] === id,
+  })
+  .once();
+```
+
+`retryOnce` sends the same intent again after a `502`. The test asserts that there were two attempts, that the first one left one invoice and no order, and that the final order links to that invoice.
+
+To test the failure path, remove the `ON CONFLICT` clause of the invoice insert in `go/main.go` but keep `RETURNING id`. The unique constraint still prevents a duplicate, so a second submission of the same key fails instead of returning the existing invoice. Rerun the example and check that it fails, then restore the query.
 
 ## Limits
 
-The Go proxy drops one reply. For HTTP/1.1, the preview API [`network()`](/guides/network-failures) can simulate this and other faults without a custom proxy.
+The fault loses one reply, on HTTP/1.1. `network()` is a preview; see [Test retries and lost responses](/guides/network-failures).
 
 This test covers the two services and their database. A payment provider must also support idempotency. Verify its behavior separately in the provider's sandbox.

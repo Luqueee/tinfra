@@ -3,7 +3,7 @@ import { Effect, Fiber } from 'effect';
 import { TestClock } from 'effect/testing';
 import { describe, expect, it } from 'vitest';
 import { idempotency, resilience } from '../../../../src/protocols/checks';
-import { resilienceEffect } from '../../../../src/protocols/checks/engine/resilience';
+import { resilienceEffect } from '../../../../src/protocols/checks/engine/resilience/check';
 import { answer, failure, fake, plain } from '../fakes';
 
 const thrownBy = (check: Promise<unknown>) =>

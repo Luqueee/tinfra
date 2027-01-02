@@ -1,10 +1,7 @@
 import { once } from 'node:events';
 import { connect as connectHttp2 } from 'node:http2';
 import { text } from 'node:stream/consumers';
-import { Effect } from 'effect';
 import { expect, it } from 'vitest';
-import { Wire } from '../../../../src/protocols/network/wire';
-import { fragile, openShop } from '../shop';
 import { call, through, until, upstream } from './peers';
 
 it('asks the service whether to continue before the caller sends the body', async () => {
@@ -136,58 +133,4 @@ it('closes an HTTP/2 connection, and goes on carrying HTTP/1.1', async () => {
   await until(() => closed);
 
   expect(await (await fetch(url)).text()).toBe('ok');
-});
-
-it('says in the report what it refused to carry', async () => {
-  await using shop = await openShop({ forgetsKey: true });
-  const { sent, replied } = call(shop.net.url.bank, {
-    headers: { connection: 'Upgrade', upgrade: 'websocket' },
-  });
-  sent.end();
-  await replied;
-
-  const report = await fragile(shop.net.survives(shop.scenario));
-
-  expect(String(report)).toContain('– refused, not carried: bank websocket');
-});
-
-async function upgrade(url: string) {
-  const { sent, replied } = call(url, { headers: { connection: 'Upgrade', upgrade: 'websocket' } });
-  sent.end();
-  return (await replied).statusCode ?? 0;
-}
-
-it('does not add to a report what it refused afterwards', async () => {
-  await using shop = await openShop({ forgetsKey: true });
-  const report = await fragile(shop.net.survives(shop.scenario));
-
-  await upgrade(shop.net.url.bank);
-
-  expect(String(report)).not.toContain('refused, not carried');
-});
-
-it('names what it refused when the scenario fails on its own', async () => {
-  await using shop = await openShop({ forgetsKey: true });
-  const run = async () => new Response(null, { status: await upgrade(shop.net.url.bank) });
-
-  await expect(shop.net.survives({ ...shop.scenario, run })).rejects.toThrow(
-    'Refused, not carried: bank websocket',
-  );
-});
-
-it('does not say that a reply was lost when the service never gave one', async () => {
-  const wire = new Wire();
-  const plan = {
-    service: 'bank',
-    operation: 'POST /charges',
-    turn: 0,
-    fault: 'reply lost',
-  } as const;
-  const attempt = wire.begin({ id: 'attempt', plan });
-  const message = { method: 'POST', path: '/charges', headers: {}, body: Buffer.alloc(0) };
-
-  const passed = wire.pass('bank', message, Effect.fail('the service is down'));
-
-  await expect(Effect.runPromise(passed)).rejects.toThrow('the service is down');
-  expect(attempt.broke).toBe(false);
 });

@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { Clock, Effect, Exit } from 'effect';
 import { TinfraError } from '../../../runtime/errors';
-import { isTransportError, outcomeOf } from '../classify';
+import { isTransportError, outcomeOf } from '../outcome/classify';
 import type { CheckContext } from '../context';
 import { brief } from '../errors';
-import { assess } from '../eventually';
+import { assess } from '../assertion/eventually';
 import type { Observation } from '../errors';
 import type { ArmedFault, FaultReport } from '../fault';
-import type { Outcome } from '../outcome';
+import type { Outcome } from '../outcome/model';
 import type { Failure, Ledger, Scene } from './campaign';
 import { judge } from './judge';
 import type { Ruling } from './judge';
@@ -111,7 +111,9 @@ function rejection(scene: Scene, { settled, outcome }: Call<unknown>): TinfraErr
   }
   const thrown = raised(settled);
   const said = thrown ? `: ${brief(thrown.cause)}` : '';
-  const message = `${scene.name}: the reference run was not accepted: ${outcome.label}${said}.`;
+  // Returning the refusal would not help here: the reference has to be accepted.
+  const hint = outcome.kind === 'refused' ? ' The healthy run must succeed.' : '';
+  const message = `${scene.name}: the reference run was not accepted: ${outcome.label}${said}.${hint}`;
   return new TinfraError('scenario_failed', message, thrown);
 }
 
@@ -207,10 +209,11 @@ export function rule<Result>(
   calls: readonly Call<Result>[],
   { injections }: FaultReport,
   replayed: boolean,
-): void {
+): readonly Ruling[] {
   const replaced = (submission: number) => replayed && submission < calls.length - 1;
   const { got, rulings } = judged(calls, injections, replaced);
   for (const ruling of rulings) record(scene, ruling, calls, got);
+  return rulings;
 }
 
 /**

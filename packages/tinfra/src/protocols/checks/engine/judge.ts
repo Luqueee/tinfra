@@ -1,5 +1,5 @@
 import type { Injection } from '../fault';
-import type { Outcome } from '../outcome';
+import type { Outcome } from '../outcome/model';
 
 export interface Answer {
   readonly submission: number;
