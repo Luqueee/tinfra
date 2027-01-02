@@ -160,6 +160,7 @@ jobs:
           --path-ignore-patterns 'tests/http/go-consumer/**'
           --path-ignore-patterns 'tests/generation/fiber/**'
           --path-ignore-patterns 'tests/projects/**'
+          --path-ignore-patterns 'tests/http/browser/**'
           --path-ignore-patterns 'examples/**'
           --path-ignore-patterns 'packages/tinfra/test/protocols/clients/web-engines/**'
           --path-ignore-patterns 'packages/cli/test/commands/engines/**'
@@ -185,8 +186,8 @@ jobs:
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-core-1.58.2-chromium
-      - run: bunx playwright-core install --with-deps chromium
+          key: ${{ runner.os }}-playwright-core-1.58.2-chromium-firefox-webkit
+      - run: bunx playwright-core install --with-deps chromium firefox webkit
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.6.0'
@@ -217,8 +218,15 @@ jobs:
       - name: Test saved observed SSR model
         working-directory: examples/observed-ssr
         run: node ../../packages/cli/dist/commands/bin.js test --runner=vitest home.test.ts
+      # The checkout services that the browser case drives.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: '**/go.sum'
       # CI=false: @effect/vitest reads `it.only` eagerly, which `bun test` rejects when CI is set.
-      - run: bun test packages/tinfra/test/protocols/clients/web-engines
+      - run: >-
+          bun test packages/tinfra/test/protocols/clients/web-engines
+          tests/http/browser
         env:
           CI: 'false'
       - run: bun test packages/cli/test/commands/engines

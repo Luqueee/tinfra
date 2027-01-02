@@ -11,6 +11,7 @@ import {
 import type { Locator, WebElement, WebPage, WebPageFacts } from '../../web/driver';
 import { execute } from '../lifecycle';
 import { semanticSession } from '../shared/chromium-semantic';
+import { pageExchanges } from './event';
 
 const roles: readonly Parameters<Page['getByRole']>[0][] = [
   'alert',
@@ -196,6 +197,7 @@ export function wrapPage(page: Page): WebPage<Page> {
           enumeration?.signal,
         ),
       url: () => page.url(),
+      exchanges: pageExchanges(page),
     },
     (url, navigation) => goto(url, navigation, true),
   );

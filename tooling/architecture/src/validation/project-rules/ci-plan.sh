@@ -29,6 +29,7 @@ while IFS= read -r -d '' path; do
     # Inputs of every build, see build-state.ts.
     tooling/distribution/src/workspaces/*|tooling/policies/registry.json) jobs=$all ;;
     packages/tinfra/test/protocols/clients/web-engines/*.test.ts|packages/cli/test/commands/engines/*.test.ts) jobs='static browser' ;;
+    tests/http/browser/*.test.ts) jobs='static browser' ;;
     packages/tinfra/test/sources/ts/*.test.ts|tests/generation/fiber/*.test.ts) jobs='static integration' ;;
     tests/http/go-consumer/*.test.ts|tests/projects/*.test.ts) jobs='static integration' ;;
     packages/*.test.ts|tooling/*.test.ts|tests/distribution/*.test.ts|website/*.test.ts) jobs='static unit' ;;

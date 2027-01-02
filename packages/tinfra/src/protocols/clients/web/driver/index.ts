@@ -28,3 +28,12 @@ export type {
   WebPageFacts,
   WebPageFactLimits,
 } from './model';
+export type {
+  ExchangeCapture,
+  ExchangeEnd,
+  ExchangeLimits,
+  ExchangeListener,
+  ExchangeRequest,
+  ExchangeSlot,
+  ExchangeSource,
+} from '../observation';

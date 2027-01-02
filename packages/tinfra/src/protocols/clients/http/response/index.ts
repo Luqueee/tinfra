@@ -1,2 +1,2 @@
 export { HttpResponseParseError } from './errors';
-export { readResponseBody, validateResponseBody } from './validate';
+export { parseJsonBody, readResponseBody, validateResponseBody } from './validate';

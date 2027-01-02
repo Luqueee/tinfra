@@ -65,6 +65,11 @@ describe('runWebDriverConformance', () => {
     'keeps the events of one context out of another': { shareEvents: true },
     // The plain fixture has no elements, so it cannot follow the page.
     'navigates, resolves semantic locators and observes correlated requests': {},
+    // Real capture is broken in the engine tests, where there is a page to click.
+    'reports each captured exchange once, with its provenance': { deafCapture: true },
+    'captures the bodies it declares and no other': { deafCapture: true },
+    'refuses a captured body over the limit': { deafCapture: true },
+    'delivers nothing after its capture is disposed': { deafCapture: true },
   };
 
   it('has a broken driver for every check', () => {
@@ -175,3 +180,24 @@ it.each([true, false])(
     expect(memory.open()).toBe(0);
   },
 );
+
+describe('a deaf capture', () => {
+  // The general case above accepts any failure: a deaf capture must fail for being deaf.
+  it.each([
+    [
+      'reports each captured exchange once, with its provenance',
+      'a capture must end the exchange it claimed',
+    ],
+    ['captures the bodies it declares and no other', 'a capture must end the exchange it claimed'],
+    ['refuses a captured body over the limit', 'a capture must end the exchange it claimed'],
+    ['delivers nothing after its capture is disposed', 'a disposed capture must deliver nothing'],
+  ])('fails "%s" because the capture is deaf', async (name, rule) => {
+    const memory = memoryDriver({ deafCapture: true });
+    const check = runWebDriverConformance(memory.driver, {
+      fixture: { url: 'http://fixture.test/', hold: () => () => undefined },
+      timeoutMs: 50,
+    }).find((item) => item.name === name);
+    if (!check) throw new Error(`missing check ${name}`);
+    await expect(check.run()).rejects.toThrow(rule);
+  });
+});

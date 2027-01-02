@@ -13,4 +13,4 @@ export { HttpStatusError } from './client';
 export { HttpResponseParseError } from './response';
 export { HttpValidationError } from './validation';
 
-export { http } from './client';
+export { assertable, http } from './client';

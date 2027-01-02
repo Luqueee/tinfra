@@ -117,6 +117,7 @@ function view(shown: Shown) {
   return {
     native: tab.page.native,
     requests: tab.page.requests,
+    observe: tab.page.observe,
     ui: Object.freeze(ui),
     locate: (locator: Locator) => tab.page.locate(locator),
     url: () => tab.page.url(),

@@ -467,6 +467,8 @@ export interface WebPage<Native = unknown> {
         readonly signal?: AbortSignal;
     }): Promise<WebPageFacts>;
     url(): string;
+    /** Passive capture of this page's exchanges. Absent: this driver cannot observe them. */
+    readonly exchanges?: ExchangeCapture;
 }
 
 /** Whether the driver can collect each body direction within a strict bound. */
@@ -507,6 +509,43 @@ export interface WebDriver<Native = unknown> {
     launch(options: LaunchOptions, context: {
         readonly signal: AbortSignal;
     }): Promise<WebBrowser<Native>>;
+}
+
+/** The claim of one request: which bodies to collect, and where its outcome goes. */
+export interface ExchangeSlot {
+    readonly request: boolean;
+    readonly response: boolean;
+    complete(end: ExchangeEnd): void;
+    /** The exchange failed, or what was asked of it cannot be proved. */
+    fail(error: Error): void;
+}
+
+export interface ExchangeListener {
+    /** Called at native request start; `undefined` leaves the request alone. */
+    started(request: ExchangeRequest): ExchangeSlot | undefined;
+    /** Capture can no longer be trusted: the page closed or crashed. */
+    lost(error: Error): void;
+}
+
+export interface ExchangeLimits {
+    /** Decompressed bytes of one body, enforced while it is collected. */
+    readonly maxBodyBytes: number;
+    /** Requests the observation expects. */
+    readonly slots: number;
+    /** Events kept for requests not yet known. */
+    readonly maxPendingEvents: number;
+    /** Bytes the browser may buffer for one slot. */
+    readonly bufferBytes: number;
+}
+
+export interface ExchangeCapture {
+    /** Directions this engine and transport can bound during collection. */
+    readonly bodies: {
+        readonly request: boolean;
+        readonly response: boolean;
+    };
+    /** Starts capturing. Disposal stops it and releases what it holds. */
+    arm(listener: ExchangeListener, limits: ExchangeLimits): Promise<AsyncDisposable>;
 }
 
 /** A request, as a driver reports it. */
@@ -1946,7 +1985,9 @@ export interface WebConformanceOptions {
 /**
  * The checks every {@link WebDriver} must pass: idempotent close, events that end with their
  * context, launches that reject once aborted, and, when the options allow it, events that stay in
- * their context and nothing left open after an aborted launch.
+ * their context and nothing left open after an aborted launch. With a fixture, a driver whose pages
+ * declare `exchanges` must also report each exchange once, collect only the declared bodies, refuse
+ * one over the limit and deliver nothing once disposed.
  *
  * @param driver - The driver under test.
  * @param options - What switches on the checks that need a page or a resource count.
@@ -1963,9 +2004,18 @@ export declare function runWebDriverConformance(driver: WebDriver, options?: Web
  * URL of a page containing a "Name" labelled input, a "Send request" button,
  * a `result` test id and "Ready" text. Clicking the button sends a GET to
  * `/api/conformance` and changes the result text to the input's value.
+ *
+ * A driver whose pages declare `exchanges` also needs that GET answered 200 with the body
+ * `tinfra response` and, if it declares request bodies, a "Send body" button that POSTs
+ * `tinfra request` there.
  */
 export interface WebConformanceFixture {
     readonly url: string;
+    /**
+     * Holds the replies to that GET until the returned release is called. Needed by a driver whose
+     * pages declare `exchanges`.
+     */
+    readonly hold?: () => () => void;
 }
 
 /**
@@ -2038,6 +2088,27 @@ export interface WebContextOptions {
 export interface LaunchOptions {
     readonly browser?: 'chromium' | 'firefox' | 'webkit';
     readonly headless?: boolean;
+}
+
+/** How a response reached the page. `unknown` means the browser did not prove any of the rest. */
+export type ExchangeSource = 'network' | 'cache' | 'revalidated' | 'service-worker' | 'unknown';
+
+/** A request, at the moment the browser starts it. A redirect starts one per hop. */
+export interface ExchangeRequest {
+    readonly method: string;
+    readonly url: string;
+    readonly headers: Headers;
+}
+
+/** A finished exchange. A body is present exactly when its slot asked for it. */
+export interface ExchangeEnd {
+    readonly status: number;
+    readonly source: ExchangeSource;
+    readonly requestContentType?: string;
+    readonly responseContentType?: string;
+    /** Complete and decompressed, within the armed limit. */
+    readonly requestBody?: Uint8Array;
+    readonly responseBody?: Uint8Array;
 }
 
 /** Header names and values as the browser reported them. */

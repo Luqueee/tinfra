@@ -1,4 +1,4 @@
-import type { RawWebEvent } from '../observation';
+import type { ExchangeCapture, RawWebEvent } from '../observation';
 
 /**
  * How an element is found. Prefer them in this order: role and accessible name, label, test
@@ -82,6 +82,8 @@ export interface WebPage<Native = unknown> {
     options?: { readonly signal?: AbortSignal },
   ): Promise<WebPageFacts>;
   url(): string;
+  /** Passive capture of this page's exchanges. Absent: this driver cannot observe them. */
+  readonly exchanges?: ExchangeCapture;
 }
 
 /** Whether the driver can collect each body direction within a strict bound. */

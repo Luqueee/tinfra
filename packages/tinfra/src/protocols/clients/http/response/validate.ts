@@ -41,6 +41,28 @@ function checkJsonMediaType(response: Response): void {
   }
 }
 
+/** One complete JSON document whose numbers survive the trip through `number`. */
+export function parseJsonBody(
+  body: string,
+  phase: 'request' | 'response',
+  onSyntax: () => Error,
+): unknown {
+  checkJsonNumbers(body, phase);
+  try {
+    return JSON.parse(body, (_key, item: unknown) => {
+      if (
+        typeof item === 'number' &&
+        (!Number.isFinite(item) || (Number.isInteger(item) && !Number.isSafeInteger(item)))
+      )
+        throw new HttpValidationError(phase, [{ message: 'Unsafe JSON number' }]);
+      return item;
+    });
+  } catch (cause) {
+    if (cause instanceof SyntaxError) throw onSyntax();
+    throw cause;
+  }
+}
+
 export async function validateResponseBody(
   response: Response,
   body: string,
@@ -52,20 +74,6 @@ export async function validateResponseBody(
       throw new HttpValidationError('response', [{ message: 'Expected an empty response body' }]);
     return undefined;
   }
-  let value: unknown;
-  checkJsonNumbers(body);
-  try {
-    value = JSON.parse(body, (_key, item: unknown) => {
-      if (
-        typeof item === 'number' &&
-        (!Number.isFinite(item) || (Number.isInteger(item) && !Number.isSafeInteger(item)))
-      )
-        throw new HttpValidationError('response', [{ message: 'Unsafe JSON number' }]);
-      return item;
-    });
-  } catch (cause) {
-    if (cause instanceof SyntaxError) throw new HttpResponseParseError(response);
-    throw cause;
-  }
+  const value = parseJsonBody(body, 'response', () => new HttpResponseParseError(response));
   return validate(schema, value, 'response');
 }

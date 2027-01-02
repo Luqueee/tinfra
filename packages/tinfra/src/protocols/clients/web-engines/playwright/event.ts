@@ -1,4 +1,7 @@
-import type { BrowserContext, Page, Request, Response } from 'playwright-core';
+import type { BrowserContext, CDPSession, Page, Request, Response } from 'playwright-core';
+import { captureNetwork, whileOpen } from '../../web/observation';
+import type { NetworkSession } from '../../web/observation';
+import type { ExchangeCapture, ExchangeListener, ExchangeSlot } from '../../web/driver';
 import type { RawWebEvent, ResourceKind } from '../../web/observation';
 import { Events } from '../lifecycle';
 
@@ -138,5 +141,103 @@ export function observeContext(context: BrowserContext) {
       return reporter.stop();
     },
     end: () => reporter.events.end(),
+  };
+}
+
+/** Calls `lost` if the page goes away; returns the unsubscription. */
+function watch(page: Page, lost: (reason: string) => void): () => void {
+  const closed = () => lost('the page closed during the observation');
+  const crashed = () => lost('the page crashed during the observation');
+  page.on('close', closed);
+  page.on('crash', crashed);
+  return () => {
+    page.off('close', closed);
+    page.off('crash', crashed);
+  };
+}
+
+function networkSession(page: Page, session: CDPSession): NetworkSession {
+  let unwatch: (() => void) | undefined;
+  return {
+    listen: (handlers, lost) => {
+      unwatch = watch(page, lost);
+      session.on('Network.requestWillBeSent', handlers.requestWillBeSent);
+      session.on('Network.requestServedFromCache', handlers.requestServedFromCache);
+      session.on('Network.responseReceived', handlers.responseReceived);
+      session.on('Network.responseReceivedExtraInfo', handlers.responseReceivedExtraInfo);
+      session.on('Network.dataReceived', handlers.dataReceived);
+      session.on('Network.loadingFinished', handlers.loadingFinished);
+      session.on('Network.loadingFailed', handlers.loadingFailed);
+    },
+    enable: (buffers) => session.send('Network.enable', buffers),
+    responseBody: (requestId) => session.send('Network.getResponseBody', { requestId }),
+    requestBody: (requestId) => session.send('Network.getRequestPostData', { requestId }),
+    detach: async () => {
+      unwatch?.();
+      // A closed page has already taken its sessions with it.
+      if (!page.isClosed()) await session.detach();
+    },
+  };
+}
+
+function claimed(request: Request, slots: WeakMap<Request, ExchangeSlot>): void {
+  const slot = slots.get(request);
+  if (!slot) return;
+  request.response().then(
+    (response) => {
+      if (!response) return slot.fail(new Error('the request ended without a response'));
+      const source = response.fromServiceWorker() ? 'service-worker' : 'unknown';
+      slot.complete({ status: response.status(), source });
+    },
+    (cause: unknown) => slot.fail(new Error('the response could not be read', { cause })),
+  );
+}
+
+/** Firefox and WebKit: status alone, from the events of the driver. No body can be bounded. */
+function statusEvents(page: Page, listener: ExchangeListener): AsyncDisposable {
+  const slots = new WeakMap<Request, ExchangeSlot>();
+  let open = true;
+  const started = (request: Request) => {
+    const slot = listener.started({
+      method: request.method(),
+      url: request.url(),
+      headers: request.headers(),
+    });
+    if (slot)
+      slots.set(
+        request,
+        whileOpen(slot, () => open),
+      );
+  };
+  const ended = (request: Request) => claimed(request, slots);
+  const failed = (request: Request) => {
+    const reason = request.failure()?.errorText ?? 'a failed request';
+    slots.get(request)?.fail(new Error(`the browser reported ${reason}`));
+  };
+  const unwatch = watch(page, (reason) => listener.lost(new Error(`observe: ${reason}`)));
+  page.on('request', started);
+  page.on('requestfinished', ended);
+  page.on('requestfailed', failed);
+  return {
+    [Symbol.asyncDispose]: async () => {
+      open = false;
+      unwatch();
+      page.off('request', started);
+      page.off('requestfinished', ended);
+      page.off('requestfailed', failed);
+    },
+  };
+}
+
+/** Bodies are bounded only where the DevTools protocol bounds them: Chromium. */
+export function pageExchanges(page: Page): ExchangeCapture {
+  const chromium = page.context().browser()?.browserType().name() === 'chromium';
+  return {
+    bodies: { request: chromium, response: chromium },
+    arm: async (listener, limits) => {
+      if (!chromium) return statusEvents(page, listener);
+      const session = await page.context().newCDPSession(page);
+      return captureNetwork(networkSession(page, session), listener, limits);
+    },
   };
 }

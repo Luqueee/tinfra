@@ -13,7 +13,7 @@ import {
   type Attempt,
   type Reached,
 } from './errors';
-import { executeRequest, runAbortable } from './execute';
+import { assertable, executeRequest, runAbortable, statusMismatch } from './execute';
 import type {
   HttpClient,
   HttpClientOptions,
@@ -70,10 +70,6 @@ function fetchResponse(
     },
     catch: (error) => fetchFailure(error, subject, connection.transport.origin),
   });
-}
-
-function statusMismatch(expected: readonly string[], actual: number): string {
-  return `expected HTTP ${expected.join(' or ') || '2xx'}, got ${actual}`;
 }
 
 function isOptions(value: unknown): value is AttemptOptions | undefined {
@@ -145,20 +141,6 @@ async function send(
     responseValidation: { ok: false, error },
     ...(broken === undefined ? {} : { '~outcome': broken }),
   };
-}
-
-function assertable<R extends { readonly status: number }>(branch: R, subject: string) {
-  const result = {
-    ...branch,
-    expectStatus(status: number) {
-      if (branch.status === status) return result;
-      // A bodiless copy: printing the failure must not show headers, URL or payload.
-      const error = new HttpStatusError(new Response(null, { status: branch.status }));
-      error.message = `${subject}: ${statusMismatch([String(status)], branch.status)}`;
-      throw error;
-    },
-  };
-  return result;
 }
 
 async function resultOf(target: Target, args: readonly unknown[]) {

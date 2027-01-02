@@ -2,6 +2,10 @@ export { runWebDriverConformance } from './driver';
 export type {
   BodyCapabilities,
   ElementOptions,
+  ExchangeCapture,
+  ExchangeLimits,
+  ExchangeListener,
+  ExchangeSlot,
   LaunchOptions,
   Locator,
   WebBrowser,
@@ -38,6 +42,7 @@ export type {
 export { launch } from './session';
 export { web } from './group';
 export type {
+  BrowserMetadata,
   LaunchedBrowser,
   LaunchSettings,
   ObservedPage,
@@ -47,6 +52,7 @@ export type {
   WebControl,
   WebNavigate,
   WebNavigation,
+  WebResult,
   WebShape,
   WebView,
   WebWait,

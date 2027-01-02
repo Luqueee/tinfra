@@ -1,7 +1,9 @@
 import type { tinfra } from 'tinfra';
 import type {
   web,
+  BrowserMetadata,
   WebContract,
+  WebResult,
   WebClient,
   WebNavigation,
   WebShape,
@@ -19,6 +21,10 @@ import type {
 } from 'tinfra/codegen';
 import type {
   contracts,
+  ExchangeCapture,
+  ExchangeLimits,
+  ExchangeListener,
+  ExchangeSlot,
   FrontendAdapter,
   ProjectFilesPort,
   WebDiscoveryAdapter,
@@ -105,6 +111,22 @@ export type WebGenerationPorts = [
     >
   >,
   Assert<Equal<NonNullable<ServiceSpec['webClient']>['driver'], 'playwright' | 'puppeteer'>>,
+];
+
+type Created = WebResult<{
+  readonly method: 'POST';
+  readonly path: '/orders';
+  readonly responses: { readonly 201: undefined; readonly 409: undefined };
+}>;
+export type WebExchangeExports = [
+  Assert<Equal<Created['status'], 201 | 409>>,
+  Assert<
+    Equal<Extract<Created, { networkStatus: undefined }>['source'], 'cache' | 'service-worker'>
+  >,
+  Assert<Equal<BrowserMetadata['status'], number>>,
+  Assert<Equal<NonNullable<WebPage['exchanges']>, ExchangeCapture>>,
+  Assert<Equal<Parameters<ExchangeCapture['arm']>, [ExchangeListener, ExchangeLimits]>>,
+  Assert<Equal<ReturnType<ExchangeListener['started']>, ExchangeSlot | undefined>>,
 ];
 
 type ObservationOptions = Parameters<typeof sourceAdapters.observeWeb>[1];

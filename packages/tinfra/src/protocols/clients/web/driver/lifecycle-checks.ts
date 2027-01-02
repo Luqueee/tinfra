@@ -9,6 +9,24 @@ export interface WebConformanceCheck {
   run(): Promise<void>;
 }
 
+/**
+ * URL of a page containing a "Name" labelled input, a "Send request" button,
+ * a `result` test id and "Ready" text. Clicking the button sends a GET to
+ * `/api/conformance` and changes the result text to the input's value.
+ *
+ * A driver whose pages declare `exchanges` also needs that GET answered 200 with the body
+ * `tinfra response` and, if it declares request bodies, a "Send body" button that POSTs
+ * `tinfra request` there.
+ */
+export interface WebConformanceFixture {
+  readonly url: string;
+  /**
+   * Holds the replies to that GET until the returned release is called. Needed by a driver whose
+   * pages declare `exchanges`.
+   */
+  readonly hold?: () => () => void;
+}
+
 const launchTimeoutMs = 30_000;
 
 /** Wraps what a driver threw in a message that says which rule it broke. */

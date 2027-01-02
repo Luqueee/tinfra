@@ -88,6 +88,10 @@ export type {
 export type { DiscoveredOperation } from '../protocols/contracts/assembly';
 export type {
   BodyCapabilities,
+  ExchangeCapture,
+  ExchangeLimits,
+  ExchangeListener,
+  ExchangeSlot,
   RawFailure,
   RawPageError,
   RawRequest,

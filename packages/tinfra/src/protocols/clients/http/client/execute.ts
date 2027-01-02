@@ -77,3 +77,22 @@ export async function runAbortable<A>(
   if (Result.isFailure(outcome)) throw outcome.failure;
   return outcome.success;
 }
+
+export function statusMismatch(expected: readonly string[], actual: number): string {
+  return `expected HTTP ${expected.join(' or ') || '2xx'}, got ${actual}`;
+}
+
+/** A validated branch with `expectStatus`, shared by called and observed exchanges. */
+export function assertable<R extends { readonly status: number }>(branch: R, subject: string) {
+  const result = {
+    ...branch,
+    expectStatus(status: number) {
+      if (branch.status === status) return result;
+      // A bodiless copy: printing the failure must not show headers, URL or payload.
+      const error = new HttpStatusError(new Response(null, { status: branch.status }));
+      error.message = `${subject}: ${statusMismatch([String(status)], branch.status)}`;
+      throw error;
+    },
+  };
+  return result;
+}
