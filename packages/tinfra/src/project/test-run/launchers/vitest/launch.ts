@@ -5,7 +5,10 @@ import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { classified } from '../../exit';
+import type { ExitCode } from '../../exit';
 import { defaultTestTimeoutMs } from '../model';
+import { vitestWorker } from './worker';
 import type { LaunchOptions, Launcher } from '../model';
 import type { Alias, AliasCheck } from '../../../config';
 
@@ -82,24 +85,45 @@ function reportedFailures(message: unknown, run: string): readonly string[] | un
     : undefined;
 }
 
+const runFailed = 'Vitest test run failed';
+
+/** Any other text is a copy of an error that Tinfra did not make: without frames, it reads as one. */
+function workerError(failure: string): Error {
+  const error = new Error(failure);
+  if (failure !== runFailed) error.stack = `Error: ${failure}`;
+  return error;
+}
+
 function outcomeError(failures: readonly string[]): Error | undefined {
-  const errors = failures.map((failure) => new Error(failure));
+  const errors = failures.map(workerError);
   return errors.length > 1
     ? new AggregateError(errors, 'Vitest execution and shutdown failed')
     : errors[0];
+}
+
+/** How serious the worker found its failures; without a valid answer, a failed test. */
+function reportedExit(message: unknown): ExitCode {
+  const exit: unknown =
+    typeof message === 'object' && message !== null && 'tinfraExit' in message
+      ? message.tinfraExit
+      : undefined;
+  return exit === 2 || exit === 3 ? exit : 1;
 }
 
 /** Why a run that nobody aborted failed, if it did. */
 function runError(
   code: number | null,
   failures: readonly string[] | undefined,
-  transport: Error | undefined,
-): Error | undefined {
-  const failure = outcomeError(failures ?? []) ?? transport;
-  if (failure) return failure;
-  if (code !== 0) return new Error(`Vitest test run failed (exit code ${code})`);
+  { transport, exit }: { readonly transport: Error | undefined; readonly exit: ExitCode },
+): unknown {
+  const failure = outcomeError(failures ?? []);
+  if (failure) return classified(failure, exit);
+  if (transport) return classified(transport, 3);
+  if (code !== 0) return classified(new Error(`${runFailed} (exit code ${code})`), 3);
   // Exit code 0 alone proves nothing: project code can exit before any test runs.
-  return failures ? undefined : new Error('Vitest exited before reporting its result');
+  return failures
+    ? undefined
+    : classified(new Error('Vitest exited before reporting its result'), 3);
 }
 
 function isAlias(value: unknown): value is Alias {
@@ -132,7 +156,7 @@ function answerAliases(
     return undefined;
   } catch (error) {
     child.send({ proceed: false });
-    return error;
+    return classified(error, 2);
   }
 }
 
@@ -145,6 +169,7 @@ function waitForVitest(
   return new Promise<void>((done, fail) => {
     let failures: readonly string[] | undefined;
     let transport: Error | undefined;
+    let exit: ExitCode = 1;
     let refused: unknown;
     const cancel = () => {
       if (child.connected) child.send({ cancel: true });
@@ -152,7 +177,11 @@ function waitForVitest(
     signal.addEventListener('abort', cancel, { once: true });
     // Project code shares this channel: anything but the outcome of this run is not ours.
     child.on('message', (message: unknown) => {
-      failures = reportedFailures(message, run) ?? failures;
+      const reported = reportedFailures(message, run);
+      if (reported) {
+        failures = reported;
+        exit = reportedExit(message);
+      }
       if (check) refused ??= answerAliases(child, message, run, check);
     });
     child.once('error', (error) => {
@@ -160,92 +189,13 @@ function waitForVitest(
     });
     child.once('close', (code) => {
       signal.removeEventListener('abort', cancel);
-      const failure = runError(code, failures, transport);
+      const failure = runError(code, failures, { transport, exit });
       if (signal.aborted) fail(signal.reason);
       else if (refused ?? failure) fail(refused ?? failure);
       else done();
     });
   });
 }
-
-// Vitest changes process.exitCode on failed runs; isolate it from programmatic callers.
-const vitestWorker = `
-let runner;
-let cancellation;
-let cancelled = false;
-let answer;
-// Every Vite server of the run: the root one, and one per project of \`test.projects\`.
-const aliasesOf = (runner) => [runner.vite, ...runner.projects.map((project) => project.vite)]
-  .flatMap(({ config }) => config.resolve.alias.map(({ find, replacement }) => (
-    { name: String(find), target: replacement, file: config.configFile || config.root + '/vite' })));
-// Sets the limit only where the project set none. It cannot reach the projects of \`test.projects\`,
-// so a config that has them keeps the limit of Vitest.
-const defaultTimeout = (testTimeout) => ({
-  name: 'tinfra:test-timeout',
-  config: {
-    order: 'post',
-    handler(config) {
-      if (!config.test?.projects) (config.test ??= {}).testTimeout ??= testTimeout;
-    },
-  },
-});
-function describe(error) {
-  try {
-    const text = error ? String(error.message ?? error) : 'Vitest threw ' + (error === '' ? "''" : String(error));
-    if (Buffer.byteLength(text) <= 65536) return text;
-    const suffix = ' (truncated)';
-    // Fills the bytes that are left without splitting a character.
-    const { read } = new TextEncoder().encodeInto(text, new Uint8Array(65536 - suffix.length));
-    return text.slice(0, read) + suffix;
-  } catch {
-    return 'Vitest threw a value that cannot be shown';
-  }
-}
-process.on('message', async (message) => {
-  if (message.cancel) {
-    cancelled = true;
-    answer?.(false);
-    if (runner) {
-      cancellation ??= runner.cancelCurrentRun('keyboard-input');
-      void cancellation.catch(() => {});
-    }
-    return;
-  }
-  if ('proceed' in message) return answer?.(message.proceed);
-  // An array, because a thrown value can be falsy.
-  const failures = [];
-  try {
-    const { createVitest } = await import(message.vitest);
-    runner = await createVitest('test', {
-      root: message.cwd, run: true, config: message.config,
-      provide: { tinfraConnection: message.connection },
-      env: { TINFRA_OUTPUT_ROOT: message.outputRoot, TINFRA_OUTPUT_PROJECT: message.cwd },
-    }, { plugins: [defaultTimeout(message.testTimeout)] });
-    const proceed = !message.checkAliases || await new Promise((done) => {
-      answer = done;
-      process.send({ run: message.run, tinfraAliases: aliasesOf(runner) });
-    });
-    if (proceed && !cancelled) {
-      const result = await runner.start(message.filters);
-      if (result.unhandledErrors.length || result.testModules.some((module) => module.state() === 'failed'))
-        throw new Error('Vitest test run failed');
-    }
-  } catch (error) {
-    failures.push(error);
-  }
-  for (const cleanup of [() => cancellation, () => runner?.close()]) {
-    try {
-      await cleanup();
-    } catch (error) {
-      failures.push(error);
-    }
-  }
-  // Disconnecting before the message is delivered loses a large one.
-  process.send?.({ run: message.run, tinfraOutcome: failures.map(describe) }, () => {
-    if (process.connected) process.disconnect();
-  });
-});
-`;
 
 /** Vitest through its Node API: it hands the connection over with `provide`. */
 export const vitest: Launcher = {

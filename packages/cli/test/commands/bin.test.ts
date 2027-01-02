@@ -37,16 +37,16 @@ it('prints the cause chain without the stack, and --verbose keeps its own format
     "throw new Error('Config failed', { cause: new Error('connect ECONNREFUSED 127.0.0.1:5432') });\n",
   );
   try {
+    const expected =
+      /^\[error\] Cannot load .*tinfra\.config\.ts: [^\n]*\n {2}caused by: Error at tinfra\.config\.ts:1\n/;
     const plain = run('introspect', 'db');
     expect(plain.status).toBe(1);
-    expect(plain.stderr).toBe(
-      '[error] Config failed\n  caused by: connect ECONNREFUSED 127.0.0.1:5432\n',
-    );
+    expect(plain.stderr).toMatch(expected);
+    expect(plain.stderr).not.toMatch(/\n\s+at |Config failed|ECONNREFUSED/);
     const verbose = run('introspect', 'db', '--verbose');
     expect(verbose.status).toBe(1);
-    expect(verbose.stderr).not.toContain('caused by:');
-    expect(verbose.stderr).toContain('[cause]: connect ECONNREFUSED 127.0.0.1:5432');
     expect(verbose.stderr).toMatch(/\n\s+at /);
+    expect(verbose.stderr).not.toMatch(/Config failed|ECONNREFUSED/);
   } finally {
     rmSync(join(dir, 'tinfra.config.ts'), { force: true });
   }
@@ -66,7 +66,7 @@ it.each([
       for (const flags of [[], ['--verbose']]) {
         const result = run('introspect', 'db', ...flags);
         expect(result.status).toBe(1);
-        expect(result.stderr).toContain('Check failed');
+        expect(result.stderr).toContain('Cannot load');
       }
     } finally {
       rmSync(join(dir, 'tinfra.config.ts'), { force: true });
@@ -246,7 +246,7 @@ it('reports partial generation and skips tests after a write failure', () => {
       [bin, 'test', '--generate', '--runner=node:test', 'probe.test.mjs'],
       { cwd: root, encoding: 'utf8' },
     );
-    expect(result.status).toBe(1);
+    expect(result.status).toBe(2);
     expect(result.stderr).toContain('Generation failed for b-failing');
     expect(result.stderr).toContain('simulated failure at .tinfra/failed.txt');
     expect(result.stderr).toContain('Completed outputs: .tinfra/written.txt');
@@ -280,7 +280,7 @@ it('refuses an unknown option instead of taking it as a file or a name', () => {
     ['introspect', '--db'],
   ]) {
     const result = run(...args);
-    expect(result.status).toBe(1);
+    expect(result.status).toBe(args[0] === 'test' ? 2 : 1);
     expect(result.stderr).toContain(`Unknown option ${args.at(-1)}`);
     expect(result.stderr).toContain('Usage: tinfra [--verbose]');
   }
@@ -295,7 +295,7 @@ it('refuses --keep-logs without --logs, a bad count, and --logs outside test', (
     ['clean', '--logs', 'out'],
   ]) {
     const result = run(...args);
-    expect(result.status).toBe(1);
+    expect(result.status).toBe(args[0] === 'test' ? 2 : 1);
     expect(result.stderr).toContain('Usage: tinfra [--verbose]');
   }
 });
@@ -308,7 +308,7 @@ it('refuses --redact without --logs and a name that is not an environment variab
     ['test', '--logs', 'out', '--redact'],
   ]) {
     const result = run(...args);
-    expect(result.status).toBe(1);
+    expect(result.status).toBe(args[0] === 'test' ? 2 : 1);
     expect(result.stderr).toContain('Usage: tinfra [--verbose]');
   }
 });

@@ -1,6 +1,6 @@
 import { createDemo, testProjects as test } from 'tinfra/project';
 import type { DemoManager, TestOptions } from 'tinfra/project';
-import { log, reportProgress, waitForKept } from '../report';
+import { log, mask, reportProgress, waitForKept } from '../report';
 import { askWebConsent } from './options';
 
 const hooks = {
@@ -9,7 +9,7 @@ const hooks = {
   onStart: () => log.start('Starting resources'),
   onReady: () => log.success('Ready: resources start when a test asks for them'),
   onWaitForKept: waitForKept,
-  onWarning: (message: string) => log.warn(message),
+  onWarning: (message: string) => log.warn(mask(message)),
   onOutput: (stream: 'stdout' | 'stderr', chunk: string) => {
     process[stream].write(chunk);
   },

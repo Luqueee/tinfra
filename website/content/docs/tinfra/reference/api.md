@@ -44,6 +44,8 @@ If you're implementing an adapter, use the report of `tinfra/adapters` to look u
 
 Import `TinfraError` from `tinfra`. In a `catch` block, `TinfraError.is(error)` recognizes `TinfraError` and its subclasses, even if another installed copy created the error. Use `error.code` to identify the failure instead of matching the message.
 
+`TinfraError.diagnose(value)` describes any thrown value as a `Diagnostic`: plain data, limited in size, that you can send to another process. It has the code of a Tinfra error, the finding of a failed check and the diagnostics of the causes, but no message and no stack.
+
 To read fields specific to an error, use the guard on its class. For example, `GrpcStatusError` from `tinfra/protocols` has the code `'grpc_status'`. After `GrpcStatusError.is(error)`, `error.status.code` gives you the numeric gRPC status. For `HttpValidationError`, `error.issues` lists the problems the schema reported, with a path when available.
 
 For usage examples, see the guides to [resources](/guides/resources), [HTTP](/guides/http-contracts), [network failures](/guides/network-failures) and [concurrent operations](/guides/concurrent-operations). The [CLI reference](/reference/cli) lists the commands for running project operations from a terminal.

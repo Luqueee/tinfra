@@ -11,6 +11,8 @@ export {
   cancelStarting,
   closeFailed,
   serveHost,
+  fileReporter,
+  reportedBy,
   startedOutputs,
   missingFor,
   onDemand,

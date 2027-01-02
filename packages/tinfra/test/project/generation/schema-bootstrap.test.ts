@@ -62,7 +62,10 @@ it('regenerates over a file that cannot even be parsed', async () => {
 
 it('says which command generates a schema the configuration cannot find', async () => {
   await project();
-  await expect(generateProjects({ cwd })).rejects.toThrow('run `tinfra introspect db`');
+  await expect(generateProjects({ cwd })).rejects.toHaveProperty(
+    'cause.message',
+    expect.stringContaining('run `tinfra introspect db`') as unknown,
+  );
 });
 
 // What a configuration may use without introspecting: handwritten modules named like a schema, and

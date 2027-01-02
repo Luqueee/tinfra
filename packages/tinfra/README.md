@@ -157,7 +157,7 @@ export default tinfra.bind(
 );
 ```
 
-`used` receives the outputs of the resource and returns whether it was used. Tinfra calls it once, after the tests and before releasing the resource, and only if that binding was started in the run. If it returns `false` or throws, `tinfra test` exits with a non-zero code and prints `Binding "discord" was expected to be used during the session, but it was not: the application never reached the simulator`; a thrown error is shown as its cause. When a test already failed, only that failure is reported and the check is skipped. Outputs are never printed. `expect` cannot be combined with `isolate`, `fresh` or a dependency on one of them. With `start()` or `runtime.session()` the check runs when the scope closes; `session.close({ failed: true })` skips it on a manual session. A check that has not settled within `expect.timeoutMs` (a positive integer in milliseconds, 30 000 by default) counts as not verified, so a hung probe cannot block the release.
+`used` receives the outputs of the resource and returns whether it was used. Tinfra calls it once, after the tests and before releasing the resource, and only if that binding was started in the run. If it returns `false` or throws, `tinfra test` exits with 1 and prints `Binding "discord" was expected to be used during the session, but it was not: the application never reached the simulator`; a thrown error is shown as its cause. When a test already failed, only that failure is reported and the check is skipped. Outputs are never printed. `expect` cannot be combined with `isolate`, `fresh` or a dependency on one of them. With `start()` or `runtime.session()` the check runs when the scope closes; `session.close({ failed: true })` skips it on a manual session. A check that has not settled within `expect.timeoutMs` (a positive integer in milliseconds, 30 000 by default) counts as not verified, so a hung probe cannot block the release.
 
 </details>
 
@@ -465,7 +465,7 @@ Throw `GrpcStatusError(code, message)` from a handler to fail the call with that
 
 ### CLI diagnostics and process cleanup
 
-The command reports with levels (`Starting resources`, `Ready: resources start when a test asks for them`, `Wrote ...`), as plain text without a terminal or with `NO_COLOR`; an error prints its message only, and `tinfra --verbose <command>` adds the stack and causes.
+The command reports with levels (`Starting resources`, `Ready: resources start when a test asks for them`, `Wrote ...`), as plain text without a terminal or with `NO_COLOR`; an error prints its message and one `caused by:` line per cause, with only the name, code and position of an error that Tinfra did not create, and `tinfra --verbose <command>` adds the stack frames of Tinfra's errors.
 Services start once per session. The server prints `TINFRA_READY http://127.0.0.1:<port>` on
 stdout, or Tinfra supplies a free port through `listen: { env: 'PORT' }` or an argument in the command
 (`service({ command: ['uvicorn', 'app:app', '--port', '{port}'], ready: ... })`). A worker with no

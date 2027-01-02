@@ -6,6 +6,7 @@ import type { PortableHttpContract } from '../../protocols/contracts/http';
 import type { SourceAdapter } from '../../sources/core';
 import type { ArtifactInputs } from '../../artifacts';
 import type { SourceContext } from '../../sources/core';
+import { TinfraError } from '../../runtime/environment';
 import type { Bindings, Tinfra } from '../../runtime/environment';
 export type PlanAdapter = {
   readonly kind: string;
@@ -242,7 +243,11 @@ export async function projects(
   load: LoadOptions = {},
 ) {
   const file = resolve(cwd, 'tinfra.config.ts');
-  const config = await loadDefaultExport(file, cwd, load);
+  // What the file throws is the user's own error: Tinfra says where, and keeps it as the cause.
+  const config = await loadDefaultExport(file, cwd, load).catch((cause: unknown) => {
+    if (TinfraError.is(cause)) throw cause;
+    throw new Error(`Cannot load ${file}: it failed while it was evaluated`, { cause });
+  });
   if (!isTinfra(config))
     throw new Error(
       'Legacy config was removed; migrate to the tinfra object described in ADR 0012.',

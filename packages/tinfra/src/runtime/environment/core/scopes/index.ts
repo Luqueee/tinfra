@@ -3,7 +3,9 @@ export {
   cancelStarting,
   growingHost,
   missingFor,
+  fileReporter,
   planHost,
+  reportedBy,
   serveHost,
   startedOutputs,
 } from './host';

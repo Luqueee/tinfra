@@ -20,6 +20,10 @@ Then find your error text below. Read the first error and any cleanup error sepa
 
 There is no `tinfra.config.ts` in the current directory. Change to the directory that contains it, or create one with [`tinfra add`](/reference/cli#add).
 
+### Cannot load tinfra.config.ts: it failed while it was evaluated
+
+The configuration has a syntax error, imports something that does not exist or throws. The `caused by:` line says which kind of error it is and where, as in `ReferenceError at tinfra.config.ts:3:16`. Its message is not printed, because it can hold a secret. To read it, run `node -e "import('./tinfra.config.ts')"`, which prints it whole.
+
 ### Failed to resolve "tinfra"
 
 The full message says `This package is ESM only but it was tried to load by require`, which means that the package containing `tinfra.config.ts` is not an ES module. Run `npm pkg set type=module` there and run the test again.
