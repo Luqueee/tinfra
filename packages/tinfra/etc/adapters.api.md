@@ -2005,11 +2005,17 @@ export declare function runWebDriverConformance(driver: WebDriver, options?: Web
  * a `result` test id and "Ready" text. Clicking the button sends a GET to
  * `/api/conformance` and changes the result text to the input's value.
  *
- * A driver whose pages declare `exchanges` also needs that GET answered 200 with a non-empty body
- * and, if it declares request bodies, a "Send body" button that POSTs a non-empty body there.
+ * A driver whose pages declare `exchanges` also needs that GET answered 200 with the body
+ * `tinfra response` and, if it declares request bodies, a "Send body" button that POSTs
+ * `tinfra request` there.
  */
 export interface WebConformanceFixture {
     readonly url: string;
+    /**
+     * Holds the replies to that GET until the returned release is called. Needed by a driver whose
+     * pages declare `exchanges`.
+     */
+    readonly hold?: () => () => void;
 }
 
 /**

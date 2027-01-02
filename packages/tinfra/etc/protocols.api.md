@@ -562,9 +562,7 @@ export type BrowserMetadata = {
 });
 
 /** One validated exchange the browser made, narrowed by `expectStatus`. */
-export type WebResult<O extends WebOperation, B = undefined> = Assertable<{
-    [K in keyof O['responses']]: WebBranch<K, O['responses'][K], B>;
-}[keyof O['responses']]>;
+export type WebResult<O extends WebOperation, B = undefined> = Assertable<WebBranches<O, B>>;
 
 /** What the log exposes: redacted, stamped, and with bodies only if the log was asked to keep them. */
 export type WebEvent = RequestEvent | ResponseEvent | FailedEvent | PageErrorEvent;
@@ -1364,6 +1362,14 @@ type WebBranch<K, V, B> = {
     readonly request: ObservationRequest<B>;
 } & ObservedSource<StatusCode<K>>;
 
+type WebBranches<O extends WebOperation, B> = O extends WebOperation ? {
+    [K in keyof O['responses']]: WebBranch<K, O['responses'][K], B>;
+}[keyof O['responses']] : never;
+
+type Widened<O extends WebOperation> = O extends WebOperation ? number extends keyof O['responses'] ? O : never : never;
+
+type Declared<O extends WebOperation> = [Widened<O>] extends [never] ? unknown : never;
+
 /** What makes the browser send the requests; it is called once. */
 export type BrowserAction = () => void | Promise<void>;
 
@@ -1387,16 +1393,16 @@ export interface BrowserObserver {
      * the exchange cannot be proved; nothing is sent again.
      */
     readonly observe: {
-        <const G extends Readonly<Record<string, WebOperation>>>(operations: keyof G extends never ? never : G, action: BrowserAction, options?: HttpRequestOptions): Promise<{
+        <const G extends Readonly<Record<string, WebOperation>>>(operations: keyof G extends never ? never : G & Declared<G[keyof G]>, action: BrowserAction, options?: HttpRequestOptions): Promise<{
             readonly [K in keyof G]: WebResult<G[K]>;
         }>;
-        <O extends WebOperation, B extends StandardSchemaV1>(operation: O, action: BrowserAction, options: ObserveOptions & {
+        <O extends WebOperation, B extends StandardSchemaV1>(operation: O & Declared<O>, action: BrowserAction, options: ObserveOptions & {
             readonly request: {
                 readonly body: B;
             };
             readonly capture?: never;
         }): Promise<WebResult<O, B>>;
-        <O extends WebOperation>(operation: O, action: BrowserAction, options?: ObserveOptions & {
+        <O extends WebOperation>(operation: O & Declared<O>, action: BrowserAction, options?: ObserveOptions & {
             readonly request?: never;
             readonly capture?: never;
         }): Promise<WebResult<O>>;
