@@ -1,10 +1,10 @@
 {
   "title": "If checkout fails, will a retry create a second invoice?",
-  "problem": "No. Billing has already saved the invoice when the connection breaks. The test uses Tinfra to put a proxy between Checkout and Billing so it can drop just that first reply. Then it retries the same purchase and checks the database: one invoice, one order.",
+  "problem": "No. Billing has already saved the invoice when the connection breaks. The test puts Tinfra's `network()` between Checkout and Billing and loses just that reply. `check.resilience` then sends the same purchase again and checks the database: one invoice, one order.",
   "architecture": [
     "TypeScript test",
     "Checkout (Go)",
-    "Reply-dropping proxy (Go)",
+    "network() proxy",
     "Billing (Go)",
     "PostgreSQL"
   ],
@@ -47,17 +47,33 @@
     {
       "name": "main.go",
       "upstream": "examples/go-checkout/go/main.go",
-      "lines": "56-145"
+      "lines": "54-128"
     }
   ],
   "steps": [
     {
-      "title": "Set up a connection we can break",
+      "title": "Put a network in the way",
       "node": "TypeScript test",
-      "detail": "For this test only, `t.with` sends Checkout’s requests to a proxy. The proxy forwards the requests to Billing but can block the replies.",
+      "detail": "Checkout reaches Billing through `network()`. Calls pass through until a test breaks one.",
       "state": ["invoices: 0", "orders: 0"],
       "file": "tinfra.config.ts",
-      "lines": "92-94"
+      "lines": "61-64"
+    },
+    {
+      "title": "Submit the same purchase twice",
+      "node": "TypeScript test",
+      "detail": "`check.idempotency` sends it once, twice in a row and twice at once. Every answer has to be the same order, with one invoice.",
+      "state": ["one invoice per purchase", "one order per purchase"],
+      "file": "retry.test.ts",
+      "lines": "41-51"
+    },
+    {
+      "title": "Choose the reply to lose",
+      "node": "network() proxy",
+      "detail": "The fault loses Billing's `201` once, and only for this scenario's own key.",
+      "state": ["invoices: 0", "orders: 0"],
+      "file": "retry.test.ts",
+      "lines": "53-63"
     },
     {
       "title": "Save the first invoice",
@@ -69,47 +85,39 @@
     },
     {
       "title": "Lose the confirmation, not the invoice",
-      "node": "Reply-dropping proxy (Go)",
-      "detail": "The proxy cuts the connection. Checkout reports an error (502) and saves no order. The invoice is still in the database.",
+      "node": "Checkout (Go)",
+      "detail": "The connection is cut. Checkout reports an error (502) and saves no order. The invoice is still in the database.",
       "state": ["invoices: 1", "orders: 0", "first request: 502"],
       "file": "main.go",
-      "lines": "77-89"
+      "lines": "41-45"
     },
     {
       "title": "Retry the same purchase",
       "node": "Checkout (Go)",
-      "detail": "The client sends the same key again. Billing finds the original invoice instead of creating another. This time the reply arrives, so Checkout creates the order (201).",
+      "detail": "The client saw 502, so it sends the same key again. Billing finds the original invoice and Checkout creates the order (201).",
       "state": ["invoices: 1", "orders: 1", "retry: 201"],
       "file": "retry.test.ts",
-      "lines": "30-32"
+      "lines": "68"
     },
     {
-      "title": "Try changing the amount",
-      "node": "TypeScript test",
-      "detail": "An identical request returns the same order (201). Reusing its key with a different total is rejected (409).",
-      "state": ["invoices: 1", "orders: 1", "repeat: 201", "other total: 409"],
-      "file": "retry.test.ts",
-      "lines": "34-41"
-    },
-    {
-      "title": "Check for duplicates",
+      "title": "Check what was saved",
       "node": "PostgreSQL",
-      "detail": "A successful response alone cannot rule out duplicates. The test queries both tables and finds exactly one invoice and one order.",
+      "detail": "One invoice and one order, linked to the order in the reply. After the first attempt there was an invoice and no order.",
       "state": ["invoices: 1", "orders: 1", "test: passed"],
       "file": "retry.test.ts",
-      "lines": "43-46"
+      "lines": "69-83"
     }
   ],
   "output": [
-    "✔ retries checkout after billing commits but its reply is lost",
+    "✔ recovers a checkout whose billing reply is lost",
     "ℹ tests 1",
     "ℹ pass 1",
     "ℹ fail 0"
   ],
   "assertions": [
-    "The first request returns `502`",
-    "The retry returns `201` with the invoice saved by the first request",
-    "The same key with a different total returns `409`",
-    "Exactly one invoice and one order are stored"
+    "Two submissions of one purchase get the same order",
+    "The first attempt returns `502` and leaves an invoice but no order",
+    "The retry returns `201`",
+    "Exactly one invoice and one order are stored, linked to the reply"
   ]
 }

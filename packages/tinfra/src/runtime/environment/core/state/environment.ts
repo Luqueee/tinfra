@@ -1,7 +1,8 @@
 import { resolve } from 'node:path';
 import { TinfraError } from '../../../errors';
-import { handle, mapRefs, repointDependencies } from '../../../resources';
+import { handle, mapRefs, repointDependencies, withDeclared } from '../../../resources';
 import type {
+  Declared,
   Environment,
   GeneratorCapability,
   Handle,
@@ -10,6 +11,7 @@ import type {
   Resource,
 } from '../../../resources';
 import { clientRefusal } from '../../clients';
+import { declarationOf } from './settings';
 import type { SourceBinding, WebBindingMetadata } from '../../types';
 import type { ResourceEntry, State } from './entries';
 import { ownSettings } from './settings';
@@ -173,6 +175,13 @@ function bindingSettings(name: string, built: Resource, entry: ResourceEntry): O
   return { ...own, fresh: own.fresh ?? built.fresh ?? 'test' };
 }
 
+/** The built resource with what its binding adds; itself when that is nothing. */
+function carried(built: Resource, own: OwnSettings, declared: Declared | undefined): Resource {
+  if (Object.keys(own).length === 0 && !declared) return built;
+  const resource = { ...built, ...own };
+  return declared ? withDeclared(resource, declared) : resource;
+}
+
 /** Evaluates every resource definition, giving each the handles of the resources declared before it. */
 export function environment(state: State): Environment {
   const handles: Record<string, Handle> = {};
@@ -191,9 +200,9 @@ export function environment(state: State): Environment {
     const own = bindingSettings(name, built, entry);
     const refusal = clientRefusal(built, entry.clients);
     if (refusal) throw new TinfraError('invalid_binding', `Binding "${name}", ${refusal}`);
-    const carries = Object.keys(own).length > 0;
-    copied ||= carries;
-    result[name] = carries ? { ...built, ...own } : built;
+    const resource = carried(built, own, declarationOf(state, name, entry));
+    copied ||= resource !== built;
+    result[name] = resource;
     handles[name] = handle(name);
   }
   if (copied) {

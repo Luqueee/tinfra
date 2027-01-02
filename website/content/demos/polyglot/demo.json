@@ -41,17 +41,17 @@
     {
       "name": "main.go",
       "upstream": "examples/go-checkout/go/main.go",
-      "lines": "56-145"
+      "lines": "54-128"
     }
   ],
   "steps": [
     {
       "title": "Start in dependency order",
       "node": "PostgreSQL",
-      "detail": "PostgreSQL, then Billing, then Checkout. The unused fault proxy is never started.",
+      "detail": "PostgreSQL, then Billing, then the network in front of Billing, then Checkout. No fault is armed, so calls pass through.",
       "state": ["invoices: 0", "orders: 0"],
       "file": "tinfra.config.ts",
-      "lines": "65-83"
+      "lines": "30-81"
     },
     {
       "title": "Call Checkout with a typed client",
@@ -59,7 +59,7 @@
       "detail": "The HTTP contract validates the request and the reply.",
       "state": ["request: POST /orders"],
       "file": "checkout.test.ts",
-      "lines": "12-16"
+      "lines": "12-15"
     },
     {
       "title": "Checkout calls Billing",
@@ -67,7 +67,7 @@
       "detail": "Checkout forwards the idempotency key to Billing.",
       "state": ["invoices: 0", "orders: 0"],
       "file": "main.go",
-      "lines": "25-50"
+      "lines": "27-55"
     },
     {
       "title": "Billing persists the invoice",
@@ -83,12 +83,12 @@
       "detail": "Checkout stores the order; SQL finds exactly one invoice and one order.",
       "state": ["invoices: 1", "orders: 1", "status: 201"],
       "file": "checkout.test.ts",
-      "lines": "17-21"
+      "lines": "16-20"
     }
   ],
   "output": [
     "[start] Starting resources",
-    "[success] Ready: db",
+    "[success] Ready: resources start when a test asks for them",
     "✔ creates a 2500-cent order in its own database",
     "✔ creates a 4200-cent order in its own database"
   ],

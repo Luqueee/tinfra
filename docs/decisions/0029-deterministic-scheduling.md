@@ -6,7 +6,7 @@ Status: withdrawn. The kernel was removed on 2026-12-29; see [Outcome](#outcome)
 
 Some bugs appear only when concurrent work interleaves in one particular order. Two withdrawals read the same balance; a worker expires a subscription that was renewed after it read it. A test that runs once rarely hits that order and cannot repeat it.
 
-`network().survives()` does not cover this. It breaks HTTP calls and waits on wall-clock quiet periods, and its seed picks data values, not orders.
+`network().survives()` does not cover this. It breaks HTTP calls and waits on wall-clock quiet periods, and its seed picks data values, not orders. (`check.resilience` has since replaced `survives`.)
 
 Tools exist. [tear](https://github.com/anomalyco/tear) 0.4.0 (MIT) found the subscription bug in our trial, replayed it 20 times out of 20 and passed the corrected code. It also needs explicit instrumentation. The only real resource we found it managing is MySQL. What Tinfra can add is a clean set of its own resources and typed clients for each explored order, and that needs a kernel whose boundaries fit the Tinfra runtime.
 

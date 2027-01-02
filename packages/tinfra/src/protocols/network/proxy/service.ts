@@ -1,7 +1,6 @@
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import type { Readable } from 'node:stream';
 import type { Effect } from 'effect';
-import type { Message, Reply } from '../wire';
 
 /** What a fault changes in a streamed call. */
 export interface Tap {
@@ -14,9 +13,8 @@ export interface Tap {
   readonly lose?: (status: number) => Promise<(() => void) | undefined>;
 }
 
-/** How the proxy reaches a service: whole messages while faults are armed, streams otherwise. */
+/** How the proxy reaches a service. */
 export interface Service {
-  readonly forward: (message: Message) => Effect.Effect<Reply, unknown>;
   /** Carries one call in both directions as the bytes arrive, until both sides are done with it. */
   readonly stream: (
     incoming: IncomingMessage,

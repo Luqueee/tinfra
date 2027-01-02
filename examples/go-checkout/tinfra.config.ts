@@ -1,7 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { tinfra, ref } from 'tinfra';
-import type { Ref } from 'tinfra';
-import { postgres, service } from 'tinfra/resources';
+import { network, postgres, service } from 'tinfra/resources';
 import { docker } from 'tinfra/engines';
 import { http } from 'tinfra/protocols';
 import { Pool } from 'pg';
@@ -28,20 +27,6 @@ const contract = http.define({
 
 const cwd = fileURLToPath(new URL('./go/', import.meta.url));
 const ready = { type: 'http', path: '/health', timeoutMs: 120_000 } as const;
-const checkoutService = (databaseUrl: Ref<'url'>, billingUrl: Ref<'url'>) =>
-  service({
-    cwd,
-    command: ['go', 'run', '-mod=readonly', '.', 'checkout'],
-    listen: { env: 'PORT' },
-    env: {
-      DATABASE_URL: databaseUrl,
-      BILLING_URL: billingUrl,
-      PGSSLMODE: 'disable',
-    },
-    ready,
-    endpoints: { url: { protocol: 'http' } },
-  });
-
 const t = tinfra
   .use(docker())
   .bind(
@@ -73,18 +58,27 @@ const t = tinfra
       ready,
     }),
   )
-  .bind('drop-reply', ({ billing }) =>
-    service({
-      cwd,
-      command: ['go', 'run', '-mod=readonly', '.', 'drop-reply'],
-      listen: { env: 'PORT' },
-      env: { BILLING_URL: ref(billing, 'url') },
-      ready,
-    }),
-  )
-  .bind('checkout', ({ db, billing }) => checkoutService(ref(db, 'url'), ref(billing, 'url')), {
-    client: http.bind(contract),
+  // Checkout reaches Billing through this network, where a test can break the call.
+  .bind('net', ({ billing }) => network({ services: { billing: ref(billing, 'url') } }), {
+    fresh: 'test',
   })
+  .bind(
+    'checkout',
+    ({ db, net }) =>
+      service({
+        cwd,
+        command: ['go', 'run', '-mod=readonly', '.', 'checkout'],
+        listen: { env: 'PORT' },
+        env: {
+          DATABASE_URL: ref(db, 'url'),
+          BILLING_URL: ref(net, 'billing'),
+          PGSSLMODE: 'disable',
+        },
+        ready,
+        endpoints: { url: { protocol: 'http' } },
+      }),
+    { client: http.bind(contract) },
+  )
   .value('sql', ({ db }) => new Pool({ connectionString: db.url }), {
     scope: 'test',
     needs: ['db'],
@@ -92,7 +86,3 @@ const t = tinfra
   });
 
 export default t;
-
-export const lostReply = t.with({
-  checkout: ({ db, 'drop-reply': proxy }) => checkoutService(ref(db, 'url'), ref(proxy, 'url')),
-});

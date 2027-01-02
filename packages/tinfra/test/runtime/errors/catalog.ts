@@ -4,7 +4,7 @@ import {
   SourceError,
 } from '../../../src/artifacts/codegen';
 import { ComposeError } from '../../../src/infrastructure';
-import { CycleError, Fragile, ResourceError, TinfraError } from '../../../src';
+import { CycleError, ResourceError, TinfraError } from '../../../src';
 import { ComponentError, ProjectError } from '../../../src/project';
 import {
   ConstraintViolation,
@@ -15,7 +15,6 @@ import {
   StreamCallError,
   UnaryCallError,
 } from '../../../src/protocols';
-import { createReport } from '../../../src/protocols/network/report';
 
 const status = { code: 5, message: 'no such item' };
 const unused = (): never => {
@@ -27,11 +26,6 @@ const failed = { status, headers: {}, trailers: {}, error: new Error('rpc'), exp
 export const catalog = [
   [ResourceError, 'resource_failed', () => new ResourceError('db', 'acquire', 'no')],
   [CycleError, 'dependency_cycle', () => new CycleError(['a', 'b', 'a'])],
-  [
-    Fragile,
-    'fragile',
-    () => new Fragile(createReport([], { usedUp: false, durationMs: 0, seed: 1 })),
-  ],
   [HttpStatusError, 'http_status', () => new HttpStatusError(new Response(null, { status: 409 }))],
   [HttpValidationError, 'http_validation', () => new HttpValidationError('response', [])],
   [HttpResponseParseError, 'http_parse', () => new HttpResponseParseError(new Response())],

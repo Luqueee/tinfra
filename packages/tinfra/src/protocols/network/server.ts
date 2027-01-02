@@ -1,15 +1,13 @@
-import { Cause, Deferred, Effect, Exit, Scope } from 'effect';
+import { Cause, Effect, Exit, Scope } from 'effect';
 import { TinfraError } from '../../runtime/errors';
-import { blameCaller } from '../../runtime/resources';
 import type { Input, Provider, Resource } from '../../runtime/resources';
 import { Activation } from './faults/activation';
 import { HOST } from './faults/host';
 import type { FaultHost } from './faults/host';
-import type { Network, NetworkOptions, Script } from './model';
+import type { Network, NetworkOptions } from './model';
 import { invalid } from './proxy/invalid';
 import { proxy } from './proxy/listen';
 import type { Target } from './proxy/listen';
-import { survive } from './survives';
 import { Wire } from './wire';
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
@@ -83,35 +81,19 @@ async function start(targets: readonly Target[], options: NetworkOptions, signal
   validate(targets, options);
   const wire = new Wire();
   const scope = Scope.makeUnsafe();
-  const closed = Deferred.makeUnsafe<never, TinfraError>();
   const release = Scope.close(scope, Exit.void);
   const opening = Scope.provide(proxy(targets, options, wire), scope);
   const addresses = await execute(
     Effect.onError(opening, () => release),
     signal,
   );
-  const names = targets.map(([name]) => name);
-
-  const survives = (script: Script) => {
-    const blame = blameCaller(survives);
-    const program = Effect.suspend(() => {
-      const free = wire.claim();
-      if (!free) return Effect.fail(taken());
-      return survive(wire, script, names).pipe(
-        Effect.raceFirst(Deferred.await(closed)),
-        Effect.ensuring(Effect.andThen(wire.end, Effect.sync(free))),
-      );
-    });
-    return execute(Effect.mapError(program, blame), script.signal);
-  };
-
   let closing: Promise<void> | undefined;
   const close = () => {
     wire.fault?.interrupt();
-    return (closing ??= execute(Effect.andThen(Deferred.fail(closed, wasClosed()), release)));
+    return (closing ??= execute(release));
   };
   const url = Object.fromEntries(addresses);
-  const view: Network = { url, survives, close, [Symbol.asyncDispose]: close };
+  const view: Network = { url, close, [Symbol.asyncDispose]: close };
   const host = hosted(wire, { ...url }, () => closing !== undefined);
   Object.defineProperty(view, HOST, { value: host });
   return { addresses, view, close };
@@ -130,7 +112,7 @@ const inputKey = (name: string) => `services.${name}`;
  * @example
  * await using net = await open(network({ services: { bank: 'http://localhost:4001' } }));
  * // Give net.url.bank to your application, then:
- * await net.survives({ example, run, check });
+ * await check.resilience({ faults: http.faults(net), run, verify });
  */
 export function network<const Name extends string = never>(
   options?: NetworkOptions<Name>,

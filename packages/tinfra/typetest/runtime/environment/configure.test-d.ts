@@ -12,7 +12,7 @@ expectTypeOf(tinfra).not.toBeFunction();
 // @ts-expect-error -- milliseconds are a number
 tinfra.configure({ cleanupTimeoutMs: '90s' });
 // @ts-expect-error -- not a setting
-tinfra.configure({ limits: {} });
+tinfra.configure({ grants: {} });
 // @ts-expect-error -- the settings are required
 tinfra.configure();
 

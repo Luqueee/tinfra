@@ -30,7 +30,9 @@ Source analysis covers only known frameworks and patterns. Compose support is a 
 
 ## Experimental
 
-`network()` with `survives()`, and `atOnce()`, are previews and may change in a minor version. `atOnce()` [runs two different operations at once](/guides/concurrent-operations) and fails when the result matches neither order, or when an operation crashes (a status of 500 or more, or no answer), unless the scenario has `allowCrashes: true`.
+`network()`, and `atOnce()`, are previews and may change in a minor version. `atOnce()` [runs two different operations at once](/guides/concurrent-operations) and fails when the result matches neither order, or when an operation crashes (a status of 500 or more, or no answer), unless the scenario has `allowCrashes: true`.
+
+`check` from `tinfra/checks` has `idempotency`, `resilience`, `eventually` and `sweep`. See [retries and lost responses](/guides/network-failures).
 
 ## Links
 

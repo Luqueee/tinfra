@@ -1,3 +1,4 @@
+import type { BindingOptions } from './options';
 import type { Resource } from '../../resources';
 import type { Borrowed, Lacks, Reach, Refuse, Reserved } from './admission';
 import type {
@@ -36,13 +37,18 @@ export interface TinfraDerivation<Description> {
    * integer of at most 2 147 478 647. The `expect` checks do not count against it. `project.test`
    * gives the runner's `afterAll` that time plus 5 000 ms, so that this failure arrives before the
    * runner's own; the maximum leaves room for that margin in a timer.
-   * @throws `RangeError` if it is out of range.
+   * `limits` caps each check that gets the `signal` of a test or faults of the project; it grants
+   * nothing.
+   * @throws `RangeError` if `cleanupTimeoutMs` is out of range.
    * @example
    * ```ts
    * export default tinfra.configure({ cleanupTimeoutMs: 90_000 }).use(docker());
    * ```
    */
-  configure(settings: { readonly cleanupTimeoutMs?: number }): Description;
+  configure(settings: {
+    readonly cleanupTimeoutMs?: number;
+    readonly limits?: BindingOptions['limits'];
+  }): Description;
   /**
    * Passes this description to `fn` and returns its result, so helpers that each add bindings read in
    * application order. Each step is checked against the previous result, like `step2(step1(t))`.

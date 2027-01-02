@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
-import { sweep } from 'tinfra/vitest';
+import { check } from 'tinfra/checks';
 
-// A sweep runs every step, records a failure and throws once, at the end.
-const lines = [];
-const checks = sweep({ log: (line) => lines.push(line) });
-await checks.run('passes', () => {});
-await checks.run('fails', () => {
-  throw new Error('nope');
-});
-assert.deepEqual(
-  checks.steps.map((step) => step.ok),
-  [true, false],
+// A sweep runs every step and rejects once, at the end.
+const ran = [];
+await assert.rejects(
+  check.sweep(async (step) => {
+    await step('fails', () => {
+      throw new Error('nope');
+    });
+    await step('passes', () => {
+      ran.push('passes');
+    });
+  }),
+  /1 of 2 steps failed\n {2}step "fails" threw: nope/,
 );
-assert.throws(() => checks.finish(), { message: '1 of 2 steps failed: fails' });
-assert.ok(lines.includes('FAIL fails: nope'));
+assert.deepEqual(ran, ['passes']);

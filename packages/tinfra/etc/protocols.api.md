@@ -40,7 +40,10 @@ export interface FaultReport<Seen = unknown> {
     /** Why it cannot claim what it covers, such as a reused route without `when`: `incomplete`. */
     readonly uncovered?: string;
     /** The single faults a catalog derived from the calls it saw. */
-    readonly found?: readonly Fault<Seen>[];
+    readonly found?: readonly (Fault<Seen> & {
+        /** The call and the way that it breaks, which tells it from the others. */
+        readonly target?: string;
+    })[];
 }
 
 export interface ArmedFault<Seen = unknown> {
@@ -53,6 +56,18 @@ export interface ArmedFault<Seen = unknown> {
 
 /** What a check needs from a fault, whatever disrupts and however. */
 export interface Fault<Seen = unknown> {
+    /** What the declarations behind it say. A check reads it before any work. */
+    readonly declared?: {
+        /** What the project and the bindings that it acts on cap. */
+        readonly limits: readonly {
+            readonly source: string;
+            readonly budget: Budget;
+        }[];
+        /** It acts on a borrowed target, which generated input may not reach. */
+        readonly borrowed: boolean;
+        /** Why it may not act at all. */
+        readonly refusal?: string | undefined;
+    };
     arm(arming: FaultArming): Promise<ArmedFault<Seen>>;
 }
 
@@ -1039,6 +1054,16 @@ export interface CheckContext {
     readonly signal: AbortSignal;
 }
 
+/**
+ * The limits an author sets on a check, or a project or binding sets on every check that uses it.
+ * The time is a duration: whoever spends it keeps its own monotonic deadline.
+ */
+export interface Budget {
+    readonly maxScenarios?: number;
+    readonly maxInjections?: number;
+    readonly timeoutMs?: number;
+}
+
 interface ManagedOptions<TEndpoint extends string> {
     readonly endpoint?: TEndpoint;
     readonly credentials?: HttpCredentials;
@@ -1556,104 +1581,11 @@ type Choice = {
     always(): HttpFault;
 };
 
-/**
- * What the client does and what must be true in the end.
- *
- * @remarks Every attempt gets a new `id`, the same when its client tries again: send it to your
- * application to find later what belongs to the attempt.
- * @typeParam Data - The example or the variants.
- * @typeParam Given - What `given` returns; without it, `Data`.
- */
-export interface SurvivalScenario<Data = undefined, Given = Data> {
-    /** Normal data. Small changes to it are tried too: one number, text, boolean or list at a time. */
-    readonly example?: Data;
-    /** How many small changes to try. Default: 100. */
-    readonly changes?: number;
-    /** Repeats the small changes of an earlier report. Default: a different one each time. */
-    readonly seed?: number;
-    /** More data to try, by name. */
-    readonly variants?: Readonly<Record<string, Data>>;
-    /** Creates what must exist before. Nothing is broken here. */
-    readonly given?: (id: string, data: Data) => Given | Promise<Given>;
-    /** What the client does. Throwing, or a `Response` or typed client answer that is not `ok`, means that it saw an error. */
-    readonly run: (id: string, data: NoInfer<Given>) => unknown;
-    /** What must be true in the end. Throw or return `false` when it is not. */
-    readonly check: (id: string, data: NoInfer<Given>) => unknown;
-    /**
-     * Lets `twice at once` pass when a client gets a status of 500 or more, or no answer, and `check`
-     * holds. Default: `false`. A small change that crashes the application still breaks.
-     */
-    readonly allowCrashes?: boolean;
-    /**
-     * How long your application may take to recover, in milliseconds. Default: 5000. A lower value is
-     * faster, but misses what the application does later than that.
-     */
-    readonly patience?: number;
-    /** Stops trying when it aborts; pass the one of your test. */
-    readonly signal?: AbortSignal;
-}
-
-/** One thing that was tried. */
-export interface SurvivalTry {
-    /** `example`, the name of the variant, or the small change: `total: 0`. */
-    readonly variant: string;
-    /** The small change to the example, if there was one. */
-    readonly change?: {
-        /** `items.0.price`, or empty when the example is a single value. */
-        readonly field: string;
-        readonly from: unknown;
-        readonly to: unknown;
-    };
-    /** Absent when only the data changed. */
-    readonly fault?: 'twice at once' | 'unreachable' | 'reply lost' | 'error 503';
-    /** The call that was broken, if there was one. */
-    readonly call?: {
-        readonly service: string;
-        /** The method and the path with its identifiers replaced: `POST /orders/:id/pay`. */
-        readonly operation: string;
-        /** 0 for the first call like this one in an attempt, 1 for the second. */
-        readonly turn: number;
-    };
-    /**
-     * `refused`: the application did not accept the changed data, which is not a failure. `skipped`: the
-     * variant in `like` makes the same call and tried it. `missed`: the call to break did not happen
-     * again. The last two were not tried.
-     */
-    readonly result: 'passed' | 'broken' | 'refused' | 'skipped' | 'missed';
-    readonly like?: string;
-    /** What was wrong, usually in the words of `check`, when the result is `broken`. */
-    readonly wrong?: string;
-    /** What each client saw, in order: a status, `ok` or the message of an error. */
-    readonly clients: readonly string[];
-}
-
-/** Everything that `survives` tried. As text, a table and an explanation of what broke. */
-export interface SurvivalReport {
-    readonly tries: readonly SurvivalTry[];
-    readonly broken: readonly SurvivalTry[];
-    /** How long it all took, in whole milliseconds. */
-    readonly durationMs: number;
-    /** Pass it to `survives` to repeat the same small changes. Absent when there were none. */
-    readonly seed?: number;
-    toString(): string;
-}
-
 /** Local addresses in front of your services, which can break the calls that go through them. */
 export interface Network<Name extends string = string> extends AsyncDisposable {
     /** Give these to your application instead of the real addresses. */
     readonly url: Readonly<Record<Name, string>>;
-    /**
-     * Runs the scenario, then repeats it with two clients at once, breaking one call at a time and with
-     * small changes to the example.
-     *
-     * @returns What was tried, when nothing broke; otherwise it rejects with `Fragile`.
-     * @remarks It takes longer than the default timeout of most test runners: raise it.
-     */
-    survives<Data = undefined>(scenario: SurvivalScenario<Data> & {
-        readonly given?: undefined;
-    }): Promise<SurvivalReport>;
-    survives<Given = never, Data = undefined>(scenario: SurvivalScenario<Data, Given> & Required<Pick<SurvivalScenario<Data, Given>, 'given'>>): Promise<SurvivalReport>;
-    /** Stops a running scenario and frees the ports. */
+    /** Frees the ports and interrupts an armed fault. */
     close(): Promise<void>;
 }
 
@@ -2013,7 +1945,7 @@ export type Key<T extends TableSchema> = T['primaryKey'] extends readonly [infer
  * `unknown_binding`, `name_taken`, `scope_violation`, `invalid_binding`, `capability_registered`,
  * `missing_resource`, `missing_schema`, `migration_failed`, `missing_output`,
  * `isolation_unsupported`, `missing_binary`, `expectation_failed`, `invalid_network`,
- * `network_busy`, `scenario_failed`, `fragile`, `neither_order`, `operation_crashed` and
+ * `network_busy`, `scenario_failed`, `check_failed`, `check_incomplete`, `neither_order`, `operation_crashed` and
  * `unreachable_address`. Protocol,
  * database and import errors use `http_status`, `http_validation`, `http_parse`, `grpc_status`,
  * `constraint_violation`, `invalid_compose`, `invalid_contract` and `invalid_descriptor`;

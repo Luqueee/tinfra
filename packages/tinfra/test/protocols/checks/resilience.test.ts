@@ -179,7 +179,10 @@ describe.concurrent('a replay that does not clear', () => {
     const scenario = {
       ...plain,
       faults: faulted(),
-      run: () => answer(calls++ === 0 ? 201 : 409),
+      run: () => {
+        calls++;
+        return answer(201);
+      },
       retryOnce: () => false,
     };
     // As JavaScript can answer, whatever the types say.

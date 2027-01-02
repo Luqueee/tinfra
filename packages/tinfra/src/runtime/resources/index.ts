@@ -13,6 +13,27 @@ export {
 export type { Deadline, Startup } from './duration';
 export { defaultStopTimeoutMs, maxTimerMs } from './containers';
 export { combineFailures } from '../errors';
+export {
+  declaredOf,
+  isBorrowed,
+  standingFor,
+  limitSignal,
+  OPERATIONS,
+  setTargets,
+  signalLimits,
+  targetsOf,
+  withDeclared,
+} from './outputs/declared';
+export type {
+  Cap,
+  CheckLimits,
+  Declared,
+  Operations,
+  OperationsContext,
+  Route,
+  Target,
+  Targets,
+} from './outputs/declared';
 export { checkEndpointMetadata, isProtocol } from './outputs/endpoint';
 export { runMigration } from '../databases';
 export type { DatabasePreparation } from '../databases';

@@ -1,16 +1,14 @@
 import { expect, it } from 'vitest';
+import { CheckError, resilience } from '../../../src/protocols/checks';
+import type { CheckReport } from '../../../src/protocols/checks';
+import { smallChanges } from '../../../src/protocols/checks/engine/resilience/changes';
+import type { Change } from '../../../src/protocols/checks/engine/resilience/changes';
 import { HttpStatusError } from '../../../src/protocols/clients/http';
-import { open } from '../../../src/runtime/environment';
-import { network } from '../../../src/protocols/network';
-import { smallChanges } from '../../../src/protocols/network/changes';
-import type { Change } from '../../../src/protocols/network/changes';
-import { fragile, openShop, patience } from './shop';
+import { fake } from '../checks/fakes';
+import { openShop } from './shop';
 
 const refuse = () => new Response(null, { status: 422 });
-const accept = (total: number) => {
-  if (total < 0) throw new Error('negative');
-  return total;
-};
+const noFault = fake({ on: () => ({ effect: 'applied' }) }).fault;
 
 function take(count: number, changes: Generator<Change>): Change[] {
   const taken: Change[] = [];
@@ -70,144 +68,125 @@ it.each([[undefined], [null], [new Date(0)], [[]], [{ size: 1n }]])(
   },
 );
 
+const report = (check: Promise<CheckReport>) =>
+  check.catch((error: unknown) => {
+    if (CheckError.is(error)) return error.report;
+    throw error;
+  });
+
+const changes = ({ scenarios }: Pick<CheckReport, 'scenarios'>) =>
+  scenarios.filter(({ name }) => name.includes(': change ') && !name.includes(': fault '));
+
 it('finds data that nobody thought of, leaves that field, and the seed repeats it', async () => {
   await using shop = await openShop();
   const scenario = {
     ...shop.scenario,
-    example: { total: 4200, note: 'hi' },
-    changes: 8,
+    input: { total: 4200, note: 'hi' },
+    vary: { count: 6, seed: 1 },
     // Defect: a free order says that it was charged.
-    run: (id: string, { total }: { total: number }) =>
-      total === 0 ? new Response() : shop.buy(id, total),
-    check: (id: string, { total }: { total: number }) => shop.scenario.check(id, total),
+    run: ({ id, data }: { id: string; data: { total: number } }) =>
+      data.total === 0 ? new Response(null, { status: 201 }) : shop.buy(id, data.total),
+    read: ({ id, data }: { id: string; data: { total: number } }) =>
+      shop.scenario.read({ id, data: data.total }),
   };
-  const report = await fragile(shop.net.survives(scenario));
-  expect(report.broken).toEqual([
-    {
-      variant: 'total: 0',
-      change: { field: 'total', from: 4200, to: 0 },
-      result: 'broken',
-      wrong: 'charged []',
-      clients: ['200'],
-    },
+  const found = await report(resilience(scenario));
+  expect(found).toMatchObject({ verdict: 'failed', seed: 1 });
+  expect(changes(found).filter(({ result }) => result === 'failed')).toEqual([
+    { name: 'input: change 1 (total: 0)', result: 'failed' },
   ]);
-  const changed = report.tries.flatMap(({ change }) => (change ? [change] : []));
-  expect(changed.map(({ field }) => field)).toEqual(['total', ...Array<string>(7).fill('note')]);
-  expect(String(report)).toMatch(/^Breaks in 1 of 12 tries/);
-  expect(String(report)).toContain(`8 small changes   ✓ 7   ✗ 1   refused 0   seed ${report.seed}`);
-  expect(String(report)).toContain(
-    '✗ total: 0 instead of 4200\n    The client saw 200\n    charged []',
-  );
-  const again = await fragile(shop.net.survives({ ...scenario, seed: report.seed ?? -1 }));
-  expect(again.tries.map(({ variant }) => variant)).toEqual(
-    report.tries.map(({ variant }) => variant),
-  );
+  expect(changes(found).filter(({ name }) => name.includes('total:'))).toHaveLength(1);
+  expect((await report(resilience(scenario))).scenarios).toEqual(found.scenarios);
 });
 
-it.each(['run', 'given'] as const)('does not count data refused by `%s` as broken', async (by) => {
+it('tells refused data from broken behavior, and runs the case again', async () => {
   await using shop = await openShop();
-  const report = await shop.net.survives({
+  const found = await resilience({
     ...shop.scenario,
-    changes: 3,
-    given: (_, total: number) => (by === 'given' ? accept(total) : total),
-    run: (id, total) => shop.buy(id, accept(total)),
+    vary: { count: 3, seed: 1 },
+    run: ({ id, data }: { id: string; data: number }) => (data < 0 ? refuse() : shop.buy(id, data)),
   });
-  const changes = report.tries.filter(({ change }) => change);
-  expect(changes.map(({ variant, result }) => [variant, result])).toEqual([
-    ['example: 0', 'passed'],
-    ['example: 4201', 'passed'],
-    ['example: -1', 'refused'],
-  ]);
-  expect(String(report)).toMatch(/^Survives all 6 tries/);
-  expect(String(report)).toContain('refused 1');
-  expect(String(report)).toContain('  refused: example: -1');
-  expect(String(report)).not.toContain('ran out');
+  expect(changes(found).map(({ result }) => result)).toEqual(['passed', 'passed', 'refused']);
+  expect(found.scenarios.at(-1)).toEqual({ name: 'input: original again', result: 'passed' });
 });
 
 it.each([
-  ['answers 500', '500', () => new Response(null, { status: 500 })],
+  ['answers 500', () => new Response(null, { status: 500 })],
   [
-    'hangs up',
-    'fetch failed',
-    () => {
-      throw new TypeError('fetch failed');
-    },
-  ],
-  [
-    'makes a typed client throw',
-    '500',
+    'throws the 500 of a typed client',
     () => {
       throw new HttpStatusError(new Response(null, { status: 500 }));
     },
   ],
-])('is broken when the application %s, even if `check` holds', async (_, said, crash) => {
+  [
+    'hangs up',
+    () => {
+      throw new TypeError('fetch failed');
+    },
+  ],
+])('fails a change when the application %s, even if `verify` holds', async (_, crash) => {
   await using shop = await openShop();
-  const report = await fragile(
-    shop.net.survives({
+  const found = await report(
+    resilience({
       ...shop.scenario,
-      changes: 1,
-      run: (id, total) => (total === 0 ? crash() : shop.buy(id, total)),
-      check: () => {},
+      vary: { count: 1, seed: 1 },
+      run: ({ id, data }) => (data === 0 ? crash() : shop.buy(id, data)),
+      verify: () => true,
     }),
   );
-  expect(report.broken.map(({ variant, clients }) => [variant, clients])).toEqual([
-    ['example: 0', [said]],
-  ]);
-  expect(String(report)).toContain('accept or refuse this data, not crash');
+  expect(changes(found)).toEqual([{ name: 'input: change 1 (input: 0)', result: 'failed' }]);
 });
 
 it('breaks the calls that only a change makes, once', async () => {
   await using shop = await openShop();
-  const report = await fragile(
-    shop.net.survives({
-      ...shop.scenario,
-      example: { gift: false, note: 'hi' },
-      changes: 4,
-      run: async (id, { gift }) => {
-        if (!gift) return shop.buy(id, 1);
+  const found = await report(
+    resilience({
+      faults: shop.faults,
+      input: { gift: false, note: 'hi' },
+      vary: { count: 4, seed: 1 },
+      run: async ({ id, data }) => {
+        if (!data.gift) return shop.buy(id, 1);
+        const body = `${id} gift`;
         // Defect: nobody looks at the answer.
-        await fetch(`${shop.net.url.bank}/gifts`, { method: 'POST', body: id }).catch(() => {});
+        await fetch(`${shop.net.url.bank}/gifts`, { method: 'POST', body }).catch(() => {});
         return new Response();
       },
-      check: (id, { gift }) => shop.bank.of(id).length === 1 || !gift,
+      read: ({ id, data }) => shop.bank.of(id).length === 1 || !data.gift,
+      verify: ({ state }) => state,
     }),
   );
-  const gifts = report.tries.filter(({ call }) => call?.operation === 'POST /gifts');
-  expect(gifts.map(({ variant, fault, result }) => [variant, fault, result])).toEqual([
-    ['gift: true', 'unreachable', 'broken'],
-    ['gift: true', 'reply lost', 'passed'],
-    ['gift: true', 'error 503', 'broken'],
-  ]);
-  expect(report.broken).toHaveLength(2);
-  expect(String(report)).toMatch(/\ngift: true\n {2}POST \/gifts → bank +✗ +✓ +✗\n/);
-  expect(String(report)).toContain('✗ gift: true: POST /gifts never reached bank');
+  const faulted = found.scenarios.filter(({ name }) => /change .*: fault /.test(name));
+  expect(faulted.map(({ result }) => result)).toEqual(['failed', 'passed', 'failed']);
 });
 
-it('says when the attempts used something up', async () => {
+it('is incomplete when the changes used something up', async () => {
   await using shop = await openShop();
-  // One attempt unbroken, two clients at once, and three faults with their retry.
   let stock = 9;
-  const report = await shop.net.survives({
-    ...shop.scenario,
-    example: 1,
-    changes: 5,
-    run: (id, units) => {
-      if (units < 1 || stock < units) return refuse();
-      stock -= units;
-      return shop.buy(id, units);
-    },
-  });
-  expect(report.broken).toEqual([]);
-  expect(String(report)).toContain('ended up refusing even the example');
+  const found = await report(
+    resilience({
+      ...shop.scenario,
+      faults: shop.faults.loseReply({}).once(),
+      input: 2,
+      vary: { count: 6, seed: 1 },
+      run: ({ id, data }: { id: string; data: number }) => {
+        if (data < 1 || stock < data) return refuse();
+        stock -= data;
+        return shop.buy(id, data);
+      },
+    }),
+  );
+  expect(found.verdict).toBe('incomplete');
+  expect(found.scenarios.at(-1)).toEqual({ name: 'input: original again', result: 'unproven' });
 });
 
-it('tries 100 changes to an example, and none without it', async () => {
-  await using net = await open(network());
-  const scenario = { run: () => {}, check: () => {}, patience: 10 };
-  const report = await net.survives({ ...scenario, example: 1 });
-  expect(report.tries.filter(({ change }) => change)).toHaveLength(100);
-  for (const none of [{ variants: { one: 1 } }, { example: 1, changes: 0 }]) {
-    const { seed, tries } = await net.survives({ ...scenario, ...none, patience });
-    expect([seed, tries.length]).toEqual([undefined, 1]);
-  }
-}, 30_000);
+it.each([
+  ['there is nothing to vary', { vary: { count: 3, seed: 1 }, input: null }],
+  ['maxScenarios 3', { vary: { count: 3, seed: 1 }, budget: { maxScenarios: 3 } }],
+])('is incomplete: %s', async (reason, settings) => {
+  const scenario = { run: () => 1, verify: () => true, faults: noFault };
+  await expect(resilience({ ...scenario, input: 1, ...settings })).rejects.toThrow(reason);
+});
+
+it('refuses a count or a seed that repeats nothing', async () => {
+  const scenario = { run: () => 1, verify: () => true, faults: noFault };
+  await expect(resilience({ ...scenario, vary: { count: 1.5, seed: 1 } })).rejects.toThrow('vary');
+});

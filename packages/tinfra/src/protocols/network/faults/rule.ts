@@ -19,6 +19,8 @@ export interface Rule {
   readonly delayMs?: number | undefined;
   readonly once: boolean;
   readonly when?: AnyWhen['test'] | undefined;
+  /** Refuses a call on a borrowed target that no grant covers. */
+  readonly permits?: (call: Incoming) => boolean;
 }
 
 const NAMES: Record<HttpFaultSeen['fault'], string> = {
@@ -42,7 +44,7 @@ export const generalize = (path: string, id: string) =>
 
 const segment = /^(?::.+|\{.+\})$/;
 
-function fits(template: string, path: string): boolean {
+export function fits(template: string, path: string): boolean {
   const wanted = template.split('/');
   const got = path.split('/');
   return (
@@ -77,6 +79,17 @@ export function labelOf(
   const what = fault === 'respond' ? `${name} ${rule.status}` : name;
   const path = rule.path ?? generalize(pathOf(call.url), id);
   return `${what}: ${call.service} ${call.method} ${path}`;
+}
+
+/** Only a lost reply may ask for the status that the service answered with. */
+export const answers = ({ kind, status }: Rule, upstreamStatus: number | undefined) =>
+  kind !== 'loseReply' || status === undefined || status === upstreamStatus;
+
+/** Why this call of a borrowed target may not be broken, if so. */
+export function withheld(rule: Rule, call: Incoming, id: string): string | undefined {
+  if (!rule.permits || rule.permits(call)) return undefined;
+  const path = generalize(pathOf(call.url), id);
+  return `not broken, as \`allow.faults\` of the borrowed target does not cover it: ${call.service} ${call.method} ${path}`;
 }
 
 /** What was asked for, for the message when no call qualified. */

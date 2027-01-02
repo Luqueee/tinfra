@@ -73,18 +73,3 @@ func checkout(db *sql.DB, billingURL string) http.HandlerFunc {
 		}{orderID, result.InvoiceID})
 	}
 }
-
-func dropReply(target *url.URL) http.Handler {
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.Transport = &http.Transport{ResponseHeaderTimeout: 5 * time.Second}
-	var dropped atomic.Bool
-	proxy.ModifyResponse = func(response *http.Response) error {
-		if response.Request.Method == http.MethodPost && response.Request.URL.Path == "/invoices" && response.StatusCode == http.StatusCreated && dropped.CompareAndSwap(false, true) {
-			response.Body.Close()
-			panic(http.ErrAbortHandler)
-		}
-		return nil
-	}
-	return proxy
-}
-

@@ -6,40 +6,13 @@ order: 32
 seoTitle: 'HTTP fault injection for retry tests in TypeScript | Tinfra'
 ---
 
-A client that retries after a failure can repeat work the server has already done. To test for this, `network()` declares the services your application calls. `open()` starts a local proxy for each one. The example needs no project file or Docker.
-
-`net.survives()` runs your scenario as written, then repeats it with two clients at once, with one call broken at a time and with small changes to the input. Your `check` must hold after each attempt, so it should state what must be true in the service that owns the data.
+A client that retries after a failure can repeat work the server has already done. To test for this, `network()` declares the services your application calls, and `open()` starts a local proxy for each one. `check.resilience` from `tinfra/checks` runs your call once with nothing broken, then again under each fault, and asks your `verify` what must hold. The examples need no project file or Docker.
 
 > `network()` is a preview: its API may change in a minor version.
 
-## What gets broken
-
-| Attempt         | What happens                                                                                           |
-| --------------- | ------------------------------------------------------------------------------------------------------ |
-| `twice at once` | Two clients run with the same `id` and data                                                            |
-| `unreachable`   | The service never receives the call and the caller gets no response                                    |
-| `reply lost`    | The service completes the call and the caller gets no response. Not tried for `GET`, `HEAD`, `OPTIONS` |
-| `error 503`     | The service never receives the call and the caller gets status 503                                     |
-
-When the client sees a failure after a broken call, Tinfra runs it once more with the same `id`. Whether that second run duplicates work depends on your application.
-
-## When a crash fails the test
-
-In `twice at once` no call is broken, so the application should accept or refuse each client. If a client crashes, the attempt is broken, also when `check` holds. A client crashes when:
-
-- the status is 500 or more, whether `run` returns the `Response`, throws it or throws an error such as `HttpStatusError` that holds it in `response`;
-- the typed client reports that it got no response;
-- `run` throws a `TypeError` without a response, as `fetch` does when the connection closes.
-
-If your application answers like this on purpose, set `allowCrashes: true` in the scenario. Then only `check` decides about `twice at once`.
-
-The attempts with a broken call are different. An application may answer 503 while a service is down, so there only `check` decides. A small change that crashes the application always breaks, also with `allowCrashes: true`.
-
-To send two different operations at the same time instead, such as two members leaving one team, [test them with `atOnce()`](/guides/concurrent-operations).
-
 ## Catch a duplicate write
 
-The following two files need only Node.js 24. A function stands in for the billing service and writes one invoice per idempotency key; a request without a key is always written. The first test sends a key. The second omits it, so `survives` rejects with `Fragile`, whose message lists the attempts that broke the scenario.
+The following two files need only Node.js 24. A function stands in for the billing service and writes one invoice per idempotency key; a request without a key is always written. The first test sends a key. The second omits it, so the check rejects with `CheckError`.
 
 ```ts title="shop.ts"
 export function createBilling() {
@@ -63,7 +36,7 @@ export function createCheckout(billingUrl: string, { sendKey }: { sendKey: boole
       const reply = await fetch(`${billingUrl}/invoices`, {
         method: 'POST',
         body: order,
-        headers: sendKey ? { 'idempotency-key': order } : {},
+        headers: { 'x-order': order, ...(sendKey && { 'idempotency-key': order }) },
       });
       return new Response(null, { status: reply.ok ? 201 : 502 });
     } catch {
@@ -73,10 +46,12 @@ export function createCheckout(billingUrl: string, { sendKey }: { sendKey: boole
 }
 ```
 
-```ts title="network.test.ts"
+```ts title="resilience.test.ts"
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Fragile, open } from 'tinfra';
+import { open } from 'tinfra';
+import { check, CheckError } from 'tinfra/checks';
+import { http } from 'tinfra/protocols';
 import { network } from 'tinfra/resources';
 import { createBilling, createCheckout } from './shop.ts';
 
@@ -84,21 +59,26 @@ async function scenario(sendKey: boolean) {
   const billing = createBilling();
   await using net = await open(network({ services: { billing: billing.handle } }));
   const checkout = createCheckout(net.url.billing, { sendKey });
-  return await net.survives({
-    run: (id) => checkout(id),
-    check: (id) => assert.equal(billing.invoicesFor(id), 1),
-    patience: 100,
+  return await check.resilience({
+    // Only the calls of this scenario are broken: the order is its id.
+    faults: http.faults(net, { when: (request, { id }) => request.headers['x-order'] === id }),
+    run: ({ id }) => checkout(id),
+    read: ({ id }) => billing.invoicesFor(id),
+    // A client that got 502 sends the same order once more.
+    retryOnce: (attempt) => attempt.kind === 'response' && attempt.result.status === 502,
+    verify: ({ state }) => state === 1,
   });
 }
 
-test('with a key, billing writes one invoice', { timeout: 60_000 }, async () => {
-  await scenario(true);
+test('with a key, billing writes one invoice', async () => {
+  const report = await scenario(true);
+  console.log(report.scenarios);
 });
 
-test('without a key, a lost reply writes two invoices', { timeout: 60_000 }, async () => {
+test('without a key, a lost reply writes two invoices', async () => {
   await assert.rejects(scenario(false), (error) => {
-    assert.ok(error instanceof Fragile);
-    assert.match(error.message, /billing did POST \/invoices, but its reply was lost/);
+    assert.ok(CheckError.is(error));
+    assert.equal(error.report.verdict, 'failed');
     console.log(error.message);
     return true;
   });
@@ -109,21 +89,42 @@ test('without a key, a lost reply writes two invoices', { timeout: 60_000 }, asy
 npm init -y
 npm pkg set type=module
 npm install --save-dev tinfra
-node --test network.test.ts
+node --test resilience.test.ts
 ```
 
-Both tests pass, the second because it expects the rejection. Its printed report also has a table, timings and the message of each failed `check`, and includes these lines:
+Both tests pass, the second because it expects the rejection. Its message is:
 
-```text title="Output (excerpt)"
-✗ scenario: billing did POST /invoices, but its reply was lost
-    The client saw 502, tried again and got 201
+```text title="Output"
+check.resilience failed:
+  scenario: fault 2: `verify` returned false
 ```
 
-To record how long the scenario took, read `report.durationMs` on the report that `survives` returns, or `error.report.durationMs` if it throws `Fragile`. The value is rounded to the nearest millisecond. The printed report shows seconds.
+`http.faults(net)` derives the faults from the calls that the healthy run made, and tries each call in three ways, one scenario each:
+
+| Fault         | What happens                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| `unreachable` | The service never receives the call and the caller gets no response                                    |
+| reply lost    | The service completes the call and the caller gets no response. Not tried for `GET`, `HEAD`, `OPTIONS` |
+| `error 503`   | The service never receives the call and the caller gets status 503                                     |
+
+Here the healthy run made one call, so `fault 1` to `fault 3` are these three, in this order. Give `when` so that only calls of the current scenario are broken: every scenario gets a new `id`, and the network has been used before.
+
+## Decide what passes
+
+`verify` receives `attempts`, the final `result`, what `read` returned as `state` and, under a fault, what it saw as `fault`. It accepts a boolean or assertions, sync or async: `true` or nothing passes, and `false` or a throw fails. A forgotten `return` before a comparison reads as "no failure", so enable the lint rule `no-unused-expressions` as `error`.
+
+The healthy run must be accepted before any fault is tried. Under a fault, these rules apply:
+
+- With `retryOnce`, the client must end with an accepted answer. Otherwise the check fails with `not_recovered`, also when a fault explains the last failure.
+- `retryOnce` is a conditional resend: `attempts.length` in `verify` says whether it happened.
+- Without `retryOnce`, a failure that the fault explains is not a violation. It is listed in `excused` on the report.
+- A result whose status Tinfra cannot read, such as a plain value or another client's response object, is judged only by `verify`.
+
+A count alone can pass while the wrong row was saved. To check a business rule, link the saved row to the operation that got the success, such as an order ID from the response to the row with that ID.
 
 ## Break the call you choose
 
-`http.faults(net)` from `tinfra/protocols` breaks the calls you name while your own code runs. Add this file next to `shop.ts`. In the first test your application stands between the test and billing; in the second the test calls billing itself.
+`http.faults(net)` from `tinfra/protocols` also breaks the calls you name while your own code runs. Add this file next to `shop.ts`. In the first test your application stands between the test and billing; in the second the test calls billing itself.
 
 ```ts title="faults.test.ts"
 import assert from 'node:assert/strict';
@@ -179,7 +180,7 @@ Select calls with `method` and `path` (`/orders/:id` matches one segment), or wi
 
 ### When the network was used before
 
-A network does not know which of your code sent a call. On a network that already ran a fault or `survives`, a late call from earlier could be broken instead, so `during` breaks nothing and rejects. Use a new network, or tell the calls apart with `when`:
+A network does not know which of your code sent a call. On a network that already ran a fault or a check, a late call from earlier could be broken instead, so `during` breaks nothing and rejects. Use a new network, or tell the calls apart with `when`:
 
 ```ts
 const lost = faults
@@ -193,29 +194,63 @@ const lost = faults
 
 `when` can read `method`, `path`, `query`, `headers` and `body`. The body is a copy of at most 1 MiB: a larger or compressed body reaches the service unchanged, but reading it fails and nothing is broken.
 
+## Submit the same intent twice
+
+`check.idempotency` runs your call once, then twice in a row and twice at once, each on a fresh `id`. It injects no fault unless you give `faults`. `verify` receives `mode` and `results` and says what must hold; equal answers are not required. Add this test to `faults.test.ts`, and import `check` from `tinfra/checks`:
+
+```ts
+test('two submissions of one order write one invoice', async () => {
+  const billing = createBilling();
+  await using net = await open(network({ services: { billing: billing.handle } }));
+  const checkout = createCheckout(net.url.billing, { sendKey: true });
+
+  await check.idempotency({
+    run: ({ id }) => checkout(id),
+    read: ({ id }) => billing.invoicesFor(id),
+    verify: ({ results, state }) => results.every((reply) => reply.status === 201) && state === 1,
+  });
+});
+```
+
+To send two different operations at the same time instead, such as two members leaving one team, [test them with `atOnce()`](/guides/concurrent-operations).
+
 ## Point it at a running service
 
 To test a real service, pass its address instead of a function, as in `network({ services: { billing: 'http://localhost:4001' } })`. The service must run on this machine, and you start and stop it yourself. Open that declaration and give `net.url.billing` to your application so its calls pass through the proxy. If the application expects a fixed port, set `ports: { billing: 4101 }` in the declaration. Leaving the `await using` scope frees the port, even when an assertion fails.
 
 When both services belong to a project, declare the target with `ref(billing, 'url')` and pass `ref(net, 'billing')` to the calling service. A reference supplies an address, not the controller. Each test gets its own controller by default.
 
+A service that the project borrows with `external()` gets no fault until its binding allows it. Name the operations of its HTTP client, and cap the work if you need to:
+
+```ts
+export const project = tinfra
+  .configure({ limits: { maxScenarios: 50 } })
+  .bind('billing', external({ url }), {
+    client: http.bind(billingContract),
+    allow: { faults: ['createInvoice'] },
+    limits: { maxInjections: 5 },
+  });
+```
+
 ## Describe the scenario
 
-| Field                 | Meaning                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `run(id, data)`       | What the client does. It fails when it throws or returns a `Response`, or the answer of a typed client, that is not `ok` |
-| `check(id, data)`     | What must be true in the end. It fails when it throws or returns `false`                                                 |
-| `allowCrashes`        | Lets `twice at once` pass when a client crashes and `check` holds, `false` by default                                    |
-| `example`, `variants` | Input data. With `example`, up to `changes` variations are tried, 100 by default                                         |
-| `given(id, data)`     | Creates what must exist first; nothing is broken there                                                                   |
-| `patience`            | Milliseconds the application may take to recover, 5000 by default                                                        |
-| `seed`                | Repeats the small changes of an earlier report                                                                           |
-| `signal`              | Stops the attempts, for example on a test timeout                                                                        |
-
-A full run makes several attempts. If the runner stops the test first, increase the test timeout to allow the entire scenario to finish. Running `vitest` or `bun test` yourself, the limit is 5 seconds unless you [set another](/guides/troubleshooting#the-first-test-times-out-while-a-resource-starts).
+| Field            | Meaning                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `run`            | What the client does, with `{ id, data, signal }`. Return the result; a thrown refusal leaves no result |
+| `read`           | Observes what the calls left. `verify` receives it as `state`                                           |
+| `verify`         | What must be true in the end                                                                            |
+| `input`, `cases` | One input, or named inputs that each run on their own. Without `given`, the input is `data`             |
+| `given`          | Creates the data of one scenario before anything is broken, with `{ input, id, signal }`                |
+| `faults`         | What to break. Required by `resilience`, optional in `idempotency`                                      |
+| `retryOnce`      | `resilience` only. Asked after the first attempt: only `true` sends the same intent again               |
+| `vary`           | `resilience` only. `{ count, seed }` tries small changes of each case's input after the faults          |
+| `budget`         | `maxScenarios`, `maxInjections` and `timeoutMs` for this check                                          |
+| `signal`         | Stops the check, for example on a test timeout                                                          |
 
 ## Limits
 
-Outside `survives`, the proxy passes bodies on in both directions as they arrive, so server-sent events and large files work. While `survives` runs, it reads each HTTP/1.1 call and reply whole before breaking it. A chunked upload or a server-sent stream that ends can be broken too; one that never ends never arrives. WebSocket and other upgrades get status 501, an HTTP/2 connection is closed, and database connections cannot go through. The report lists what was refused. Each attempt breaks a single call. If the scenario fails with nothing broken, or the application never calls `url`, `survives` rejects with `scenario_failed`: fix the scenario or point the application at `net.url` first. Attempts leave their data behind, so `check` should look only at what belongs to its `id`. A passing run shows that `check` held in the attempts that ran, not that the application has no retry defects.
+One check runs at most 500 scenarios and 5,000 injections in 120,000 ms; `budget` can set these. The `limits` of a project apply to each check that uses its faults or gets the `signal` of its test. The lowest limit wins, and a `budget` that asks for more is refused. Reaching a limit ends the check as `incomplete`, which is not a pass. A full run makes several attempts. If the runner stops the test first, increase the test timeout. Running `vitest` or `bun test` yourself, the limit is 5 seconds unless you [set another](/guides/troubleshooting#the-first-test-times-out-while-a-resource-starts).
 
-The [Go checkout example](/recipes/retry-after-lost-response) takes a different approach: it tests a lost reply with its own proxy and does not use `network()`. For signatures, see the [network source](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/packages/tinfra/src/protocols/network).
+A call that no fault selects passes as it arrives, so server-sent events and large files work. WebSocket and other upgrades get status 501, an HTTP/2 connection is closed, and database connections cannot go through. A check that meets one ends `incomplete` and names it. Attempts leave their data behind, so `read` should look only at what belongs to the scenario.
+
+The [Go checkout example](/recipes/retry-after-lost-response) runs `check.resilience` between two real services and PostgreSQL. For signatures, see the [network source](https://github.com/tinfra-dev/tinfra/tree/v{{tinfraVersion}}/packages/tinfra/src/protocols/network).

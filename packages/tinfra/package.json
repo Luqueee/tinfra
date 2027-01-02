@@ -66,6 +66,10 @@
       "types": "./dist/project/index.d.ts",
       "import": "./dist/project/index.js"
     },
+    "./checks": {
+      "types": "./dist/protocols/checks/public/index.d.ts",
+      "import": "./dist/protocols/checks/public/index.js"
+    },
     "./vitest": {
       "types": "./dist/runtime/execution/runners/vitest/index.d.ts",
       "import": "./dist/runtime/execution/runners/vitest/index.js"

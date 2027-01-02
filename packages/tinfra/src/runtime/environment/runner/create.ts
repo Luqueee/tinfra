@@ -1,6 +1,6 @@
 import { Effect, Exit, Result } from 'effect';
-import { closeFailed, managedConnection, needsRequired, throwNews } from '../core';
-import type { Attachable, TestFile, TestScope } from '../core';
+import { closeFailed, limitSignal, managedConnection, needsRequired, throwNews } from '../core';
+import type { Attachable, State, TestFile, TestScope } from '../core';
 import type {
   Bindings,
   TinfraRegister,
@@ -100,7 +100,7 @@ type TestOptions<O> = O & { readonly needs?: readonly string[] };
 export function createTest<B extends Bindings, O extends object>(
   t: Attachable,
   runner: Runner<O>,
-  hookTimeoutMs: number,
+  { hookTimeoutMs, limits }: { readonly hookTimeoutMs: number; readonly limits: State['limits'] },
 ): TinfraTest<B, O> {
   let opened: Promise<TestFile> | undefined;
   // Opened by the first test that runs, never while the file is still declaring its tests.
@@ -109,6 +109,8 @@ export function createTest<B extends Bindings, O extends object>(
   const run = async (name: string, needs: readonly string[], fn: Body, ends?: AbortSignal) => {
     const file = await open();
     const signal = ends ?? new AbortController().signal;
+    // For a check without faults that is given this signal.
+    limitSignal(signal, limits);
     await runScoped(
       () => file.test(needs, ends),
       (scope) => {

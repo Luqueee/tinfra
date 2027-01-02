@@ -1,7 +1,22 @@
-import type { Sweep, SweepOptions, SweepStep, sweep } from 'tinfra/vitest';
+import { check } from 'tinfra/checks';
+import type {
+  CheckEvidence,
+  CheckFinding,
+  CheckReport,
+  Excuse,
+  ScenarioResult,
+  Step,
+  Trace,
+} from 'tinfra/checks';
 
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+export const swept: Promise<CheckReport> = check.sweep(async (step: Step) => {
+  await step('passes', () => {});
+});
 
-export type SweepExports = [typeof sweep, Sweep, SweepOptions, SweepStep];
-export const sweepOptions: Same<Parameters<typeof sweep>[0], SweepOptions | undefined> = true;
-export const sweepSteps: Same<Sweep['steps'], readonly SweepStep[]> = true;
+export const results = (report: CheckEvidence): readonly ScenarioResult[] =>
+  report.scenarios.map(({ result }) => result);
+export const excuses = (report: CheckEvidence): readonly Excuse[] => report.excused;
+export const why = (report: CheckReport): CheckFinding | undefined =>
+  report.verdict === 'passed' ? undefined : report;
+export const attempted = (traces: readonly Trace[]): number =>
+  traces.reduce((count, { attempts }) => count + attempts.length, 0);

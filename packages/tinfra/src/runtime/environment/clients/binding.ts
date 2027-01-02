@@ -1,6 +1,6 @@
 import { TinfraError } from '../../errors';
-import { isProtocol } from '../../resources';
-import type { Resource } from '../../resources';
+import { isProtocol, OPERATIONS } from '../../resources';
+import type { Operations, Resource } from '../../resources';
 import type { ClientOptions, ResourceClientFactory } from './client';
 
 /** One client a binding asked for. */
@@ -12,6 +12,8 @@ export interface BoundClient {
   readonly scoped?: (client: unknown, context: { readonly signal: AbortSignal }) => unknown;
   /** Why `resource` cannot serve it; asked at planning, before anything is acquired. */
   readonly refuses?: (resource: Resource) => string | undefined;
+  /** What the factory knows its operations to be, by which `allow.faults` names them. */
+  readonly operations?: Operations;
 }
 
 type Refusal = NonNullable<BoundClient['refuses']>;
@@ -42,6 +44,14 @@ function requirementOf(factory: object) {
       'The endpoint of a client factory is { protocol, name? }: a protocol in lower case, such as "http", and a name that is not empty',
     );
   return { protocol, name: name ?? 'url' };
+}
+
+/** The operations a factory of Tinfra states: those of its contract. */
+function operationsOf(factory: object): Pick<BoundClient, 'operations'> {
+  // Only `bind` and `bindGenerated` of Tinfra write the symbol.
+  const stating: { readonly [OPERATIONS]?: Operations } = factory;
+  const operations = stating[OPERATIONS];
+  return operations ? { operations } : {};
 }
 
 /** The `scoped` a factory states, called on the factory. */
@@ -78,7 +88,8 @@ function primaryClient(options: ClientOptions): readonly BoundClient[] {
   if (factory === undefined) return [];
   const refuses = endpointRefusal(factory, '`client`');
   const create: ResourceClientFactory = (outputs, _resource, context) => factory(outputs, context);
-  return [{ create, ...viewOf(factory, '`client`'), ...(refuses ? { refuses } : {}) }];
+  const stated = { ...viewOf(factory, '`client`'), ...operationsOf(factory) };
+  return [{ create, ...stated, ...(refuses ? { refuses } : {}) }];
 }
 
 function namedClients(clients: ClientOptions['clients']): readonly BoundClient[] {
@@ -94,6 +105,7 @@ function namedClients(clients: ClientOptions['clients']): readonly BoundClient[]
       alias,
       create: (outputs, _resource, context) => factory(outputs, context),
       ...viewOf(factory, `the client "${alias}"`),
+      ...operationsOf(factory),
       ...(refuses ? { refuses } : {}),
     };
   });

@@ -54,7 +54,7 @@ export interface Reply {
   readonly ok: boolean;
   /** The application failed: a status of 500 or more, or no answer. */
   readonly crashed: boolean;
-  /** `got 200`, `got ok` or `threw: ...`. */
+  /** `got 200`, `returned a value` or `threw: ...`. */
   readonly said: string;
   readonly cause?: unknown;
 }

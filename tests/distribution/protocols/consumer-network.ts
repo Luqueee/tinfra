@@ -1,25 +1,41 @@
 import { open } from 'tinfra';
-import type { Fragile, SurvivalReport, SurvivalScenario, SurvivalTry, TinfraError } from 'tinfra';
+import { check, CheckError } from 'tinfra/checks';
+import type { Attempt, Budget, CheckContext, CheckReport, Checks, WithData } from 'tinfra/checks';
+import { http } from 'tinfra/protocols';
 import { network } from 'tinfra/resources';
 import type { Network, NetworkOptions } from 'tinfra/resources';
 
 const bank = () => new Response();
 const options: NetworkOptions<'bank'> = { services: { bank }, ports: { bank: 4101 } };
-const scenario: SurvivalScenario<{ total: number }> = {
-  example: { total: 1 },
-  changes: 10,
-  seed: 1,
-  run: (id, { total }) => fetch(`http://localhost/${id}/${total}`),
-  check: (id) => id !== '',
+const budget: Budget = { maxScenarios: 20 };
+
+const order = {
+  given: async ({ input }: { readonly input: { total: number } }) => input.total,
+  run: ({ id, data }: WithData<number>) => fetch(`http://localhost/${id}/${data}`),
 };
 
-export async function check(): Promise<readonly SurvivalTry[]> {
-  await using net: Network<'bank'> = await open(network(options));
-  const report: SurvivalReport = await net.survives({
-    ...scenario,
-    given: () => ({ total: 2 }),
-  });
-  return report.tries;
-}
+const checks: Checks = check;
+export const named = ({ id }: CheckContext): string => `order-${id}`;
+export const failure = (error: unknown) => (CheckError.is(error) ? error.report : undefined);
 
-export const isTinfraError = (error: Fragile): TinfraError => error;
+export const retried = (attempt: Attempt<Response>): boolean => attempt.kind === 'transport';
+
+export async function buys(): Promise<readonly CheckReport[]> {
+  await using net: Network<'bank'> = await open(network(options));
+  const faults = http.faults(net);
+  const once = await checks.idempotency({
+    ...order,
+    cases: { one: { total: 1 } },
+    verify: () => {},
+  });
+  const broken = await check.resilience({
+    ...order,
+    input: { total: 2 },
+    faults,
+    retryOnce: retried,
+    vary: { count: 3, seed: 1 },
+    budget,
+    verify: ({ result }) => result.status < 500,
+  });
+  return [once, broken];
+}

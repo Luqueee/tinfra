@@ -381,19 +381,26 @@ The failure is stated before the fix, in terms you will recognize. One file is s
 
 ### Recommended
 
-A retry can duplicate an invoice if Billing saved it before the connection failed. In `examples/go-checkout/tinfra.config.ts`, the test project overrides the address Checkout uses for Billing. This excerpt routes requests through the example's Go proxy:
+A retry can duplicate an invoice if Billing saved it before the connection failed. In `examples/go-checkout/retry.test.ts`, the test loses that one reply of Billing:
 
-```ts title="tinfra.config.ts"
-export const lostReply = t.with({
-  checkout: ({ db, 'drop-reply': proxy }) => checkoutService(ref(db, 'url'), ref(proxy, 'url')),
-});
+```ts title="retry.test.ts"
+const lost = http
+  .faults(net)
+  .loseReply({
+    service: 'billing',
+    method: 'POST',
+    path: '/invoices',
+    status: 201,
+    when: (request, { id }) => request.headers['idempotency-key'] === id,
+  })
+  .once();
 ```
 
-The proxy forwards the request and drops the first successful reply. Checkout returns `502`, but the database already contains one invoice. When the client retries with the same idempotency key, the test compares the returned invoice ID with the stored one and checks that only one invoice and one order exist.
+Checkout returns `502`, but the database already contains one invoice. `retryOnce` sends the purchase again with the same key, and `verify` checks that the order links to that invoice and that only one of each exists.
 
 ### Why
 
-The service, the test setup and the proxy have separate responsibilities. Following one invoice across the failure makes the assertion meaningful without turning the explanation into a timeline.
+The service, the test setup and the fault have separate responsibilities. Following one invoice across the failure makes the assertion meaningful without turning the explanation into a timeline.
 
 ## 12. API reference
 

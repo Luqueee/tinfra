@@ -1,5 +1,6 @@
 import { connect } from 'node:net';
 import { describe, expect, it } from 'vitest';
+import { resilience } from '../../../../src/protocols/checks';
 import { open } from '../../../../src/runtime/environment';
 import { httpFaults, network } from '../../../../src/protocols/network';
 import { sleep, upstream } from '../proxy/peers';
@@ -96,7 +97,7 @@ describe('what a fault cannot claim', () => {
   });
 
   it('owns the network alone', async () => {
-    const { net, faults, post } = await bank();
+    const { faults, post } = await bank();
     const other = faults.unreachable({}).once();
     await faults
       .latency({ delayMs: 10 })
@@ -105,8 +106,8 @@ describe('what a fault cannot claim', () => {
         await expect(other.during(() => post('b'))).rejects.toMatchObject({
           code: 'network_busy',
         });
-        const scenario = { run: () => 1, check: () => true };
-        await expect(net.survives(scenario)).rejects.toMatchObject({ code: 'network_busy' });
+        const check = resilience({ faults: other, run: () => 1, verify: () => true });
+        await expect(check).rejects.toMatchObject({ code: 'network_busy' });
         await post('a');
       });
   });

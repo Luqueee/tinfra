@@ -3,7 +3,7 @@ import type { ArmedFault, Fault, FaultArming, FaultReport } from '../../checks';
 import { injectionsOf, lostOrigin, madeBy } from './injections';
 import type { Entry, Loss } from './injections';
 import type { FaultRequest, HttpFaultSeen } from './model';
-import { described, generalize, labelOf, pathOf, selects } from './rule';
+import { answers, described, generalize, labelOf, pathOf, selects, withheld } from './rule';
 import type { Incoming, Rule, View } from './rule';
 
 /** A call that discovery saw, identified as the faulted scenario will see it. */
@@ -97,6 +97,11 @@ export class Activation implements ArmedFault<HttpFaultSeen> {
   select(call: Incoming): Selected | undefined {
     const admitting = this.#admitting && this.#open.size > 0 && !this.#blind;
     if (!admitting || !selects(this.rule, call, this.arming.id)) return undefined;
+    const refused = withheld(this.rule, call, this.arming.id);
+    if (refused) {
+      this.#problems.add(refused);
+      return undefined;
+    }
     // Who made the call is known now: a later submission may be the open one when it is broken.
     const reached = [...this.#open];
     return {
@@ -217,21 +222,15 @@ export class Activation implements ArmedFault<HttpFaultSeen> {
     return false;
   }
 
-  /** Whether one more injection is wanted, before the budget is asked. */
-  #wants(upstreamStatus: number | undefined): boolean {
-    const { kind, once, status } = this.rule;
-    if (!this.#admitting || (once && this.#entries.length > 0)) return false;
-    return kind !== 'loseReply' || status === undefined || status === upstreamStatus;
-  }
-
   #take(
     call: Incoming,
     reached: readonly number[],
     upstreamStatus: number | undefined,
   ): Applied | undefined {
     const { kind } = this.rule;
-    if (kind === 'observe' || !this.#wants(upstreamStatus) || !this.arming.admit())
-      return undefined;
+    const spent = this.rule.once && this.#entries.length > 0;
+    const wanted = this.#admitting && !spent && answers(this.rule, upstreamStatus);
+    if (kind === 'observe' || !wanted || !this.arming.admit()) return undefined;
     const entry: Entry = {
       label: labelOf(kind, this.rule, call, this.arming.id),
       ...madeBy(reached, this.#open),

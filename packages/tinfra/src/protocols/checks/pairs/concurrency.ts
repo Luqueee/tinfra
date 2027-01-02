@@ -1,6 +1,8 @@
 import { Effect } from 'effect';
 import { TinfraError } from '../../../runtime/errors';
-import { explore, openLedger } from '../engine/campaign';
+import { openLedger } from '../engine/campaign';
+import { known } from '../engine/stage';
+import { explore } from '../engine/verdict';
 import type { Entry, Ledger, Scene } from '../engine/campaign';
 import { atEdge } from '../errors';
 import type { CheckReport } from '../errors';
@@ -87,6 +89,9 @@ export const concurrencyEffect = <Input, Data, State>(
   cleanup: unknown[],
 ) =>
   Effect.gen(function* () {
+    yield* Effect.sync(() => {
+      known(script, ['faults', 'attempts']);
+    });
     const checked = yield* operationsOf(script);
     const ledger = yield* Effect.sync(() => openLedger('check.concurrency', script, cleanup));
     const plan = { script, ledger, ...checked };

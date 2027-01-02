@@ -1,4 +1,5 @@
 import { tagError, TinfraError } from '../../../../runtime/errors';
+import { noteStopped } from '../../../checks';
 import type { Classified, Outcome, TransportCode, TransportError } from '../../../checks';
 import { HttpResponseParseError } from '../response';
 import { HttpValidationError } from '../validation';
@@ -168,6 +169,12 @@ function isDeadline(signal?: AbortSignal, deadline?: AbortSignal): boolean {
   return deadline?.aborted === true && signal?.reason === deadline.reason;
 }
 
+/** The reason of an owner or caller that stopped a call, noted as no outcome for the checks. */
+export function cancelled(reason: unknown): unknown {
+  noteStopped(reason);
+  return reason;
+}
+
 /**
  * What a call fails with. The reason of its owner or caller is kept. Its own deadline is a
  * transport failure only for a request that was sent and got no response; after a status arrived,
@@ -180,7 +187,7 @@ export function callFailure(
   { sent, status }: Reached,
 ): unknown {
   const expired = isDeadline(signal, deadline);
-  if (!expired && signal?.aborted === true) return error;
+  if (!expired && signal?.aborted === true) return cancelled(error);
   if (status === undefined)
     return expired && sent ? transportError('timeout', error, subject, 'before_response') : error;
   const deadlineReason: unknown = expired ? signal?.reason : undefined;

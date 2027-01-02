@@ -3,6 +3,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { ValidateFunction } from 'ajv/dist/2020.js';
 import type { HttpContract } from '../../../contracts/http';
 import { generatedContract } from '../../generated';
+import type { GeneratedContext } from '../../generated';
 import { createOperationClient, scopeOperationClient } from './operation';
 import type { HttpClient, HttpCredentials } from './types';
 
@@ -103,6 +104,12 @@ function viewOfGenerated(client: unknown, context: { readonly signal: AbortSigna
   return viewOfClient(Object(client), context);
 }
 
+/** On a factory: the operations of its contract, by which `allow.faults` names them. */
+const OPERATIONS = Symbol.for('tinfra.operations');
+
+const routesOf = (contract: HttpContract) =>
+  Object.entries(contract).map(([name, { method, path }]) => ({ name, method, path }));
+
 /**
  * A managed client of `contract` on an `http` endpoint of the bound resource, `url` unless
  * `endpoint` names another one.
@@ -115,11 +122,17 @@ export function bind<const TContract extends HttpContract, const TEndpoint exten
   const create = async (
     outputs: Readonly<Record<string, string>>,
   ): Promise<HttpClient<TContract>> => connect(outputs, contract);
-  return Object.assign(create, { endpoint, scoped: viewOfClient<HttpClient<TContract>> });
+  const factory = Object.assign(create, { endpoint, scoped: viewOfClient<HttpClient<TContract>> });
+  // Not a member of the factory: only `allow.faults` reads it.
+  return Object.defineProperty(factory, OPERATIONS, { value: routesOf(contract) });
 }
 
 const isContract = (value: unknown): value is HttpContract =>
   typeof value === 'object' && value !== null;
+
+/** Read only for `allow.faults`: otherwise the client alone loads the contract. */
+const generatedOperations = async (context: GeneratedContext) =>
+  routesOf(await generatedContract(context, isContract));
 
 /**
  * A managed client of the contract that `tinfra generate` writes from the `source` of the binding,
@@ -139,5 +152,6 @@ export function bindGenerated<const TEndpoint extends string = never>(
       readonly outputProject?: string;
     },
   ): Promise<unknown> => connect(outputs, await generatedContract(context, isContract));
-  return Object.assign(create, { endpoint, scoped: viewOfGenerated });
+  const factory = Object.assign(create, { endpoint, scoped: viewOfGenerated });
+  return Object.defineProperty(factory, OPERATIONS, { value: generatedOperations });
 }
