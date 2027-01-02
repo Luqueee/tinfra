@@ -147,4 +147,4 @@ The last command builds the checkout, then runs two tests against a users servic
       Tests  2 passed (2)
 ```
 
-To check more than the status code, [validate responses against a contract](/guides/http-contracts#declare-a-contract). For services that depend on a database, see [how Tinfra manages resources](/concepts) and [how to isolate PostgreSQL tests](/recipes/parallel-postgres-vitest).
+To check more than the status code, [validate responses against a contract](/guides/http-contracts#make-a-first-typed-call). For services that depend on a database, see [how Tinfra manages resources](/concepts) and [how to isolate PostgreSQL tests](/recipes/parallel-postgres-vitest).

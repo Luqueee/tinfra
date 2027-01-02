@@ -7,7 +7,7 @@ order: 80
 
 Declare shared resources in `tinfra.config.ts`. The project defines which resources Tinfra manages and how long they live. Tests request the bindings they need by name.
 
-If a test only calls a server that's already running, you can [send a raw request](/guides/http-contracts#send-a-raw-request) without defining a project.
+If a test only calls a server that's already running, you can [send a raw request](/guides/http-contracts#send-raw-requests-with-httptransport) without defining a project.
 
 ## Before you start
 

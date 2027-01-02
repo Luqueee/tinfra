@@ -256,7 +256,7 @@ describe('dependency boundaries', () => {
 });
 
 describe('relative import policy', () => {
-  it('allows only the generated project view of an example, and only by that name', async () => {
+  it('allows only the generated view and contract types of an example, by name', async () => {
     const diagnostics = await validateArchitecture(
       await fixture({
         files: {
@@ -264,13 +264,18 @@ describe('relative import policy', () => {
             "import './.tinfra/project.mjs';\nimport './.tinfra/other.mjs';\nimport './project.mjs';\n",
           'examples/app/.tinfra/project.d.mts': "import './project.js';\n",
           'examples/app/.tinfra/other.d.mts': 'export {};\n',
+          'examples/app/.tinfra/api/greeter_pb.d.ts': 'export {};\n',
+          'examples/app/.tinfra/api/greeter_pb.ts': 'export {};\n',
+          'examples/app/.tinfra/contracts/api.d.mts': 'export {};\n',
         },
       }),
     );
     const at = (ruleId: string) =>
       diagnostics.filter((item) => item.ruleId === ruleId).map((item) => item.line ?? item.path);
     expect(at('MODULE-004')).toEqual([2, 3]);
-    expect([...new Set(at('STRUCT-007'))]).toEqual(['examples/app/.tinfra/other.d.mts']);
+    expect(new Set(at('STRUCT-007'))).toEqual(
+      new Set(['examples/app/.tinfra/api/greeter_pb.ts', 'examples/app/.tinfra/other.d.mts']),
+    );
   });
 
   it('rejects explicit extensions and explicit index imports', async () => {

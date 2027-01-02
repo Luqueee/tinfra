@@ -33,7 +33,7 @@
     {
       "title": "Declare the service",
       "node": "TypeScript test",
-      "detail": "The configuration names a command, a port placeholder and a TCP readiness check.",
+      "detail": "The configuration names a command, the variable that receives a free port and a TCP readiness check.",
       "state": ["service: declared"],
       "file": "tinfra.config.ts",
       "lines": "5-10"
@@ -63,7 +63,7 @@
   ],
   "output": [
     "[start] Starting resources",
-    "[success] Ready: service",
+    "[success] Ready: resources start when a test asks for them",
     "✔ greets over HTTP",
     "ℹ tests 1",
     "ℹ pass 1",
