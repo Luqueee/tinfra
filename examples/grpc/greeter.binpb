@@ -1,0 +1,11 @@
+
+µ
+greeter.proto
+greeter.v1""
+GreetRequest
+name (	Rname"&
+
+GreetReply
+message (	Rmessage2D
+Greeter9
+Greet.greeter.v1.GreetRequest.greeter.v1.GreetReplybproto3

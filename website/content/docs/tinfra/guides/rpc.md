@@ -1,16 +1,28 @@
 ---
 title: Call a gRPC method
 seoTitle: 'Test a gRPC service from TypeScript | Tinfra'
-description: Call a method of a running gRPC service from TypeScript with its protobuf descriptor and inspect the status when it fails.
+description: Call gRPC methods from TypeScript with a protobuf descriptor, assert on status codes, read streams and set deadlines.
 group: Guides
 order: 60
 ---
 
-`grpc.client` calls a gRPC service without any change to the server. It takes the method definitions from a descriptor that you generate from the `.proto` file. It is built on grpc-js and is separate from the HTTP contract client.
+Start a gRPC service from your project and call it with types taken from its protobuf descriptor. The client needs no change to the server, is built on grpc-js and is separate from the HTTP contract client.
 
 ## Before you start
 
-- A gRPC service and its `.proto` file. The steps use this one:
+You need Node.js 24. No Docker. Your project must declare two packages of its own next to `tinfra`: `@grpc/grpc-js`, the transport, and `@bufbuild/protobuf`, which the generated code imports. Install the same Protobuf runtime and generator releases that Tinfra uses, because different releases can produce incompatible descriptor types, even within the same major version. In an empty directory, in a POSIX shell:
+
+```sh title="Terminal"
+npm init -y
+npm pkg set type=module
+npm install -D tinfra @tinfra/cli vitest@5 @grpc/grpc-js@1.14.3 @bufbuild/buf
+protobuf=$(node -p "require('./node_modules/tinfra/package.json').dependencies['@bufbuild/protobuf']")
+npm install -D --save-exact "@bufbuild/protobuf@$protobuf" "@bufbuild/protoc-gen-es@$protobuf"
+```
+
+## Make a first typed call
+
+Save the description of the service:
 
 ```proto title="proto/example.proto"
 syntax = "proto3";
@@ -19,6 +31,7 @@ package example.v1;
 
 service ExampleService {
   rpc Get(GetRequest) returns (Item);
+  rpc Watch(GetRequest) returns (stream Item);
 }
 
 message GetRequest {
@@ -31,15 +44,7 @@ message Item {
 }
 ```
 
-- Node.js 24 and `"type": "module"` in `package.json`. Install the same Protobuf runtime and generator releases that Tinfra uses, because different releases can produce incompatible descriptor types, even within the same major version. The commands below read that version from the installed `tinfra` package. In a POSIX shell:
-
-```sh title="Terminal"
-npm install -D tinfra @grpc/grpc-js@1.14.3 @bufbuild/buf
-protobuf=$(node -p "require('./node_modules/tinfra/package.json').dependencies['@bufbuild/protobuf']")
-npm install -D --save-exact "@bufbuild/protobuf@$protobuf" "@bufbuild/protoc-gen-es@$protobuf"
-```
-
-## Generate the descriptor
+Generate its descriptor:
 
 ```yaml title="buf.gen.yaml"
 version: v2
@@ -54,9 +59,7 @@ npx buf generate proto
 
 The command prints nothing and writes `gen/example_pb.js` with its types. Run it again whenever the `.proto` file changes; the client uses the generated descriptor, not the `.proto` file.
 
-## Start a service
-
-If you already have a service to call, skip this step and use its address. Otherwise, the following script uses `grpc.serve` to answer the method on `127.0.0.1`:
+If you don't have the service yet, this one uses `grpc.serve`, which listens on `127.0.0.1`:
 
 ```js title="server.js"
 import { GrpcStatusError, grpc } from 'tinfra/protocols';
@@ -65,8 +68,12 @@ import { ExampleService } from './gen/example_pb.js';
 const server = await grpc.serve(
   [
     grpc.handle(ExampleService.method.get, ({ id }) => {
-      if (id !== '123') throw new GrpcStatusError(5, 'no such item');
+      if (id !== '123') throw new GrpcStatusError(grpc.status.NOT_FOUND, 'no such item');
       return { id, name: 'Ana' };
+    }),
+    grpc.handle(ExampleService.method.watch, async ({ id }, stream) => {
+      await stream.send({ id, name: 'Ana' });
+      await stream.send({ id, name: 'Ana Maria' });
     }),
   ],
   { port: Number(process.env.PORT ?? 50051) },
@@ -74,13 +81,56 @@ const server = await grpc.serve(
 console.log(server.address);
 ```
 
-```sh title="Terminal"
-node server.js
+The project starts that server, gives it a free port in `PORT`, and binds a client of the service to it with `grpc.bind`. The endpoint must say that it speaks gRPC, and `security` is always explicit:
+
+```ts title="tinfra.config.ts"
+import { tinfra } from 'tinfra';
+import { grpc } from 'tinfra/protocols';
+import { service } from 'tinfra/resources';
+import { ExampleService } from './gen/example_pb.js';
+
+export default tinfra.bind(
+  'api',
+  service({
+    command: [process.execPath, 'server.js'],
+    listen: { env: 'PORT' },
+    ready: { type: 'tcp' },
+    endpoints: { url: { protocol: 'grpc' } },
+  }),
+  { client: grpc.bind(ExampleService, { security: { kind: 'insecure' } }) },
+);
 ```
 
-## Call the method
+A test that destructures `api` receives `api.client` with every method by its local name:
 
-Wait for `http://127.0.0.1:50051` to appear. Leave the service running, since the client does not start it, and run this client in a second terminal:
+```ts title="items.test.ts"
+import { expect } from 'vitest';
+import { vitest } from 'tinfra/vitest';
+import t from './tinfra.config';
+
+const test = t.test(vitest);
+
+test('gets an item', async ({ api }) => {
+  const item = await api.client.get.call({ id: '123' });
+  expect(item.name).toBe('Ana');
+});
+```
+
+```sh title="Terminal"
+npx tinfra test items.test.ts
+```
+
+Expect one passing test. `call` resolves to the decoded response and throws `UnaryCallError` when the call fails.
+
+## Choose how to get a client
+
+### Bind a descriptor in a project
+
+That is what the project above does. Its services share one channel per worker, and every test gets its own view of the client: when the test ends, its pending calls and streams end as if you had cancelled them, and the other tests keep theirs.
+
+### Call a running server with `grpc.client`
+
+Without a project, give `grpc.client` the address of a server you started yourself. Run `node server.js`, wait for `http://127.0.0.1:50051` to appear, and run this script in a second terminal:
 
 ```js title="get.js"
 import { grpc } from 'tinfra/protocols';
@@ -89,44 +139,25 @@ import { ExampleService } from './gen/example_pb.js';
 await using client = grpc.client({
   baseUrl: 'http://127.0.0.1:50051',
   security: { kind: 'insecure' },
+  service: ExampleService,
 });
 
-const method = client.bind(ExampleService.method.get);
-const response = await method.call({ id: '123' }, { timeoutMs: 5000 });
-console.log(response);
+console.log(await client.get.call({ id: '123' }));
 ```
 
 ```sh title="Terminal"
 node get.js
 ```
 
-The service answers with item `123`:
-
 ```text title="Output"
 { '$typeName': 'example.v1.Item', id: '123', name: 'Ana' }
 ```
 
-`call` resolves to the decoded response and throws `UnaryCallError` when the call fails. `await using` disposes the client when the script leaves its scope. If you don't use it, call `await client[Symbol.asyncDispose]()` yourself.
+`await using` closes the channel when the script leaves its scope; otherwise call `await client[Symbol.asyncDispose]()`.
 
-## Inspect a failure
+To reach several services over one channel, pass them under names of your choice, as in `services: { users: UserService, billing: BillingService }`, and call `client.users.get`. Without `service` or `services`, `client.bind(ExampleService.method.get)` gives the operations of one method.
 
-Use `result` when the status is what you want to assert on. It returns the status, headers and trailers even when the call fails, instead of throwing. Add this to `get.js`:
-
-```js title="get.js"
-const result = await method.result(
-  { id: 'missing' },
-  { timeoutMs: 5000, metadata: { authorization: ['Bearer example'] } },
-);
-console.log(result.status);
-```
-
-```text title="Output"
-{ code: 5, message: 'no such item' }
-```
-
-A failed result has an `error`. It can still hold decoded data, and a decoding failure is reported separately in `decodeError`. Metadata maps each key to an array of strings, or an array of bytes for keys that end in `-bin`. Pass `signal` to cancel a call.
-
-## Choose the transport
+Choose how the client connects:
 
 | Connection                        | Options                                                                                            |
 | --------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -134,42 +165,55 @@ A failed result has an `error`. It can still hold decoded data, and a decoding f
 | TLS                               | `baseUrl: 'https://…'`, `security: { kind: 'tls', ca?, cert?, key? }`                              |
 | Unix socket, local POSIX service  | `socketPath: '/run/user/1000/service.sock'` instead of `baseUrl`, `security: { kind: 'insecure' }` |
 
-A client `cert` and `key` must be given together. Credentials in the URL are rejected. A `socketPath` must be absolute, has no TLS and no TCP fallback, and does not work on Windows; file permissions control who can connect.
+A client `cert` and `key` must be given together. Credentials in the URL are rejected. A `socketPath` must be absolute, has no TLS and no TCP fallback, and does not work on Windows; file permissions control who can connect. If the connection fails, check that the service is up and that the URL scheme matches the security kind.
 
-If the connection fails, check that the service is up and that the URL scheme matches the security kind. With TLS, check the certificate and key pair; with a Unix socket, check its permissions.
+### Generate the descriptors with Tinfra
 
-## Bind the whole service
+If you would rather not keep generated code in your repository, name a compiled descriptor set as the binding's `source` and use `grpc.bindGenerated({ service: 'example.v1.ExampleService', security })`. `tinfra generate` writes the descriptors, and tests import `project` from `.tinfra/project.mjs` to get the typed client. [Generate a contract](/guides/generation#import-an-openapi-or-protobuf-file) shows the whole run.
 
-Give the client the service instead of binding each method. Every method appears by its local name, with `call` and `result` when it is unary and `open` when it streams:
+## Assert on a status
 
-```js
-await using client = grpc.client({
-  baseUrl: 'http://127.0.0.1:50051',
-  security: { kind: 'insecure' },
-  service: ExampleService,
+Use `result` when the status is what you are testing. It does not throw on a failed call, and returns the status, headers and trailers. `grpc.status` names the codes, and `expectCode` asserts one or throws naming both. Add this to `items.test.ts`, and import `grpc` from `tinfra/protocols`:
+
+```ts title="items.test.ts"
+test('reports an unknown item', async ({ api }) => {
+  const result = await api.client.get.result({ id: 'missing' });
+  result.expectCode(grpc.status.NOT_FOUND);
+  expect(result.status.message).toBe('no such item');
 });
-const item = await client.get.call({ id: '123' });
 ```
 
-To reach several services over one channel, pass them under names of your choice, as in `services: { users: UserService, billing: BillingService }`, and call `client.users.get`.
+`expectCode(grpc.status.OK)` also requires a decoded message, and types it as `data`. A failed result has an `error`; it can still hold decoded data, and a decoding failure is reported separately in `decodeError`.
 
-## Check the status and who ended the call
+## Read a stream
 
-`grpc.status` names the codes. `expectCode` asserts one and, for `OK`, types the decoded message as `data`:
+Server, client and bidirectional streaming methods have `open` instead of `call` and `result`. A server stream is read with `for await`, and `done` settles with the final status, which takes `expectCode` too:
 
-```js
-const missing = await client.get.result({ id: 'missing' });
-missing.expectCode(grpc.status.NOT_FOUND);
+```ts title="items.test.ts"
+test('follows the changes of an item', async ({ api }) => {
+  await using stream = api.client.watch.open({ id: '123' });
+  const names: string[] = [];
+  for await (const item of stream) names.push(item.name);
+  expect(names).toEqual(['Ana', 'Ana Maria']);
+  (await stream.done).expectCode(grpc.status.OK);
+});
 ```
 
-A result and the `done` of a stream set `endedBy` to `'caller'` when your signal or `cancel()` ended the call, and to `'deadline'` when its `timeoutMs` ran out. It is not set when the server answered, also with `CANCELLED` or `DEADLINE_EXCEEDED`, or when the connection failed. Reading a stream that ends with a status other than `OK` throws `StreamCallError`, unless you cancelled it.
+Reading a stream that ends with a status other than `OK` throws `StreamCallError`, unless you cancelled it. Leaving the loop early or calling `cancel()` cancels the call. On a client stream, `send` the messages and `finish()` returns the response; on a bidirectional stream, `send`, read the replies and `end()` your side.
 
-## Streaming and generated clients
+## Set deadlines and cancel
 
-Client, server and bidirectional streaming methods use `open`; see [ADR 0019](https://github.com/tinfra-dev/tinfra/blob/v{{tinfraVersion}}/docs/decisions/0019-grpc-streaming-clients.md). Deadlines, cancellation, metadata and disposal work as they do for unary calls.
+Calls and streams accept `timeoutMs`, a deadline for the whole call, `signal` to cancel it, and `metadata`. Metadata maps each key to an array of strings, or an array of bytes for keys that end in `-bin`. Tinfra never retries a call. The `endedBy` of a result, or of the `done` of a stream, says whether your side ended it:
 
-The client above connects to a service that is already running. If you want Tinfra to start the service in a test and give you a typed client for it, use the compiled descriptor set as a [project source](/guides/generation#import-an-openapi-or-protobuf-file). If you already have the generated descriptor, `grpc.bind(ExampleService, { security: { kind: 'insecure' } })` is the client of a resource, without generation.
+```ts title="items.test.ts"
+test('records who ended the call', async ({ api }) => {
+  const controller = new AbortController();
+  controller.abort();
+  const result = await api.client.get.result({ id: '123' }, { signal: controller.signal });
+  expect(result.endedBy).toBe('caller');
+});
+```
 
-In the tests of a project, the services share one channel per worker and every test gets its own view of the client. When a test ends, its pending calls and streams end as if you had cancelled them, with `endedBy: 'caller'`, and the other tests keep theirs.
+`endedBy` is `'caller'` when your signal or `cancel()` ended the call and `'deadline'` when its `timeoutMs` ran out. It is not set when the server answered, also with `CANCELLED` or `DEADLINE_EXCEEDED`, or when the connection failed.
 
 Tinfra has no Kafka, MQTT or WebSocket client, and a Redis resource URL is not a generated protocol client. Use the protocol's own library for these; Tinfra can still [start and stop the server](/guides/resources).

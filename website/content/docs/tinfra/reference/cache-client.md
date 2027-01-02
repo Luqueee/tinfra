@@ -16,7 +16,7 @@ Tinfra cannot take back a command that was already sent: the server may still ru
 
 Keys must be non-empty strings. Values are strings, and key patterns support the wildcards `*` and `?`.
 
-This reference describes the preview API. Lifetimes are in milliseconds. If you used `ttlSeconds: 60`, pass `ttlMs: 60_000` for the same minute and compare the result of `ttl(key)` with a value in milliseconds.
+This reference describes the preview API. Lifetimes are in milliseconds.
 
 | Method                                 | Returns                                                                                          |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------ |

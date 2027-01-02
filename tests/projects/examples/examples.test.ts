@@ -7,12 +7,13 @@ const cli = `${workspace}packages/cli/dist/commands/bin.js`;
 
 // `containers` needs Docker, so it is run by hand; the others must keep working as documented.
 it.each([
-  ['object', 4],
-  ['http', 2],
+  ['object', 4, []],
+  ['http', 2, []],
+  ['grpc', 2, ['--generate']],
 ])(
   'the %s example passes with `tinfra test`',
-  (name, tests) => {
-    const run = spawnSync(process.execPath, [cli, 'test'], {
+  (name, tests, flags) => {
+    const run = spawnSync(process.execPath, [cli, 'test', ...flags], {
       cwd: `${workspace}examples/${name}`,
       encoding: 'utf8',
       env: { ...process.env, FORCE_COLOR: '0' },

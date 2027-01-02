@@ -14,6 +14,6 @@ test('returns a user that exists', async ({ api }) => {
 
 test('exposes a declared failure as data', async ({ api }) => {
   const result = await api.client.getUser.result({ path: { id: 'nobody' } });
-  expect(result.ok).toBe(false);
-  expect(result.status).toBe(404);
+  // Narrows the result to the 404 branch, or throws naming both statuses.
+  expect(result.expectStatus(404).data.message).toBe('User not found');
 });

@@ -5,7 +5,7 @@ group: Guides
 order: 30
 ---
 
-Use a raw request when asserting on the status and body is enough. Add a contract when you want typed operations and want each response validated while the test runs. You can write the contract by hand, import it from OpenAPI, or derive it from your service's source code as described in [Generate a contract](/guides/generation).
+Start a service from your project, describe its operations once and call them with typed inputs and validated responses. You can write that contract by hand, generate it from OpenAPI or source code, or send raw requests without one.
 
 ## Before you start
 
@@ -18,6 +18,8 @@ npm install --save-dev tinfra @tinfra/cli vitest@5 zod
 ```
 
 Install `@tinfra/cli` in the project so that [Vitest runs](/guides/troubleshooting#cannot-find-package-vitest) can find your `vitest`.
+
+## Make a first typed call
 
 Save the following users service. It listens on the port in `PORT`, or on a free one, and prints `TINFRA_READY` with its address. When the service is declared without a `port` setting, that line is how Tinfra learns where it is listening:
 
@@ -33,9 +35,13 @@ const server = createServer((req, res) => {
   }
   const id = req.url?.split('/')[2] ?? '';
   const name = users[id];
-  res.setHeader('content-type', 'application/json');
-  res.statusCode = name === undefined ? 404 : 200;
-  res.end(JSON.stringify(name === undefined ? { message: 'User not found' } : { id, name }));
+  const answer = () => {
+    res.setHeader('content-type', 'application/json');
+    res.statusCode = name === undefined ? 404 : 200;
+    res.end(JSON.stringify(name === undefined ? { message: 'User not found' } : { id, name }));
+  };
+  // `/users/slow` answers late, to try a timeout.
+  setTimeout(answer, id === 'slow' ? 1000 : 0);
 });
 
 server.listen(Number(process.env.PORT ?? 0), '127.0.0.1', () => {
@@ -45,38 +51,7 @@ server.listen(Number(process.env.PORT ?? 0), '127.0.0.1', () => {
 });
 ```
 
-## Send a raw request
-
-`http.client` needs only the address of a running server, without a project or a contract. You own that server: Tinfra neither starts nor stops it.
-
-```ts title="health.test.ts"
-import { expect, test } from 'vitest';
-import { http } from 'tinfra/protocols';
-
-const client = http.client({ baseUrl: 'http://127.0.0.1:3000' });
-
-test('the service is healthy', async () => {
-  const response = await client.get('/health');
-  expect(response.status).toBe(200);
-});
-```
-
-Start the service in one terminal with `PORT=3000 node server.ts`, then run the test in another:
-
-```sh title="Terminal"
-npx vitest run health.test.ts
-```
-
-```text title="Output"
- Test Files  1 passed (1)
-      Tests  1 passed (1)
-```
-
-If nothing is listening on the port, the test fails with `TypeError: fetch failed` and `connect ECONNREFUSED 127.0.0.1:3000`; start the server and run the test again. A clean CI worker has no server running, so for CI declare the service in a project, as shown below. Stop the server you started when you are done.
-
-## Declare a contract
-
-The contract lists each operation's method, path and inputs, and the body allowed for each status. The schemas can come from any Standard Schema validator, such as Zod. You maintain this contract; the project binds it to a service that Tinfra starts and stops:
+The project declares how to start the service and what its operations look like. The contract lists each operation's method, path and inputs, and the body allowed for each status. The schemas can come from any Standard Schema validator, such as Zod:
 
 ```ts title="tinfra.config.ts"
 import { fileURLToPath } from 'node:url';
@@ -108,7 +83,7 @@ export default tinfra.bind(
 );
 ```
 
-`http.bind` needs an endpoint that speaks HTTP, so the service declares `url` as one. A test that destructures `api` receives a typed `api.client` with one object per operation. Use `call` when the request should succeed: it returns the body of a successful response and throws otherwise. Use `result` when a declared failure is what you are testing, because it returns that failure as data:
+`http.bind` needs an endpoint that speaks HTTP, so the service declares `url` as one. A test that destructures `api` receives a typed `api.client` with one object per operation. `call` returns the body of a successful response and throws otherwise:
 
 ```ts title="users.test.ts"
 import { expect } from 'vitest';
@@ -123,12 +98,6 @@ test('returns a user that exists', async ({ api }) => {
     name: 'Ada Lovelace',
   });
 });
-
-test('exposes a declared failure as data', async ({ api }) => {
-  const result = await api.client.getUser.result({ path: { id: 'nobody' } });
-  expect(result.ok).toBe(false);
-  expect(result.status).toBe(404);
-});
 ```
 
 ```sh title="Terminal"
@@ -140,16 +109,22 @@ npx tinfra test users.test.ts
 [success] Ready: resources start when a test asks for them
 …
  Test Files  1 passed (1)
-      Tests  2 passed (2)
+      Tests  1 passed (1)
 ```
 
-Change `'nobody'` to `'ada'` and the second test fails on `expect(result.ok).toBe(false)`, because the response fits the contract but is wrong for this test. The contract checks the shape of the exchange, not whether the values are correct: if a bug returned Ada for every ID, only an assertion on the values could catch it.
+A response that breaks the contract fails with `HttpValidationError: HTTP response did not match its declared schema`. Decide which side is wrong, then fix the service or the schema. The contract checks the shape of the exchange, not whether the values are correct: if a bug returned Ada for every ID, only an assertion on the values could catch it.
 
-A response that breaks the contract fails with `HttpValidationError: HTTP response did not match its declared schema`. Decide which side is wrong, then fix the service or the schema. A passing type check does not tell you how the running service behaves.
+## Choose how to get a client
 
-## Build a client from OpenAPI
+Every typed operation below works the same however the client was made.
 
-If the service already has an OpenAPI 3.1 document in the supported subset, you don't need to write the contract by hand. Name the document as the binding's `source` and let Tinfra generate it. Save this document next to the server:
+### Write the contract by hand
+
+That is what the project above does. Outside a project, give the same contract to `http.client` with the address of a server you started yourself: `http.client({ baseUrl: 'http://127.0.0.1:3000', contract })`. Tinfra neither starts nor stops that server. `http.merge(first, second)` joins two contracts and rejects an operation name that appears in both.
+
+### Generate it from OpenAPI or source code
+
+If the service already has an OpenAPI 3.1 document in the supported subset, you don't need to write the contract. Name the document as the binding's `source` and let Tinfra generate it. A `source` can also be your service's [source code](/guides/generation#generate-from-code). Save this document next to the server:
 
 ```yaml title="openapi.yaml"
 openapi: 3.1.0
@@ -218,7 +193,7 @@ npx tinfra generate api
 [success] Generated .tinfra/project.d.mts, .tinfra/project.mjs
 ```
 
-The configuration stays as it is: it never imports a generated file, and keeping `source` lets `generate --check` report drift.
+The configuration never imports a generated file, and keeping `source` lets `generate --check` report drift.
 
 A generated client works like the client of a hand-written contract. `result` resolves for every status the document declares, including failures such as 404, so assert on `status`. An undeclared status or an invalid body rejects the call. Import `project` from the generated `.tinfra/project.mjs`: it is your project with the generated client typed, as [Generate a contract](/guides/generation#use-the-generated-client) explains:
 
@@ -243,5 +218,103 @@ npx tinfra test generated.test.ts
 ```
 
 Expect one passing test. In CI, `npx tinfra generate api --check` fails when the generated file no longer matches `openapi.yaml`; regenerate and review the diff. It does not check that the service follows the document, which is what running the tests does for the operations they call. For several documents, unsupported fields or generation from code, see [Generate a contract](/guides/generation#import-an-openapi-or-protobuf-file).
+
+### Send raw requests with `http.transport`
+
+The rest of this page uses the hand-written configuration again. To send what the contract does not allow, such as a route it does not list or a body that is not valid JSON, take the raw interface of the same client. It keeps the base URL, configured credentials and cancellation, and returns the Fetch `Response` without validating it:
+
+```ts title="raw.test.ts"
+import { expect } from 'vitest';
+import { http } from 'tinfra/protocols';
+import { vitest } from 'tinfra/vitest';
+import t from './tinfra.config';
+
+const test = t.test(vitest);
+
+test('the service is healthy', async ({ api }) => {
+  const response = await http.transport(api.client).get('/health');
+  expect(response.status).toBe(200);
+});
+```
+
+`request(path, init)` takes any method, headers and body. Without a contract at all, `http.client({ baseUrl })` is that same raw client:
+
+```ts title="health.test.ts"
+import { expect, test } from 'vitest';
+import { http } from 'tinfra/protocols';
+
+const client = http.client({ baseUrl: 'http://127.0.0.1:3000' });
+
+test('the running service is healthy', async () => {
+  const response = await client.get('/health');
+  expect(response.status).toBe(200);
+});
+```
+
+This one needs the server running: start it with `PORT=3000 node server.ts` in one terminal and run `npx vitest run health.test.ts` in another. If nothing is listening, the test fails with `TypeError: fetch failed` and `connect ECONNREFUSED 127.0.0.1:3000`.
+
+## Assert on a declared failure
+
+Use `result` when a failure status is what you are testing. It resolves for every status the contract declares, and `expectStatus` returns that branch with its own `data` type, or throws naming both statuses:
+
+```ts title="failures.test.ts"
+import { expect } from 'vitest';
+import { vitest } from 'tinfra/vitest';
+import t from './tinfra.config';
+
+const test = t.test(vitest);
+
+test('reports an unknown user', async ({ api }) => {
+  const result = await api.client.getUser.result({ path: { id: 'nobody' } });
+  expect(result.expectStatus(404).data.message).toBe('User not found');
+});
+```
+
+Change `'nobody'` to `'ada'` and the test fails on `expectStatus(404)`, because the response fits the contract but is wrong for this test. A status the contract does not declare rejects both `call` and `result`.
+
+## Inspect an exchange
+
+Use `exchange` to see what happened without an error for an unexpected response. It returns the `response`, its `body` text, `requestValidation` and `responseValidation`. It is also the only way to send input that your own schemas reject, to test how the service refuses it:
+
+```ts title="exchange.test.ts"
+import { expect } from 'vitest';
+import { vitest } from 'tinfra/vitest';
+import t from './tinfra.config';
+
+const test = t.test(vitest);
+
+test('the service refuses a number as an ID', async ({ api }) => {
+  const exchange = await api.client.getUser.exchange(
+    { path: { id: 42 } },
+    { validateRequest: false },
+  );
+  expect(exchange.requestValidation).toBe('skipped');
+  expect(exchange.response.status).toBe(404);
+  expect(exchange.responseValidation.ok).toBe(true);
+});
+```
+
+`validateRequest: false` skips only your request schemas. A path segment or number that can't be sent safely is still rejected, and `call` and `result` don't accept the option.
+
+## Time out and cancel a request
+
+`call`, `result`, `exchange`, `get` and `request` accept `timeoutMs` and `signal`. Add this to `failures.test.ts`:
+
+```ts title="failures.test.ts"
+test('gives up on a slow answer', async ({ api }) => {
+  await expect(
+    api.client.getUser.call({ path: { id: 'slow' } }, { timeoutMs: 100 }),
+  ).rejects.toThrow('transport timeout');
+});
+
+test('stops a request the test cancels', async ({ api }) => {
+  const controller = new AbortController();
+  const pending = api.client.getUser.call({ path: { id: 'slow' } }, { signal: controller.signal });
+  controller.abort();
+  await expect(pending).rejects.toHaveProperty('name', 'AbortError');
+});
+```
+
+Tinfra sends each request at most once and does not retry it. A request still pending when its test ends is cancelled; cancelling it does not undo work the server already started.
 
 Next: [A PostgreSQL database per test](/examples/isolated-postgres).

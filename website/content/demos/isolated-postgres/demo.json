@@ -78,7 +78,7 @@
   ],
   "output": [
     "[start] Starting resources",
-    "[success] Ready: db",
+    "[success] Ready: resources start when a test asks for them",
     " Test Files  2 passed (2)",
     "      Tests  4 passed (4)"
   ],
