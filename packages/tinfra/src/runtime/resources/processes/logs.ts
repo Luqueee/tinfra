@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmdirSync, rmSync } from 'node:fs';
 import { open, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,7 +15,7 @@ export function logPath(session: string, id: string): string {
 export function removeLog(path: string): void {
   rmSync(path, { force: true });
   try {
-    rmSync(dirname(path), { recursive: false });
+    rmdirSync(dirname(path));
   } catch {
     // Another resource of the session still has its log there.
   }

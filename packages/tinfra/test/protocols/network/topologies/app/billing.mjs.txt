@@ -1,0 +1,21 @@
+// Billing: one invoice per idempotency key, stored in PostgreSQL.
+const sql = new Bun.SQL(process.env.DATABASE_URL);
+process.on('SIGTERM', () => process.exit(0));
+
+Bun.serve({
+  hostname: '127.0.0.1',
+  port: Number(process.env.PORT),
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (pathname === '/health') return Response.json({ service: 'billing' });
+    if (request.method !== 'POST' || pathname !== '/invoices') {
+      return new Response(null, { status: 404 });
+    }
+    const key = request.headers.get('idempotency-key');
+    const { totalCents } = await request.json();
+    await sql`INSERT INTO invoices (idempotency_key, total_cents) VALUES (${key}, ${totalCents})
+      ON CONFLICT (idempotency_key) DO NOTHING`;
+    const [invoice] = await sql`SELECT id FROM invoices WHERE idempotency_key = ${key}`;
+    return Response.json({ invoiceId: invoice.id }, { status: 201 });
+  },
+});

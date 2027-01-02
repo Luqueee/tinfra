@@ -230,8 +230,8 @@ function gone(child: OwnedChild, waitMs: number, signal?: AbortSignal) {
 
 /**
  * Stops the process and its group: `SIGTERM`, then `SIGKILL` for what is left after the grace, or
- * as soon as `signal` aborts. It also closes the output pipe, which a descendant that left the group
- * would keep open, and with it this process.
+ * as soon as `signal` aborts. It also closes the output pipes, which a descendant that left the group
+ * would keep open, and with them this process, or write to after its log is gone.
  */
 export function stopService(child: OwnedChild, signal?: AbortSignal) {
   return Effect.gen(function* () {
@@ -248,11 +248,9 @@ export function stopService(child: OwnedChild, signal?: AbortSignal) {
       }
       if (!grouped) yield* Effect.promise(() => child.closed);
     }
-    if (child.pipes) {
-      // What the command wrote last is still in the pipes; a descendant outside the group may keep them open.
-      yield* Effect.promise(() => child.closed).pipe(Effect.timeoutOption(500));
-      for (const pipe of child.pipes) pipe.destroy();
-    }
-    child.process.stdout?.destroy();
+    // What the command wrote last is still in the pipes; a descendant outside the group may keep them open.
+    yield* Effect.promise(() => child.closed).pipe(Effect.timeoutOption(500));
+    const { stdout, stderr } = child.process;
+    for (const pipe of [...(child.pipes ?? []), stdout, stderr]) pipe?.destroy();
   });
 }

@@ -1,0 +1,41 @@
+// Checkout: asks Billing for the invoice, then writes the order. A lost reply is a 502.
+const sql = new Bun.SQL(process.env.DATABASE_URL);
+const billing = process.env.BILLING_URL;
+process.on('SIGTERM', () => process.exit(0));
+
+async function invoiceFor(key, totalCents) {
+  try {
+    const reply = await fetch(`${billing}/invoices`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'idempotency-key': key },
+      body: JSON.stringify({ totalCents }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return reply.status === 201 ? (await reply.json()).invoiceId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+Bun.serve({
+  hostname: '127.0.0.1',
+  port: Number(process.env.PORT),
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    // Says which Billing address it was given, which is how the test proves the route.
+    if (pathname === '/health') return Response.json({ billing });
+    if (request.method !== 'POST' || pathname !== '/orders') {
+      return new Response(null, { status: 404 });
+    }
+    const key = request.headers.get('idempotency-key');
+    const { totalCents } = await request.json();
+    const invoiceId = await invoiceFor(key, totalCents);
+    if (invoiceId === undefined) {
+      return Response.json({ error: 'billing unavailable' }, { status: 502 });
+    }
+    await sql`INSERT INTO orders (invoice_id, idempotency_key, total_cents)
+      VALUES (${invoiceId}, ${key}, ${totalCents}) ON CONFLICT (idempotency_key) DO NOTHING`;
+    const [order] = await sql`SELECT id FROM orders WHERE idempotency_key = ${key}`;
+    return Response.json({ orderId: order.id, invoiceId }, { status: 201 });
+  },
+});
